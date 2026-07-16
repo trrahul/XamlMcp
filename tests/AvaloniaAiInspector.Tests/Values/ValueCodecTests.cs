@@ -293,7 +293,9 @@ public class ValueCodecTests
         var dto = ValueCodec.Encode(items);
 
         Assert.Equal(ValueKind.Collection, dto.Kind);
-        Assert.Contains("<InvalidOperationException in ToString()>", dto.Summary);
+        // Each sample is truncated to 32 chars (CollectionSampleLength) before joining, so only
+        // the placeholder's prefix survives - "<InvalidOperationException in ToString()>" is 42.
+        Assert.Contains("<InvalidOperationException", dto.Summary);
     }
 
     private sealed class ThrowingToStringValue
