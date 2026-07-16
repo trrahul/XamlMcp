@@ -34,4 +34,8 @@ public static class HeadlessFixture
     /// <summary>Runs <paramref name="func"/> on the session's UI thread.</summary>
     public static Task<T> Dispatch<T>(Func<T> func)
         => s_session.Value.Dispatch(func, CancellationToken.None);
+
+    /// <summary>Async variant: the session pumps dispatcher jobs while the body awaits.</summary>
+    public static Task<T> Dispatch<T>(Func<Task<T>> func)
+        => s_session.Value.Dispatch(func, CancellationToken.None);
 }
