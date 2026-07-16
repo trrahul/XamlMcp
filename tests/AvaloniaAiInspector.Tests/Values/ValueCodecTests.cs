@@ -458,6 +458,128 @@ public class ValueCodecTests
         Assert.Equal(3.25d, result);
     }
 
+    // --- ConvertForSet: Null-kind handling (finding fix) ---
+
+    [Fact]
+    public void ConvertForSet_Null_Onto_String_Property_Should_Return_Null()
+    {
+        var dto = new ValueDto(ValueKind.Null, null, null, null, false);
+
+        var result = ValueCodec.ConvertForSet(dto, typeof(string));
+
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public void ConvertForSet_Null_Onto_IBrush_Property_Should_Return_Null()
+    {
+        var dto = new ValueDto(ValueKind.Null, null, null, null, false);
+
+        var result = ValueCodec.ConvertForSet(dto, typeof(IBrush));
+
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public void ConvertForSet_Null_Onto_NonNullable_Double_Property_Should_Throw_InvalidQuery()
+    {
+        var dto = new ValueDto(ValueKind.Null, null, null, null, false);
+
+        var ex = Assert.Throws<InspectorRpcException>(
+            () => ValueCodec.ConvertForSet(dto, typeof(double)));
+
+        Assert.Equal(InspectorErrorCode.InvalidQuery, ex.Code);
+    }
+
+    // --- ConvertForSet/EncodeBrush: solid-brush round-trip (finding fix) ---
+
+    [Fact]
+    public async Task ConvertForSet_Encoded_SolidColorBrush_Should_Round_Trip_To_The_Same_Color()
+    {
+        var dto = await HeadlessFixture.Dispatch(() => ValueCodec.Encode(new SolidColorBrush(Colors.Red)));
+
+        var result = ValueCodec.ConvertForSet(dto, typeof(IBrush));
+
+        var solid = Assert.IsAssignableFrom<ISolidColorBrush>(result);
+        Assert.Equal(Colors.Red, solid.Color);
+    }
+
+    [Fact]
+    public async Task ConvertForSet_Encoded_Gradient_Brush_Should_Throw_InvalidQuery_Not_A_Parse_Crash()
+    {
+        var dto = await HeadlessFixture.Dispatch(() => ValueCodec.Encode(new LinearGradientBrush()));
+
+        var ex = Assert.Throws<InspectorRpcException>(() => ValueCodec.ConvertForSet(dto, typeof(IBrush)));
+
+        Assert.Equal(InspectorErrorCode.InvalidQuery, ex.Code);
+    }
+
+    // --- Encode: exotic-value gaps beyond a throwing MoveNext (finding fix) ---
+
+    [Fact]
+    public void Encode_Collection_With_Throwing_Enumerator_Dispose_Should_Return_Collection_Kind_With_Placeholder_Summary()
+    {
+        var dto = ValueCodec.Encode(new ThrowingDisposeEnumerable());
+
+        Assert.Equal(ValueKind.Collection, dto.Kind);
+        Assert.Contains("InvalidOperationException", dto.Summary);
+        Assert.Contains("while enumerating", dto.Summary);
+    }
+
+    [Fact]
+    public void Encode_Collection_Whose_Count_Throws_Should_Return_Collection_Kind_With_Placeholder_Summary()
+    {
+        var dto = ValueCodec.Encode(new ThrowingCountCollection());
+
+        Assert.Equal(ValueKind.Collection, dto.Kind);
+        Assert.Contains("InvalidOperationException", dto.Summary);
+    }
+
+    private sealed class ThrowingDisposeEnumerable : IEnumerable
+    {
+        public IEnumerator GetEnumerator() => new ThrowingDisposeEnumerator();
+    }
+
+    private sealed class ThrowingDisposeEnumerator : IEnumerator, IDisposable
+    {
+        private int _index;
+
+        public object? Current => _index;
+
+        public bool MoveNext() => _index++ < 1;
+
+        public void Reset()
+        {
+        }
+
+        public void Dispose() => throw new InvalidOperationException("dispose boom");
+    }
+
+    private sealed class ThrowingCountCollection : ICollection
+    {
+        public int Count => throw new InvalidOperationException("count boom");
+
+        public bool IsSynchronized => false;
+
+        public object SyncRoot => this;
+
+        public void CopyTo(Array array, int index)
+        {
+        }
+
+        public IEnumerator GetEnumerator() => new List<int> { 1, 2 }.GetEnumerator();
+    }
+
+    // --- Encode: 11.x-only custom IBinding implementor (nit fix) ---
+
+    [Fact]
+    public void Encode_Custom_IBinding_Implementor_Should_Return_Binding_Kind()
+    {
+        var dto = ValueCodec.Encode(new Avalonia.Data.FakeIBindingImplementor());
+
+        Assert.Equal(ValueKind.Binding, dto.Kind);
+    }
+
     // --- ConvertForSet: errors ---
 
     [Fact]

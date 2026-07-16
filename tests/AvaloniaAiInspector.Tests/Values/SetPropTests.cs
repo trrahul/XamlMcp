@@ -376,6 +376,50 @@ public class SetPropTests
     }
 
     [Fact]
+    public async Task SetProp_Value_That_Fails_Avalonia_Validation_Should_Throw_InvalidQuery_Not_An_Internal_Error()
+    {
+        var registry = new NodeRegistry();
+        var service = new PropertyService(registry);
+
+        var ex = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button();
+            var window = new Window { Content = button };
+            window.Show();
+
+            var nodeRef = Snapshot(registry, button);
+            try
+            {
+                // Width converts cleanly (a valid double), but Layoutable.WidthProperty's validate
+                // callback rejects negative values - AvaloniaObject.SetValue throws ArgumentException
+                // for it (verified fact: _reference/*/src/Avalonia.Base/Layout/Layoutable.cs
+                // ValidateDimension/ValidateMinimumDimension, and ValueStore.SetValue's
+                // ValidateValue check). This is a genuine post-conversion mutation failure, not a
+                // conversion failure.
+                service.SetProp(new SetPropRequest
+                {
+                    Ref = nodeRef,
+                    Name = "Width",
+                    Value = new ValueDto(ValueKind.Number, "-5", "Double", null, false),
+                });
+                return (InspectorRpcException?)null;
+            }
+            catch (InspectorRpcException caught)
+            {
+                return caught;
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
+        Assert.NotNull(ex);
+        Assert.Equal(InspectorErrorCode.InvalidQuery, ex!.Code);
+        Assert.Contains("Width", ex.Message);
+    }
+
+    [Fact]
     public async Task SetProp_Binding_Kind_Should_Throw_NotSettable()
     {
         var registry = new NodeRegistry();

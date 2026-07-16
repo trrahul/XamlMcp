@@ -235,6 +235,78 @@ public class ResourceServiceTests
     }
 
     [Fact]
+    public async Task GetResources_Should_Include_Keys_From_A_Style_In_The_Hosts_Styles_Collection()
+    {
+        var registry = new NodeRegistry();
+        var service = new ResourceService(registry);
+
+        var result = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button();
+            var window = new Window
+            {
+                Content = button,
+                Styles =
+                {
+                    new Style(x => x.OfType<Button>())
+                    {
+                        Resources = { ["style-key"] = "style-value" },
+                    },
+                },
+            };
+            window.Show();
+
+            var snapshotId = registry.BeginSnapshot();
+            var nodeId = registry.Record(button);
+
+            var resources = service.GetResources(
+                new ResourcesRequest { Ref = new NodeRef(snapshotId, nodeId) });
+            window.Close();
+            return resources;
+        });
+
+        // Finding 2(a): a Style's own Resources dictionary (Avalonia.Styling.StyleBase.Resources)
+        // was never enumerated - only the host's own Resources/MergedDictionaries were.
+        var row = Assert.Single(result.Resources, r => r.Key == "style-key");
+        Assert.Equal("style-value", row.Value.Text);
+        Assert.Equal(nameof(Window), row.DefinedIn);
+    }
+
+    [Fact]
+    public async Task GetResources_Should_Surface_A_Key_Declared_Only_Under_ThemeVariant_Default_Even_When_ActualThemeVariant_Is_Dark()
+    {
+        var registry = new NodeRegistry();
+        var service = new ResourceService(registry);
+
+        var result = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button();
+            var window = new Window { Content = button, RequestedThemeVariant = ThemeVariant.Dark };
+            window.Resources.ThemeDictionaries[ThemeVariant.Default] = new ResourceDictionary
+            {
+                ["default-only-key"] = "default-value",
+            };
+            window.Show();
+
+            var snapshotId = registry.BeginSnapshot();
+            var nodeId = registry.Record(button);
+
+            var resources = service.GetResources(
+                new ResourcesRequest { Ref = new NodeRef(snapshotId, nodeId) });
+            var actualVariant = window.ActualThemeVariant;
+            window.Close();
+            return (resources, actualVariant);
+        });
+
+        // Finding 2(b): Avalonia's own resource lookup falls back to ThemeVariant.Default when the
+        // host's ActualThemeVariant has no entry of its own - getResources' enumeration must match,
+        // or a Default-only key silently disappears under any non-Default variant.
+        Assert.Equal(ThemeVariant.Dark, result.actualVariant);
+        var row = Assert.Single(result.resources.Resources, r => r.Key == "default-only-key");
+        Assert.Equal("default-value", row.Value.Text);
+    }
+
+    [Fact]
     public async Task GetResources_With_A_Stale_Ref_And_Nonpositive_MaxResources_Should_Throw_StaleSnapshot()
     {
         var registry = new NodeRegistry();
