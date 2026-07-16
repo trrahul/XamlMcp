@@ -1,0 +1,311 @@
+using System.Text;
+using System.Text.Json;
+using AvaloniaAiInspector.Protocol;
+using AvaloniaAiInspector.Protocol.Framing;
+using AvaloniaAiInspector.Protocol.JsonRpc;
+using Xunit;
+
+namespace AvaloniaAiInspector.Tests.JsonRpc;
+
+public class LoopbackTests
+{
+    /// <summary>In-memory duplex pair: what one side writes, the other reads.</summary>
+    private static (Stream ServerSide, Stream ClientSide) CreateDuplexPair()
+    {
+        var clientToServer = new BlockingPipeStream();
+        var serverToClient = new BlockingPipeStream();
+        return (new DuplexStream(clientToServer, serverToClient),
+                new DuplexStream(serverToClient, clientToServer));
+    }
+
+    private static async Task<JsonRpcResponseEnvelope?> CallAsync(
+        Stream clientSide, string method, object? @params = null, int id = 1, int maxResponse = 1024 * 1024)
+    {
+        var request = new
+        {
+            jsonrpc = "2.0",
+            id,
+            method,
+            @params,
+        };
+        var writer = new FrameWriter(clientSide);
+        await writer.WriteFrameAsync(JsonSerializer.SerializeToUtf8Bytes(request, InspectorJson.Options));
+
+        var reader = new FrameReader(clientSide, () => maxResponse);
+        var frame = await reader.ReadFrameAsync();
+        return frame is null
+            ? null
+            : JsonSerializer.Deserialize<JsonRpcResponseEnvelope>(frame, InspectorJson.Options);
+    }
+
+    [Fact]
+    public async Task Authenticated_Echo_Call_Should_Round_Trip()
+    {
+        var (serverSide, clientSide) = CreateDuplexPair();
+        var connection = new JsonRpcConnection(serverSide,
+            (request, _) => Task.FromResult<object?>(new { echoed = request.Method }));
+        connection.IsAuthenticated = true;
+        var run = connection.RunAsync(CancellationToken.None);
+
+        var response = await CallAsync(clientSide, "tree");
+
+        Assert.NotNull(response);
+        Assert.Null(response!.Error);
+        Assert.Equal("tree", response.Result!.Value.GetProperty("echoed").GetString());
+
+        clientSide.Dispose();
+        await run;
+    }
+
+    [Fact]
+    public async Task Unauthenticated_Non_Authenticate_Call_Should_Error_And_Close()
+    {
+        var (serverSide, clientSide) = CreateDuplexPair();
+        var connection = new JsonRpcConnection(serverSide,
+            (_, _) => Task.FromResult<object?>(null));
+        var run = connection.RunAsync(CancellationToken.None);
+
+        var response = await CallAsync(clientSide, "tree");
+
+        Assert.NotNull(response);
+        Assert.Equal((int)InspectorErrorCode.Unauthenticated, response!.Error!.Code);
+        Assert.Equal("unauthenticated", response.Error.Data!.Value.GetProperty("code").GetString());
+
+        await run;
+
+        var afterClose = await new FrameReader(clientSide, () => 1024).ReadFrameAsync();
+        Assert.Null(afterClose);
+    }
+
+    [Fact]
+    public async Task Authenticate_Method_Should_Be_Dispatched_Pre_Auth()
+    {
+        var (serverSide, clientSide) = CreateDuplexPair();
+        JsonRpcConnection connection = null!;
+        connection = new JsonRpcConnection(serverSide, (request, _) =>
+        {
+            if (request.Method == "authenticate")
+            {
+                connection.IsAuthenticated = true;
+                return Task.FromResult<object?>(new { ok = true });
+            }
+
+            return Task.FromResult<object?>(new { echoed = request.Method });
+        });
+        var run = connection.RunAsync(CancellationToken.None);
+
+        var auth = await CallAsync(clientSide, "authenticate", new { token = "t" });
+        Assert.Null(auth!.Error);
+
+        var follow = await CallAsync(clientSide, "props", id: 2);
+        Assert.Null(follow!.Error);
+        Assert.Equal("props", follow.Result!.Value.GetProperty("echoed").GetString());
+
+        clientSide.Dispose();
+        await run;
+    }
+
+    [Fact]
+    public async Task Oversized_Pre_Auth_Frame_Should_Close_Without_Response()
+    {
+        var (serverSide, clientSide) = CreateDuplexPair();
+        var connection = new JsonRpcConnection(serverSide,
+            (_, _) => Task.FromResult<object?>(null));
+        var run = connection.RunAsync(CancellationToken.None);
+
+        var body = Encoding.UTF8.GetBytes(
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"authenticate\",\"params\":{\"pad\":\""
+            + new string('x', 10_000) + "\"}}");
+        await new FrameWriter(clientSide).WriteFrameAsync(body);
+
+        await run;
+
+        var response = await new FrameReader(clientSide, () => 1024 * 1024).ReadFrameAsync();
+        Assert.Null(response);
+    }
+
+    [Fact]
+    public async Task Same_Large_Frame_Should_Be_Accepted_Post_Auth()
+    {
+        var (serverSide, clientSide) = CreateDuplexPair();
+        var connection = new JsonRpcConnection(serverSide,
+            (request, _) => Task.FromResult<object?>(new { len = request.Params!.Value.GetProperty("pad").GetString()!.Length }));
+        connection.IsAuthenticated = true;
+        var run = connection.RunAsync(CancellationToken.None);
+
+        var response = await CallAsync(clientSide, "props", new { pad = new string('x', 10_000) });
+
+        Assert.Null(response!.Error);
+        Assert.Equal(10_000, response.Result!.Value.GetProperty("len").GetInt32());
+
+        clientSide.Dispose();
+        await run;
+    }
+
+    [Fact]
+    public async Task Handler_InspectorRpcException_Should_Map_To_Typed_Error()
+    {
+        var (serverSide, clientSide) = CreateDuplexPair();
+        var connection = new JsonRpcConnection(serverSide,
+            (_, _) => throw new InspectorRpcException(InspectorErrorCode.StaleNode, "Node 42 is gone."));
+        connection.IsAuthenticated = true;
+        var run = connection.RunAsync(CancellationToken.None);
+
+        var response = await CallAsync(clientSide, "props");
+
+        Assert.Equal((int)InspectorErrorCode.StaleNode, response!.Error!.Code);
+        Assert.Equal("Node 42 is gone.", response.Error.Message);
+        Assert.Equal("stale-node", response.Error.Data!.Value.GetProperty("code").GetString());
+
+        clientSide.Dispose();
+        await run;
+    }
+
+    [Fact]
+    public async Task Unparseable_Json_Should_Return_Parse_Error_And_Close()
+    {
+        var (serverSide, clientSide) = CreateDuplexPair();
+        var connection = new JsonRpcConnection(serverSide,
+            (_, _) => Task.FromResult<object?>(null));
+        connection.IsAuthenticated = true;
+        var run = connection.RunAsync(CancellationToken.None);
+
+        await new FrameWriter(clientSide).WriteFrameAsync(Encoding.UTF8.GetBytes("{not json"));
+
+        var frame = await new FrameReader(clientSide, () => 1024 * 1024).ReadFrameAsync();
+        var response = JsonSerializer.Deserialize<JsonRpcResponseEnvelope>(frame!, InspectorJson.Options);
+        Assert.Equal(-32700, response!.Error!.Code);
+
+        await run;
+    }
+
+    /// <summary>Test-side view of a response; Result stays raw JSON for flexible assertions.</summary>
+    public sealed record JsonRpcResponseEnvelope(JsonElement? Id, JsonElement? Result, ErrorEnvelope? Error);
+
+    /// <summary>Test-side view of a JSON-RPC error object.</summary>
+    public sealed record ErrorEnvelope(int Code, string Message, JsonElement? Data);
+
+    /// <summary>One-directional in-memory pipe with blocking reads (like a real pipe, not MemoryStream).</summary>
+    private sealed class BlockingPipeStream : Stream
+    {
+        private readonly SemaphoreSlim _available = new(0);
+        private readonly Queue<byte[]> _chunks = new();
+        private readonly object _gate = new();
+        private byte[]? _current;
+        private int _currentOffset;
+        private bool _completed;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            lock (_gate)
+            {
+                _chunks.Enqueue(buffer.AsSpan(offset, count).ToArray());
+            }
+
+            _available.Release();
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            while (true)
+            {
+                lock (_gate)
+                {
+                    if (_current is null && _chunks.Count > 0)
+                    {
+                        _current = _chunks.Dequeue();
+                        _currentOffset = 0;
+                    }
+
+                    if (_current is not null)
+                    {
+                        var n = Math.Min(buffer.Length, _current.Length - _currentOffset);
+                        _current.AsSpan(_currentOffset, n).CopyTo(buffer.Span);
+                        _currentOffset += n;
+                        if (_currentOffset == _current.Length)
+                        {
+                            _current = null;
+                        }
+
+                        return n;
+                    }
+
+                    if (_completed)
+                    {
+                        return 0;
+                    }
+                }
+
+                await _available.WaitAsync(cancellationToken);
+            }
+        }
+
+        public override int Read(byte[] buffer, int offset, int count)
+            => ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
+
+        protected override void Dispose(bool disposing)
+        {
+            lock (_gate)
+            {
+                _completed = true;
+            }
+
+            _available.Release();
+            base.Dispose(disposing);
+        }
+
+        public void Complete() => Dispose();
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+
+    /// <summary>Duplex view over two one-directional pipes.</summary>
+    private sealed class DuplexStream(BlockingPipeStream readSide, BlockingPipeStream writeSide) : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            => readSide.ReadAsync(buffer, cancellationToken);
+
+        public override int Read(byte[] buffer, int offset, int count)
+            => readSide.Read(buffer, offset, count);
+
+        public override void Write(byte[] buffer, int offset, int count)
+            => writeSide.Write(buffer, offset, count);
+
+        public override void Flush() => writeSide.Flush();
+
+        protected override void Dispose(bool disposing)
+        {
+            // Closing one duplex end completes the direction the peer reads from.
+            writeSide.Complete();
+            base.Dispose(disposing);
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+}
