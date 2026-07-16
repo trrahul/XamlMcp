@@ -23,15 +23,17 @@ public sealed class ResourceService(NodeRegistry nodes)
     /// </exception>
     public ResourcesResult GetResources(ResourcesRequest request)
     {
-        if (request.MaxResources <= 0)
-        {
-            throw new InspectorRpcException(
-                InspectorErrorCode.InvalidQuery, "MaxResources must be positive.");
-        }
-
         if (request.Ref is { } nodeRef)
         {
+            // Staleness must be checked before MaxResources (codebase convention, spec order):
+            // a stale Ref reports StaleSnapshot/StaleNode even when MaxResources is also invalid.
             var node = nodes.Resolve(nodeRef);
+
+            if (request.MaxResources <= 0)
+            {
+                throw new InspectorRpcException(
+                    InspectorErrorCode.InvalidQuery, "MaxResources must be positive.");
+            }
 
             // Value resolution runs from a single fixed vantage point per Task 5's controller
             // resolutions: the node itself (falling back to Application.Current for a resolved
@@ -43,13 +45,23 @@ public sealed class ResourceService(NodeRegistry nodes)
             return Collect(HostChain(node), lookupHost, lookupVariant, request.MaxResources);
         }
 
+        if (request.MaxResources <= 0)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery, "MaxResources must be positive.");
+        }
+
         // App scope (Ref null): enumerate Application.Current only - never node/ancestors.
         if (Application.Current is not { } application)
         {
             return new ResourcesResult(Array.Empty<ResourceInfoDto>(), Truncated: false);
         }
 
-        return Collect(new object[] { application }, application, lookupVariant: null, request.MaxResources);
+        // Value resolution vantage is the application itself, so its lookup variant must be its
+        // own ActualThemeVariant (finding 1) - reuse the same GetHostThemeVariant used below to
+        // pick each host's ThemeDictionaries entry during enumeration, not a hardcoded null.
+        return Collect(
+            new object[] { application }, application, GetHostThemeVariant(application), request.MaxResources);
     }
 
     // Nearest-first host chain for node scope (Task 5 brief): the node itself, then its logical
@@ -195,7 +207,7 @@ public sealed class ResourceService(NodeRegistry nodes)
     {
         var value = lookupHost is not null && lookupHost.TryFindResource(key, variant, out var resolved)
             ? ValueCodec.Encode(resolved)
-            : new ValueDto(ValueKind.Null, null, null, null, false);
+            : ValueCodec.Encode(null);
 
         return new ResourceInfoDto(StringifyKey(key), definedIn, value);
     }
