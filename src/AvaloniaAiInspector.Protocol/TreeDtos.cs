@@ -70,3 +70,10 @@ public sealed record SearchResult(
     int TotalMatches,
     int Offset,
     bool Truncated);
+
+/// <summary>Result of the ancestors RPC (design §7): the visual-parent chain of one node,
+/// nearest ancestor first, up to and including the root <c>TopLevel</c>. <see cref="SnapshotId"/>
+/// echoes the snapshot the query ran against - ancestors are recorded into it, not a new one.</summary>
+public sealed record AncestorsResult(
+    long SnapshotId,
+    IReadOnlyList<TreeNodeDto> Ancestors);
