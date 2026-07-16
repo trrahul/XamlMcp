@@ -33,6 +33,36 @@ public sealed record TreeResult(
     bool Truncated,
     int TotalNodes);
 
+/// <summary>Request for the search RPC (design §8.1). Non-null criteria AND-combine; at least
+/// one must be present. Property-style with init defaults so wire params can omit everything.</summary>
+public sealed record SearchRequest
+{
+    /// <summary>Type name to match per <see cref="TypeMatch"/>; case-insensitive either way.</summary>
+    public string? Type { get; init; }
+
+    /// <summary>"exact" or "substring" (default) matching for <see cref="Type"/>.</summary>
+    public string TypeMatch { get; init; } = "substring";
+
+    /// <summary>Name to match exactly (ordinal) against the node's <c>StyledElement.Name</c>.</summary>
+    public string? Name { get; init; }
+
+    /// <summary>A non-pseudo <c>Classes</c> entry (one not starting with ':'), matched exactly (ordinal).</summary>
+    public string? StyleClass { get; init; }
+
+    /// <summary>A pseudo-class <c>Classes</c> entry; a leading ':' is added if missing, then matched
+    /// exactly (ordinal) against entries starting with ':'.</summary>
+    public string? PseudoClass { get; init; }
+
+    /// <summary>Case-insensitive substring match against the same text extraction the tree RPC uses.</summary>
+    public string? Text { get; init; }
+
+    /// <summary>Cap on returned matches (the page); does not limit <see cref="SearchResult.TotalMatches"/>.</summary>
+    public int MaxResults { get; init; } = 50;
+
+    /// <summary>Number of matches to skip before the returned page.</summary>
+    public int Offset { get; init; }
+}
+
 /// <summary>Result of the search RPC with paging metadata (design §8.1).</summary>
 public sealed record SearchResult(
     long SnapshotId,
