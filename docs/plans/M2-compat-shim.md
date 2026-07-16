@@ -167,11 +167,32 @@ Reflection chain (all `[PrivateApi]`-hidden, public in lib): static `Avalonia.Di
 
 ### Task 5: Gates + closeout `[inline]`
 
-- [ ] Full suite green on both legs: `dotnet test` and `dotnet test -p:AvaloniaTestVersion=12.1.0`.
-- [ ] `dotnet pack` Agent (Release) still succeeds (now with the Avalonia dependency).
-- [ ] `/code-review` + `/codex-review` on `m1..HEAD`; triage in this file.
-- [ ] Verify gate: end-to-end proof outside unit tests — the Task 3 dispatch test doubles as this only if it runs against BOTH lines; otherwise drive a headless app + shim from a scratch harness on each line.
-- [ ] Update `CLAUDE.md` commands with the matrix invocation; roadmap M2 → `done`; tag `m2`.
+- [x] Full suite green on both legs: `dotnet test` and `dotnet test -p:AvaloniaTestVersion=12.1.0` (54/54 each; the pivot assertion now proves the leg actually loaded — see triage).
+- [x] `dotnet pack` Agent (Release) still succeeds (now with the Avalonia dependency).
+- [x] `/code-review` + `/codex-review` on `m1..HEAD`; triage below.
+- [x] Verify gate: the Task 3 raw-text dispatch test plus the review-added raw-pointer/raw-key dispatch tests run end-to-end through the real input pipeline on BOTH lines.
+- [x] Update `CLAUDE.md` commands with the matrix invocation; roadmap M2 → `done`; tag `m2`.
+
+## Review triage (m1..HEAD: /code-review 8-angle + adversarial verify, /codex-review)
+
+**Fixed** (test commit + fix commit following this section):
+
+1. **Matrix gate didn't prove the pivot** (codex HIGH): `Loaded_Avalonia_Version_Should_Match_The_Matrix_Pivot` accepted `Major is 11 or 12`, so both legs could load the same major and still pass. Fixed: `$(AvaloniaTestVersion)` flows into the test assembly via `AssemblyMetadata` and the test asserts the loaded major equals the pivot's.
+2. **Raw-event construction resolved at call time, not probe time** (codex HIGH + 3 finder angles): ctor matching and `Enum.Parse` ran inside the returned delegates, so a signature/name drift on a future line would throw on first dispatch while `Capabilities.RawInput` reported `true` — violating the resolution contract. Fixed: `ConstructorPlan` (CompatReflection.cs) resolves ctor + arg-slot mapping once at probe (exact-type-first matching so interface-typed args can't steal slots), and `MapKinds` validates every kind-name mapping at probe. Also removes the per-event reflection scan cost.
+3. **`SendRawInput` silently dropped events** when `ITopLevelImpl.Input` had no handler (closed/uninitialized window): now throws `InvalidOperationException`, matching the fail-loudly contract; covered by `Sending_Raw_Input_To_A_Closed_Window_Should_Throw_Instead_Of_Dropping_The_Event`.
+4. **One process-global synthetic `MouseDevice`** leaked device-local state (click-count rect/time, pointer capture) across windows — adversarially verified against `MouseDevice.cs` on both lines (spurious cross-window double-click confirmed; platform norm is one device per window impl). Fixed: lazily-created device per `IInputRoot` via `ConditionalWeakTable` (12.x `TopLevel.InputRoot => _source` is a stable per-window instance, verified). Devices are deliberately never disposed — `ProcessRawEvent` early-returns on a disposed device, so disposal would silently swallow all subsequent synthetic input.
+5. **Setter-value `ToString()` could abort a style-frame read** (app-defined values are a normal failure boundary): wrapped in `SafeValueText` with an exception-naming placeholder; test added.
+6. **`CompatMember.Resolved(name, null)` created a half-resolved member** (IsResolved false, no reason): now throws `ArgumentNullException`; test added.
+7. **Missing version-fork comments** on the key/text factories (coding-guidelines Tier-S rule); **duplicated `RequireProperty` pattern** (now shared in `CompatReflection`); **hand-enumerated capability aggregation** (now an `ICompatMember[]` registry — adding a member can no longer silently miss the flags/failures list); **undocumented UI-thread affinity** (now on the `AvaloniaCompat` doc; M3's serialized dispatcher owns enforcement); **pointer path untested end-to-end** (pointer press/release dispatch test added — needs the headless render-tick dance, as Avalonia's own `HeadlessWindowExtensions` does, because hit-testing reads the rendered scene).
+
+**Rejected, with reasons:**
+
+- *Dispose the synthetic MouseDevice* (codex MEDIUM): refuted by adversarial verification — `Dispose` only releases a managed capture reference, and a disposed device silently swallows every later `ProcessRawEvent`; per-root devices are collected with their windows.
+- *Click-count accumulation when callers pass constant timestamps* (verified real, intra-window): timestamp semantics are the caller's — real devices behave identically under equal timestamps. Documented on `InputCompat`; M6's input tools must pass monotonic timestamps.
+- *`OrNull()` has no production caller*: it is part of the planned `CompatMember` surface (Task 2 interface) and the intended consumer is M4's styles degradation path.
+- *`CompatCapabilities.Failures` is a flat string list*: the wire shape belongs to the design/M3 `GetCapabilities` DTO work; revisit when M3 serializes it.
+- *Shared `HeadlessUnitTestSession` never disposed*: process-lifetime by design for the shared fixture; the OS reclaims it at test-process exit.
+- *Roadmap/CLAUDE.md/tag not updated* (finder B): observed the mid-closeout working tree; completed in the closing commit per governance.
 
 ## Self-review notes
 

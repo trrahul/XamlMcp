@@ -13,7 +13,8 @@ SDK). Implementation is milestone-driven; see the roadmap status table for where
 
 ```powershell
 dotnet build                 # whole solution (AvaloniaAiInspector.slnx - SDK 10 XML solution format)
-dotnet test                  # full suite (xunit, tests/AvaloniaAiInspector.Tests, net10.0)
+dotnet test                  # full suite (xunit, tests/AvaloniaAiInspector.Tests, net10.0) on Avalonia 11.3.18
+dotnet test -p:AvaloniaTestVersion=12.1.0   # same suite on the 12.x line - run BOTH before any commit touching Compat/
 dotnet test --filter "FullyQualifiedName~LoopbackTests"                       # one test class
 dotnet test --filter "FullyQualifiedName~LoopbackTests.Authenticated_Echo"    # one test
 dotnet pack src/AvaloniaAiInspector.Protocol -c Release   # pack one project (multi-project pack fails on this SDK)

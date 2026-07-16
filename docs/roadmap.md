@@ -9,7 +9,7 @@ done*. Update the status table in the same commit that completes the work it des
 | # | Milestone | Execution | Status |
 |---|---|---|---|
 | M1 | Scaffold, Protocol, JSON-RPC framing | mixed | done (2026-07-16) |
-| M2 | Compat shim + capability flags | inline | not started |
+| M2 | Compat shim + capability flags | inline | done (2026-07-16) |
 | M3 | Pipe host, auth, discovery, dispatch; tree/search/ancestors | mixed | not started |
 | M4 | Properties, styles, resources | subagent | not started |
 | M5 | Screenshot, pseudo-classes | subagent | not started |
