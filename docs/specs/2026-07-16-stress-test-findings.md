@@ -84,7 +84,7 @@ Working options (compose 1 + 2):
 - The discovery directory/file is created with owner-only permissions on Unix (`UnixFileMode.UserRead | UserWrite` / 0700 directory).
 - Still pass `PipeOptions.CurrentUserOnly` everywhere; treat it as best-effort hardening.
 
-## F6. Version targeting (§5.2): support Avalonia 11.3+ and 12.x; target net6.0/net8.0, not netstandard2.0
+## F6. Version targeting (§5.2): support Avalonia 11.3+ and 12.x; agent targets net8.0, MCP server net10.0
 
 Avalonia 12 is current (12.1 line; 12.0 shipped). Differences that affect this project, to be absorbed by the Compat shim and capability flags:
 
@@ -94,15 +94,16 @@ Avalonia 12 is current (12.1 line; 12.0 shipped). Differences that affect this p
 
 **Amendments:**
 
-- Agent targets `net6.0` + `net8.0`. The netstandard2.0 target in §5.2 is dropped — it buys no real consumers and constrains dependencies.
-- One agent package supports both major lines; the shim probes the loaded Avalonia version at attach and `GetCapabilities` reports per-tool availability.
+- Agent targets `net8.0` only — the floor is set by reach into consumer apps (net8 is the oldest in-support LTS and matches Avalonia 12's own minimum; net8 libraries are consumable by net10 apps). netstandard2.0 and net6.0 buy no supported consumers.
+- MCP server targets `net10.0` (current LTS; standalone exe, no reach constraint).
+- One agent package supports both Avalonia major lines; the shim probes the loaded Avalonia version at attach and `GetCapabilities` reports per-tool availability.
 - CI/test matrix runs the headless suite against both an 11.3.x and a 12.x Avalonia reference.
 
 ## F7. Agent-side dependency posture (§3/§5.2): do not ship StreamJsonRpc inside user apps
 
 StreamJsonRpc (current stable 2.25.x) hard-depends on Newtonsoft.Json 13.x, System.Text.Json ≥ 8.0.6, MessagePack 2.5.x, Nerdbank.MessagePack, Microsoft.VisualStudio.Threading, and Nerdbank.Streams. Installed into an arbitrary user app, this creates version-unification pressure on Newtonsoft.Json and System.Text.Json specifically, plus meaningful dependency weight.
 
-**Amendment:** the **agent** implements minimal JSON-RPC 2.0 framing (LSP-style `Content-Length` headers) directly over the pipe using System.Text.Json only — zero packages beyond Avalonia for net8.0 consumers (net6.0 needs the System.Text.Json package reference). The **MCP server** is a standalone exe where dependencies don't leak; it may use StreamJsonRpc or the same minimal client. §4's "StreamJsonRpc (Nerdbank)" transport choice is replaced accordingly; the JSON-RPC 2.0 wire format itself is unchanged, preserving the push-event seam.
+**Amendment:** the **agent** implements minimal JSON-RPC 2.0 framing (LSP-style `Content-Length` headers) directly over the pipe using System.Text.Json only — zero package dependencies beyond Avalonia on net8.0 (STJ is inbox). The **MCP server** is a standalone exe where dependencies don't leak; it may use StreamJsonRpc or the same minimal client. §4's "StreamJsonRpc (Nerdbank)" transport choice is replaced accordingly; the JSON-RPC 2.0 wire format itself is unchanged, preserving the push-event seam.
 
 ## F8. Screenshot (§8.4): `RenderTargetBitmap.Render(Visual)` works with documented limits
 
@@ -135,7 +136,7 @@ A dead app's discovery file can point at a recycled pid owned by an unrelated pr
 |---|---|
 | §3 / §4 | Agent-side transport: minimal STJ-based JSON-RPC framing instead of StreamJsonRpc (F7) |
 | §5 | New component: `Compat` shim layer with per-version probing + capability flags (F1) |
-| §5.2 | Targets `net6.0`+`net8.0`; supports Avalonia 11.3+ and 12.x (F6) |
+| §5.2 | Agent targets `net8.0`, MCP server `net10.0`; supports Avalonia 11.3+ and 12.x (F6) |
 | §6 | Weak reverse index + stale-id semantics (F9) |
 | §7 | `action` defined as automation-peer pattern invocation (F2-C) |
 | §8.2 | Add `GetRegisteredAttached`; `GetDiagnostic` confirmed as designed (F3) |
