@@ -60,6 +60,31 @@ public class LiveAttachTests : IDisposable
             var result = tree!.Value.GetProperty("result");
 
             Assert.True(ContainsNodeNamed(result, "incrementButton"));
+
+            // M4 verify gate: a real mutation round-trip over the pipe - set counterText.Text
+            // via setProp, read it back via getProps.
+            var snapshotId = result.GetProperty("snapshotId").GetInt64();
+            var counterTextId = FindNodeIdByName(result, "counterText")
+                ?? throw new InvalidOperationException("counterText not found in the tree response.");
+            var nodeRef = new { snapshotId, nodeId = counterTextId };
+
+            var set = await CallAsync(client, "setProp", new
+            {
+                @ref = nodeRef,
+                owner = "TextBlock",
+                name = "Text",
+                value = new { kind = "string", text = "live-e2e" },
+            }, 3);
+            Assert.Equal(
+                "live-e2e",
+                set!.Value.GetProperty("result").GetProperty("effectiveValue").GetProperty("text").GetString());
+
+            var props = await CallAsync(client, "getProps", new { @ref = nodeRef, filter = "Text" }, 4);
+            var textRow = props!.Value.GetProperty("result").GetProperty("properties").EnumerateArray()
+                .Single(row => row.GetProperty("name").GetString() == "Text"
+                               && row.GetProperty("ownerType").GetString() == "TextBlock");
+            Assert.Equal("live-e2e", textRow.GetProperty("value").GetProperty("text").GetString());
+            Assert.Equal("LocalValue", textRow.GetProperty("priority").GetString());
         }
         finally
         {
@@ -110,6 +135,41 @@ public class LiveAttachTests : IDisposable
             JsonSerializer.SerializeToUtf8Bytes(request, InspectorJson.Options));
         var frame = await new FrameReader(stream, () => 4 * 1024 * 1024).ReadFrameAsync();
         return frame is null ? null : JsonSerializer.Deserialize<JsonElement>(frame);
+    }
+
+    /// <summary>Finds the nodeId of the first tree node whose name matches, walking the JSON.</summary>
+    private static int? FindNodeIdByName(JsonElement node, string name)
+    {
+        if (node.ValueKind == JsonValueKind.Object)
+        {
+            if (node.TryGetProperty("name", out var nameProp) &&
+                nameProp.ValueKind == JsonValueKind.String &&
+                nameProp.GetString() == name &&
+                node.TryGetProperty("nodeId", out var idProp))
+            {
+                return idProp.GetInt32();
+            }
+
+            foreach (var property in node.EnumerateObject())
+            {
+                if (FindNodeIdByName(property.Value, name) is { } found)
+                {
+                    return found;
+                }
+            }
+        }
+        else if (node.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in node.EnumerateArray())
+            {
+                if (FindNodeIdByName(item, name) is { } found)
+                {
+                    return found;
+                }
+            }
+        }
+
+        return null;
     }
 
     private static bool ContainsNodeNamed(JsonElement node, string name)
