@@ -14,7 +14,7 @@ public class PopupRegistryTests
     {
         using var registry = new PopupRegistry();
 
-        var (expectedTopLevel, opened) = await HeadlessFixture.Dispatch(() =>
+        var matched = await HeadlessFixture.Dispatch(() =>
         {
             var target = new Button();
             var popup = new Popup { PlacementTarget = target, Child = new Border() };
@@ -24,15 +24,12 @@ public class PopupRegistryTests
             popup.IsOpen = true;
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
-            var topLevel = TopLevel.GetTopLevel(popup.Child);
-            var stillOpen = popup.IsOpen;
-            return (topLevel, stillOpen);
+            var expectedTopLevel = TopLevel.GetTopLevel(popup.Child);
+            var topLevels = registry.OpenPopupTopLevels();
+            return topLevels.Count == 1 && ReferenceEquals(topLevels[0], expectedTopLevel);
         });
 
-        Assert.True(opened);
-        var topLevels = registry.OpenPopupTopLevels();
-        var topLevel = Assert.Single(topLevels);
-        Assert.Same(expectedTopLevel, topLevel);
+        Assert.True(matched);
     }
 
     [Fact]
@@ -40,7 +37,7 @@ public class PopupRegistryTests
     {
         using var registry = new PopupRegistry();
 
-        await HeadlessFixture.Dispatch(() =>
+        var emptyAfterClose = await HeadlessFixture.Dispatch(() =>
         {
             var target = new Button();
             var popup = new Popup { PlacementTarget = target, Child = new Border() };
@@ -51,10 +48,11 @@ public class PopupRegistryTests
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             popup.IsOpen = false;
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-            return true;
+
+            return registry.OpenPopupTopLevels().Count == 0;
         });
 
-        Assert.Empty(registry.OpenPopupTopLevels());
+        Assert.True(emptyAfterClose);
     }
 
     [Fact]
@@ -74,11 +72,15 @@ public class PopupRegistryTests
         });
 
         using var registry = new PopupRegistry();
-        registry.Seed(new[] { root });
 
-        var topLevels = registry.OpenPopupTopLevels();
-        var topLevel = Assert.Single(topLevels);
-        Assert.Same(expectedTopLevel, topLevel);
+        var matched = await HeadlessFixture.Dispatch(() =>
+        {
+            registry.Seed(new[] { root });
+            var topLevels = registry.OpenPopupTopLevels();
+            return topLevels.Count == 1 && ReferenceEquals(topLevels[0], expectedTopLevel);
+        });
+
+        Assert.True(matched);
     }
 
     [Fact]
@@ -87,7 +89,7 @@ public class PopupRegistryTests
         var registry = new PopupRegistry();
         registry.Dispose();
 
-        await HeadlessFixture.Dispatch(() =>
+        var empty = await HeadlessFixture.Dispatch(() =>
         {
             var target = new Button();
             var popup = new Popup { PlacementTarget = target, Child = new Border() };
@@ -96,9 +98,10 @@ public class PopupRegistryTests
 
             popup.IsOpen = true;
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-            return true;
+
+            return registry.OpenPopupTopLevels().Count == 0;
         });
 
-        Assert.Empty(registry.OpenPopupTopLevels());
+        Assert.True(empty);
     }
 }
