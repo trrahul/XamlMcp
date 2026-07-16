@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using AvaloniaAiInspector.Agent.Nodes;
 using AvaloniaAiInspector.Agent.Values;
@@ -10,6 +11,44 @@ namespace AvaloniaAiInspector.Tests.Values;
 
 public class PropertyServiceTests
 {
+    // A direct AvaloniaProperty whose getter throws - regression coverage for BuildRow's
+    // node.GetValue(property) call, which (unlike GetPriority's GetDiagnostic call two lines
+    // below it) used to be unguarded.
+    private sealed class ThrowingGetterControl : Button
+    {
+        public static readonly DirectProperty<ThrowingGetterControl, string> BoomProperty =
+            AvaloniaProperty.RegisterDirect<ThrowingGetterControl, string>(
+                "Boom", static _ => throw new InvalidOperationException("boom"));
+    }
+
+    [Fact]
+    public async Task GetProps_When_A_Property_Getter_Throws_Should_Degrade_That_Row_Not_Abort_The_Read()
+    {
+        var registry = new NodeRegistry();
+        var service = new PropertyService(registry);
+
+        var result = await HeadlessFixture.Dispatch(() =>
+        {
+            var control = new ThrowingGetterControl { Content = "Click" };
+            var window = new Window { Content = control };
+            window.Show();
+
+            var snapshotId = registry.BeginSnapshot();
+            var nodeId = registry.Record(control);
+
+            var props = service.GetProps(new PropsRequest { Ref = new NodeRef(snapshotId, nodeId) });
+            window.Close();
+            return props;
+        });
+
+        var boom = Assert.Single(result.Properties, p => p.Name == "Boom");
+        Assert.Contains(nameof(InvalidOperationException), boom.Value.Summary);
+
+        var content = Assert.Single(
+            result.Properties, p => p.OwnerType == nameof(ContentControl) && p.Name == "Content");
+        Assert.Equal("Click", content.Value.Text);
+    }
+
     [Fact]
     public async Task GetProps_On_A_Button_Should_Report_Content_And_The_Attached_Grid_Row()
     {
