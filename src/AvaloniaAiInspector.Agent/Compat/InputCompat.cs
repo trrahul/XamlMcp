@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -37,7 +38,10 @@ public enum RawKeyKind
 /// <summary>
 /// Resolves the raw-input Tier-S surface (design §8.3 mechanism B). Everything here is public
 /// in Avalonia's lib/ assemblies but hidden in ref/ ([PrivateApi] types, *Impl interfaces), so
-/// access goes through cached reflection; version forks are noted per member.
+/// access goes through reflection resolved once at probe time; version forks are noted per
+/// member. Callers own timestamp semantics: pass real, monotonic timestamps — MouseDevice
+/// accumulates click counts from device-local position/time state, so constant timestamps turn
+/// independent clicks into double/triple-clicks.
 /// </summary>
 internal static class InputCompat
 {
@@ -52,6 +56,8 @@ internal static class InputCompat
 
             // 12.x: the root moved to the internal PresentationSource, reachable only through
             // the internal TopLevel.InputRoot property (the one true-internal reflection read).
+            // It returns the TopLevel's single cached _source field, so the instance is stable
+            // per window - the per-root device cache below relies on that.
             var property = typeof(TopLevel).GetProperty(
                     "InputRoot", BindingFlags.NonPublic | BindingFlags.Instance)
                 ?? throw new MissingMemberException(
@@ -65,15 +71,26 @@ internal static class InputCompat
         => CompatMember<Func<IInputRoot, RawPointerKind, Point, RawInputModifiers, ulong, RawInputEventArgs>>
             .Probe("rawPointerEvent", () =>
             {
-                // [PrivateApi] MouseDevice (ctor ref-internal, lib-public on both 11.x and 12.x):
-                // construct a dedicated synthetic device, as platform window impls do - pointer
-                // state is per-device, so this keeps synthetic input from fighting the real mouse.
-                var device = InvokeBestConstructor(typeof(MouseDevice));
+                // [PrivateApi] RawPointerEventArgs + MouseDevice (ctors ref-internal, lib-public
+                // on both 11.x and 12.x, same signatures): constructor and name mapping resolve
+                // here at probe time, so drift in a future line clears the capability flag
+                // instead of throwing on first dispatch.
+                var eventPlan = ConstructorPlan.Resolve(typeof(RawPointerEventArgs),
+                    typeof(MouseDevice), typeof(ulong), typeof(IInputRoot),
+                    typeof(RawPointerEventType), typeof(Point), typeof(RawInputModifiers));
+                var devicePlan = ConstructorPlan.Resolve(typeof(MouseDevice));
+                var eventTypes = MapKinds<RawPointerKind>(typeof(RawPointerEventType));
+
+                // Platform impls own one MouseDevice per window (HeadlessWindowImpl, X11Window,
+                // ...); mirror that per input root so device-local click-count/capture state
+                // cannot leak across windows. Never dispose these devices - a disposed
+                // MouseDevice silently swallows every subsequent ProcessRawEvent.
+                var devices = new ConditionalWeakTable<IInputRoot, object>();
                 return (root, kind, position, modifiers, timestamp) =>
                 {
-                    var eventType = Enum.Parse(typeof(RawPointerEventType), kind.ToString());
-                    return (RawInputEventArgs)InvokeBestConstructor(
-                        typeof(RawPointerEventArgs), device, timestamp, root, eventType, position, modifiers);
+                    var device = devices.GetValue(root, _ => devicePlan.Invoke());
+                    return (RawInputEventArgs)eventPlan.Invoke(
+                        device, timestamp, root, eventTypes[kind], position, modifiers);
                 };
             });
 
@@ -82,21 +99,31 @@ internal static class InputCompat
         => CompatMember<Func<IInputRoot, RawKeyKind, Key, RawInputModifiers, PhysicalKey, string?, ulong, RawInputEventArgs>>
             .Probe("rawKeyEvent", () =>
             {
+                // [PrivateApi] RawKeyEventArgs ctor drift: 11.x has three overloads (widest puts
+                // KeyDeviceType before keySymbol), 12.x collapses to one with a trailing optional
+                // KeyDeviceType - absorbed by the by-type slot mapping, validated at probe time.
+                var eventPlan = ConstructorPlan.Resolve(typeof(RawKeyEventArgs),
+                    typeof(IKeyboardDevice), typeof(ulong), typeof(IInputRoot),
+                    typeof(RawKeyEventType), typeof(Key), typeof(RawInputModifiers),
+                    typeof(PhysicalKey), typeof(string));
+                var eventTypes = MapKinds<RawKeyKind>(typeof(RawKeyEventType));
                 var keyboard = ResolveKeyboardDeviceAccessor();
+
                 return (root, kind, key, modifiers, physicalKey, keySymbol, timestamp) =>
-                {
-                    var eventType = Enum.Parse(typeof(RawKeyEventType), kind.ToString());
-                    return (RawInputEventArgs)InvokeBestConstructor(
-                        typeof(RawKeyEventArgs), keyboard(), timestamp, root, eventType, key, modifiers, physicalKey, keySymbol);
-                };
+                    (RawInputEventArgs)eventPlan.Invoke(
+                        keyboard(), timestamp, root, eventTypes[kind], key, modifiers, physicalKey, keySymbol);
             });
 
     public static CompatMember<Func<IInputRoot, string, ulong, RawInputEventArgs>> ResolveTextEventFactory()
         => CompatMember<Func<IInputRoot, string, ulong, RawInputEventArgs>>.Probe("rawTextEvent", () =>
         {
+            // [PrivateApi] RawTextInputEventArgs: single ctor, identical on 11.x and 12.x.
+            var eventPlan = ConstructorPlan.Resolve(typeof(RawTextInputEventArgs),
+                typeof(IKeyboardDevice), typeof(ulong), typeof(IInputRoot), typeof(string));
             var keyboard = ResolveKeyboardDeviceAccessor();
-            return (root, text, timestamp) => (RawInputEventArgs)InvokeBestConstructor(
-                typeof(RawTextInputEventArgs), keyboard(), timestamp, root, text);
+
+            return (root, text, timestamp) =>
+                (RawInputEventArgs)eventPlan.Invoke(keyboard(), timestamp, root, text);
         });
 
     public static CompatMember<Action<TopLevel, RawInputEventArgs>> ResolveSendRawInput()
@@ -107,17 +134,16 @@ internal static class InputCompat
             var platformImplProperty = typeof(TopLevel).GetProperty("PlatformImpl")
                 ?? throw new MissingMemberException("TopLevel.PlatformImpl not found.");
             // ITopLevelImpl members are ref-hidden (*Impl interface); public in lib/.
-            var inputProperty = platformImplProperty.PropertyType.GetProperty("Input")
-                ?? throw new MissingMemberException($"{platformImplProperty.PropertyType.Name}.Input not found.");
+            var inputProperty = CompatReflection.RequireProperty(platformImplProperty.PropertyType, "Input");
 
             return (topLevel, rawEvent) =>
             {
                 var impl = platformImplProperty.GetValue(topLevel)
                     ?? throw new InvalidOperationException("TopLevel has no PlatformImpl - window closed?");
-                if (inputProperty.GetValue(impl) is Action<RawInputEventArgs> handler)
-                {
-                    handler(rawEvent);
-                }
+                var handler = inputProperty.GetValue(impl) as Action<RawInputEventArgs>
+                    ?? throw new InvalidOperationException(
+                        $"{impl.GetType().Name}.Input has no handler - window not initialized or already closed.");
+                handler(rawEvent);
             };
         });
 
@@ -132,8 +158,7 @@ internal static class InputCompat
     /// </summary>
     private static Func<IKeyboardDevice> ResolveKeyboardDeviceAccessor()
     {
-        var currentProperty = typeof(AvaloniaLocator).GetProperty("Current")
-            ?? throw new MissingMemberException("AvaloniaLocator.Current not found.");
+        var currentProperty = CompatReflection.RequireProperty(typeof(AvaloniaLocator), "Current");
         var getService = currentProperty.PropertyType.GetMethod("GetService", new[] { typeof(Type) })
             ?? throw new MissingMemberException($"{currentProperty.PropertyType.Name}.GetService not found.");
 
@@ -148,68 +173,19 @@ internal static class InputCompat
     }
 
     /// <summary>
-    /// Invokes the constructor of <paramref name="type"/> that consumes all canonical args
-    /// (matched by assignability, in order) and fills remaining parameters from defaults.
-    /// Absorbs signature drift between Avalonia lines (added optional params, reordering).
+    /// Maps every <typeparamref name="TKind"/> member to the same-named member of
+    /// <paramref name="avaloniaEnum"/>, all at resolution time - a renamed member in a future
+    /// Avalonia line fails the probe (flag + reason) instead of throwing on first dispatch.
     /// </summary>
-    private static object InvokeBestConstructor(Type type, params object?[] canonicalArgs)
+    private static Dictionary<TKind, object> MapKinds<TKind>(Type avaloniaEnum)
+        where TKind : struct, Enum
     {
-        var failures = new List<string>();
-        foreach (var ctor in type.GetConstructors().OrderBy(c => c.GetParameters().Length))
+        var map = new Dictionary<TKind, object>();
+        foreach (var kind in Enum.GetValues<TKind>())
         {
-            if (TryMapArguments(ctor, canonicalArgs, out var mapped))
-            {
-                return ctor.Invoke(mapped);
-            }
-
-            failures.Add(ctor.ToString() ?? type.Name);
+            map[kind] = Enum.Parse(avaloniaEnum, kind.ToString());
         }
 
-        throw new MissingMethodException(
-            $"No constructor of {type.Name} matches ({string.Join(", ", canonicalArgs.Select(a => a?.GetType().Name ?? "null"))}). " +
-            $"Tried: {string.Join(" | ", failures)}");
-    }
-
-    private static bool TryMapArguments(ConstructorInfo ctor, object?[] canonicalArgs, out object?[] mapped)
-    {
-        var parameters = ctor.GetParameters();
-        mapped = new object?[parameters.Length];
-        var used = new bool[canonicalArgs.Length];
-
-        for (var p = 0; p < parameters.Length; p++)
-        {
-            var matched = false;
-            for (var a = 0; a < canonicalArgs.Length; a++)
-            {
-                if (used[a])
-                {
-                    continue;
-                }
-
-                var arg = canonicalArgs[a];
-                var fits = arg is null
-                    ? !parameters[p].ParameterType.IsValueType
-                    : parameters[p].ParameterType.IsInstanceOfType(arg);
-                if (fits)
-                {
-                    mapped[p] = arg;
-                    used[a] = true;
-                    matched = true;
-                    break;
-                }
-            }
-
-            if (!matched)
-            {
-                if (!parameters[p].HasDefaultValue)
-                {
-                    return false;
-                }
-
-                mapped[p] = parameters[p].DefaultValue;
-            }
-        }
-
-        return Array.TrueForAll(used, u => u);
+        return map;
     }
 }

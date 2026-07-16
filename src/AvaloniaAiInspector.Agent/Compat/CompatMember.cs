@@ -1,12 +1,25 @@
 namespace AvaloniaAiInspector.Agent.Compat;
 
+/// <summary>Non-generic view of a shim member, for capability aggregation.</summary>
+public interface ICompatMember
+{
+    /// <summary>Diagnostic name of the member (stable, used in capability reports).</summary>
+    string Name { get; }
+
+    /// <summary>True when the delegate resolved against the loaded Avalonia.</summary>
+    bool IsResolved { get; }
+
+    /// <summary>Why resolution failed; null when resolved.</summary>
+    string? FailureReason { get; }
+}
+
 /// <summary>
 /// One Tier-S shim member (design §3.1/§5.3): either a resolved delegate or a failure reason.
 /// Resolution never throws — failures become capability flags; only calling an unresolved
 /// member's <see cref="Require"/> throws.
 /// </summary>
 /// <typeparam name="T">The delegate type of the shim member.</typeparam>
-public sealed class CompatMember<T> where T : class
+public sealed class CompatMember<T> : ICompatMember where T : class
 {
     private readonly T? _value;
 
@@ -35,7 +48,11 @@ public sealed class CompatMember<T> where T : class
             $"Compat member '{Name}' is unavailable on this Avalonia version: {FailureReason}");
 
     /// <summary>Creates a resolved member.</summary>
-    public static CompatMember<T> Resolved(string name, T value) => new(name, value, null);
+    public static CompatMember<T> Resolved(string name, T value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return new(name, value, null);
+    }
 
     /// <summary>Creates a failed member with a human-readable reason.</summary>
     public static CompatMember<T> Failed(string name, string reason) => new(name, null, reason);

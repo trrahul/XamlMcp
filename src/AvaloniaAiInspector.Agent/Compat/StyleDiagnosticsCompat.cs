@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Reflection;
 using Avalonia;
 using Avalonia.Styling;
 
@@ -36,15 +35,15 @@ internal static class StyleDiagnosticsCompat
                 ?? throw new MissingMemberException($"{getDiagnostic.ReturnType.Name}.AppliedFrames not found.");
 
             var frameContract = typeof(Avalonia.Diagnostics.IValueFrameDiagnostic);
-            var frameSource = RequireProperty(frameContract, "Source");
-            var frameType = RequireProperty(frameContract, "Type");
-            var frameIsActive = RequireProperty(frameContract, "IsActive");
-            var framePriority = RequireProperty(frameContract, "Priority");
-            var frameValues = RequireProperty(frameContract, "Values");
+            var frameSource = CompatReflection.RequireProperty(frameContract, "Source");
+            var frameType = CompatReflection.RequireProperty(frameContract, "Type");
+            var frameIsActive = CompatReflection.RequireProperty(frameContract, "IsActive");
+            var framePriority = CompatReflection.RequireProperty(frameContract, "Priority");
+            var frameValues = CompatReflection.RequireProperty(frameContract, "Values");
 
             var entryContract = typeof(Avalonia.Diagnostics.ValueEntryDiagnostic);
-            var entryProperty = RequireProperty(entryContract, "Property");
-            var entryValue = RequireProperty(entryContract, "Value");
+            var entryProperty = CompatReflection.RequireProperty(entryContract, "Property");
+            var entryValue = CompatReflection.RequireProperty(entryContract, "Value");
 
             return avaloniaObject =>
             {
@@ -59,7 +58,7 @@ internal static class StyleDiagnosticsCompat
                     {
                         var property = (AvaloniaProperty?)entryProperty.GetValue(entry);
                         setters.Add(new StyleSetterInfo(
-                            property?.Name ?? "?", entryValue.GetValue(entry)?.ToString()));
+                            property?.Name ?? "?", SafeValueText(entryValue.GetValue(entry))));
                     }
 
                     result.Add(new StyleFrameInfo(
@@ -82,7 +81,21 @@ internal static class StyleDiagnosticsCompat
         _ => null,
     };
 
-    private static PropertyInfo RequireProperty(Type type, string name)
-        => type.GetProperty(name)
-           ?? throw new MissingMemberException($"{type.Name}.{name} not found.");
+    /// <summary>Setter values are app-defined objects; a throwing ToString must not abort the read.</summary>
+    private static string? SafeValueText(object? value)
+    {
+        if (value is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return value.ToString();
+        }
+        catch (Exception ex)
+        {
+            return $"<{ex.GetType().Name} in ToString()>";
+        }
+    }
 }

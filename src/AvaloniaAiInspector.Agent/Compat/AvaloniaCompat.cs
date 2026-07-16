@@ -8,10 +8,15 @@ namespace AvaloniaAiInspector.Agent.Compat;
 /// <summary>
 /// The Compat shim layer (design §5.3): resolves every Tier-S member once against the
 /// <b>loaded</b> Avalonia version and exposes the outcome as delegates + capability flags.
-/// Created once per attach.
+/// Created once per attach. Every resolved delegate touches live UI state and must be
+/// invoked on the Avalonia UI thread (M3's serialized dispatcher owns that guarantee);
+/// resolution itself is thread-agnostic.
 /// </summary>
 public sealed class AvaloniaCompat
 {
+    private readonly ICompatMember[] _inputMembers;
+    private readonly ICompatMember[] _allMembers;
+
     private AvaloniaCompat(Version avaloniaVersion)
     {
         AvaloniaVersion = avaloniaVersion;
@@ -21,6 +26,16 @@ public sealed class AvaloniaCompat
         CreateTextEvent = InputCompat.ResolveTextEventFactory();
         SendRawInput = InputCompat.ResolveSendRawInput();
         GetAppliedStyleFrames = StyleDiagnosticsCompat.ResolveGetAppliedStyleFrames();
+
+        _inputMembers = new ICompatMember[]
+        {
+            GetInputRoot, CreatePointerEvent, CreateKeyEvent, CreateTextEvent, SendRawInput,
+        };
+        _allMembers = new ICompatMember[]
+        {
+            GetInputRoot, CreatePointerEvent, CreateKeyEvent, CreateTextEvent, SendRawInput,
+            GetAppliedStyleFrames,
+        };
     }
 
     /// <summary>Assembly version of the Avalonia.Base actually loaded in this process.</summary>
@@ -47,10 +62,12 @@ public sealed class AvaloniaCompat
     /// <summary>Flag snapshot for the GetCapabilities RPC (M3).</summary>
     public CompatCapabilities Capabilities => new(
         AvaloniaVersion.ToString(),
-        RawInput: GetInputRoot.IsResolved && CreatePointerEvent.IsResolved && CreateKeyEvent.IsResolved
-                  && CreateTextEvent.IsResolved && SendRawInput.IsResolved,
+        RawInput: _inputMembers.All(m => m.IsResolved),
         StyleDiagnostics: GetAppliedStyleFrames.IsResolved,
-        Failures: FailureReasons());
+        Failures: _allMembers
+            .Where(m => !m.IsResolved)
+            .Select(m => $"{m.Name}: {m.FailureReason}")
+            .ToList());
 
     /// <summary>Probes the loaded Avalonia and resolves all shim members.</summary>
     public static AvaloniaCompat Create()
@@ -58,25 +75,5 @@ public sealed class AvaloniaCompat
         var version = typeof(AvaloniaObject).Assembly.GetName().Version
             ?? throw new InvalidOperationException("Loaded Avalonia.Base has no assembly version.");
         return new AvaloniaCompat(version);
-    }
-
-    private IReadOnlyList<string> FailureReasons()
-    {
-        var failures = new List<string>();
-        Collect(GetInputRoot.Name, GetInputRoot.IsResolved, GetInputRoot.FailureReason);
-        Collect(CreatePointerEvent.Name, CreatePointerEvent.IsResolved, CreatePointerEvent.FailureReason);
-        Collect(CreateKeyEvent.Name, CreateKeyEvent.IsResolved, CreateKeyEvent.FailureReason);
-        Collect(CreateTextEvent.Name, CreateTextEvent.IsResolved, CreateTextEvent.FailureReason);
-        Collect(SendRawInput.Name, SendRawInput.IsResolved, SendRawInput.FailureReason);
-        Collect(GetAppliedStyleFrames.Name, GetAppliedStyleFrames.IsResolved, GetAppliedStyleFrames.FailureReason);
-        return failures;
-
-        void Collect(string name, bool resolved, string? reason)
-        {
-            if (!resolved)
-            {
-                failures.Add($"{name}: {reason}");
-            }
-        }
     }
 }
