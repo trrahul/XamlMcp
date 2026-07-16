@@ -33,13 +33,12 @@ public class AncestorsTests
         var ancestors = await HeadlessFixture.Dispatch(
             () => service.GetAncestors(new NodeRef(tree.SnapshotId, buttonNode!.NodeId)));
 
-        // Not asserting the exact last entry: on the 12.x line every TopLevel is nested inside
-        // an internal Avalonia.Controls.TopLevelHost ("serves as the visual root for
-        // PresentationSource"), so the true GetVisualParent root sits one node above the
-        // Window itself there, but not on 11.x. The Window is present in the chain either way.
-        Assert.True(ancestors.Ancestors.Count >= 2);
+        // The exact tail is [panel, ...Window-template internals..., Window] on both lines: the
+        // walk stops at the TopLevel boundary, so the 12.x-only internal TopLevelHost wrapper
+        // above the Window never appears here.
+        Assert.NotEmpty(ancestors.Ancestors);
         Assert.Equal("panel", ancestors.Ancestors[0].Name);
-        Assert.Contains(ancestors.Ancestors, a => a.Type == nameof(Window));
+        Assert.Equal(nameof(Window), ancestors.Ancestors[^1].Type);
     }
 
     [Fact]
@@ -126,18 +125,10 @@ public class AncestorsTests
         var ancestors = await HeadlessFixture.Dispatch(
             () => service.GetAncestors(new NodeRef(tree.SnapshotId, windowNode.NodeId)));
 
-        // 11.x: Window.GetVisualParent() is null - the chain is empty. 12.x: Window is nested
-        // inside an internal Avalonia.Controls.TopLevelHost that itself has no further visual
-        // parent, so the chain is exactly that one wrapper. Either way it must terminate rather
-        // than loop or throw.
-        if (HeadlessFixture.LoadedAvaloniaVersion.Major >= 12)
-        {
-            Assert.Single(ancestors.Ancestors);
-        }
-        else
-        {
-            Assert.Empty(ancestors.Ancestors);
-        }
+        // The ref node is itself the TopLevel/Window, so the walk stops immediately: empty on
+        // both lines. On 12.x this also means the internal TopLevelHost wrapper above the
+        // Window never leaks into the chain.
+        Assert.Empty(ancestors.Ancestors);
     }
 
     [Fact]

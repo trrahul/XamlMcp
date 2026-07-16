@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.VisualTree;
 using AvaloniaAiInspector.Protocol;
 
@@ -34,12 +35,18 @@ public sealed partial class TreeService
 
         var ancestors = new List<TreeNodeDto>();
 
-        if (node is Visual visual)
+        for (var current = node as Visual; current is not null; )
         {
-            for (var parent = visual.GetVisualParent(); parent is not null; parent = parent.GetVisualParent())
-            {
-                ancestors.Add(BuildFlatDto(parent));
-            }
+            // The TopLevel is the root the rest of the system uses (§8.1); on 12.x an internal
+            // TopLevelHost wraps it (a Tier-S-only surface), so the walk must stop at the
+            // TopLevel itself rather than past it, on both lines.
+            if (current is TopLevel) break;
+
+            var parent = current.GetVisualParent();
+            if (parent is null) break;
+
+            ancestors.Add(BuildFlatDto(parent));
+            current = parent;
         }
 
         return new AncestorsResult(nodes.CurrentSnapshotId, ancestors);
