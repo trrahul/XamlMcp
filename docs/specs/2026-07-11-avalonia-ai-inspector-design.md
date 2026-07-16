@@ -157,6 +157,13 @@ official `ModelContextProtocol` SDK. Each MCP tool is a thin translation onto a 
 call, plus `list-apps`/`attach` which operate on discovery files. Holds the currently attached app
 handle for the session.
 
+One translation is **not** thin and is called out explicitly: the SDK's fallback for unrecognized
+result types JSON-serializes them into a `TextContentBlock` — a screenshot returned as raw bytes
+would reach the AI client as base64 *text*, not an image. The `screenshot` tool therefore returns
+`ImageContentBlock` (`png`, `image/png`) plus a small text block with metadata (node, pixel size,
+DPI, `renderChanged`-style caveats); `open-asset` does the same for image assets and falls back
+to text/base64 blocks for other content types.
+
 ### 5.5 `samples/SampleApp`
 A tiny Avalonia app wired with `.AttachAiInspector()` for manual and end-to-end testing.
 
@@ -244,9 +251,17 @@ a set-prop experiment permanently pins a local value over the app's styles.
 Each capability is tagged with its API tier from §3.1.
 
 ### 8.1 Tree walking and search — Tier P
-Visual tree via `Visual.GetVisualChildren()`; logical tree via `ILogical.LogicalChildren`. Roots are
-the `TopLevel`s from the app lifetime. Each node reports type, `Name`/`x:Name`, and a small set of
-identifying properties; children are lazily expandable via `rootRef`/`depth`.
+Visual tree via `Visual.GetVisualChildren()`; logical tree via `ILogical.LogicalChildren`. Roots
+are the `TopLevel`s from the app lifetime **plus the open entries of the popup registry (§8.5)** —
+without the registry, `PopupRoot`s and overlay-hosted popups are invisible to tree walking. Each
+node reports type, `Name`/`x:Name`, and a small set of identifying properties; children are lazily
+expandable via `rootRef`/`depth`.
+
+**Bounded responses:** `tree` takes `maxNodes` (default 500) alongside `depth`; when the cap
+truncates, the response carries `truncated: true` and per-node `childCount` so the assistant can
+descend selectively via `rootRef`. `search` takes `maxResults` (default 50) + `offset`, and always
+returns `totalMatches`. Wide trees degrade into paging — they never hit the transport's
+`too-large` wall.
 
 `search` implements its own matching over the walked tree for a defined query subset — type
 (exact/substring), `Name`, style classes, pseudo-classes, and text content — because Avalonia's
@@ -294,11 +309,17 @@ The headless raw-event technique is **not** directly compilable (raw event args 
   interfaces (`IInvokeProvider`, `IToggleProvider`, `IValueProvider`, `IRangeValueProvider`,
   `ISelectionItemProvider`, `IScrollProvider`, …). This *defines* `InvokeAction`: resolve the
   node's peer, enumerate supported patterns, invoke the requested one. One additional pattern,
-  **`command`**, fulfils the §1 "command invocation" capability directly: read the node's public
-  `Command`/`CommandParameter` properties (`Button`, `MenuItem`, and any `ICommandSource`-shaped
-  control), check `ICommand.CanExecute`, and `Execute` — returning a typed `cannot-execute` error
-  when `CanExecute` is false rather than silently skipping. `props`/`GetCapabilities` report each
-  node's supported patterns, including whether `command` is bound.
+  **`command`**, fulfils the §1 "command invocation" capability. Avalonia has no public common
+  `ICommandSource` interface, and name-based reflection could pick an unrelated `Command` member —
+  so command identity is explicit: a command slot is
+  `{ ownerType, commandProperty, parameterProperty? }`, discovered by enumerating the node's
+  registered `AvaloniaProperty`s whose `PropertyType` is assignable to `ICommand` (pairing
+  `FooCommand`/`FooCommandParameter` by convention where present). `props` lists each node's
+  command slots; the `action` request selects one (defaulting to the single slot when
+  unambiguous, `ambiguous-command` typed error otherwise), checks `ICommand.CanExecute`, then
+  `Execute`s — returning a typed `cannot-execute` error when `CanExecute` is false rather than
+  silently skipping. `props`/`GetCapabilities` report each node's supported patterns, including
+  its command slots.
 
 `input` results state which mechanism executed, so the assistant can interpret fidelity.
 
@@ -348,21 +369,26 @@ in-process on the UI thread where it is nearly free.
   `snapshotId`** under the §6 rules — one round-trip gives both "what changed" and "current state
   with usable node ids".
 
-**Transient top-level discovery.** The desktop lifetime exposes `Windows` only — popups live in
-`PopupRoot`s (separate top-levels) or in the host window's `OverlayLayer`, and instance events
-like `TopLevel.Opened` can't be subscribed on objects we haven't seen yet. Discovery therefore
-uses Avalonia's **class-level property-changed observables**, which are public (Tier P) and cover
-*all* instances with no prior discovery:
+**Transient top-level discovery — the popup registry.** The desktop lifetime exposes `Windows`
+only: `PopupRoot`s are separate top-levels it never lists, and overlay-hosted popups sit in the
+**internal** `PopupOverlayLayer` (distinct from the public `OverlayLayer`), so neither endpoint
+enumeration of window children nor lifetime walking can find them. The agent instead maintains a
+**weak popup registry** for its whole lifetime, driven by a class-level observable (public,
+Tier P, covers all instances with no prior discovery):
 
-- `Popup.IsOpenProperty.Changed` — fires for every popup open/close app-wide, including
-  flyouts, tooltips, and context menus (all `Popup`-backed), and regardless of whether the popup
-  materializes as a `PopupRoot` or an overlay host.
-- `WindowBase.IsVisibleProperty.Changed` — catches windows shown and hidden within the window.
-- Endpoint enumeration of `lifetime.Windows` and each window's `OverlayLayer` children covers
-  whatever survives the settle window.
+- On attach, seed the registry by scanning the known windows' visual trees for `Popup`s with
+  `IsOpen == true`.
+- Subscribe once to `Popup.IsOpenProperty.Changed` (fires for every popup app-wide — flyouts,
+  tooltips, context menus are all `Popup`-backed, whether they materialize as a `PopupRoot` or an
+  overlay host). On open, record weak references to the `Popup`, its public `Popup.Child`, and
+  `TopLevel.GetTopLevel(child)` (the `PopupRoot`, or the host window for overlay popups). On
+  close, mark the entry closed; dead weak references are pruned lazily.
+- `WindowBase.IsVisibleProperty.Changed` covers windows shown/hidden without lifetime changes.
 
-Subscriptions are taken just before dispatch and disposed after the second fingerprint, so a
-popup that opens *and closes* inside the settle window is still reported (opened + closed).
+The registry is not observation-only: **`tree`, `search`, `input`, `screenshot`, and §8.5 all use
+it** — open popups appear as additional roots in `tree` (§8.1), are hit-testable and capturable,
+and their opening/closing during a settle window is reported (opened + closed) even when both
+happen inside the window.
 A standalone `observe(durationMs)` tool for non-interaction changes (timers, async loads) is a
 natural later addition on the same machinery; event push over the pipe remains the deferred
 v2 (§4).

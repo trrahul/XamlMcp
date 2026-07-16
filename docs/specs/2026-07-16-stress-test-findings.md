@@ -1,7 +1,10 @@
 # Design stress-test findings — verified API facts and required amendments
 
 **Date:** 2026-07-16
-**Applies to:** [2026-07-11-avalonia-ai-inspector-design.md](2026-07-11-avalonia-ai-inspector-design.md)
+**Status:** **Historical audit — superseded.** All amendments here (and later review rounds) are
+folded into [the design doc](2026-07-11-avalonia-ai-inspector-design.md), which is authoritative
+wherever the two differ (e.g. dispatch-timeout semantics, `action` command slots, the Protocol
+reference in the dependency claim). The *API facts* recorded here remain valid ground truth.
 **Ground truth:** local clones under `_reference/` — `Avalonia-11` (release/11.3.9), `Avalonia` (master, 12.1 line), `mcp-csharp-sdk`. All file references below are to those clones.
 
 ---
