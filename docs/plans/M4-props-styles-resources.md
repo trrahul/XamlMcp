@@ -322,13 +322,53 @@ Wire `"getResources"`; capabilities gains `["resources"] = true`.
 
 ### Task 6: Gates + closeout `[inline]`
 
-- [ ] Full suite green on both legs; `dotnet pack` Agent + Protocol (Release).
-- [ ] Verify gate: extend the live TestHost flow? No — M4's runtime surface is RPC-only; drive
-  a live `getProps`/`setProp` against TestHost by extending `LiveAttachTests` with one
-  assertion: set `counterText.Text` via `setProp` over the pipe and read it back via `getProps`
-  (real end-to-end mutation proof).
-- [ ] `/code-review` + `/codex-review` on `m3..HEAD`; triage in this file.
-- [ ] Roadmap M4 → `done`; tag `m4`.
+- [x] Full suite green on both legs (193/193 after review fixes); `dotnet pack` Agent + Protocol.
+- [x] Verify gate: `LiveAttachTests` extended with a real over-the-pipe mutation — `setProp`
+  on `counterText.Text` then `getProps` read-back asserting value and `LocalValue` priority.
+- [x] `/code-review` (opus whole-branch + per-task reviews) + `/codex-review` on `m3..HEAD`;
+  triage below.
+- [x] Roadmap M4 → `done`; tag `m4`.
+- [x] Extra: root-caused the recurring 12.1.0-leg flake (Avalonia static-init race under
+  parallel xunit collections) — collections serialized in `AssemblyInfo.cs`, verified 3×
+  consecutive green on the formerly flaky leg.
+
+## Review triage (m3..HEAD)
+
+Whole-branch (opus): READY, no Critical/Important; independently confirmed no further
+IBinding-style compile-vs-runtime relocation hazards (`BindingPriority` verified safe on both
+lines). Codex: FAIL — 2 HIGH / 3 MEDIUM / 1 NIT, all fixed in `79c55f3` + `b89432f`:
+
+**Fixed:**
+
+1. **`ValueKind.Null` silently wrote `""` to string properties** (codex HIGH — overturning the
+   whole-branch "by-design" call): `ConvertForSet` now returns null for reference/nullable
+   targets and rejects non-nullable value types with `invalid-query`.
+2. **`getResources` enumeration missed style-owned resources and the `ThemeVariant.Default`
+   fallback** (codex HIGH): hosts now also enumerate `Styles`-owned `Resources` dictionaries
+   and the Default theme dictionary; custom inherited-variant chains remain documented
+   best-effort.
+3. **`SetValue`/`ClearValue` exceptions escaped as internal errors** (codex MEDIUM): mutation
+   failures (post-conversion Avalonia validation, e.g. negative `Width`) now map to typed
+   `invalid-query`.
+4. **Brush encode→convert round-trip was broken** (codex MEDIUM): `ISolidColorBrush` encodes a
+   parseable color hex `Text`; parse-based kinds with no text now fail with a typed message
+   instead of `Parse("")`.
+5. **`Encode` exotic-value gaps** (codex MEDIUM): enumerator `Dispose` and `ICollection.Count`
+   are now guarded like the rest of the codec.
+6. **11.x custom `IBinding` implementors classified `Complex`** (codex NIT): classification also
+   walks implemented-interface FullNames (still name-based — the interface does not exist on
+   12.x; tested via a source-local same-FullName fake, which is exactly what a name-based
+   classifier sees).
+
+**Deferred (whole-branch triage, reasons recorded):** ValueCodec's 13-arm dispatch-table switch
+(cosmetic); StyleService duplicate-Style dedup on the best-effort degradation path;
+ResourceService fixed-vantage resolution (matches `TryFindResource` semantics); merged-dictionary
+key-discovery order (inert while `DefinedIn` is host-level — add a `LATENT` marker if
+per-dictionary attribution is ever scheduled); `SetPropTests` process-wide attached-property
+registration (disclosed; safe under serialized collections); slow-getter reads reporting
+`outcome-indeterminate` (inherent to §4's serialized dispatch, not M4-specific);
+interface-typed brush properties other than `IBrush` falling to `TypeDescriptor` (no real-world
+occurrence).
 
 ## Self-review notes
 
