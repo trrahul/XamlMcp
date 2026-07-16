@@ -1,0 +1,176 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Text.Json;
+using AvaloniaAiInspector.Protocol;
+using AvaloniaAiInspector.Protocol.Framing;
+using Xunit;
+
+namespace AvaloniaAiInspector.Tests.EndToEnd;
+
+/// <summary>
+/// The one true end-to-end check (design §11): a real, separate <c>dotnet TestHost.dll --headless</c>
+/// process attaches via <c>AttachAiInspector</c>, writes its discovery file, and a real named-pipe
+/// client authenticates and walks the tree — no in-process shortcuts anywhere in this path.
+/// </summary>
+public class LiveAttachTests : IDisposable
+{
+    private readonly string _discoveryDir =
+        Path.Combine(Path.GetTempPath(), "aai-live-tests", Path.GetRandomFileName());
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(_discoveryDir, recursive: true);
+        }
+        catch (DirectoryNotFoundException)
+        {
+        }
+    }
+
+    [Fact]
+    public async Task A_Real_Client_Should_Attach_To_TestHost_And_Walk_The_Tree()
+    {
+        Directory.CreateDirectory(_discoveryDir);
+        var testHostDll = LocateTestHostDll();
+
+        var startInfo = new ProcessStartInfo("dotnet", $"\"{testHostDll}\" --headless")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        startInfo.Environment["AVALONIA_AI_INSPECTOR"] = "1";
+        startInfo.Environment["AVALONIA_AI_INSPECTOR_DIR"] = _discoveryDir;
+
+        using var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException("Failed to start the TestHost process.");
+        try
+        {
+            var instance = await PollForDiscoveryAsync(_discoveryDir, process.Id, TimeSpan.FromSeconds(15));
+
+            using var client = new NamedPipeClientStream(
+                ".", instance.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            await client.ConnectAsync(15_000);
+
+            var auth = await CallAsync(client, "authenticate", new { token = instance.Token }, 1);
+            Assert.True(auth!.Value.TryGetProperty("result", out _));
+
+            var tree = await CallAsync(client, "getTree", new { }, 2);
+            var result = tree!.Value.GetProperty("result");
+
+            Assert.True(ContainsNodeNamed(result, "incrementButton"));
+        }
+        finally
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException)
+            {
+                // Already exited.
+            }
+        }
+    }
+
+    private static async Task<DiscoveryInstanceDto> PollForDiscoveryAsync(
+        string discoveryDir, int pid, TimeSpan timeout)
+    {
+        var path = Path.Combine(discoveryDir, $"{pid}.json");
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (File.Exists(path))
+            {
+                try
+                {
+                    var json = await File.ReadAllTextAsync(path);
+                    return JsonSerializer.Deserialize<DiscoveryInstanceDto>(json, InspectorJson.Options)!;
+                }
+                catch (IOException)
+                {
+                    // Writer may still be mid-write; retry.
+                }
+                catch (JsonException)
+                {
+                }
+            }
+
+            await Task.Delay(100);
+        }
+
+        throw new TimeoutException($"Discovery file '{path}' did not appear within {timeout}.");
+    }
+
+    private static async Task<JsonElement?> CallAsync(Stream stream, string method, object? @params, int id)
+    {
+        var request = new { jsonrpc = "2.0", id, method, @params };
+        await new FrameWriter(stream).WriteFrameAsync(
+            JsonSerializer.SerializeToUtf8Bytes(request, InspectorJson.Options));
+        var frame = await new FrameReader(stream, () => 4 * 1024 * 1024).ReadFrameAsync();
+        return frame is null ? null : JsonSerializer.Deserialize<JsonElement>(frame);
+    }
+
+    private static bool ContainsNodeNamed(JsonElement node, string name)
+    {
+        if (node.ValueKind == JsonValueKind.Object)
+        {
+            if (node.TryGetProperty("name", out var nameProp) &&
+                nameProp.ValueKind == JsonValueKind.String &&
+                nameProp.GetString() == name)
+            {
+                return true;
+            }
+
+            foreach (var property in node.EnumerateObject())
+            {
+                if (ContainsNodeNamed(property.Value, name))
+                {
+                    return true;
+                }
+            }
+        }
+        else if (node.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in node.EnumerateArray())
+            {
+                if (ContainsNodeNamed(item, name))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Walks up from <see cref="AppContext.BaseDirectory"/> to the repo root (marked by
+    /// <c>AvaloniaAiInspector.slnx</c>), then down to the TestHost build output. Locating it this
+    /// way (rather than a project reference alone) keeps the path correct across configurations.
+    /// </summary>
+    private static string LocateTestHostDll()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "AvaloniaAiInspector.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        if (directory is null)
+        {
+            throw new InvalidOperationException(
+                "Could not locate the repo root (AvaloniaAiInspector.slnx) above " + AppContext.BaseDirectory);
+        }
+
+#if DEBUG
+        const string configuration = "Debug";
+#else
+        const string configuration = "Release";
+#endif
+
+        return Path.Combine(
+            directory.FullName, "tests", "TestHost", "bin", configuration, "net10.0", "TestHost.dll");
+    }
+}
