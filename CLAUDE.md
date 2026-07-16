@@ -22,7 +22,8 @@ dotnet pack src/AvaloniaAiInspector.Protocol -c Release   # pack one project (mu
 
 Projects: `src/AvaloniaAiInspector.Protocol` (net8.0, zero deps — DTOs, framing, JSON-RPC),
 `src/AvaloniaAiInspector.Agent` (net8.0), `src/AvaloniaAiInspector.Mcp` (net10.0 exe),
-`tests/AvaloniaAiInspector.Tests` (net10.0).
+`tests/AvaloniaAiInspector.Tests` (net10.0), `tests/TestHost` (net10.0 exe — minimal Avalonia
+app for live out-of-process tests; `--headless` switch).
 
 ## Read before working
 

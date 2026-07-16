@@ -496,13 +496,61 @@ pruning is the M8 MCP server's job per §4).
 
 ### Task 10: Gates + closeout `[inline]`
 
-- [ ] Full suite green on both legs: `dotnet test` and `dotnet test -p:AvaloniaTestVersion=12.1.0`.
-- [ ] `dotnet pack src/AvaloniaAiInspector.Agent -c Release` and
-  `dotnet pack src/AvaloniaAiInspector.Protocol -c Release` still succeed.
-- [ ] Verify gate: the Task 9 live test is the end-to-end proof (real process, real pipe, real
-  token, real tree). Re-run it explicitly.
-- [ ] `/code-review` + `/codex-review` on `m2..HEAD`; triage in this file.
-- [ ] Roadmap M3 → `done`; CLAUDE.md project-structure line gains `tests/TestHost`; tag `m3`.
+- [x] Full suite green on both legs (111/111 after review fixes).
+- [x] `dotnet pack` Agent and Protocol (Release) succeed.
+- [x] Verify gate: the Task 9 live test (real process, pipe, token, tree walk) re-run green.
+- [x] `/code-review` (2 finder angles + opus whole-branch review with the per-task Minor ledger)
+  + `/codex-review` on `m2..HEAD`; triage below.
+- [x] Roadmap M3 → `done`; CLAUDE.md project-structure line gains `tests/TestHost`; tag `m3`.
+
+## Review triage (m2..HEAD)
+
+Whole-branch verdict: READY (no Critical/Important). Codex verdict FAIL (3 HIGH / 4 MEDIUM),
+converging with the finder angles; all fix-now items landed in commits `9de7343` + `f5b43f6`:
+
+**Fixed:**
+
+1. **UiDispatcher caller-cancellation path** (codex HIGH): cancellation mid-wait threw without
+   aborting/observing the queued operation — it could run later, mutating state unseen, and turn
+   faults into unobserved exceptions. Now aborts + observes before throwing OCE; the fast path
+   also cancels the timeout `Task.Delay` via a linked CTS instead of leaking a live timer per
+   call (whole-branch finding).
+2. **Discovery-file Unix permission window** (codex HIGH + finder): the token file was created at
+   umask permissions before the chmod, and a pre-existing loose directory was never tightened.
+   Files are now born 0600 via `FileStreamOptions.UnixCreateMode` and the directory mode is
+   forced on every write. Inspection-verified (no Unix runner on this machine).
+3. **Bounded responses** (codex HIGH, design §4): `getTree` now rejects `MaxNodes <= 0` /
+   `Depth < 0` (`invalid-query`, parity with search), clamps `MaxNodes` at a 10 000 hard
+   ceiling, and truncates the `text` KeyProp at 256 chars — search matching still runs over the
+   full text.
+4. **`DisposeAsync` idempotence + fault-safe cleanup** (finder + codex MEDIUM): double dispose
+   no longer throws; a faulted accept loop can no longer leave the discovery file (a live
+   credential) on disk. The accept loop also backs off 100 ms on persistent `IOException`
+   instead of spinning.
+5. **Malformed params escaped as internal errors** (codex MEDIUM): wrong JSON shape/types now
+   map to typed `invalid-query` naming the method.
+6. **`MainWindowTitle` always null** (finder B; design §4 promises it, M8 `list-apps` consumes
+   it): `InspectorServer.RefreshMainWindowTitle` rewrites the discovery file; `AttachCore`
+   posts a background-priority UI job that reads the classic-desktop `MainWindow.Title` after
+   framework init (attach itself runs in `AfterSetup`, before `MainWindow` exists).
+
+**Rejected / deferred, with reasons:**
+
+- *Recursive tree walk can stack-overflow on extreme depth* (finder + codex): real visual trees
+  are tens of levels deep; `getTree` recursion is additionally bounded by the `MaxNodes` budget.
+  Revisit with an iterative walk if M4+ ever meets a pathological tree.
+- *Search buffers all matches before paging*: the buffer holds object references only (DTOs are
+  built per page); `totalMatches` requires the full count. Acceptable at desktop-tree scale.
+- *Search `MaxResults = 0` count-probe returns `Truncated = true`*: accurate — the page
+  genuinely excludes matches; `totalMatches` is the count-probe's answer.
+- *Second-client test may behave differently on Unix* (codex): test-only portability note; the
+  contract under test is serving order, not connect completion. Revisit when CI adds Unix.
+- Per-task Minor ledger (null guard on `Record`, test-thread bookkeeping calls, list pre-size,
+  `TypeMatch` validated when `Type` null, ordinal class matching, popup lazy pruning): all
+  adjudicated defer by the whole-branch review — none reachable as wire-visible defects;
+  popup pruning is spec-mandated lazy and owned by M7.
+- *Discovery file written before the accept loop listens* (whole-branch observation): inherent
+  startup race; clients poll/retry (the live test does). No action.
 
 ## Self-review notes
 
