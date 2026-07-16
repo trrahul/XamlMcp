@@ -38,7 +38,7 @@
 - Consumes: nothing (first task).
 - Produces: the solution + project layout every later task compiles into; `Directory.Build.props` settings all later code inherits.
 
-- [ ] **Step 1: Create solution and Directory.Build.props**
+- [x] **Step 1: Create solution and Directory.Build.props**
 
 `Directory.Build.props` (repo root):
 
@@ -62,7 +62,7 @@ Run:
 dotnet new sln -n AvaloniaAiInspector
 ```
 
-- [ ] **Step 2: Create the three src projects**
+- [x] **Step 2: Create the three src projects**
 
 `src/AvaloniaAiInspector.Protocol/AvaloniaAiInspector.Protocol.csproj`:
 
@@ -118,7 +118,7 @@ Console.Error.WriteLine("AvaloniaAiInspector.Mcp skeleton - MCP host lands in mi
 return 1;
 ```
 
-- [ ] **Step 3: Create the test project with one smoke test**
+- [x] **Step 3: Create the test project with one smoke test**
 
 `tests/AvaloniaAiInspector.Tests/AvaloniaAiInspector.Tests.csproj`:
 
@@ -161,7 +161,7 @@ Add all projects to the solution:
 dotnet sln add src/AvaloniaAiInspector.Protocol src/AvaloniaAiInspector.Agent src/AvaloniaAiInspector.Mcp tests/AvaloniaAiInspector.Tests
 ```
 
-- [ ] **Step 4: Verify build, tests, pack**
+- [x] **Step 4: Verify build, tests, pack**
 
 Run:
 ```powershell
@@ -171,7 +171,7 @@ dotnet pack src/AvaloniaAiInspector.Protocol src/AvaloniaAiInspector.Agent src/A
 ```
 Expected: build succeeds; 1 test passes; three `.nupkg` files under `src/*/bin/Release/`.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```powershell
 git add -A
