@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
+using Avalonia.Layout;
 using Avalonia.Media;
 using AvaloniaAiInspector.Agent.Values;
 using AvaloniaAiInspector.Protocol;
@@ -97,11 +98,15 @@ public class ValueCodecTests
     }
 
     [Fact]
-    public void Encode_SolidColorBrush_Should_Return_Brush_Kind_With_Color_And_Opacity_Summary()
+    public async Task Encode_SolidColorBrush_Should_Return_Brush_Kind_With_Color_And_Opacity_Summary()
     {
-        var brush = new SolidColorBrush(Colors.Red, 0.5);
-
-        var dto = ValueCodec.Encode(brush);
+        // Brush : Animatable : AvaloniaObject - construction requires the UI thread once the
+        // shared headless session is active (as it is for the rest of the suite).
+        var dto = await HeadlessFixture.Dispatch(() =>
+        {
+            var brush = new SolidColorBrush(Colors.Red, 0.5);
+            return ValueCodec.Encode(brush);
+        });
 
         Assert.Equal(ValueKind.Brush, dto.Kind);
         Assert.Equal("SolidColorBrush", dto.TypeName);
@@ -110,11 +115,13 @@ public class ValueCodecTests
     }
 
     [Fact]
-    public void Encode_Non_Solid_Brush_Should_Return_Brush_Kind_With_Type_Name_Summary()
+    public async Task Encode_Non_Solid_Brush_Should_Return_Brush_Kind_With_Type_Name_Summary()
     {
-        var brush = new LinearGradientBrush();
-
-        var dto = ValueCodec.Encode(brush);
+        var dto = await HeadlessFixture.Dispatch(() =>
+        {
+            var brush = new LinearGradientBrush();
+            return ValueCodec.Encode(brush);
+        });
 
         Assert.Equal(ValueKind.Brush, dto.Kind);
         Assert.Equal("LinearGradientBrush", dto.TypeName);
@@ -157,7 +164,10 @@ public class ValueCodecTests
     [Fact]
     public void Encode_Binding_Should_Return_Binding_Kind_With_Type_Name_Summary()
     {
-        IBinding binding = new Binding("Text");
+        // Binding, not IBinding: the marker interface was removed entirely on the 12.x line
+        // (BindingBase implements no interfaces there), so classification goes through the
+        // BindingBase base class instead - see ValueCodec's comment on that branch.
+        var binding = new Binding("Text");
 
         var dto = ValueCodec.Encode(binding);
 
@@ -361,8 +371,10 @@ public class ValueCodecTests
     public void ConvertForSet_CornerRadius_Should_Round_Trip()
     {
         var cornerRadius = new Avalonia.CornerRadius(1, 2, 3, 4);
+        // CornerRadius has no dedicated ValueKind (Encode never classifies it) - a wire DTO for
+        // a settable CornerRadius property carries a generic kind; String is representative.
         var dto = new ValueDto(
-            ValueKind.Complex, cornerRadius.ToString(), "CornerRadius", "CornerRadius", false);
+            ValueKind.String, cornerRadius.ToString(), "CornerRadius", null, false);
 
         var result = ValueCodec.ConvertForSet(dto, typeof(Avalonia.CornerRadius));
 
@@ -397,7 +409,7 @@ public class ValueCodecTests
         var dto = new ValueDto(ValueKind.Binding, null, "Binding", "Binding", false);
 
         var ex = Assert.Throws<InspectorRpcException>(
-            () => ValueCodec.ConvertForSet(dto, typeof(IBinding)));
+            () => ValueCodec.ConvertForSet(dto, typeof(Binding)));
 
         Assert.Equal(InspectorErrorCode.NotSettable, ex.Code);
     }
