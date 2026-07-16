@@ -27,3 +27,23 @@ public sealed record PropsResult(IReadOnlyList<PropertyInfoDto> Properties);
 
 /// <summary>Result of set-prop: the effective value after the write and its new priority.</summary>
 public sealed record SetPropResult(ValueDto EffectiveValue, string NewPriority);
+
+/// <summary>Request for the set-prop RPC (design §7.1). Property-style with init defaults so wire
+/// params can omit everything except <see cref="Ref"/>, <see cref="Name"/> and
+/// <see cref="Value"/>.</summary>
+public sealed record SetPropRequest
+{
+    /// <summary>The node whose property is being written.</summary>
+    public NodeRef Ref { get; init; }
+
+    /// <summary>Owner type short name; required only when <see cref="Name"/> is ambiguous across
+    /// several distinct registered properties.</summary>
+    public string? Owner { get; init; }
+
+    /// <summary>The property name (ordinal match against <c>AvaloniaProperty.Name</c>).</summary>
+    public string Name { get; init; } = "";
+
+    /// <summary>The value to write; <see cref="ValueKind.Unset"/> clears the local value instead
+    /// of writing one (restores style/inherited precedence, design §7.1).</summary>
+    public ValueDto Value { get; init; } = new(ValueKind.Null, null, null, null, false);
+}

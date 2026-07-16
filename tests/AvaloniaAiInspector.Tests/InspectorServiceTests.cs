@@ -51,6 +51,39 @@ public class InspectorServiceTests
     }
 
     [Fact]
+    public async Task SetProp_Should_Round_Trip_Through_The_Wire_Method()
+    {
+        var (service, cleanup) = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window { Content = new Button { Name = "ok" } };
+            window.Show();
+            return (CreateService(new ListRootsProvider(window)), (Action)window.Close);
+        });
+
+        var result = await HeadlessFixture.Dispatch(async () =>
+        {
+            var tree = Assert.IsType<TreeResult>(
+                await service.HandleAsync(Request("getTree", new { }), CancellationToken.None));
+            var root = tree.Roots[0];
+
+            var setPropRequest = new SetPropRequest
+            {
+                Ref = new NodeRef(tree.SnapshotId, root.NodeId),
+                Name = "Width",
+                Value = new ValueDto(ValueKind.Number, "200", "Double", null, false),
+            };
+
+            return await service.HandleAsync(Request("setProp", setPropRequest), CancellationToken.None);
+        });
+
+        var setPropResult = Assert.IsType<SetPropResult>(result);
+        Assert.Equal("200", setPropResult.EffectiveValue.Text);
+        Assert.Equal("LocalValue", setPropResult.NewPriority);
+
+        await HeadlessFixture.Dispatch(() => { cleanup(); return 0; });
+    }
+
+    [Fact]
     public async Task An_Unknown_Method_Should_Error_Method_Not_Found()
     {
         var service = await HeadlessFixture.Dispatch(
@@ -77,6 +110,7 @@ public class InspectorServiceTests
         Assert.True(capabilities.Tools["search"]);
         Assert.True(capabilities.Tools["ancestors"]);
         Assert.True(capabilities.Tools["props"]);
+        Assert.True(capabilities.Tools["set-prop"]);
         Assert.True(capabilities.Tools.ContainsKey("styles"));
         Assert.True(capabilities.Tools.ContainsKey("input-raw"));
         Assert.NotEmpty(capabilities.AvaloniaVersion);
