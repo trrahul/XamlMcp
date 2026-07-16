@@ -118,7 +118,7 @@ The headless `CaptureRenderedFrame` path mentioned in §8.4 is not applicable to
 
 ## F9. Node identity (§6): the `ConditionalWeakTable` needs a weak reverse index
 
-`ConditionalWeakTable<AvaloniaObject, int>` provides object→id without rooting, but every node-scoped RPC resolves id→object. **Amendment:** the snapshot holds a companion `Dictionary<int, WeakReference<AvaloniaObject>>`; a dead `WeakReference` or an id from a previous snapshot both produce the typed `stale-node` error. No strong references to tree nodes are held between calls.
+A `ConditionalWeakTable` keyed on the node provides object→id without rooting (its value must be a reference type — `ConditionalWeakTable<AvaloniaObject, int>` is CS0452; box the id in a small holder class), but every node-scoped RPC resolves id→object. **Amendment:** the snapshot holds a companion `Dictionary<int, WeakReference<AvaloniaObject>>`; node-scoped requests carry `{ snapshotId, nodeId }` so a stale snapshot is mechanically rejectable (`stale-snapshot`), and a dead `WeakReference` produces the typed `stale-node` error. No strong references to tree nodes are held between calls.
 
 ## F10. Responsiveness (§4): UI-thread dispatch needs timeouts
 

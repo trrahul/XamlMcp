@@ -15,6 +15,11 @@ inspection powers over *any Avalonia app the developer builds* — the visual/lo
 property read/write, styles, resources, screenshots, synthesized input, and command invocation —
 using only open-source Avalonia APIs.
 
+**Scope:** same-machine, developer-instrumented **desktop** apps running **net8.0 or later** on
+Avalonia **11.3+ or 12.x**. Out of reach by construction: apps pinned to net6/net7 (out-of-support
+TFMs the agent does not target), browser/mobile lifetimes, and remote or device processes. This is
+a deliberate trade against the paid tool's broader reach, not an accident of implementation.
+
 ## 2. Non-goals
 
 - Not inspecting apps the developer cannot recompile. Attaching to an arbitrary running Avalonia
@@ -34,8 +39,9 @@ A **cooperative in-process agent** plus a **separate MCP server**, both owned by
 - **`AvaloniaAiInspector.Agent`** — a NuGet package added to any Avalonia app with one line,
   `.AttachAiInspector()`, alongside the app's existing builder configuration. It runs inside the
   app process, reads and mutates the live UI through Avalonia's public API, and serves those
-  operations over a named pipe. It carries **zero package dependencies beyond Avalonia** — the
-  JSON-RPC layer is hand-rolled over inbox `System.Text.Json` so nothing leaks into user apps.
+  operations over a named pipe. It carries **zero third-party dependencies** — it references only
+  Avalonia and our own `Protocol` assembly; the JSON-RPC layer is hand-rolled over inbox
+  `System.Text.Json` so nothing foreign leaks into user apps.
 - **`AvaloniaAiInspector.Mcp`** — a stdio MCP server (C#, `ModelContextProtocol` SDK) launched by
   the AI client. It discovers running instrumented apps, connects to an agent's pipe, and exposes
   the tool surface to the assistant.
@@ -81,6 +87,13 @@ AI client ──stdio(MCP)──► AvaloniaAiInspector.Mcp ──named pipe (JS
   seam for server→client push events (tree-changed, log tail) in a later version. Named pipe
   chosen over localhost HTTP to avoid TCP port binding (no Windows Firewall prompt when attaching
   to many apps) and to get what OS-level protection is available (§9).
+- **Framing limits** — the frame reader runs inside the target app, so it is hardened:
+  pre-authentication frames are capped small (8 KB) with a short read deadline, enough for the
+  handshake only; post-auth requests are capped (default 1 MB); responses are bounded per tool
+  (screenshots/assets have explicit size caps and return a typed `too-large` error rather than an
+  unbounded payload); one authenticated session at a time with a small pending-connection backlog;
+  a malformed or oversized frame closes the connection. Malformed-frame handling is unit-tested
+  (§11).
 - **Pipe name** encodes the pid: `avalonia-ai-inspector.<pid>`.
 - **Discovery:** on attach the agent writes
   `%LOCALAPPDATA%\AvaloniaAiInspector\instances\<pid>.json` containing
@@ -90,9 +103,14 @@ AI client ──stdio(MCP)──► AvaloniaAiInspector.Mcp ──named pipe (JS
   `processStartedUtc`** (pid-reuse guard), then returns human-readable choices.
 - **Threading:** every operation touching Avalonia objects is marshalled through
   `Dispatcher.UIThread.InvokeAsync` **with a per-call timeout** (default 5 s; screenshot and
-  input sequences may use a higher one). On expiry the agent returns a typed `app-unresponsive`
-  error; the pipe/RPC layer runs on threadpool threads and never blocks on the UI thread, so the
-  connection stays healthy even when the app hangs.
+  input sequences may use a higher one). The pipe/RPC layer runs on threadpool threads and never
+  blocks on the UI thread, so the connection stays healthy even when the app hangs.
+  **Operations are serialized** — one UI-touching operation in flight at a time; later requests
+  queue behind it. A timed-out wait does **not** mean the queued work vanished: on expiry the
+  agent calls `DispatcherOperation.Abort()`. If the abort succeeds (the operation never started),
+  the typed error is `app-unresponsive` — nothing mutated. If the operation had already started,
+  the typed error is `outcome-indeterminate` — the mutation may still apply after the timeout, and
+  the assistant must re-query before trusting any state. No fire-and-forget dispatches exist.
 
 ## 5. Components
 
@@ -148,53 +166,100 @@ loopback end-to-end test. Runs against **both** an Avalonia 11.3.x and a 12.x re
 
 ## 6. Node identity model
 
-Nodes are referenced by an integer `nodeId` assigned per snapshot. Two structures back it:
+Nodes are referenced by `{ snapshotId, nodeId }`. Two structures back it:
 
-- `ConditionalWeakTable<AvaloniaObject, int>` for object→id (stable ids without rooting objects);
+- `ConditionalWeakTable<AvaloniaObject, NodeIdBox>` for object→id, where `NodeIdBox` is a small
+  class holding the `int` id (`ConditionalWeakTable` requires a reference-type value — a bare
+  `int` is CS0452). Ids are stable per object without rooting it.
 - a per-snapshot `Dictionary<int, WeakReference<AvaloniaObject>>` for id→object resolution.
 
-No strong references to tree nodes are held between calls. Each `tree`/`search` response carries a
-`snapshotId`; ids remain valid until the next snapshot-producing call — `tree`, `search`, or an
-interaction tool that returned a scoped snapshot (§8.5) — matching the paid tool's documented
-"re-query to refresh" behavior. Passing an id from a previous snapshot, or one whose
-`WeakReference` has died, returns a typed `stale-node` error so the assistant knows to re-query
-rather than acting on a wrong node.
+No strong references to tree nodes are held between calls. Each snapshot-producing call — `tree`,
+`search`, or an interaction tool that returned a scoped snapshot (§8.5) — carries a monotonically
+increasing `snapshotId` in its response, and **every node-scoped request passes `snapshotId`
+back** alongside `nodeId`. Because per-object ids are stable, a bare `nodeId` from an old snapshot
+would be indistinguishable from a current one — the explicit `snapshotId` is what makes staleness
+*enforceable*, not just documented:
+
+- `snapshotId` ≠ the agent's current snapshot → typed `stale-snapshot` error (re-query).
+- current snapshot but dead `WeakReference` → typed `stale-node` error (re-query).
+
+Operations are serialized (§4), so "current snapshot" is unambiguous — a snapshot-producing call
+and a node-scoped call cannot interleave. This matches the paid tool's documented "re-query to
+refresh" behavior, with the check made mechanical.
 
 ## 7. RPC surface (agent) → MCP tools
 
-The agent exposes these JSON-RPC methods; MCP tool names in parentheses. Full parity.
+The agent exposes these JSON-RPC methods; MCP tool names in parentheses. `ref` below is the
+`{ snapshotId, nodeId }` pair from §6 — every node-scoped method takes it, and staleness is
+checked before anything else.
 
 | RPC method | MCP tool | Purpose |
 |---|---|---|
 | `GetCapabilities()` | (implicit in `list-apps`/`attach`) | product info, Avalonia version, per-tool capability flags (§5.3) |
-| `GetTree(scope, rootId?, depth?)` | `tree` | visual or logical tree; node id, type, name, key props, child count |
-| `Search(query, by)` | `search` | find nodes by type / name / text / selector |
-| `GetAncestors(nodeId)` | `ancestors` | ancestor chain of a node |
-| `GetProps(nodeId, filter?)` | `props` | properties: name, type, value, **source/priority**, read-only flag |
-| `SetProp(nodeId, name, value, observe?)` | `set-prop` | set with type conversion; returns effective value + new source + change digest (§8.5) |
-| `GetStyles(nodeId)` | `styles` | applied style selectors, setters, active state (§8.2) |
-| `GetResources(nodeId? / scope)` | `resources` | resolved resources at app or node scope |
-| `SetPseudoClass(nodeId, name, on, observe?)` | `pseudo-class` | toggle `:pointerover`, `:pressed`, etc.; returns change digest (§8.5) |
-| `Screenshot(nodeId?, options)` | `screenshot` | render a node or window to PNG (`byte[]`) (§8.4) |
-| `Input(nodeId?, spec, observe?)` | `input` | synthesized pointer/key input; returns change digest + optional scoped snapshot (§8.5) |
-| `InvokeAction(nodeId, pattern, args?, observe?)` | `action` | invoke an automation-peer pattern; returns change digest + optional scoped snapshot (§8.5) |
-| `GetAssets()` / `OpenAsset(key)` | `assets` / `open-asset` | enumerate and read embedded/AvaloniaResource assets |
+| `GetTree(scope, rootRef?, depth?)` | `tree` | visual or logical tree; node id, type, name, key props, child count |
+| `Search(query)` | `search` | find nodes by a defined query subset: type, name, style class, pseudo-class, text content — combinable, **not** full Avalonia selector syntax (parser and matcher are true-internal; see §8.1) |
+| `GetAncestors(ref)` | `ancestors` | ancestor chain of a node |
+| `GetProps(ref, filter?)` | `props` | properties: owner type + name, type, value (§7.1), **source/priority**, read-only flag |
+| `SetProp(ref, owner?, name, value, observe?)` | `set-prop` | set with type conversion, or **clear** a local value to restore style precedence (§7.1); returns effective value + new source + change digest (§8.5) |
+| `GetStyles(ref)` | `styles` | applied style selectors, setters, active state (§8.2) |
+| `GetResources(ref? / scope)` | `resources` | resolved resources at app or node scope |
+| `SetPseudoClass(ref, name, on, observe?)` | `pseudo-class` | toggle `:pointerover`, `:pressed`, etc.; returns change digest (§8.5) |
+| `Screenshot(ref?, options)` | `screenshot` | render a node or window to PNG (`byte[]`, size-capped §4) (§8.4) |
+| `Input(ref?, spec, observe?)` | `input` | synthesized pointer/key input; returns change digest + optional scoped snapshot (§8.5) |
+| `InvokeAction(ref, pattern, args?, observe?)` | `action` | invoke an automation-peer pattern **or the node's bound `ICommand`** (§8.3, mechanism C); returns change digest + optional scoped snapshot (§8.5) |
+| `GetAssets()` / `OpenAsset(key)` | `assets` / `open-asset` | enumerate and read embedded/AvaloniaResource assets (size-capped §4) |
 
 `list-apps` and `attach` are MCP-server-side, backed by discovery files (§4).
+
+### 7.1 Value wire contract
+
+Avalonia property, setter, and resource values include brushes, bindings, templates, controls,
+collections, and cyclic object graphs — none of which can cross a generic `System.Text.Json`
+boundary as arbitrary `object`s, and the `Protocol` library deliberately has no Avalonia types.
+All values therefore cross the pipe as a bounded **`ValueDto`**:
+
+- `kind`: `null | boolean | number | string | enum | color | brush | thickness | rect | point |
+  binding | template | control-ref | collection | complex | unset`.
+- `text`: the invariant-culture string form (via the property's `TypeConverter` /
+  `ICollection`-aware summarization), truncated at a fixed cap with a `truncated` flag.
+- `typeName`: the runtime type's short name + assembly-qualified name on request.
+- `summary` for non-scalar kinds: e.g. a brush's color/opacity, a collection's count and first
+  items, a control's type + name (as a `control-ref` that can be resolved to a node via `search`).
+- Cycles never occur because `ValueDto` is depth-1 by construction — nested objects become
+  summaries, not graphs.
+
+**Property identity** is `{ ownerType, name }`, not name alone — `Grid.Row` and a hypothetical
+`MyControl.Row` must not collide, and attached properties are only addressable this way.
+
+**Mutation codec (`set-prop`):** input is the `text` form; the agent converts using the target
+`AvaloniaProperty.PropertyType`'s `TypeConverter` (plus Avalonia's own parsers for `Brush`,
+`Thickness`, `Color`, etc. — all public `Parse` methods). Kinds without a defined codec
+(`binding`, `template`, `control-ref`, `complex`) are read-only; attempting to set one returns a
+typed `not-settable` error naming the kind. `value = null` with `kind: unset` performs
+`ClearValue`, removing the local value so style/inherited precedence is restored — without this,
+a set-prop experiment permanently pins a local value over the app's styles.
 
 ## 8. Key implementations
 
 Each capability is tagged with its API tier from §3.1.
 
-### 8.1 Tree walking — Tier P
+### 8.1 Tree walking and search — Tier P
 Visual tree via `Visual.GetVisualChildren()`; logical tree via `ILogical.LogicalChildren`. Roots are
 the `TopLevel`s from the app lifetime. Each node reports type, `Name`/`x:Name`, and a small set of
-identifying properties; children are lazily expandable via `rootId`/`depth`.
+identifying properties; children are lazily expandable via `rootRef`/`depth`.
+
+`search` implements its own matching over the walked tree for a defined query subset — type
+(exact/substring), `Name`, style classes, pseudo-classes, and text content — because Avalonia's
+selector machinery is **true-internal** (`SelectorParser` is an internal class in Avalonia.Markup;
+`Selector.Match` is internal in Avalonia.Base): not the ref/lib case, so not shim-reachable
+without genuine internal reflection. Full CSS-like selector syntax is out of scope; the subset
+covers what an assistant actually queries by.
 
 ### 8.2 Properties and styles
-- **Enumeration — Tier P:** `AvaloniaPropertyRegistry.Instance.GetRegistered(obj)` for regular
-  properties **plus** `GetRegisteredAttached(type)` walked up the type chain — the former alone
-  misses attached properties (`Grid.Row`, `DockPanel.Dock`, …).
+- **Enumeration — Tier P:** the union of `AvaloniaPropertyRegistry.Instance.GetRegistered(obj)`
+  and `GetRegisteredAttached(obj.GetType())`, deduplicated — the former alone misses attached
+  properties (`Grid.Row`, `DockPanel.Dock`, …). Both methods already walk the base-type chain
+  internally; each is called **once**, not per ancestor type.
 - **Read with source — Tier P:** `GetValue` plus `GetDiagnostic(prop)` →
   `AvaloniaPropertyValue { Value, Priority, IsOverriddenCurrentValue }` (fully public in
   Avalonia.Base), matching what F12 shows. `SetProp` applies Avalonia type conversion and reports
@@ -224,12 +289,16 @@ The headless raw-event technique is **not** directly compilable (raw event args 
   express faithfully (drag chains, wheel with gesture recognition, hover-dependent controls).
   Construct raw event args and invoke `topLevel.PlatformImpl.Input` through the Compat shim; input
   root per version as in §5.3. Goes through the real input pipeline — highest fidelity.
-- **Mechanism C — automation peers (Tier P) — the implementation of `action`.**
-  `ControlAutomationPeer.CreatePeerForElement(control)` plus the public provider interfaces
-  (`IInvokeProvider`, `IToggleProvider`, `IValueProvider`, `IRangeValueProvider`,
+- **Mechanism C — automation peers + command invocation (Tier P) — the implementation of
+  `action`.** `ControlAutomationPeer.CreatePeerForElement(control)` plus the public provider
+  interfaces (`IInvokeProvider`, `IToggleProvider`, `IValueProvider`, `IRangeValueProvider`,
   `ISelectionItemProvider`, `IScrollProvider`, …). This *defines* `InvokeAction`: resolve the
-  node's peer, enumerate supported patterns, invoke the requested one. `props`/`GetCapabilities`
-  report each node's supported patterns.
+  node's peer, enumerate supported patterns, invoke the requested one. One additional pattern,
+  **`command`**, fulfils the §1 "command invocation" capability directly: read the node's public
+  `Command`/`CommandParameter` properties (`Button`, `MenuItem`, and any `ICommandSource`-shaped
+  control), check `ICommand.CanExecute`, and `Execute` — returning a typed `cannot-execute` error
+  when `CanExecute` is false rather than silently skipping. `props`/`GetCapabilities` report each
+  node's supported patterns, including whether `command` is bound.
 
 `input` results state which mechanism executed, so the assistant can interpret fidelity.
 
@@ -263,9 +332,11 @@ in-process on the UI thread where it is nearly free.
   `Bounds`, `Classes` incl. pseudo-classes, text-ish content), plus the set of open
   `TopLevel`s/popups. Optionally (per `observe` options) a per-window pixel hash from the §8.4
   render path.
-- **Settle window:** wait for a completed layout pass plus a quiet period (default 250 ms,
-  configurable per call) before the second fingerprint — the same "wait until the UI settles"
-  role that auto-waiting/assertion-polling plays in Playwright.
+- **Settle window:** a completed layout pass plus a quiet period (default 250 ms, configurable
+  per call) before the second fingerprint — the same "wait until the UI settles" role that
+  auto-waiting/assertion-polling plays in Playwright. The wait is **non-blocking**: the RPC task
+  awaits a `DispatcherTimer`/posted continuation; the UI thread is never slept or spun, so the
+  app keeps processing (that processing is exactly what we are observing).
 - **Change digest** returned in the tool result: nodes added / removed (reported by path + type +
   name, never by stale ids), property and pseudo-class changes (`old → new`), windows/popups
   opened or closed, and `renderChanged` per window when pixel hashing was requested. The digest is
@@ -277,11 +348,24 @@ in-process on the UI thread where it is nearly free.
   `snapshotId`** under the §6 rules — one round-trip gives both "what changed" and "current state
   with usable node ids".
 
-Transient `TopLevel`s that open *and close* within the settle window are still reported (opened +
-closed), since the fingerprint hooks `TopLevel` open/close during the window rather than only
-comparing endpoints. A standalone `observe(durationMs)` tool for non-interaction changes (timers,
-async loads) is a natural later addition on the same machinery; event push over the pipe remains
-the deferred v2 (§4).
+**Transient top-level discovery.** The desktop lifetime exposes `Windows` only — popups live in
+`PopupRoot`s (separate top-levels) or in the host window's `OverlayLayer`, and instance events
+like `TopLevel.Opened` can't be subscribed on objects we haven't seen yet. Discovery therefore
+uses Avalonia's **class-level property-changed observables**, which are public (Tier P) and cover
+*all* instances with no prior discovery:
+
+- `Popup.IsOpenProperty.Changed` — fires for every popup open/close app-wide, including
+  flyouts, tooltips, and context menus (all `Popup`-backed), and regardless of whether the popup
+  materializes as a `PopupRoot` or an overlay host.
+- `WindowBase.IsVisibleProperty.Changed` — catches windows shown and hidden within the window.
+- Endpoint enumeration of `lifetime.Windows` and each window's `OverlayLayer` children covers
+  whatever survives the settle window.
+
+Subscriptions are taken just before dispatch and disposed after the second fingerprint, so a
+popup that opens *and closes* inside the settle window is still reported (opened + closed).
+A standalone `observe(durationMs)` tool for non-interaction changes (timers, async loads) is a
+natural later addition on the same machinery; event push over the pipe remains the deferred
+v2 (§4).
 
 ## 9. Security & lifecycle
 
@@ -326,7 +410,11 @@ AvaloniaAiInspector/
   cleanly flags off) on each supported Avalonia line.
 - **Version matrix:** the headless suite runs against both Avalonia 11.3.x and 12.x package
   references in CI.
-- **Protocol/MCP:** unit-test DTO serialization and each tool→RPC translation against a fake agent.
+- **Protocol/MCP:** unit-test DTO serialization (incl. `ValueDto` truncation/round-trip and the
+  `set-prop` codec per kind) and each tool→RPC translation against a fake agent.
+- **Transport hardening:** malformed-frame tests — oversized pre-auth frame, bad `Content-Length`,
+  truncated frame, unauthenticated method call — each must close the connection without
+  allocating the declared size or crashing the host app.
 - **End-to-end:** one test booting `SampleApp` + agent + MCP over a loopback pipe, exercising a full
   inspect → set-prop → screenshot → verify loop.
 
@@ -339,8 +427,8 @@ This keeps the project fully license-clean.
 
 ## 13. Milestones (rough)
 
-1. Repo + solution scaffold; `Protocol` DTOs + RPC interface; minimal STJ JSON-RPC framing with
-   loopback tests.
+1. Repo + solution scaffold; `Protocol` DTOs + RPC interface (incl. `ValueDto` §7.1); minimal STJ
+   JSON-RPC framing with limits (§4) under loopback + malformed-frame tests.
 2. **Compat shim skeleton** + capability flags, resolved against Avalonia 11.3.x and 12.x under
    headless tests.
 3. Agent: pipe host + token handshake + discovery (with pid-reuse guard) + UI-thread dispatch with
