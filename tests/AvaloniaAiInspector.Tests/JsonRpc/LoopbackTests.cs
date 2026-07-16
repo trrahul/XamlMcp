@@ -271,8 +271,122 @@ public class LoopbackTests
         Assert.False(tracking.Disposed);
     }
 
+    [Fact]
+    public async Task Read_Side_IOException_Should_Close_Gracefully()
+    {
+        var throwing = new ThrowOnReadStream(new IOException("pipe broken"));
+        var connection = new JsonRpcConnection(throwing, (_, _) => Task.FromResult<object?>(null));
+        connection.IsAuthenticated = true;
+
+        await connection.RunAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Notification_Without_Id_Should_Not_Receive_A_Response()
+    {
+        var (serverSide, clientSide) = CreateDuplexPair();
+        var connection = new JsonRpcConnection(serverSide,
+            (request, _) => Task.FromResult<object?>(new { echoed = request.Method }));
+        connection.IsAuthenticated = true;
+        var run = connection.RunAsync(CancellationToken.None);
+
+        var writer = new FrameWriter(clientSide);
+        await writer.WriteFrameAsync(Encoding.UTF8.GetBytes("""{"jsonrpc":"2.0","method":"notify"}"""));
+        await writer.WriteFrameAsync(Encoding.UTF8.GetBytes("""{"jsonrpc":"2.0","id":7,"method":"real"}"""));
+
+        var frame = await new FrameReader(clientSide, () => 1024 * 1024).ReadFrameAsync();
+        var response = JsonSerializer.Deserialize<JsonRpcResponseEnvelope>(frame!, InspectorJson.Options);
+
+        Assert.Equal(7, response!.Id!.Value.GetInt32());
+        Assert.Equal("real", response.Result!.Value.GetProperty("echoed").GetString());
+
+        clientSide.Dispose();
+        await run;
+    }
+
+    [Fact]
+    public async Task Wrong_JsonRpc_Version_Should_Return_Invalid_Request()
+    {
+        var (serverSide, clientSide) = CreateDuplexPair();
+        var connection = new JsonRpcConnection(serverSide,
+            (_, _) => Task.FromResult<object?>(null));
+        connection.IsAuthenticated = true;
+        var run = connection.RunAsync(CancellationToken.None);
+
+        await new FrameWriter(clientSide).WriteFrameAsync(
+            Encoding.UTF8.GetBytes("""{"jsonrpc":"1.0","id":1,"method":"tree"}"""));
+        var frame = await new FrameReader(clientSide, () => 1024 * 1024).ReadFrameAsync();
+        var response = JsonSerializer.Deserialize<JsonRpcResponseEnvelope>(frame!, InspectorJson.Options);
+
+        Assert.Equal(-32600, response!.Error!.Code);
+        await run;
+    }
+
+    [Fact]
+    public async Task Failed_Authenticate_Should_Close_The_Connection()
+    {
+        var (serverSide, clientSide) = CreateDuplexPair();
+        var connection = new JsonRpcConnection(serverSide,
+            (_, _) => throw new InspectorRpcException(InspectorErrorCode.Unauthenticated, "Bad token."));
+        var run = connection.RunAsync(CancellationToken.None);
+
+        var response = await CallAsync(clientSide, "authenticate", new { token = "wrong" });
+        Assert.Equal((int)InspectorErrorCode.Unauthenticated, response!.Error!.Code);
+
+        await run;
+        var afterClose = await new FrameReader(clientSide, () => 1024).ReadFrameAsync();
+        Assert.Null(afterClose);
+    }
+
+    [Fact]
+    public async Task Pre_Auth_Handler_Exception_Should_Not_Leak_Details()
+    {
+        var (serverSide, clientSide) = CreateDuplexPair();
+        var connection = new JsonRpcConnection(serverSide,
+            (_, _) => throw new InvalidOperationException("secret C:\\path\\to\\token.json"));
+        var run = connection.RunAsync(CancellationToken.None);
+
+        var response = await CallAsync(clientSide, "authenticate", new { token = "x" });
+
+        Assert.NotNull(response!.Error);
+        Assert.DoesNotContain("secret", response.Error!.Message);
+        Assert.DoesNotContain("token.json", response.Error.Message);
+
+        await run;
+    }
+
     /// <summary>Test-side view of a response; Result stays raw JSON for flexible assertions.</summary>
     public sealed record JsonRpcResponseEnvelope(JsonElement? Id, JsonElement? Result, ErrorEnvelope? Error);
+
+    /// <summary>Read always faults with the given exception; writes are swallowed.</summary>
+    private sealed class ThrowOnReadStream(Exception exception) : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            => ValueTask.FromException<int>(exception);
+
+        public override int Read(byte[] buffer, int offset, int count) => throw exception;
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
 
     /// <summary>Pass-through stream that records whether Dispose was called.</summary>
     private sealed class DisposeTrackingStream(Stream inner) : Stream
