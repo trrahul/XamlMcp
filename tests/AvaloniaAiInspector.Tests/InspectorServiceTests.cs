@@ -75,6 +75,7 @@ public class InspectorServiceTests
         Assert.True(capabilities.Tools["tree"]);
         Assert.True(capabilities.Tools["search"]);
         Assert.True(capabilities.Tools["ancestors"]);
+        Assert.True(capabilities.Tools["props"]);
         Assert.True(capabilities.Tools.ContainsKey("styles"));
         Assert.True(capabilities.Tools.ContainsKey("input-raw"));
         Assert.NotEmpty(capabilities.AvaloniaVersion);
