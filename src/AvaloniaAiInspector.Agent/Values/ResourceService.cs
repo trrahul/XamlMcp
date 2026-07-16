@@ -1,0 +1,221 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.LogicalTree;
+using Avalonia.Styling;
+using AvaloniaAiInspector.Agent.Nodes;
+using AvaloniaAiInspector.Protocol;
+using AvaloniaAiInspector.Protocol.JsonRpc;
+
+namespace AvaloniaAiInspector.Agent.Values;
+
+/// <summary>M4 Task 5: node/app-scoped resource enumeration with nearest-wins shadowing.</summary>
+public sealed class ResourceService(NodeRegistry nodes)
+{
+    // Cap on MergedDictionaries recursion depth (Controller resolutions, Task 5 brief) - guards
+    // against a merged-dictionary cycle turning enumeration unbounded.
+    private const int MergedDictionaryDepthCap = 8;
+
+    /// <summary>Executes one getResources read. UI thread only.</summary>
+    /// <exception cref="InspectorRpcException">
+    /// <see cref="InspectorErrorCode.InvalidQuery"/> if <c>request.MaxResources</c> is not
+    /// positive; staleness codes from <see cref="NodeRegistry.Resolve"/> if <c>request.Ref</c>
+    /// targets a snapshot/node that is no longer current.
+    /// </exception>
+    public ResourcesResult GetResources(ResourcesRequest request)
+    {
+        if (request.MaxResources <= 0)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery, "MaxResources must be positive.");
+        }
+
+        if (request.Ref is { } nodeRef)
+        {
+            var node = nodes.Resolve(nodeRef);
+
+            // Value resolution runs from a single fixed vantage point per Task 5's controller
+            // resolutions: the node itself (falling back to Application.Current for a resolved
+            // node that is not itself a resource host), with the node's own ActualThemeVariant -
+            // never the per-definition-host variant used while enumerating candidate keys below.
+            var lookupHost = node as IResourceHost ?? Application.Current;
+            var lookupVariant = (node as StyledElement)?.ActualThemeVariant;
+
+            return Collect(HostChain(node), lookupHost, lookupVariant, request.MaxResources);
+        }
+
+        // App scope (Ref null): enumerate Application.Current only - never node/ancestors.
+        if (Application.Current is not { } application)
+        {
+            return new ResourcesResult(Array.Empty<ResourceInfoDto>(), Truncated: false);
+        }
+
+        return Collect(new object[] { application }, application, lookupVariant: null, request.MaxResources);
+    }
+
+    // Nearest-first host chain for node scope (Task 5 brief): the node itself, then its logical
+    // ancestors, then Application.Current - each contributes candidate keys in that priority
+    // order for the nearest-wins shadowing pass in Collect.
+    private static IEnumerable<object> HostChain(AvaloniaObject node)
+    {
+        if (node is StyledElement styled)
+        {
+            yield return styled;
+
+            foreach (var ancestor in ((ILogical)styled).GetLogicalAncestors())
+            {
+                if (ancestor is StyledElement ancestorStyled)
+                {
+                    yield return ancestorStyled;
+                }
+            }
+        }
+
+        if (Application.Current is { } application)
+        {
+            yield return application;
+        }
+    }
+
+    private static ResourcesResult Collect(
+        IEnumerable<object> hosts, IResourceHost? lookupHost, ThemeVariant? lookupVariant, int maxResources)
+    {
+        var seen = new HashSet<object>();
+        var rows = new List<ResourceInfoDto>();
+        var truncated = false;
+
+        foreach (var host in hosts)
+        {
+            if (truncated)
+            {
+                break;
+            }
+
+            var resources = GetHostResources(host);
+            if (resources is null)
+            {
+                continue;
+            }
+
+            var definedIn = host is Application ? "Application" : host.GetType().Name;
+            var hostVariant = GetHostThemeVariant(host);
+
+            foreach (var key in EnumerateKeys(resources, hostVariant))
+            {
+                if (!seen.Add(key))
+                {
+                    // Nearest-wins shadowing: a key already contributed by a nearer host keeps
+                    // that host's row - this occurrence is a shadowed duplicate, not a new row.
+                    continue;
+                }
+
+                if (rows.Count >= maxResources)
+                {
+                    truncated = true;
+                    break;
+                }
+
+                rows.Add(BuildRow(lookupHost, lookupVariant, key, definedIn));
+            }
+        }
+
+        return new ResourcesResult(rows, truncated);
+    }
+
+    // Only StyledElement and Application host a Resources dictionary (verified fact: neither
+    // IResourceHost nor IResourceNode declares a Resources property - it is concrete surface on
+    // each type individually).
+    private static IResourceDictionary? GetHostResources(object host)
+        => host switch
+        {
+            StyledElement styled => styled.Resources,
+            Application application => application.Resources,
+            _ => null,
+        };
+
+    private static ThemeVariant? GetHostThemeVariant(object host)
+        => host switch
+        {
+            StyledElement styled => styled.ActualThemeVariant,
+            Application application => application.ActualThemeVariant,
+            _ => null,
+        };
+
+    // Per element (Task 5 brief): direct Resources keys first, then MergedDictionaries
+    // recursively, then the ThemeDictionaries entry for the host's own ActualThemeVariant.
+    private static IEnumerable<object> EnumerateKeys(IResourceDictionary resources, ThemeVariant? hostVariant)
+    {
+        foreach (var key in resources.Keys)
+        {
+            yield return key;
+        }
+
+        foreach (var key in EnumerateMergedKeys(resources.MergedDictionaries, depth: 1))
+        {
+            yield return key;
+        }
+
+        if (hostVariant is { } variant
+            && resources.ThemeDictionaries.TryGetValue(variant, out var provider)
+            && provider is IResourceDictionary themeDictionary)
+        {
+            foreach (var key in themeDictionary.Keys)
+            {
+                yield return key;
+            }
+        }
+    }
+
+    private static IEnumerable<object> EnumerateMergedKeys(IList<IResourceProvider> mergedDictionaries, int depth)
+    {
+        if (depth > MergedDictionaryDepthCap)
+        {
+            yield break;
+        }
+
+        foreach (var provider in mergedDictionaries)
+        {
+            if (provider is not IResourceDictionary dictionary)
+            {
+                continue;
+            }
+
+            foreach (var key in dictionary.Keys)
+            {
+                yield return key;
+            }
+
+            foreach (var key in EnumerateMergedKeys(dictionary.MergedDictionaries, depth + 1))
+            {
+                yield return key;
+            }
+        }
+    }
+
+    private static ResourceInfoDto BuildRow(IResourceHost? lookupHost, ThemeVariant? variant, object key, string definedIn)
+    {
+        var value = lookupHost is not null && lookupHost.TryFindResource(key, variant, out var resolved)
+            ? ValueCodec.Encode(resolved)
+            : new ValueDto(ValueKind.Null, null, null, null, false);
+
+        return new ResourceInfoDto(StringifyKey(key), definedIn, value);
+    }
+
+    // Invariant ToString, exception-safe: resource keys are caller-supplied and can throw or
+    // return null from ToString() - degrade to a type-name placeholder rather than aborting the
+    // whole read (Task 5 brief; same posture as ValueCodec.SafeToString, different placeholder
+    // shape per the brief's literal spec: "<TypeName>").
+    private static string StringifyKey(object key)
+    {
+        try
+        {
+            var text = key is IFormattable formattable
+                ? formattable.ToString(null, System.Globalization.CultureInfo.InvariantCulture)
+                : key.ToString();
+            return text ?? $"<{key.GetType().Name}>";
+        }
+        catch (Exception)
+        {
+            return $"<{key.GetType().Name}>";
+        }
+    }
+}

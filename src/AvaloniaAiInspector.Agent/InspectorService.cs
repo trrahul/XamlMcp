@@ -12,9 +12,9 @@ namespace AvaloniaAiInspector.Agent;
 /// <summary>
 /// Maps wire methods onto the agent services. Wire names: <c>authenticate</c> (handled by the
 /// host), <c>getCapabilities</c>, <c>getTree</c>, <c>search</c>, <c>getAncestors</c>,
-/// <c>getProps</c>, <c>setProp</c>, <c>getStyles</c> — the design §7 RPC column, camelCased.
-/// UI-touching methods run through the serialized <see cref="UiDispatcher"/> (§4). <c>setProp</c>
-/// additionally mutates the target.
+/// <c>getProps</c>, <c>setProp</c>, <c>getStyles</c>, <c>getResources</c> — the design §7 RPC
+/// column, camelCased. UI-touching methods run through the serialized <see cref="UiDispatcher"/>
+/// (§4). <c>setProp</c> additionally mutates the target.
 /// </summary>
 public sealed class InspectorService
 {
@@ -22,13 +22,14 @@ public sealed class InspectorService
     private readonly TreeService _tree;
     private readonly PropertyService _properties;
     private readonly StyleService _styles;
+    private readonly ResourceService _resources;
     private readonly UiDispatcher _dispatcher;
 
     /// <summary>
     /// Creates the service over the resolved compat layer, composing <see cref="TreeService"/>,
-    /// <see cref="PropertyService"/> and <see cref="StyleService"/> internally over one shared
-    /// <paramref name="nodes"/> registry (§6: node ids/snapshots are shared identity across every
-    /// node-scoped RPC).
+    /// <see cref="PropertyService"/>, <see cref="StyleService"/> and <see cref="ResourceService"/>
+    /// internally over one shared <paramref name="nodes"/> registry (§6: node ids/snapshots are
+    /// shared identity across every node-scoped RPC).
     /// </summary>
     public InspectorService(AvaloniaCompat compat, NodeRegistry nodes, IRootsProvider roots, UiDispatcher dispatcher)
     {
@@ -40,6 +41,7 @@ public sealed class InspectorService
         _tree = new TreeService(nodes, roots);
         _properties = new PropertyService(nodes);
         _styles = new StyleService(nodes, _compat.GetAppliedStyleFrames);
+        _resources = new ResourceService(nodes);
     }
 
     /// <summary>Agent self-description for authenticate/getCapabilities (design §5.3).</summary>
@@ -62,6 +64,7 @@ public sealed class InspectorService
                 ["set-prop"] = true,
                 ["styles"] = compatCapabilities.StyleDiagnostics,
                 ["input-raw"] = compatCapabilities.RawInput,
+                ["resources"] = true,
             });
     }
 
@@ -82,6 +85,8 @@ public sealed class InspectorService
                 () => _properties.SetProp(Params<SetPropRequest>(request)), cancellationToken),
             "getStyles" => RunOnUiThread<object?>(
                 () => _styles.GetStyles(Params<NodeRef>(request)), cancellationToken),
+            "getResources" => RunOnUiThread<object?>(
+                () => _resources.GetResources(Params<ResourcesRequest>(request)), cancellationToken),
             _ => throw new InspectorRpcException(
                 InspectorErrorCode.MethodNotFound, $"Unknown method '{request.Method}'."),
         };
