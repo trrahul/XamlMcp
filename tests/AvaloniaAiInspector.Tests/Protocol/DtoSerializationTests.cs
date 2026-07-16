@@ -47,6 +47,9 @@ public class DtoSerializationTests
         Assert.Equal(7, back.SnapshotId);
         Assert.Equal("MainWindow", back.Roots[0].Name);
         Assert.Equal("TextBlock", back.Roots[0].Children![0].Type);
+        Assert.Equal("App", back.Roots[0].KeyProps!["Title"]);
+        Assert.False(back.Truncated);
+        Assert.Equal(2, back.TotalNodes);
     }
 
     [Fact]

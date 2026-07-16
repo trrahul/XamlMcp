@@ -67,6 +67,16 @@ public class MalformedFrameTests
     }
 
     [Fact]
+    public async Task Non_Ascii_Byte_In_Header_Should_Throw_Malformed()
+    {
+        var bytes = Encoding.ASCII.GetBytes("Content-Length: 2\r\nX-Bad: ?\r\n\r\n{}");
+        bytes[Array.IndexOf(bytes, (byte)'?')] = 0xC3;
+        var reader = new FrameReader(new MemoryStream(bytes), () => DefaultMax);
+
+        await Assert.ThrowsAsync<MalformedFrameException>(() => reader.ReadFrameAsync());
+    }
+
+    [Fact]
     public async Task Pending_Read_Should_Honor_Cancellation()
     {
         var stream = new NeverCompletingStream();

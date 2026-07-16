@@ -179,8 +179,132 @@ public class LoopbackTests
         await run;
     }
 
+    [Fact]
+    public async Task Null_Handler_Result_Should_Still_Serialize_The_Result_Property()
+    {
+        var (serverSide, clientSide) = CreateDuplexPair();
+        var connection = new JsonRpcConnection(serverSide,
+            (_, _) => Task.FromResult<object?>(null));
+        connection.IsAuthenticated = true;
+        var run = connection.RunAsync(CancellationToken.None);
+
+        await new FrameWriter(clientSide).WriteFrameAsync(
+            Encoding.UTF8.GetBytes("""{"jsonrpc":"2.0","id":1,"method":"noop"}"""));
+        var frame = await new FrameReader(clientSide, () => 1024 * 1024).ReadFrameAsync();
+
+        var text = Encoding.UTF8.GetString(frame!);
+        Assert.Contains("\"result\":null", text);
+
+        clientSide.Dispose();
+        await run;
+    }
+
+    [Fact]
+    public async Task Parse_Error_Response_Should_Carry_Explicit_Null_Id()
+    {
+        var (serverSide, clientSide) = CreateDuplexPair();
+        var connection = new JsonRpcConnection(serverSide,
+            (_, _) => Task.FromResult<object?>(null));
+        connection.IsAuthenticated = true;
+        var run = connection.RunAsync(CancellationToken.None);
+
+        await new FrameWriter(clientSide).WriteFrameAsync(Encoding.UTF8.GetBytes("{not json"));
+        var frame = await new FrameReader(clientSide, () => 1024 * 1024).ReadFrameAsync();
+
+        var text = Encoding.UTF8.GetString(frame!);
+        Assert.Contains("\"id\":null", text);
+        Assert.Contains("-32700", text);
+
+        await run;
+    }
+
+    [Fact]
+    public async Task Handler_Generic_Exception_Should_Map_To_Internal_Error_And_Keep_Connection_Open()
+    {
+        var (serverSide, clientSide) = CreateDuplexPair();
+        var connection = new JsonRpcConnection(serverSide, (request, _) =>
+            request.Method == "explode"
+                ? throw new InvalidOperationException("boom")
+                : Task.FromResult<object?>(new { echoed = request.Method }));
+        connection.IsAuthenticated = true;
+        var run = connection.RunAsync(CancellationToken.None);
+
+        var error = await CallAsync(clientSide, "explode");
+        Assert.Equal(-32603, error!.Error!.Code);
+        Assert.Contains("boom", error.Error.Message);
+
+        var follow = await CallAsync(clientSide, "props", id: 2);
+        Assert.Null(follow!.Error);
+        Assert.Equal("props", follow.Result!.Value.GetProperty("echoed").GetString());
+
+        clientSide.Dispose();
+        await run;
+    }
+
+    [Fact]
+    public async Task Pre_Auth_Silence_Should_Close_The_Connection_After_The_Deadline()
+    {
+        var (serverSide, _) = CreateDuplexPair();
+        var connection = new JsonRpcConnection(serverSide,
+            (_, _) => Task.FromResult<object?>(null));
+        connection.PreAuthReadTimeout = TimeSpan.FromMilliseconds(100);
+
+        var run = connection.RunAsync(CancellationToken.None);
+
+        var finished = await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(5)));
+        Assert.Same(run, finished);
+    }
+
+    [Fact]
+    public async Task LeaveOpen_Should_Not_Dispose_The_Stream()
+    {
+        var (serverSide, clientSide) = CreateDuplexPair();
+        var tracking = new DisposeTrackingStream(serverSide);
+        var connection = new JsonRpcConnection(tracking,
+            (_, _) => Task.FromResult<object?>(null), leaveOpen: true);
+        connection.IsAuthenticated = true;
+        var run = connection.RunAsync(CancellationToken.None);
+
+        clientSide.Dispose();
+        await run;
+
+        Assert.False(tracking.Disposed);
+    }
+
     /// <summary>Test-side view of a response; Result stays raw JSON for flexible assertions.</summary>
     public sealed record JsonRpcResponseEnvelope(JsonElement? Id, JsonElement? Result, ErrorEnvelope? Error);
+
+    /// <summary>Pass-through stream that records whether Dispose was called.</summary>
+    private sealed class DisposeTrackingStream(Stream inner) : Stream
+    {
+        public bool Disposed { get; private set; }
+
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => false;
+        public override bool CanWrite => inner.CanWrite;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+            => inner.ReadAsync(buffer, cancellationToken);
+
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+        public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
+        public override void Flush() => inner.Flush();
+
+        protected override void Dispose(bool disposing)
+        {
+            Disposed = true;
+            base.Dispose(disposing);
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
 
     /// <summary>Test-side view of a JSON-RPC error object.</summary>
     public sealed record ErrorEnvelope(int Code, string Message, JsonElement? Data);
