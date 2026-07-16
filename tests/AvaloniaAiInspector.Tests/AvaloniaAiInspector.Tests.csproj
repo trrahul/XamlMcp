@@ -2,13 +2,18 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <IsPackable>false</IsPackable>
+    <!-- Version matrix: default 11.3.x; override with dotnet test -p:AvaloniaTestVersion=12.1.0 -->
+    <AvaloniaTestVersion Condition="'$(AvaloniaTestVersion)' == ''">11.3.18</AvaloniaTestVersion>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.0.2" PrivateAssets="all" />
+    <PackageReference Include="Avalonia.Headless" Version="$(AvaloniaTestVersion)" />
+    <PackageReference Include="Avalonia.Themes.Simple" Version="$(AvaloniaTestVersion)" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\AvaloniaAiInspector.Protocol\AvaloniaAiInspector.Protocol.csproj" />
+    <ProjectReference Include="..\..\src\AvaloniaAiInspector.Agent\AvaloniaAiInspector.Agent.csproj" />
   </ItemGroup>
 </Project>
