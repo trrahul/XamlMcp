@@ -20,7 +20,11 @@ public sealed record JsonRpcRequest
     public JsonElement? Params { get; init; }
 }
 
-/// <summary>Outgoing JSON-RPC 2.0 response envelope.</summary>
+/// <summary>
+/// Read-side JSON-RPC 2.0 response envelope, for clients parsing responses. Do not serialize it
+/// with <see cref="InspectorJson.Options"/> — global null-omission would drop a required
+/// <c>result: null</c> or <c>id: null</c>; the connection writes through dedicated envelopes.
+/// </summary>
 public sealed record JsonRpcResponse
 {
     /// <summary>Protocol version marker; always "2.0".</summary>

@@ -86,6 +86,14 @@ public sealed class JsonRpcConnection
                 {
                     return;
                 }
+                catch (IOException)
+                {
+                    return;
+                }
+                catch (ObjectDisposedException)
+                {
+                    return;
+                }
 
                 if (frame is null)
                 {
@@ -146,7 +154,7 @@ public sealed class JsonRpcConnection
             return false;
         }
 
-        if (request is null || string.IsNullOrEmpty(request.Method))
+        if (request is null || string.IsNullOrEmpty(request.Method) || request.JsonRpc != "2.0")
         {
             await WriteErrorAsync(request?.Id, -32600, "Invalid request.", null, cancellationToken).ConfigureAwait(false);
             return false;
@@ -162,30 +170,50 @@ public sealed class JsonRpcConnection
             return false;
         }
 
+        var wasPreAuth = !IsAuthenticated;
+        var isNotification = request.Id is null;
+
         try
         {
             var result = await _handler(request, cancellationToken).ConfigureAwait(false);
-            await WriteAsync(
-                new JsonRpcSuccessEnvelope { Id = request.Id, Result = result },
-                cancellationToken).ConfigureAwait(false);
-        }
-        catch (InspectorRpcException ex)
-        {
-            await WriteTypedErrorAsync(request.Id, ex.Code, ex.Message, cancellationToken).ConfigureAwait(false);
+            if (!isNotification)
+            {
+                await WriteAsync(
+                    new JsonRpcSuccessEnvelope { Id = request.Id, Result = result },
+                    cancellationToken).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException)
         {
             return false;
         }
+        catch (InspectorRpcException ex)
+        {
+            if (!isNotification)
+            {
+                await WriteTypedErrorAsync(request.Id, ex.Code, ex.Message, cancellationToken).ConfigureAwait(false);
+            }
+        }
         catch (Exception ex)
         {
             // The "never throws for handler misbehavior" contract: answer, keep serving.
-            await WriteErrorAsync(
-                request.Id,
-                -32603,
-                $"Internal error: {ex.GetType().Name}: {ex.Message}",
-                null,
-                cancellationToken).ConfigureAwait(false);
+            // Notifications get no answer per JSON-RPC 2.0. Exception details cross the wire
+            // only on authenticated sessions (they are the developer's own diagnostics);
+            // pre-auth failures stay generic (design §9).
+            if (!isNotification)
+            {
+                var message = wasPreAuth
+                    ? "Internal error."
+                    : $"Internal error: {ex.GetType().Name}: {ex.Message}";
+                await WriteErrorAsync(request.Id, -32603, message, null, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        // A pre-auth frame can only be an authenticate attempt; if it did not authenticate the
+        // session, close instead of allowing unlimited retries (design §9).
+        if (wasPreAuth && !IsAuthenticated)
+        {
+            return false;
         }
 
         return true;
