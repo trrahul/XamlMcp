@@ -196,7 +196,7 @@ git commit -m "feat: solution scaffold - Protocol/Agent/Mcp skeletons + test pro
 - Consumes: Task 1 project layout.
 - Produces: `NodeRef(long SnapshotId, int NodeId)`; `ValueDto(ValueKind Kind, string? Text, string? TypeName, string? Summary, bool Truncated)`; `TreeNodeDto`, `TreeResult`, `SearchResult`; `PropertyInfoDto`, `SetPropResult`; `CapabilitiesDto`; `AuthenticateRequest/AuthenticateResult`; `InspectorErrorCode` (fixed ints) + `InspectorErrorCodeNames.Name(code)`; `InspectorJson.Options` — the single `JsonSerializerOptions` every later task serializes with.
 
-- [ ] **Step 1: Write failing serialization tests**
+- [x] **Step 1: Write failing serialization tests**
 
 `tests/AvaloniaAiInspector.Tests/Protocol/DtoSerializationTests.cs`:
 
@@ -264,12 +264,12 @@ public class DtoSerializationTests
 }
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `dotnet test --filter "FullyQualifiedName~DtoSerializationTests"`
 Expected: FAIL — compilation errors (types not defined).
 
-- [ ] **Step 3: Implement the DTOs**
+- [x] **Step 3: Implement the DTOs**
 
 `src/AvaloniaAiInspector.Protocol/NodeRef.cs`:
 
@@ -479,12 +479,12 @@ public static class InspectorJson
 }
 ```
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `dotnet test --filter "FullyQualifiedName~DtoSerializationTests"`
 Expected: 5 tests PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```powershell
 git add src/AvaloniaAiInspector.Protocol tests
