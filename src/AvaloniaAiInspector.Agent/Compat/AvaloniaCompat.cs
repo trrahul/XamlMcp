@@ -1,4 +1,7 @@
 using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
 
 namespace AvaloniaAiInspector.Agent.Compat;
 
@@ -12,15 +15,36 @@ public sealed class AvaloniaCompat
     private AvaloniaCompat(Version avaloniaVersion)
     {
         AvaloniaVersion = avaloniaVersion;
+        GetInputRoot = InputCompat.ResolveInputRoot();
+        CreatePointerEvent = InputCompat.ResolvePointerEventFactory();
+        CreateKeyEvent = InputCompat.ResolveKeyEventFactory();
+        CreateTextEvent = InputCompat.ResolveTextEventFactory();
+        SendRawInput = InputCompat.ResolveSendRawInput();
     }
 
     /// <summary>Assembly version of the Avalonia.Base actually loaded in this process.</summary>
     public Version AvaloniaVersion { get; }
 
+    /// <summary>Live input root of a shown TopLevel (11.x: the TopLevel itself; 12.x: reflection).</summary>
+    public CompatMember<Func<TopLevel, IInputRoot>> GetInputRoot { get; }
+
+    /// <summary>Factory for raw pointer events (mechanism B, design §8.3).</summary>
+    public CompatMember<Func<IInputRoot, RawPointerKind, Point, RawInputModifiers, ulong, RawInputEventArgs>> CreatePointerEvent { get; }
+
+    /// <summary>Factory for raw key events (mechanism B, design §8.3).</summary>
+    public CompatMember<Func<IInputRoot, RawKeyKind, Key, RawInputModifiers, PhysicalKey, string?, ulong, RawInputEventArgs>> CreateKeyEvent { get; }
+
+    /// <summary>Factory for raw text-input events (mechanism B, design §8.3).</summary>
+    public CompatMember<Func<IInputRoot, string, ulong, RawInputEventArgs>> CreateTextEvent { get; }
+
+    /// <summary>Dispatches a raw event into a TopLevel's real input pipeline.</summary>
+    public CompatMember<Action<TopLevel, RawInputEventArgs>> SendRawInput { get; }
+
     /// <summary>Flag snapshot for the GetCapabilities RPC (M3).</summary>
     public CompatCapabilities Capabilities => new(
         AvaloniaVersion.ToString(),
-        RawInput: false,
+        RawInput: GetInputRoot.IsResolved && CreatePointerEvent.IsResolved && CreateKeyEvent.IsResolved
+                  && CreateTextEvent.IsResolved && SendRawInput.IsResolved,
         StyleDiagnostics: false,
         Failures: FailureReasons());
 
@@ -32,5 +56,22 @@ public sealed class AvaloniaCompat
         return new AvaloniaCompat(version);
     }
 
-    private IReadOnlyList<string> FailureReasons() => [];
+    private IReadOnlyList<string> FailureReasons()
+    {
+        var failures = new List<string>();
+        Collect(GetInputRoot.Name, GetInputRoot.IsResolved, GetInputRoot.FailureReason);
+        Collect(CreatePointerEvent.Name, CreatePointerEvent.IsResolved, CreatePointerEvent.FailureReason);
+        Collect(CreateKeyEvent.Name, CreateKeyEvent.IsResolved, CreateKeyEvent.FailureReason);
+        Collect(CreateTextEvent.Name, CreateTextEvent.IsResolved, CreateTextEvent.FailureReason);
+        Collect(SendRawInput.Name, SendRawInput.IsResolved, SendRawInput.FailureReason);
+        return failures;
+
+        void Collect(string name, bool resolved, string? reason)
+        {
+            if (!resolved)
+            {
+                failures.Add($"{name}: {reason}");
+            }
+        }
+    }
 }
