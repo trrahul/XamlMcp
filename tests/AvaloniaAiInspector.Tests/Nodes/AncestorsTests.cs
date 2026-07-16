@@ -33,9 +33,13 @@ public class AncestorsTests
         var ancestors = await HeadlessFixture.Dispatch(
             () => service.GetAncestors(new NodeRef(tree.SnapshotId, buttonNode!.NodeId)));
 
+        // Not asserting the exact last entry: on the 12.x line every TopLevel is nested inside
+        // an internal Avalonia.Controls.TopLevelHost ("serves as the visual root for
+        // PresentationSource"), so the true GetVisualParent root sits one node above the
+        // Window itself there, but not on 11.x. The Window is present in the chain either way.
         Assert.True(ancestors.Ancestors.Count >= 2);
         Assert.Equal("panel", ancestors.Ancestors[0].Name);
-        Assert.Equal(nameof(Window), ancestors.Ancestors[^1].Type);
+        Assert.Contains(ancestors.Ancestors, a => a.Type == nameof(Window));
     }
 
     [Fact]
@@ -104,7 +108,7 @@ public class AncestorsTests
     }
 
     [Fact]
-    public async Task GetAncestors_For_The_Root_TopLevel_Should_Return_Empty()
+    public async Task GetAncestors_For_The_Root_TopLevel_Should_Terminate_At_The_True_Visual_Root()
     {
         var registry = new NodeRegistry();
 
@@ -122,7 +126,18 @@ public class AncestorsTests
         var ancestors = await HeadlessFixture.Dispatch(
             () => service.GetAncestors(new NodeRef(tree.SnapshotId, windowNode.NodeId)));
 
-        Assert.Empty(ancestors.Ancestors);
+        // 11.x: Window.GetVisualParent() is null - the chain is empty. 12.x: Window is nested
+        // inside an internal Avalonia.Controls.TopLevelHost that itself has no further visual
+        // parent, so the chain is exactly that one wrapper. Either way it must terminate rather
+        // than loop or throw.
+        if (HeadlessFixture.LoadedAvaloniaVersion.Major >= 12)
+        {
+            Assert.Single(ancestors.Ancestors);
+        }
+        else
+        {
+            Assert.Empty(ancestors.Ancestors);
+        }
     }
 
     [Fact]
@@ -131,15 +146,17 @@ public class AncestorsTests
         var registry = new NodeRegistry();
         var service = new TreeService(registry, new ListRootsProvider());
 
-        var nodeRef = await HeadlessFixture.Dispatch(() =>
+        // Build the ref and resolve it in the same dispatch: the brush has no other reference
+        // holding it alive, so splitting this across two dispatches risks GC collecting it (and
+        // the registry's weak reference with it) before GetAncestors gets to run.
+        var ancestors = await HeadlessFixture.Dispatch(() =>
         {
             var snapshotId = registry.BeginSnapshot();
             var brush = new SolidColorBrush(Colors.Red);
             var nodeId = registry.Record(brush);
-            return new NodeRef(snapshotId, nodeId);
-        });
 
-        var ancestors = await HeadlessFixture.Dispatch(() => service.GetAncestors(nodeRef));
+            return service.GetAncestors(new NodeRef(snapshotId, nodeId));
+        });
 
         Assert.Empty(ancestors.Ancestors);
     }
