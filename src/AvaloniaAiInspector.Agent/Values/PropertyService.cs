@@ -69,9 +69,25 @@ public sealed class PropertyService(NodeRegistry nodes)
             OwnerType: property.OwnerType.Name,
             Name: property.Name,
             PropertyType: property.PropertyType.Name,
-            Value: ValueCodec.Encode(node.GetValue(property)),
+            Value: GetValue(node, property),
             Priority: GetPriority(node, property),
             IsReadOnly: property.IsReadOnly);
+
+    private static ValueDto GetValue(AvaloniaObject node, AvaloniaProperty property)
+    {
+        try
+        {
+            return ValueCodec.Encode(node.GetValue(property));
+        }
+        catch (Exception ex)
+        {
+            // A direct property's getter is caller-supplied code from the inspected app and can
+            // throw (same risk GetPriority already guards two lines below) - degrade this row
+            // rather than aborting the whole getProps read (design §7.1).
+            return new ValueDto(
+                ValueKind.Complex, null, property.PropertyType.Name, $"<{ex.GetType().Name} in getter>", false);
+        }
+    }
 
     private static string GetPriority(AvaloniaObject node, AvaloniaProperty property)
     {
