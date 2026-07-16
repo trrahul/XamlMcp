@@ -39,3 +39,31 @@ public sealed record JsonRpcResponse
 
 /// <summary>JSON-RPC 2.0 error object; application codes come from <see cref="InspectorErrorCode"/>.</summary>
 public sealed record JsonRpcError(int Code, string Message, JsonElement? Data = null);
+
+/// <summary>
+/// Write-side success envelope. JSON-RPC 2.0 requires <c>result</c> (even when null) and
+/// <c>id</c> (even when null) to be present, so both override the profile's null-omission.
+/// </summary>
+internal sealed record JsonRpcSuccessEnvelope
+{
+    [JsonPropertyName("jsonrpc")]
+    public string JsonRpc { get; init; } = "2.0";
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public JsonElement? Id { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public object? Result { get; init; }
+}
+
+/// <summary>Write-side error envelope; <c>id</c> is explicit-null for unparseable requests.</summary>
+internal sealed record JsonRpcErrorEnvelope
+{
+    [JsonPropertyName("jsonrpc")]
+    public string JsonRpc { get; init; } = "2.0";
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public JsonElement? Id { get; init; }
+
+    public required JsonRpcError Error { get; init; }
+}

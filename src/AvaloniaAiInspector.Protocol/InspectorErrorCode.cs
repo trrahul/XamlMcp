@@ -31,19 +31,7 @@ public enum InspectorErrorCode
 /// <summary>Canonical kebab-case names for <see cref="InspectorErrorCode"/> values.</summary>
 public static class InspectorErrorCodeNames
 {
-    /// <summary>Returns the kebab-case wire name for <paramref name="code"/>.</summary>
-    public static string Name(InspectorErrorCode code) => code switch
-    {
-        InspectorErrorCode.StaleSnapshot => "stale-snapshot",
-        InspectorErrorCode.StaleNode => "stale-node",
-        InspectorErrorCode.AppUnresponsive => "app-unresponsive",
-        InspectorErrorCode.OutcomeIndeterminate => "outcome-indeterminate",
-        InspectorErrorCode.TooLarge => "too-large",
-        InspectorErrorCode.NotSettable => "not-settable",
-        InspectorErrorCode.CannotExecute => "cannot-execute",
-        InspectorErrorCode.AmbiguousCommand => "ambiguous-command",
-        InspectorErrorCode.Unauthenticated => "unauthenticated",
-        InspectorErrorCode.InvalidQuery => "invalid-query",
-        _ => throw new ArgumentOutOfRangeException(nameof(code), code, null),
-    };
+    /// <summary>Returns the kebab-case wire name for <paramref name="code"/> (e.g. "stale-node").</summary>
+    public static string Name(InspectorErrorCode code)
+        => System.Text.Json.JsonNamingPolicy.KebabCaseLower.ConvertName(code.ToString());
 }

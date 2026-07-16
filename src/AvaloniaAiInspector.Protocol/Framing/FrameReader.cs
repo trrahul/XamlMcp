@@ -5,7 +5,8 @@ namespace AvaloniaAiInspector.Protocol.Framing;
 /// <summary>
 /// Reads LSP-style frames: <c>Content-Length: N\r\n\r\n</c> followed by exactly N body bytes.
 /// The frame-size limit is re-evaluated per frame so a host can widen it after authentication
-/// (design §4).
+/// (design §4). Not thread-safe: at most one <see cref="ReadFrameAsync"/> may be in flight per
+/// instance — the scratch buffers are reused across calls.
 /// </summary>
 public sealed class FrameReader
 {
@@ -17,6 +18,7 @@ public sealed class FrameReader
     private readonly Stream _stream;
     private readonly Func<int> _maxFrameBytes;
     private readonly byte[] _single = new byte[1];
+    private readonly byte[] _headerBuffer = new byte[MaxHeaderBytes];
 
     /// <summary>Creates a reader over <paramref name="stream"/>; the stream is not owned.</summary>
     /// <param name="stream">Source stream.</param>
@@ -66,7 +68,7 @@ public sealed class FrameReader
 
     private async Task<string?> ReadHeaderSectionAsync(CancellationToken cancellationToken)
     {
-        var buffer = new byte[MaxHeaderBytes];
+        var buffer = _headerBuffer;
         var length = 0;
 
         while (true)
@@ -80,6 +82,12 @@ public sealed class FrameReader
                 }
 
                 throw new MalformedFrameException("Stream ended inside a frame header.");
+            }
+
+            if (_single[0] >= 0x80)
+            {
+                throw new MalformedFrameException(
+                    $"Non-ASCII byte 0x{_single[0]:X2} in frame header.");
             }
 
             if (length == buffer.Length)

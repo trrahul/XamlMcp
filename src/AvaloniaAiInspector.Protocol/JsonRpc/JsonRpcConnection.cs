@@ -5,8 +5,9 @@ namespace AvaloniaAiInspector.Protocol.JsonRpc;
 
 /// <summary>
 /// One JSON-RPC 2.0 session over a duplex stream, with the pre-authentication gates from
-/// design §4/§9: a small frame cap and an "authenticate"-only method allowlist until the host
-/// flips <see cref="IsAuthenticated"/>. Requests are handled strictly one at a time.
+/// design §4/§9: a small frame cap, a read deadline, and an "authenticate"-only method
+/// allowlist until the host flips <see cref="IsAuthenticated"/>. Requests are handled strictly
+/// one at a time.
 /// </summary>
 public sealed class JsonRpcConnection
 {
@@ -21,27 +22,50 @@ public sealed class JsonRpcConnection
 
     private readonly Stream _stream;
     private readonly Func<JsonRpcRequest, CancellationToken, Task<object?>> _handler;
+    private readonly bool _leaveOpen;
     private readonly FrameReader _reader;
     private readonly FrameWriter _writer;
+    private volatile bool _isAuthenticated;
 
     /// <summary>Creates a connection over <paramref name="stream"/> dispatching to <paramref name="handler"/>.</summary>
-    public JsonRpcConnection(Stream stream, Func<JsonRpcRequest, CancellationToken, Task<object?>> handler)
+    /// <param name="stream">Duplex transport stream.</param>
+    /// <param name="handler">Invoked per request; throw <see cref="InspectorRpcException"/> for typed errors.</param>
+    /// <param name="leaveOpen">
+    /// When true the stream is not disposed when the session ends — for hosts that own and
+    /// reuse the transport (e.g. a pipe server that disconnects and waits for the next client).
+    /// </param>
+    public JsonRpcConnection(
+        Stream stream,
+        Func<JsonRpcRequest, CancellationToken, Task<object?>> handler,
+        bool leaveOpen = false)
     {
         _stream = stream ?? throw new ArgumentNullException(nameof(stream));
         _handler = handler ?? throw new ArgumentNullException(nameof(handler));
+        _leaveOpen = leaveOpen;
         _reader = new FrameReader(stream, () => IsAuthenticated ? MaxFrameBytes : PreAuthMaxFrameBytes);
         _writer = new FrameWriter(stream);
     }
 
     /// <summary>
-    /// Set by the host once the token handshake succeeds; widens the frame cap and
-    /// lifts the method allowlist.
+    /// Set by the host once the token handshake succeeds; widens the frame cap, lifts the method
+    /// allowlist, and stops the pre-auth read deadline. Safe to set from any thread.
     /// </summary>
-    public bool IsAuthenticated { get; set; }
+    public bool IsAuthenticated
+    {
+        get => _isAuthenticated;
+        set => _isAuthenticated = value;
+    }
 
     /// <summary>
-    /// Serves the connection until the peer disconnects, a fatal protocol error occurs, or the
-    /// token cancels. Never throws for peer misbehavior — it closes instead.
+    /// How long an unauthenticated connection may sit between frames before it is closed
+    /// (the "short read deadline" of design §4). <see cref="Timeout.InfiniteTimeSpan"/> disables it.
+    /// </summary>
+    public TimeSpan PreAuthReadTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Serves the connection until the peer disconnects, a fatal protocol error occurs, the
+    /// pre-auth deadline expires, or the token cancels. Never throws for peer or handler
+    /// misbehavior — it answers with an error frame where possible and closes otherwise.
     /// </summary>
     public async Task RunAsync(CancellationToken cancellationToken = default)
     {
@@ -52,9 +76,13 @@ public sealed class JsonRpcConnection
                 byte[]? frame;
                 try
                 {
-                    frame = await _reader.ReadFrameAsync(cancellationToken).ConfigureAwait(false);
+                    frame = await ReadWithPreAuthDeadlineAsync(cancellationToken).ConfigureAwait(false);
                 }
                 catch (FramingException)
+                {
+                    return;
+                }
+                catch (OperationCanceledException)
                 {
                     return;
                 }
@@ -64,7 +92,21 @@ public sealed class JsonRpcConnection
                     return;
                 }
 
-                if (!await DispatchFrameAsync(frame, cancellationToken).ConfigureAwait(false))
+                bool keepGoing;
+                try
+                {
+                    keepGoing = await DispatchFrameAsync(frame, cancellationToken).ConfigureAwait(false);
+                }
+                catch (IOException)
+                {
+                    return;
+                }
+                catch (ObjectDisposedException)
+                {
+                    return;
+                }
+
+                if (!keepGoing)
                 {
                     return;
                 }
@@ -72,8 +114,23 @@ public sealed class JsonRpcConnection
         }
         finally
         {
-            _stream.Dispose();
+            if (!_leaveOpen)
+            {
+                _stream.Dispose();
+            }
         }
+    }
+
+    private async Task<byte[]?> ReadWithPreAuthDeadlineAsync(CancellationToken cancellationToken)
+    {
+        if (IsAuthenticated || PreAuthReadTimeout == Timeout.InfiniteTimeSpan)
+        {
+            return await _reader.ReadFrameAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(PreAuthReadTimeout);
+        return await _reader.ReadFrameAsync(deadline.Token).ConfigureAwait(false);
     }
 
     private async Task<bool> DispatchFrameAsync(byte[] frame, CancellationToken cancellationToken)
@@ -108,12 +165,27 @@ public sealed class JsonRpcConnection
         try
         {
             var result = await _handler(request, cancellationToken).ConfigureAwait(false);
-            await WriteAsync(new JsonRpcResponse { Id = request.Id, Result = result }, cancellationToken)
-                .ConfigureAwait(false);
+            await WriteAsync(
+                new JsonRpcSuccessEnvelope { Id = request.Id, Result = result },
+                cancellationToken).ConfigureAwait(false);
         }
         catch (InspectorRpcException ex)
         {
             await WriteTypedErrorAsync(request.Id, ex.Code, ex.Message, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+        catch (Exception ex)
+        {
+            // The "never throws for handler misbehavior" contract: answer, keep serving.
+            await WriteErrorAsync(
+                request.Id,
+                -32603,
+                $"Internal error: {ex.GetType().Name}: {ex.Message}",
+                null,
+                cancellationToken).ConfigureAwait(false);
         }
 
         return true;
@@ -130,13 +202,14 @@ public sealed class JsonRpcConnection
     private Task WriteErrorAsync(
         JsonElement? id, int code, string message, JsonElement? data, CancellationToken cancellationToken)
     {
-        var response = new JsonRpcResponse { Id = id, Error = new JsonRpcError(code, message, data) };
-        return WriteAsync(response, cancellationToken);
+        var envelope = new JsonRpcErrorEnvelope { Id = id, Error = new JsonRpcError(code, message, data) };
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(envelope, InspectorJson.Options);
+        return _writer.WriteFrameAsync(bytes, cancellationToken);
     }
 
-    private Task WriteAsync(JsonRpcResponse response, CancellationToken cancellationToken)
+    private Task WriteAsync(JsonRpcSuccessEnvelope envelope, CancellationToken cancellationToken)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(response, InspectorJson.Options);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(envelope, InspectorJson.Options);
         return _writer.WriteFrameAsync(bytes, cancellationToken);
     }
 }

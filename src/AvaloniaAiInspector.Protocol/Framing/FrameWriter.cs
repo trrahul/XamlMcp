@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 
 namespace AvaloniaAiInspector.Protocol.Framing;
@@ -13,12 +14,22 @@ public sealed class FrameWriter
         _stream = stream ?? throw new ArgumentNullException(nameof(stream));
     }
 
-    /// <summary>Writes one frame and flushes.</summary>
+    /// <summary>Writes one frame as a single stream write, then flushes.</summary>
     public async Task WriteFrameAsync(ReadOnlyMemory<byte> body, CancellationToken cancellationToken = default)
     {
-        var header = Encoding.ASCII.GetBytes($"Content-Length: {body.Length}\r\n\r\n");
-        await _stream.WriteAsync(header, cancellationToken).ConfigureAwait(false);
-        await _stream.WriteAsync(body, cancellationToken).ConfigureAwait(false);
-        await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        var headerText = $"Content-Length: {body.Length}\r\n\r\n";
+        var total = headerText.Length + body.Length;
+        var rented = ArrayPool<byte>.Shared.Rent(total);
+        try
+        {
+            var headerLength = Encoding.ASCII.GetBytes(headerText, rented);
+            body.Span.CopyTo(rented.AsSpan(headerLength));
+            await _stream.WriteAsync(rented.AsMemory(0, total), cancellationToken).ConfigureAwait(false);
+            await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
+        }
     }
 }
