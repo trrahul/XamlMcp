@@ -187,6 +187,12 @@ public class SetPropTests
 
         var ex = await HeadlessFixture.Dispatch(() =>
         {
+            // Force Grid's static ctor (and thus Grid.RowProperty's registration in
+            // AvaloniaPropertyRegistry) deterministically - without this, "Row" resolves to
+            // only DuplicateRowOwner.RowProperty when this test runs in isolation, and the
+            // ambiguity this test targets never arises.
+            _ = Grid.RowProperty;
+
             var button = new Button();
             var window = new Window { Content = button };
             window.Show();
@@ -228,6 +234,11 @@ public class SetPropTests
 
         var result = await HeadlessFixture.Dispatch(() =>
         {
+            // Force Grid's static ctor (and thus Grid.RowProperty's registration in
+            // AvaloniaPropertyRegistry) deterministically - see comment in
+            // SetProp_Ambiguous_Name_Without_Owner_Should_Throw_InvalidQuery.
+            _ = Grid.RowProperty;
+
             var button = new Button();
             var window = new Window { Content = button };
             window.Show();
