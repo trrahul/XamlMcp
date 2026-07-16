@@ -20,6 +20,7 @@ public sealed class AvaloniaCompat
         CreateKeyEvent = InputCompat.ResolveKeyEventFactory();
         CreateTextEvent = InputCompat.ResolveTextEventFactory();
         SendRawInput = InputCompat.ResolveSendRawInput();
+        GetAppliedStyleFrames = StyleDiagnosticsCompat.ResolveGetAppliedStyleFrames();
     }
 
     /// <summary>Assembly version of the Avalonia.Base actually loaded in this process.</summary>
@@ -40,12 +41,15 @@ public sealed class AvaloniaCompat
     /// <summary>Dispatches a raw event into a TopLevel's real input pipeline.</summary>
     public CompatMember<Action<TopLevel, RawInputEventArgs>> SendRawInput { get; }
 
+    /// <summary>Applied value frames (styles, themes, local values) of an AvaloniaObject.</summary>
+    public CompatMember<Func<AvaloniaObject, IReadOnlyList<StyleFrameInfo>>> GetAppliedStyleFrames { get; }
+
     /// <summary>Flag snapshot for the GetCapabilities RPC (M3).</summary>
     public CompatCapabilities Capabilities => new(
         AvaloniaVersion.ToString(),
         RawInput: GetInputRoot.IsResolved && CreatePointerEvent.IsResolved && CreateKeyEvent.IsResolved
                   && CreateTextEvent.IsResolved && SendRawInput.IsResolved,
-        StyleDiagnostics: false,
+        StyleDiagnostics: GetAppliedStyleFrames.IsResolved,
         Failures: FailureReasons());
 
     /// <summary>Probes the loaded Avalonia and resolves all shim members.</summary>
@@ -64,6 +68,7 @@ public sealed class AvaloniaCompat
         Collect(CreateKeyEvent.Name, CreateKeyEvent.IsResolved, CreateKeyEvent.FailureReason);
         Collect(CreateTextEvent.Name, CreateTextEvent.IsResolved, CreateTextEvent.FailureReason);
         Collect(SendRawInput.Name, SendRawInput.IsResolved, SendRawInput.FailureReason);
+        Collect(GetAppliedStyleFrames.Name, GetAppliedStyleFrames.IsResolved, GetAppliedStyleFrames.FailureReason);
         return failures;
 
         void Collect(string name, bool resolved, string? reason)
