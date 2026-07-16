@@ -80,6 +80,21 @@ public static class ValueCodec
                 "ConvertForSet does not handle Unset - the caller must ClearValue before conversion.");
         }
 
+        if (value.Kind == ValueKind.Null)
+        {
+            // A reference-typed or Nullable<T> target accepts null outright; a non-nullable value
+            // type (e.g. double) must reject it with a wire error instead of falling through to
+            // text conversion, where empty/null Text used to silently become "" for a string
+            // property or a Parse("") crash for e.g. IBrush (finding fix).
+            if (!targetType.IsValueType || Nullable.GetUnderlyingType(targetType) is not null)
+            {
+                return null;
+            }
+
+            throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery, $"cannot assign null to non-nullable {targetType.Name}");
+        }
+
         var underlying = Nullable.GetUnderlyingType(targetType);
         if (underlying is not null)
         {
@@ -92,6 +107,17 @@ public static class ValueCodec
         }
 
         var text = value.Text ?? string.Empty;
+
+        if (text.Length == 0 && targetType != typeof(string))
+        {
+            // An empty string is a legitimate value for a string property, but every other
+            // conversion path parses text into something structured (Brush.Parse, Color.Parse,
+            // Enum.Parse, ...) - a null/empty Text here (e.g. a re-submitted Encode() of a
+            // gradient brush, which carries no Text form by design) must not reach Parse("") and
+            // surface as a generic parse-failure message (finding fix).
+            throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery, $"no text form to convert for kind '{value.Kind}'");
+        }
 
         try
         {
@@ -167,10 +193,23 @@ public static class ValueCodec
     private static ValueDto EncodeBrush(IBrush brush)
     {
         var typeName = brush.GetType().Name;
-        var summary = brush is ISolidColorBrush solid
-            ? $"{SafeToString(solid.Color)}, opacity {SafeToString(solid.Opacity)}"
-            : typeName;
-        return Bounded(ValueKind.Brush, null, typeName, summary);
+
+        if (brush is ISolidColorBrush solid)
+        {
+            var summary = $"{SafeToString(solid.Color)}, opacity {SafeToString(solid.Opacity)}";
+            // Round-trip fix: Text must be a form ConvertForSet can feed back into Brush.Parse.
+            // Explicit #AARRGGBB hex rather than solid.Color.ToString() - Color.ToString() returns
+            // a known-color name (e.g. "Red") for exact matches instead of hex, which is a
+            // different (if usually also parseable) text form; hex is deterministic regardless of
+            // whether the color happens to match a known name.
+            var text = $"#{solid.Color.ToUInt32():x8}";
+            return Bounded(ValueKind.Brush, text, typeName, summary);
+        }
+
+        // Non-solid brushes (gradients, tile brushes, ...) have no text form to round-trip -
+        // ConvertForSet's empty-Text guard turns a re-submit of this DTO into InvalidQuery instead
+        // of a Brush.Parse("") crash.
+        return Bounded(ValueKind.Brush, null, typeName, typeName);
     }
 
     // Walks the runtime type's base-type chain by full name only - never a compiled reference to
@@ -179,9 +218,24 @@ public static class ValueCodec
     // TypeLoadException on whichever line the Agent was not compiled against).
     private static bool IsBindingBase(object value)
     {
-        for (var type = value.GetType(); type is not null; type = type.BaseType)
+        var runtimeType = value.GetType();
+
+        for (var type = runtimeType; type is not null; type = type.BaseType)
         {
             if (type.FullName == "Avalonia.Data.BindingBase")
+            {
+                return true;
+            }
+        }
+
+        // Nit fix: an 11.x-only custom IBinding implementor (implements the marker interface
+        // directly rather than deriving from BindingBase) would otherwise fall through to
+        // EncodeComplex. Avalonia.Data.IBinding does not exist on the 12.x line at all (removed -
+        // see the comment on Encode's binding branch), so - same posture as the BindingBase walk
+        // above - this checks the interface's FullName by string, never a compiled reference.
+        foreach (var iface in runtimeType.GetInterfaces())
+        {
+            if (iface.FullName == "Avalonia.Data.IBinding")
             {
                 return true;
             }
@@ -232,11 +286,42 @@ public static class ValueCodec
         }
         finally
         {
-            (enumerator as IDisposable)?.Dispose();
+            try
+            {
+                (enumerator as IDisposable)?.Dispose();
+            }
+            catch (Exception ex)
+            {
+                // A hostile Dispose() must degrade the same way a hostile MoveNext() does (finding
+                // fix) - it means the enumerator implementation cannot be trusted, so the samples
+                // collected so far (if any) give way to the placeholder rather than presenting a
+                // read that silently swallowed a Dispose fault.
+                enumerationError ??= $"<{ex.GetType().Name} while enumerating>";
+            }
         }
 
         string body = enumerationError ?? $"first: {string.Join(", ", samples)}";
-        var summary = enumerable is ICollection collection ? $"count: {collection.Count}; {body}" : body;
+        string summary;
+        if (enumerable is ICollection collection)
+        {
+            string countText;
+            try
+            {
+                countText = collection.Count.ToString(CultureInfo.InvariantCulture);
+            }
+            catch (Exception ex)
+            {
+                // ICollection.Count is caller-supplied code too (finding fix) - degrade to a
+                // placeholder instead of letting a throwing Count abort the whole Encode.
+                countText = $"<{ex.GetType().Name}>";
+            }
+
+            summary = $"count: {countText}; {body}";
+        }
+        else
+        {
+            summary = body;
+        }
 
         return Bounded(ValueKind.Collection, null, typeName, summary);
     }

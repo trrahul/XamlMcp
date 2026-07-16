@@ -102,21 +102,17 @@ public sealed class ResourceService(NodeRegistry nodes)
                 break;
             }
 
-            var resources = GetHostResources(host);
-            if (resources is null)
-            {
-                continue;
-            }
-
             var definedIn = host is Application ? "Application" : host.GetType().Name;
             var hostVariant = GetHostThemeVariant(host);
 
-            foreach (var key in EnumerateKeys(resources, hostVariant))
+            foreach (var key in EnumerateHostKeys(host, hostVariant))
             {
                 if (!seen.Add(key))
                 {
-                    // Nearest-wins shadowing: a key already contributed by a nearer host keeps
-                    // that host's row - this occurrence is a shadowed duplicate, not a new row.
+                    // Nearest-wins shadowing: a key already contributed by a nearer host (or an
+                    // earlier source within the same host - its own Resources before its Styles)
+                    // keeps that source's row - this occurrence is a shadowed duplicate, not a
+                    // new row.
                     continue;
                 }
 
@@ -144,6 +140,17 @@ public sealed class ResourceService(NodeRegistry nodes)
             _ => null,
         };
 
+    // Only StyledElement and Application expose a Styles collection (verified fact, both lines:
+    // _reference/*/src/Avalonia.Base/StyledElement.cs and
+    // _reference/*/src/Avalonia.Controls/Application.cs both declare `public Styles Styles`).
+    private static Styles? GetHostStyles(object host)
+        => host switch
+        {
+            StyledElement styled => styled.Styles,
+            Application application => application.Styles,
+            _ => null,
+        };
+
     private static ThemeVariant? GetHostThemeVariant(object host)
         => host switch
         {
@@ -152,9 +159,59 @@ public sealed class ResourceService(NodeRegistry nodes)
             _ => null,
         };
 
+    // Per host (Task 5 brief + fix #2a): the host's own Resources dictionary first (direct keys,
+    // MergedDictionaries, then ThemeDictionaries - see EnumerateKeys), then resource dictionaries
+    // owned by the host's Styles collection - the Styles collection's own Resources (verified
+    // fact: Avalonia.Styling.Styles has a public Resources property), then each individual Style's
+    // own Resources (via StyleBase - also concrete surface, not declared on IResourceHost/
+    // IResourceNode). Same MergedDictionaries/depth discipline as the host's own dictionary, but
+    // no ThemeDictionaries walk for Styles/Style resources - out of scope for this fix.
+    private static IEnumerable<object> EnumerateHostKeys(object host, ThemeVariant? hostVariant)
+    {
+        if (GetHostResources(host) is { } resources)
+        {
+            foreach (var key in EnumerateKeys(resources, hostVariant))
+            {
+                yield return key;
+            }
+        }
+
+        if (GetHostStyles(host) is { } styles)
+        {
+            foreach (var key in EnumerateOwnAndMergedKeys(styles.Resources))
+            {
+                yield return key;
+            }
+
+            foreach (var style in styles)
+            {
+                if (style is Style ownStyle)
+                {
+                    foreach (var key in EnumerateOwnAndMergedKeys(ownStyle.Resources))
+                    {
+                        yield return key;
+                    }
+                }
+            }
+        }
+    }
+
     // Per element (Task 5 brief): direct Resources keys first, then MergedDictionaries
-    // recursively, then the ThemeDictionaries entry for the host's own ActualThemeVariant.
+    // recursively, then the ThemeDictionaries entries (see EnumerateThemeDictionaryKeys).
     private static IEnumerable<object> EnumerateKeys(IResourceDictionary resources, ThemeVariant? hostVariant)
+    {
+        foreach (var key in EnumerateOwnAndMergedKeys(resources))
+        {
+            yield return key;
+        }
+
+        foreach (var key in EnumerateThemeDictionaryKeys(resources, hostVariant))
+        {
+            yield return key;
+        }
+    }
+
+    private static IEnumerable<object> EnumerateOwnAndMergedKeys(IResourceDictionary resources)
     {
         foreach (var key in resources.Keys)
         {
@@ -165,16 +222,50 @@ public sealed class ResourceService(NodeRegistry nodes)
         {
             yield return key;
         }
+    }
 
-        if (hostVariant is { } variant
-            && resources.ThemeDictionaries.TryGetValue(variant, out var provider)
-            && provider is IResourceDictionary themeDictionary)
+    // Fix #2(b): resolves both the host's exact ActualThemeVariant entry and (Avalonia's own
+    // lookup fallback - verified fact: ThemeVariant resolution walks up through BaseVariant,
+    // ending at Default) the ThemeVariant.Default entry. Before this fix, a key declared only
+    // under Default never surfaced in getResources while the host's ActualThemeVariant was
+    // anything else (e.g. Dark), even though TryFindResource itself would still resolve it via
+    // that same fallback at read time. Nearest-wins dedup in Collect already keeps only one row if
+    // the same key appears in both dictionaries.
+    // Known remaining gap, by design: a custom variant's full inherited-BaseVariant chain (a
+    // variant other than Default) is not walked here - getResources' key enumeration is a
+    // nearest-wins summary of declared dictionaries, not a reimplementation of the full resolver.
+    private static IEnumerable<object> EnumerateThemeDictionaryKeys(
+        IResourceDictionary resources, ThemeVariant? hostVariant)
+    {
+        if (hostVariant is { } variant && TryGetThemeDictionary(resources, variant, out var exact))
         {
-            foreach (var key in themeDictionary.Keys)
+            foreach (var key in exact.Keys)
             {
                 yield return key;
             }
         }
+
+        if (TryGetThemeDictionary(resources, ThemeVariant.Default, out var fallback))
+        {
+            foreach (var key in fallback.Keys)
+            {
+                yield return key;
+            }
+        }
+    }
+
+    private static bool TryGetThemeDictionary(
+        IResourceDictionary resources, ThemeVariant variant, out IResourceDictionary dictionary)
+    {
+        if (resources.ThemeDictionaries.TryGetValue(variant, out var provider)
+            && provider is IResourceDictionary found)
+        {
+            dictionary = found;
+            return true;
+        }
+
+        dictionary = null!;
+        return false;
     }
 
     private static IEnumerable<object> EnumerateMergedKeys(IList<IResourceProvider> mergedDictionaries, int depth)

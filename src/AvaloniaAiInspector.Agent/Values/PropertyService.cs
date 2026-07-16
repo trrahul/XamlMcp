@@ -66,14 +66,32 @@ public sealed class PropertyService(NodeRegistry nodes)
         {
             // Restores style/inherited precedence instead of pinning a local value forever
             // (design §7.1) - ConvertForSet must never see Unset (it asserts on that itself).
-            node.ClearValue(property);
+            Mutate(property, () => node.ClearValue(property));
         }
         else
         {
-            node.SetValue(property, ValueCodec.ConvertForSet(request.Value, property.PropertyType));
+            var converted = ValueCodec.ConvertForSet(request.Value, property.PropertyType);
+            Mutate(property, () => node.SetValue(property, converted));
         }
 
         return new SetPropResult(ValueCodec.Encode(node.GetValue(property)), GetPriority(node, property));
+    }
+
+    // A conversion that succeeds can still fail Avalonia's own property validation (e.g. a
+    // negative Width - Layoutable.WidthProperty's validate callback throws ArgumentException from
+    // AvaloniaObject.SetValue) - that must surface as InvalidQuery, not an unhandled internal
+    // error, matching every other post-conversion wire failure in this method (finding fix).
+    private static void Mutate(AvaloniaProperty property, Action mutate)
+    {
+        try
+        {
+            mutate();
+        }
+        catch (Exception ex) when (ex is not InspectorRpcException)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery, $"set failed for '{property.Name}': {ex.Message}");
+        }
     }
 
     // Resolves a single AvaloniaProperty by Name (ordinal) among the Task 2 union enumeration,
