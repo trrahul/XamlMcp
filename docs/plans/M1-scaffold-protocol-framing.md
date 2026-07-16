@@ -507,11 +507,11 @@ git commit -m "feat(protocol): core DTOs, typed error codes, serialization profi
 
 Wire format: `Content-Length: <int>\r\n\r\n<body bytes>` — exactly one header, ASCII, matching the design §4 framing.
 
-- [ ] **Step 1: Write failing round-trip tests** — `FrameRoundTripTests` with cases: single frame round-trips via `MemoryStream`; two frames back-to-back read in order; empty stream returns `null`; body is the exact bytes written (UTF-8 JSON sample).
-- [ ] **Step 2: Run to verify failure** — `dotnet test --filter "FullyQualifiedName~FrameRoundTripTests"` fails to compile.
-- [ ] **Step 3: Implement `FrameWriter`/`FrameReader`** — writer emits header + body with a single `WriteAsync` each; reader reads the header section byte-wise into a bounded buffer (cap 1024), parses `Content-Length`, reads exactly N body bytes.
-- [ ] **Step 4: Run to verify pass.**
-- [ ] **Step 5: Commit** — `feat(protocol): Content-Length frame writer/reader`.
+- [x] **Step 1: Write failing round-trip tests** — `FrameRoundTripTests` with cases: single frame round-trips via `MemoryStream`; two frames back-to-back read in order; empty stream returns `null`; body is the exact bytes written (UTF-8 JSON sample).
+- [x] **Step 2: Run to verify failure** — `dotnet test --filter "FullyQualifiedName~FrameRoundTripTests"` fails to compile.
+- [x] **Step 3: Implement `FrameWriter`/`FrameReader`** — writer emits header + body with a single `WriteAsync` each; reader reads the header section byte-wise into a bounded buffer (cap 1024), parses `Content-Length`, reads exactly N body bytes.
+- [x] **Step 4: Run to verify pass.**
+- [x] **Step 5: Commit** — `feat(protocol): Content-Length frame writer/reader`.
 
 ### Task 4: Framing limits + malformed-frame handling `[inline]`
 
@@ -543,12 +543,38 @@ Same TDD cycle; commit `feat(protocol): JSON-RPC connection with pre-auth gating
 
 ### Task 6: Milestone gates + closeout `[inline]`
 
-- [ ] Full suite: `dotnet test` — all green.
-- [ ] `dotnet pack` all three src projects (Release) — three `.nupkg` produced.
-- [ ] `/code-review` + `/codex-review` on the milestone diff (`git diff m0-base..HEAD` where `m0-base` = commit before Task 1); triage findings in this file.
-- [ ] Update `CLAUDE.md`: build/test/pack commands, single-test filter syntax.
-- [ ] Update `docs/roadmap.md` status: M1 → `done (date)`.
-- [ ] Tag: `git tag m1`.
+- [x] Full suite: `dotnet test` — all green (26/26).
+- [x] `dotnet pack` all three src projects (Release) — three `.nupkg` produced.
+- [x] `/code-review` + `/codex-review` on the milestone diff (`8dec073..HEAD`); triaged above.
+- [x] Update `CLAUDE.md`: build/test/pack commands, single-test filter syntax.
+- [x] Update `docs/roadmap.md` status: M1 → `done (2026-07-16)`.
+- [x] Tag: `git tag m1`.
+
+## Review-gate triage (T6)
+
+`/code-review` (8-angle, high effort) on `8dec073..HEAD`. **Fixed** (tests in `78e5d2e`, fixes in `010e9de`):
+
+- Handler exceptions other than `InspectorRpcException` faulted `RunAsync` with no error frame (found independently by 3 angles) → catch-all now answers `-32603` and keeps serving; write failures close gracefully.
+- `WhenWritingNull` dropped `result:null` and `id:null` from responses, violating JSON-RPC 2.0 → dedicated write-side envelopes with `JsonIgnoreCondition.Never`.
+- `IsAuthenticated` was an unsynchronized bool read across threads → volatile backing field.
+- Design §4's pre-auth read deadline was unimplemented → `PreAuthReadTimeout` (default 10 s).
+- `RunAsync` disposed a stream it doesn't own → `leaveOpen` constructor option.
+- Non-ASCII header bytes silently became `?` → typed `MalformedFrameException`.
+- Per-frame 1 KiB header allocation → reused instance buffer; two writes per frame → single pooled write.
+- Hand-rolled kebab-case switch → inbox `JsonNamingPolicy.KebabCaseLower`.
+- `TreeResult` round-trip test didn't assert `KeyProps`/`Truncated`/`TotalNodes` → assertions added.
+
+`/codex-review` on the same range returned FAIL with 1 HIGH + 5 MEDIUM. **Fixed** (tests `8ed90d1`, fixes `226dc12`): read-side `IOException`/`ObjectDisposedException` now close gracefully (HIGH); notifications (absent `id`) no longer receive responses; `jsonrpc != "2.0"` → `-32600`; a pre-auth frame that doesn't authenticate closes the connection (no unlimited token retries); pre-auth handler exceptions return a generic message; `JsonRpcResponse` documented as read-side-only. **Partially accepted:** exception details still cross the wire on *authenticated* sessions by design — they are the developer's own diagnostics on a token-authenticated, current-user-only channel, and the assistant needs them; full JSON-RPC request schema validation (id type checking, params shape) deferred — single consumer, revisit if a foreign client ever connects.
+
+**Verify gate:** end-to-end run over a **real `NamedPipeServerStream`/`NamedPipeClientStream`** (not test doubles): authenticate handshake with `CapabilitiesDto`, multibyte echo, typed error with kebab `data.code`, clean server completion on client disconnect, wrong-token rejection + connection close — 6/6 PASS.
+
+**Deferred with reasons:**
+
+- Byte-at-a-time header reads (~29 awaited reads/frame): real cost over pipes but sub-2ms per frame vs. multi-second AI tool calls; fix belongs in M3 with the actual pipe host where it can be measured. Recorded as M3 note.
+- Hardcoded `"authenticate"` pre-auth allowlist: single consumer (our agent), YAGNI until a second pre-auth method exists.
+- `SerializeToElement` double conversion in error path: micro, cold path.
+- Duplicated test-stream boilerplate across test files: cosmetic; consolidate when a fifth fake stream appears.
+- `FrameReader._single` scratch-buffer concurrency: single-reader contract documented in XML docs instead (JsonRpcConnection serializes reads by construction).
 
 ## Self-review notes
 

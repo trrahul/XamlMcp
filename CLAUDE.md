@@ -7,8 +7,21 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 A free, license-clean alternative to Avalonia Accelerate's AI tooling: an in-process **Agent**
 NuGet package (net8.0, Avalonia 11.3+/12.x) serving UI inspection over a named pipe (JSON-RPC 2.0,
 hand-rolled System.Text.Json framing), plus a stdio **MCP server** (net10.0, ModelContextProtocol
-SDK). **Currently in the design/planning phase — there is no code yet**, so there are no build or
-test commands; M1 of the roadmap creates the solution.
+SDK). Implementation is milestone-driven; see the roadmap status table for where things stand.
+
+## Commands
+
+```powershell
+dotnet build                 # whole solution (AvaloniaAiInspector.slnx - SDK 10 XML solution format)
+dotnet test                  # full suite (xunit, tests/AvaloniaAiInspector.Tests, net10.0)
+dotnet test --filter "FullyQualifiedName~LoopbackTests"                       # one test class
+dotnet test --filter "FullyQualifiedName~LoopbackTests.Authenticated_Echo"    # one test
+dotnet pack src/AvaloniaAiInspector.Protocol -c Release   # pack one project (multi-project pack fails on this SDK)
+```
+
+Projects: `src/AvaloniaAiInspector.Protocol` (net8.0, zero deps — DTOs, framing, JSON-RPC),
+`src/AvaloniaAiInspector.Agent` (net8.0), `src/AvaloniaAiInspector.Mcp` (net10.0 exe),
+`tests/AvaloniaAiInspector.Tests` (net10.0).
 
 ## Read before working
 
