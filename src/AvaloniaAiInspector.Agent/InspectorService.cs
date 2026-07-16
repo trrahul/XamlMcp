@@ -72,8 +72,26 @@ public sealed class InspectorService
     /// <c>default(NodeRef)</c> = snapshot 0, which the registry reports as stale-snapshot —
     /// the accurate instruction (re-query) for a client that sent no usable ref.
     /// </summary>
+    /// <exception cref="InspectorRpcException">
+    /// <see cref="InspectorErrorCode.InvalidQuery"/> if <c>request.Params</c> does not deserialize
+    /// as <typeparamref name="T"/> (wrong JSON shape or types) - otherwise a raw
+    /// <see cref="JsonException"/> would escape as a generic internal error instead of a typed one.
+    /// </exception>
     private static T Params<T>(JsonRpcRequest request) where T : new()
-        => request.Params is { } element
-            ? element.Deserialize<T>(InspectorJson.Options) ?? new T()
-            : new T();
+    {
+        if (request.Params is not { } element)
+        {
+            return new T();
+        }
+
+        try
+        {
+            return element.Deserialize<T>(InspectorJson.Options) ?? new T();
+        }
+        catch (JsonException ex)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery, $"Malformed params for '{request.Method}': {ex.Message}");
+        }
+    }
 }

@@ -36,14 +36,27 @@ public sealed class UiDispatcher
         {
             var dispatched = Dispatcher.UIThread.InvokeAsync(operation);
             var task = dispatched.GetTask();
-            var completed = await Task.WhenAny(task, Task.Delay(effectiveTimeout, cancellationToken))
+
+            // Linked so the fast path (task wins) can cancel the delay immediately instead of
+            // leaving a Task.Delay timer alive for the rest of effectiveTimeout.
+            using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var completed = await Task.WhenAny(task, Task.Delay(effectiveTimeout, delayCts.Token))
                 .ConfigureAwait(false);
             if (completed == task)
             {
+                delayCts.Cancel();
                 return await task.ConfigureAwait(false);
             }
 
-            cancellationToken.ThrowIfCancellationRequested();
+            if (cancellationToken.IsCancellationRequested)
+            {
+                // The caller (not the timeout) cancelled mid-wait. Abort and observe the queued
+                // operation before throwing - otherwise it can run later with nobody waiting on
+                // it, mutating state unseen and turning any fault into an unobserved exception.
+                dispatched.Abort();
+                Observe(task);
+                throw new OperationCanceledException(cancellationToken);
+            }
 
             // Abort() returning true means the operation never left the dispatcher queue
             // (its task transitions to Canceled); false means it already started running.

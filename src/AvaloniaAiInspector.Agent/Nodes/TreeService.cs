@@ -11,11 +11,20 @@ namespace AvaloniaAiInspector.Agent.Nodes;
 /// subtree), recording every emitted node into <see cref="NodeRegistry"/>.</summary>
 public sealed partial class TreeService(NodeRegistry nodes, IRootsProvider roots)
 {
+    // Hard ceiling on MaxNodes (design §4 bounded responses): wide trees must degrade into
+    // paging via a scoped Root + repeated calls, never into an unbounded payload.
+    private const int MaxNodesCeiling = 10_000;
+
+    // Cap on the displayed length of the "text" KeyProps value; ExtractText itself stays
+    // unbounded so search's substring matching still sees the full string.
+    private const int MaxTextLength = 256;
+
     /// <summary>Executes one tree walk. UI thread only.</summary>
     /// <exception cref="InspectorRpcException">
     /// <see cref="InspectorErrorCode.InvalidQuery"/> if <c>request.Scope</c> is neither "visual"
-    /// nor "logical"; staleness codes from <see cref="NodeRegistry.Resolve"/> if
-    /// <c>request.Root</c> targets a snapshot/node that is no longer current.
+    /// nor "logical", <c>request.MaxNodes</c> is not positive, or <c>request.Depth</c> is
+    /// negative; staleness codes from <see cref="NodeRegistry.Resolve"/> if <c>request.Root</c>
+    /// targets a snapshot/node that is no longer current.
     /// </exception>
     public TreeResult GetTree(TreeRequest request)
     {
@@ -27,6 +36,20 @@ public sealed partial class TreeService(NodeRegistry nodes, IRootsProvider roots
                 InspectorErrorCode.InvalidQuery, $"Unknown tree scope '{request.Scope}'."),
         };
 
+        if (request.MaxNodes <= 0)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery, "MaxNodes must be positive.");
+        }
+
+        if (request.Depth is < 0)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery, "Depth must not be negative.");
+        }
+
+        var maxNodes = Math.Min(request.MaxNodes, MaxNodesCeiling);
+
         // Root resolution happens before BeginSnapshot: a stale Root must fail against the
         // snapshot the caller actually has, not one BeginSnapshot is about to mint.
         var rootObjects = ResolveRoots(request.Root);
@@ -35,7 +58,7 @@ public sealed partial class TreeService(NodeRegistry nodes, IRootsProvider roots
         var emitted = 0;
         var truncated = false;
 
-        var resultRoots = WalkSiblings(rootObjects, isLogical, request.Depth, request.MaxNodes, ref emitted, ref truncated)
+        var resultRoots = WalkSiblings(rootObjects, isLogical, request.Depth, maxNodes, ref emitted, ref truncated)
             ?? (IReadOnlyList<TreeNodeDto>)Array.Empty<TreeNodeDto>();
 
         return new TreeResult(snapshotId, resultRoots, truncated, emitted);
@@ -139,11 +162,16 @@ public sealed partial class TreeService(NodeRegistry nodes, IRootsProvider roots
 
         if (!string.IsNullOrEmpty(text))
         {
-            (props ??= new Dictionary<string, string>())["text"] = text;
+            (props ??= new Dictionary<string, string>())["text"] = TruncateText(text);
         }
 
         return props;
     }
+
+    /// <summary>Bounds the displayed "text" KeyProps value; full-text search matching happens
+    /// against the untruncated <see cref="ExtractText"/> result, never against this.</summary>
+    private static string TruncateText(string text)
+        => text.Length <= MaxTextLength ? text : string.Concat(text.AsSpan(0, MaxTextLength), "…");
 
     /// <summary>The text-ish content of a node, for the "text" key prop and search's
     /// <see cref="SearchRequest.Text"/> matching alike.</summary>

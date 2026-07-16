@@ -31,17 +31,21 @@ public sealed class InspectorServer : IAsyncDisposable
     private readonly DiscoveryFile _discovery;
     private readonly CancellationTokenSource _stopping = new();
     private readonly Task _acceptLoop;
+    private DiscoveryInstanceDto _instance;
+    private int _disposed;
 
     private InspectorServer(
         InspectorService service,
         Func<JsonRpcRequest, CancellationToken, Task<object?>> handler,
         DiscoveryFile discovery,
+        DiscoveryInstanceDto instance,
         string pipeName,
         string token)
     {
         _service = service;
         _handler = handler;
         _discovery = discovery;
+        _instance = instance;
         PipeName = pipeName;
         Token = token;
         _acceptLoop = Task.Run(() => AcceptLoopAsync(_stopping.Token));
@@ -63,36 +67,56 @@ public sealed class InspectorServer : IAsyncDisposable
 
         using var process = Process.GetCurrentProcess();
         var capabilities = service.BuildCapabilities();
-        var discovery = DiscoveryFile.Write(
-            new DiscoveryInstanceDto(
-                Pid: Environment.ProcessId,
-                ProcessStartedUtc: process.StartTime.ToUniversalTime(),
-                PipeName: pipeName,
-                Token: token,
-                ProcessName: process.ProcessName,
-                MainWindowTitle: null,
-                StartedUtc: DateTime.UtcNow,
-                AvaloniaVersion: capabilities.AvaloniaVersion),
-            options?.DiscoveryDirectory);
+        var instance = new DiscoveryInstanceDto(
+            Pid: Environment.ProcessId,
+            ProcessStartedUtc: process.StartTime.ToUniversalTime(),
+            PipeName: pipeName,
+            Token: token,
+            ProcessName: process.ProcessName,
+            MainWindowTitle: null,
+            StartedUtc: DateTime.UtcNow,
+            AvaloniaVersion: capabilities.AvaloniaVersion);
+        var discovery = DiscoveryFile.Write(instance, options?.DiscoveryDirectory);
 
         return new InspectorServer(
-            service, options?.Handler ?? service.HandleAsync, discovery, pipeName, token);
+            service, options?.Handler ?? service.HandleAsync, discovery, instance, pipeName, token);
     }
 
-    /// <summary>Stops accepting, ends the loop, and deletes the discovery file.</summary>
+    /// <summary>
+    /// Rewrites the discovery file with the resolved main-window title (design §4: the field is
+    /// lazy because attach runs in AfterSetup, before the classic desktop lifetime has created
+    /// its MainWindow; M8's list-apps RPC is the consumer).
+    /// </summary>
+    public void RefreshMainWindowTitle(string? title)
+    {
+        _instance = _instance with { MainWindowTitle = title };
+        _discovery.Rewrite(_instance);
+    }
+
+    /// <summary>Stops accepting, ends the loop, and deletes the discovery file. Idempotent.</summary>
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
         _stopping.Cancel();
         try
         {
             await _acceptLoop.ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (Exception)
         {
+            // The accept loop's own fault (anything besides the expected cancellation) must
+            // never skip cleanup below - the discovery file is a live credential and must not
+            // outlive disposal.
         }
-
-        _stopping.Dispose();
-        _discovery.Dispose();
+        finally
+        {
+            _stopping.Dispose();
+            _discovery.Dispose();
+        }
     }
 
     private async Task AcceptLoopAsync(CancellationToken stopping)
@@ -117,6 +141,17 @@ public sealed class InspectorServer : IAsyncDisposable
             }
             catch (IOException)
             {
+                // A persistent failure (e.g. the pipe name is unusable) must not spin the loop
+                // hot; back off briefly before retrying.
+                try
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(100), stopping).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+
                 continue;
             }
 

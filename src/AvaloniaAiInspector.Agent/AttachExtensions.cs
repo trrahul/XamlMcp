@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Threading;
 using AvaloniaAiInspector.Agent.Compat;
 using AvaloniaAiInspector.Agent.Dispatch;
 using AvaloniaAiInspector.Agent.Hosting;
@@ -63,6 +64,16 @@ public static class AttachExtensions
                 new TreeService(new NodeRegistry(), new DesktopRootsProvider(popups)),
                 new UiDispatcher());
             s_server = InspectorServer.Start(service);
+
+            // AttachCore runs in AfterSetup, before the classic desktop lifetime has created its
+            // MainWindow, so the title cannot be read yet. Posting at Background priority defers
+            // the read until after normal startup has set MainWindow; if it never does (no
+            // classic desktop lifetime, or no window), the title stays null harmlessly.
+            Dispatcher.UIThread.Post(
+                () => s_server?.RefreshMainWindowTitle(
+                    (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)
+                        ?.MainWindow?.Title),
+                DispatcherPriority.Background);
 
             AppDomain.CurrentDomain.ProcessExit += static (_, _) =>
             {

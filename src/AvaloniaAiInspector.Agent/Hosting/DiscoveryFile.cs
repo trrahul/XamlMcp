@@ -44,16 +44,46 @@ public sealed class DiscoveryFile : IDisposable
             // Owner-only permissions (design §9): the pipe's OS protection is weaker on Unix,
             // so the token file itself must not be world-readable.
             Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+            // CreateDirectory does not tighten the mode of an already-existing directory, so
+            // force it every time - otherwise a directory left behind with a looser mode by a
+            // prior run (or another process) would let the token file inherit that looseness.
+            File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
 
         var path = System.IO.Path.Combine(directory, $"{instance.Pid}.json");
-        File.WriteAllText(path, JsonSerializer.Serialize(instance, InspectorJson.Options));
-        if (!OperatingSystem.IsWindows())
-        {
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        }
+        WriteInstanceFile(path, instance);
 
         return new DiscoveryFile(path);
+    }
+
+    /// <summary>Rewrites the same discovery file with an updated DTO (e.g. lazy <c>MainWindowTitle</c>).</summary>
+    public void Rewrite(DiscoveryInstanceDto instance)
+        => WriteInstanceFile(Path, instance);
+
+    /// <summary>
+    /// Writes the instance JSON to <paramref name="path"/>. On Unix the file is born 0600 via
+    /// <see cref="FileStreamOptions.UnixCreateMode"/> - creating with <c>File.WriteAllText</c>
+    /// then chmodding afterward leaves a window where the file exists at the umask's (wider)
+    /// permissions before the token inside it is actually protected.
+    /// </summary>
+    private static void WriteInstanceFile(string path, DiscoveryInstanceDto instance)
+    {
+        var json = JsonSerializer.Serialize(instance, InspectorJson.Options);
+        if (OperatingSystem.IsWindows())
+        {
+            File.WriteAllText(path, json);
+            return;
+        }
+
+        using var stream = new FileStream(path, new FileStreamOptions
+        {
+            Mode = FileMode.Create,
+            Access = FileAccess.Write,
+            UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+        });
+        using var writer = new StreamWriter(stream);
+        writer.Write(json);
     }
 
     /// <summary>Best-effort delete; missing file or IO failure at shutdown is not an error.</summary>
