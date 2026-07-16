@@ -47,6 +47,13 @@ Protocol already has `ValueDto`/`ValueKind`/`PropertyInfoDto`/`SetPropResult`.
   `FuncTemplate` but **not** the 2-arg `ITemplate<TParam,TControl>` family (`IDataTemplate`) —
   a template type-check needs both `Avalonia.Styling.ITemplate` and
   `Avalonia.Controls.Templates.IDataTemplate`.
+- **Amended during Task 1:** `Avalonia.Data.IBinding` does not exist on the 12.x line, and
+  `BindingBase` relocated from `Avalonia.Markup` (11.x) to `Avalonia.Base` (12.x) — a compiled
+  reference to either would `TypeLoadException` on the other line's runtime. Binding
+  classification in `ValueCodec` therefore walks `Type.FullName` strings
+  (`_reference/Avalonia-11/src/Avalonia.Base/Data/IBinding.cs` vs. no such file on master;
+  `BindingBase.cs` paths differ per line). Any future compiled use of binding types must go
+  through the same name-based route or the Compat shim.
 - Resources: `StyledElement.Resources` / `Application.Resources` (`IResourceDictionary` =
   `IDictionary<object, object?>` + `MergedDictionaries` + `ThemeDictionaries`);
   `ResourceNodeExtensions.TryFindResource(this IResourceHost, object key, ThemeVariant?, out object?)`;
