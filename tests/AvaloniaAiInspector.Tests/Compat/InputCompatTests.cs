@@ -62,6 +62,66 @@ public class InputCompatTests
     }
 
     [Fact]
+    public async Task Raw_Pointer_Press_Dispatched_Through_The_Shim_Should_Raise_PointerPressed()
+    {
+        var compat = AvaloniaCompat.Create();
+
+        var pressed = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window { Width = 200, Height = 100 };
+            window.Show();
+            // Pointer events hit-test the rendered scene; tick the headless render timer the
+            // same way HeadlessWindowExtensions does before its own synthetic mouse events.
+            // (A live app's render loop ticks continuously - this is purely test plumbing.)
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            var seen = false;
+            window.PointerPressed += (_, _) => seen = true;
+
+            var root = compat.GetInputRoot.Require()(window);
+            var down = compat.CreatePointerEvent.Require()(
+                root, RawPointerKind.LeftButtonDown, new Avalonia.Point(10, 10), RawInputModifiers.None, 0);
+            compat.SendRawInput.Require()(window, down);
+            var up = compat.CreatePointerEvent.Require()(
+                root, RawPointerKind.LeftButtonUp, new Avalonia.Point(10, 10), RawInputModifiers.None, 0);
+            compat.SendRawInput.Require()(window, up);
+
+            window.Close();
+            return seen;
+        });
+
+        Assert.True(pressed);
+    }
+
+    [Fact]
+    public async Task Sending_Raw_Input_To_A_Closed_Window_Should_Throw_Instead_Of_Dropping_The_Event()
+    {
+        var compat = AvaloniaCompat.Create();
+
+        var thrown = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window();
+            window.Show();
+            var root = compat.GetInputRoot.Require()(window);
+            var rawEvent = compat.CreateTextEvent.Require()(root, "late", 0);
+            window.Close();
+
+            try
+            {
+                compat.SendRawInput.Require()(window, rawEvent);
+                return false;
+            }
+            catch (InvalidOperationException)
+            {
+                return true;
+            }
+        });
+
+        Assert.True(thrown);
+    }
+
+    [Fact]
     public async Task Raw_Key_Event_Dispatched_Through_The_Shim_Should_Raise_KeyDown()
     {
         var compat = AvaloniaCompat.Create();

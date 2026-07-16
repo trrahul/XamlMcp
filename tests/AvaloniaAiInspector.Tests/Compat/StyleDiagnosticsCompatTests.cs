@@ -38,6 +38,30 @@ public class StyleDiagnosticsCompatTests
         Assert.Contains(styled, f => f.Setters.Count > 0);
     }
 
+    private sealed class ThrowsOnToString
+    {
+        public override string ToString() => throw new InvalidOperationException("boom");
+    }
+
+    [Fact]
+    public async Task A_Setter_Value_Whose_ToString_Throws_Should_Not_Abort_The_Frame_Read()
+    {
+        var compat = AvaloniaCompat.Create();
+
+        var frames = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button { Content = "hi", Tag = new ThrowsOnToString() };
+            var window = new Window { Content = button };
+            window.Show();
+            var result = compat.GetAppliedStyleFrames.Require()(button);
+            window.Close();
+            return result;
+        });
+
+        var tagSetter = frames.SelectMany(f => f.Setters).Single(s => s.Property == "Tag");
+        Assert.Contains("InvalidOperationException", tagSetter.ValueText);
+    }
+
     [Fact]
     public async Task A_Locally_Set_Property_Should_Produce_A_Local_Frame_Naming_The_Property()
     {

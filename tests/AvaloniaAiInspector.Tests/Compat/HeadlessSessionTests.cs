@@ -1,3 +1,4 @@
+using System.Reflection;
 using Avalonia.Controls;
 using Xunit;
 
@@ -23,7 +24,13 @@ public class HeadlessSessionTests
     [Fact]
     public void Loaded_Avalonia_Version_Should_Match_The_Matrix_Pivot()
     {
+        var pivot = typeof(HeadlessSessionTests).Assembly
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .Single(a => a.Key == "AvaloniaTestVersion").Value!;
+        var expectedMajor = int.Parse(pivot.Split('.')[0]);
+
         var version = HeadlessFixture.LoadedAvaloniaVersion;
-        Assert.True(version.Major is 11 or 12, $"unexpected Avalonia major {version}");
+        Assert.True(version.Major == expectedMajor,
+            $"pivot {pivot} but loaded Avalonia {version} - the matrix leg did not take effect");
     }
 }

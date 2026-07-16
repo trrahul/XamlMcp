@@ -36,6 +36,12 @@ public class CompatCoreTests
     }
 
     [Fact]
+    public void Resolved_With_A_Null_Delegate_Should_Throw_Instead_Of_Creating_A_Half_Resolved_Member()
+    {
+        Assert.Throws<ArgumentNullException>(() => CompatMember<Func<int>>.Resolved("answer", null!));
+    }
+
+    [Fact]
     public void Create_Should_Report_The_Loaded_Avalonia_Version()
     {
         var compat = AvaloniaCompat.Create();
