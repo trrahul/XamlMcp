@@ -12,3 +12,19 @@ public sealed record AuthenticateRequest(string Token);
 
 /// <summary>Successful authentication response.</summary>
 public sealed record AuthenticateResult(CapabilitiesDto Capabilities);
+
+/// <summary>
+/// Schema of the per-process discovery file
+/// (<c>%LOCALAPPDATA%/AvaloniaAiInspector/instances/&lt;pid&gt;.json</c>, design §4). The MCP
+/// server prunes entries whose pid is dead or whose live process start time does not match
+/// <paramref name="ProcessStartedUtc"/> — the pid-reuse guard.
+/// </summary>
+public sealed record DiscoveryInstanceDto(
+    int Pid,
+    DateTime ProcessStartedUtc,
+    string PipeName,
+    string Token,
+    string ProcessName,
+    string? MainWindowTitle,
+    DateTime StartedUtc,
+    string AvaloniaVersion);

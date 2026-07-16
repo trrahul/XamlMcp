@@ -40,7 +40,7 @@ public class InspectorServerTests : IDisposable
     {
         var client = new NamedPipeClientStream(
             ".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-        await client.ConnectAsync(TimeSpan.FromSeconds(5));
+        await client.ConnectAsync(5000);
         return client;
     }
 
@@ -113,7 +113,7 @@ public class InspectorServerTests : IDisposable
 
         var secondConnect = new NamedPipeClientStream(
             ".", server.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-        var connecting = secondConnect.ConnectAsync(TimeSpan.FromSeconds(10));
+        var connecting = secondConnect.ConnectAsync(10_000);
 
         // While the first session is live, the second client must not be served.
         var winner = await Task.WhenAny(connecting, Task.Delay(500));
