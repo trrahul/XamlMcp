@@ -1,0 +1,197 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using AvaloniaAiInspector.Agent.Nodes;
+using AvaloniaAiInspector.Protocol;
+using AvaloniaAiInspector.Tests.Compat;
+using Xunit;
+
+namespace AvaloniaAiInspector.Tests.Nodes;
+
+public class TreeServiceTests
+{
+    [Fact]
+    public async Task GetTree_Should_Report_A_Window_With_Its_Children_And_New_SnapshotId()
+    {
+        var registry = new NodeRegistry();
+
+        var service = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button { Name = "ok", Content = "Click" };
+            var textBlock = new TextBlock { Text = "hello" };
+            var window = new Window { Content = new StackPanel { Children = { button, textBlock } } };
+            window.Show();
+
+            return new TreeService(registry, new ListRootsProvider(window));
+        });
+
+        var first = await HeadlessFixture.Dispatch(() => service.GetTree(new TreeRequest()));
+
+        Assert.Single(first.Roots);
+        Assert.Equal(nameof(Window), first.Roots[0].Type);
+
+        var buttonNode = FindNode(first.Roots[0], n => n.Name == "ok");
+        Assert.NotNull(buttonNode);
+
+        var textNode = FindNode(first.Roots[0], n => n.KeyProps is not null && n.KeyProps.TryGetValue("text", out var t) && t == "hello");
+        Assert.NotNull(textNode);
+
+        var second = await HeadlessFixture.Dispatch(() => service.GetTree(new TreeRequest()));
+        Assert.True(second.SnapshotId > first.SnapshotId);
+    }
+
+    [Fact]
+    public async Task GetTree_With_MaxNodes_Should_Truncate_But_Keep_ChildCount()
+    {
+        var registry = new NodeRegistry();
+
+        var service = await HeadlessFixture.Dispatch(() =>
+        {
+            var panel = new StackPanel();
+            for (var i = 0; i < 10; i++)
+            {
+                panel.Children.Add(new Border());
+            }
+
+            var window = new Window { Content = panel };
+            window.Show();
+
+            return new TreeService(registry, new ListRootsProvider(window));
+        });
+
+        // Unbounded walk first, purely to locate the panel node - avoids any assumption about
+        // how many template-wrapper nodes sit between the window and its content.
+        var full = await HeadlessFixture.Dispatch(() => service.GetTree(new TreeRequest()));
+        var panelNode = FindNode(full.Roots[0], n => n.ChildCount == 10);
+        Assert.NotNull(panelNode);
+
+        var scoped = await HeadlessFixture.Dispatch(() => service.GetTree(new TreeRequest
+        {
+            Root = new NodeRef(full.SnapshotId, panelNode!.NodeId),
+            MaxNodes = 5,
+        }));
+
+        Assert.True(scoped.Truncated);
+        var scopedPanel = scoped.Roots[0];
+        Assert.Equal(10, scopedPanel.ChildCount);
+        Assert.NotNull(scopedPanel.Children);
+        Assert.True(scopedPanel.Children!.Count < 10);
+    }
+
+    [Fact]
+    public async Task GetTree_With_RootRef_Should_Scope_To_That_Subtree()
+    {
+        var registry = new NodeRegistry();
+
+        var service = await HeadlessFixture.Dispatch(() =>
+        {
+            var panel = new StackPanel { Children = { new Button { Name = "a" }, new Button { Name = "b" } } };
+            var window = new Window { Content = panel };
+            window.Show();
+
+            return new TreeService(registry, new ListRootsProvider(window));
+        });
+
+        var first = await HeadlessFixture.Dispatch(() => service.GetTree(new TreeRequest()));
+        var panelNode = FindNode(first.Roots[0], n => n.ChildCount == 2);
+        Assert.NotNull(panelNode);
+
+        var second = await HeadlessFixture.Dispatch(() => service.GetTree(new TreeRequest
+        {
+            Root = new NodeRef(first.SnapshotId, panelNode!.NodeId),
+        }));
+
+        Assert.Single(second.Roots);
+        var scopedRoot = second.Roots[0];
+        Assert.Equal(panelNode.NodeId, scopedRoot.NodeId);
+        Assert.Equal(2, scopedRoot.ChildCount);
+        Assert.NotNull(scopedRoot.Children);
+        Assert.Equal(2, scopedRoot.Children!.Count);
+    }
+
+    [Fact]
+    public async Task GetTree_Logical_Scope_Should_Walk_Logical_Children()
+    {
+        var registry = new NodeRegistry();
+
+        var service = await HeadlessFixture.Dispatch(() =>
+        {
+            var inner = new Border { Name = "inner" };
+            var button = new Button { Content = inner };
+            var window = new Window { Content = button };
+            window.Show();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+            return new TreeService(registry, new ListRootsProvider(window));
+        });
+
+        var visual = await HeadlessFixture.Dispatch(() => service.GetTree(new TreeRequest()));
+        var buttonNode = FindNode(visual.Roots[0], n => n.Type == nameof(Button));
+        Assert.NotNull(buttonNode);
+
+        var logical = await HeadlessFixture.Dispatch(() => service.GetTree(new TreeRequest
+        {
+            Scope = "logical",
+            Root = new NodeRef(visual.SnapshotId, buttonNode!.NodeId),
+            Depth = 1,
+        }));
+
+        var root = logical.Roots[0];
+        Assert.NotNull(root.Children);
+        Assert.Single(root.Children!);
+        Assert.Equal("inner", root.Children![0].Name);
+    }
+
+    [Fact]
+    public async Task GetTree_Should_Include_An_Open_Popup_As_A_Root()
+    {
+        var registry = new NodeRegistry();
+        using var popupRegistry = new PopupRegistry();
+
+        var service = await HeadlessFixture.Dispatch(() =>
+        {
+            var target = new Button();
+            var popup = new Popup { PlacementTarget = target, Child = new Border() };
+            var window = new Window { Content = new Panel { Children = { target, popup } } };
+            window.Show();
+
+            popup.IsOpen = true;
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+            var provider = new DesktopRootsProvider(popupRegistry, () => new[] { window });
+            return new TreeService(registry, provider);
+        });
+
+        var result = await HeadlessFixture.Dispatch(() => service.GetTree(new TreeRequest()));
+
+        Assert.Equal(2, result.Roots.Count);
+    }
+
+    private static TreeNodeDto? FindNode(TreeNodeDto node, Func<TreeNodeDto, bool> predicate)
+    {
+        if (predicate(node))
+        {
+            return node;
+        }
+
+        if (node.Children is null)
+        {
+            return null;
+        }
+
+        foreach (var child in node.Children)
+        {
+            if (FindNode(child, predicate) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    private sealed class ListRootsProvider(params TopLevel[] roots) : IRootsProvider
+    {
+        public IReadOnlyList<TopLevel> GetRoots() => roots;
+    }
+}
