@@ -264,8 +264,4 @@ public class SearchTests
         });
     }
 
-    private sealed class ListRootsProvider(params TopLevel[] roots) : IRootsProvider
-    {
-        public IReadOnlyList<TopLevel> GetRoots() => roots;
-    }
 }
