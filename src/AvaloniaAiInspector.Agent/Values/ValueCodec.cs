@@ -26,17 +26,17 @@ public static class ValueCodec
         => value switch
         {
             null => new ValueDto(ValueKind.Null, null, null, null, false),
-            bool b => Bounded(ValueKind.Boolean, b.ToString(), typeof(bool).Name, null),
+            bool b => Bounded(ValueKind.Boolean, SafeToString(b), typeof(bool).Name, null),
             byte or sbyte or short or ushort or int or uint or long or ulong or float or double or decimal
                 => EncodeNumber(value),
             string s => Bounded(ValueKind.String, s, typeof(string).Name, null),
-            Enum e => Bounded(ValueKind.Enum, e.ToString(), e.GetType().Name, null),
-            Color color => Bounded(ValueKind.Color, color.ToString(), nameof(Color), null),
+            Enum e => Bounded(ValueKind.Enum, SafeToString(e), e.GetType().Name, null),
+            Color color => Bounded(ValueKind.Color, SafeToString(color), nameof(Color), null),
             IBrush brush => EncodeBrush(brush),
             Avalonia.Thickness thickness
-                => Bounded(ValueKind.Thickness, thickness.ToString(), nameof(Avalonia.Thickness), null),
-            Avalonia.Rect rect => Bounded(ValueKind.Rect, rect.ToString(), nameof(Avalonia.Rect), null),
-            Avalonia.Point point => Bounded(ValueKind.Point, point.ToString(), nameof(Avalonia.Point), null),
+                => Bounded(ValueKind.Thickness, SafeToString(thickness), nameof(Avalonia.Thickness), null),
+            Avalonia.Rect rect => Bounded(ValueKind.Rect, SafeToString(rect), nameof(Avalonia.Rect), null),
+            Avalonia.Point point => Bounded(ValueKind.Point, SafeToString(point), nameof(Avalonia.Point), null),
             // Fact correction vs. the M4 plan: Avalonia.Data.IBinding was removed entirely on the
             // 12.x line, and Avalonia.Data.BindingBase (the concrete common base of Binding/
             // MultiBinding/CompiledBinding/TemplateBinding/DynamicResourceExtension on both lines)
@@ -162,18 +162,13 @@ public static class ValueCodec
     }
 
     private static ValueDto EncodeNumber(object value)
-    {
-        var text = value is IFormattable formattable
-            ? formattable.ToString(null, CultureInfo.InvariantCulture)
-            : Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
-        return Bounded(ValueKind.Number, text, value.GetType().Name, null);
-    }
+        => Bounded(ValueKind.Number, SafeToString(value), value.GetType().Name, null);
 
     private static ValueDto EncodeBrush(IBrush brush)
     {
         var typeName = brush.GetType().Name;
         var summary = brush is ISolidColorBrush solid
-            ? $"{solid.Color}, opacity {solid.Opacity.ToString(CultureInfo.InvariantCulture)}"
+            ? $"{SafeToString(solid.Color)}, opacity {SafeToString(solid.Opacity)}"
             : typeName;
         return Bounded(ValueKind.Brush, null, typeName, summary);
     }
@@ -219,21 +214,29 @@ public static class ValueCodec
         var typeName = enumerable.GetType().Name;
 
         var samples = new List<string>(CollectionSampleCount);
-        var enumerator = enumerable.GetEnumerator();
+        string? enumerationError = null;
+        IEnumerator? enumerator = null;
         try
         {
+            enumerator = enumerable.GetEnumerator();
             while (samples.Count < CollectionSampleCount && enumerator.MoveNext())
             {
                 samples.Add(ShortText(enumerator.Current));
             }
+        }
+        catch (Exception ex)
+        {
+            // A hostile/broken enumerator (GetEnumerator or MoveNext) must degrade to a
+            // placeholder summary, not abort the whole read - same contract as SafeToString.
+            enumerationError = $"<{ex.GetType().Name} while enumerating>";
         }
         finally
         {
             (enumerator as IDisposable)?.Dispose();
         }
 
-        var firstText = $"first: {string.Join(", ", samples)}";
-        var summary = enumerable is ICollection collection ? $"count: {collection.Count}; {firstText}" : firstText;
+        string body = enumerationError ?? $"first: {string.Join(", ", samples)}";
+        var summary = enumerable is ICollection collection ? $"count: {collection.Count}; {body}" : body;
 
         return Bounded(ValueKind.Collection, null, typeName, summary);
     }
@@ -241,10 +244,7 @@ public static class ValueCodec
     private static ValueDto EncodeComplex(object value)
     {
         var typeName = value.GetType().Name;
-        var text = value is IFormattable formattable
-            ? formattable.ToString(null, CultureInfo.InvariantCulture)
-            : value.ToString();
-        return Bounded(ValueKind.Complex, text, typeName, typeName);
+        return Bounded(ValueKind.Complex, SafeToString(value), typeName, typeName);
     }
 
     // Each item's short text: invariant ToString, truncated to 32 chars - never a recursive
@@ -256,11 +256,28 @@ public static class ValueCodec
             return "null";
         }
 
-        var text = item is IFormattable formattable
-            ? formattable.ToString(null, CultureInfo.InvariantCulture)
-            : item.ToString() ?? string.Empty;
+        var text = SafeToString(item);
 
         return text.Length <= CollectionSampleLength ? text : text[..CollectionSampleLength];
+    }
+
+    // Values passed through this codec come from the inspected app, not this process - a
+    // throwing ToString()/IFormattable.ToString() (or one that returns null) must degrade to a
+    // placeholder naming the exception type rather than aborting the whole read. Precedent:
+    // StyleDiagnosticsCompat.SafeValueText.
+    private static string SafeToString(object value)
+    {
+        try
+        {
+            var text = value is IFormattable formattable
+                ? formattable.ToString(null, CultureInfo.InvariantCulture)
+                : value.ToString();
+            return text ?? string.Empty;
+        }
+        catch (Exception ex)
+        {
+            return $"<{ex.GetType().Name} in ToString()>";
+        }
     }
 
     private static ValueDto Bounded(ValueKind kind, string? text, string? typeName, string? summary)
