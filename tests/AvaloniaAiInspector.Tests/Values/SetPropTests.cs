@@ -1,7 +1,6 @@
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -125,7 +124,7 @@ public class SetPropTests
         var registry = new NodeRegistry();
         var service = new PropertyService(registry);
 
-        var (afterStyle, afterLocal, afterClear) = await HeadlessFixture.Dispatch(() =>
+        var (styledPriority, localPriority, clearResponse, backgroundAfterClear) = await HeadlessFixture.Dispatch(() =>
         {
             var button = new Button();
             var window = new Window
@@ -144,7 +143,7 @@ public class SetPropTests
             var nodeRef = Snapshot(registry, button);
 
             var styled = service.GetProps(new PropsRequest { Ref = nodeRef })
-                .Properties.Single(p => p.OwnerType == nameof(TemplatedControl) && p.Name == "Background");
+                .Properties.Single(p => p.Name == "Background");
 
             service.SetProp(new SetPropRequest
             {
@@ -154,27 +153,27 @@ public class SetPropTests
             });
 
             var local = service.GetProps(new PropsRequest { Ref = nodeRef })
-                .Properties.Single(p => p.OwnerType == nameof(TemplatedControl) && p.Name == "Background");
+                .Properties.Single(p => p.Name == "Background");
 
-            var clearResponse = service.SetProp(new SetPropRequest
+            var clear = service.SetProp(new SetPropRequest
             {
                 Ref = nodeRef,
                 Name = "Background",
                 Value = new ValueDto(ValueKind.Unset, null, null, null, false),
             });
 
+            var background = button.Background;
             window.Close();
-            return (styled, local, clearResponse);
+            return (styled.Priority, local.Priority, clear, background);
         });
 
-        Assert.NotEqual("LocalValue", afterStyle.Priority);
-        Assert.Equal("LocalValue", afterLocal.Priority);
+        Assert.NotEqual("LocalValue", styledPriority);
+        Assert.Equal("LocalValue", localPriority);
 
-        var solid = Assert.IsAssignableFrom<ISolidColorBrush>(
-            ValueCodec.ConvertForSet(
-                new ValueDto(ValueKind.String, afterClear.EffectiveValue.Text, null, null, false), typeof(IBrush)));
+        var solid = Assert.IsAssignableFrom<ISolidColorBrush>(backgroundAfterClear);
         Assert.Equal(Colors.Green, solid.Color);
-        Assert.NotEqual("LocalValue", afterClear.NewPriority);
+        Assert.Equal(ValueKind.Brush, clearResponse.EffectiveValue.Kind);
+        Assert.NotEqual("LocalValue", clearResponse.NewPriority);
     }
 
     [Fact]

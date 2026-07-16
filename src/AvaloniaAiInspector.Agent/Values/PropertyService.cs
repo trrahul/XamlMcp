@@ -1,3 +1,4 @@
+using System.Linq;
 using Avalonia;
 using Avalonia.Data;
 using Avalonia.Diagnostics;
@@ -39,6 +40,76 @@ public sealed class PropertyService(NodeRegistry nodes)
         });
 
         return new PropsResult(rows);
+    }
+
+    /// <summary>Executes one setProp write: resolve → identity → read-only guard → convert/clear
+    /// → report. UI thread only.</summary>
+    /// <exception cref="InspectorRpcException">
+    /// Staleness codes from <see cref="NodeRegistry.Resolve"/>; <see cref="InspectorErrorCode.InvalidQuery"/>
+    /// if no property (or several distinct properties without a disambiguating <c>Owner</c>)
+    /// matches <c>request.Name</c>, or if the value's text fails to convert;
+    /// <see cref="InspectorErrorCode.NotSettable"/> if the property is read-only or its value kind
+    /// has no mutation codec (see <see cref="ValueCodec.ConvertForSet"/>).
+    /// </exception>
+    public SetPropResult SetProp(SetPropRequest request)
+    {
+        var node = nodes.Resolve(request.Ref);
+        var property = ResolveProperty(node, request.Owner, request.Name);
+
+        if (property.IsReadOnly)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.NotSettable, $"property '{property.Name}' is read-only");
+        }
+
+        if (request.Value.Kind == ValueKind.Unset)
+        {
+            // Restores style/inherited precedence instead of pinning a local value forever
+            // (design §7.1) - ConvertForSet must never see Unset (it asserts on that itself).
+            node.ClearValue(property);
+        }
+        else
+        {
+            node.SetValue(property, ValueCodec.ConvertForSet(request.Value, property.PropertyType));
+        }
+
+        return new SetPropResult(ValueCodec.Encode(node.GetValue(property)), GetPriority(node, property));
+    }
+
+    // Resolves a single AvaloniaProperty by Name (ordinal) among the Task 2 union enumeration,
+    // disambiguating same-named DISTINCT properties (different owners) via Owner (OwnerType.Name,
+    // ordinal) when given. The same AvaloniaProperty instance can legitimately surface once after
+    // CollectProperties' dedupe (e.g. via AddOwner) - that is not ambiguity.
+    private static AvaloniaProperty ResolveProperty(AvaloniaObject node, string? owner, string name)
+    {
+        var candidates = CollectProperties(node)
+            .Where(property => string.Equals(property.Name, name, StringComparison.Ordinal))
+            .ToList();
+
+        if (owner is not null)
+        {
+            candidates = candidates
+                .Where(property => string.Equals(property.OwnerType.Name, owner, StringComparison.Ordinal))
+                .ToList();
+        }
+
+        if (candidates.Count == 0)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery, $"no property '{name}' on {node.GetType().Name}");
+        }
+
+        if (candidates.Count > 1)
+        {
+            var owners = candidates
+                .Select(property => property.OwnerType.Name)
+                .OrderBy(ownerName => ownerName, StringComparer.Ordinal);
+            throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery,
+                $"property '{name}' is ambiguous - specify owner: {string.Join(", ", owners)}");
+        }
+
+        return candidates[0];
     }
 
     // AvaloniaPropertyRegistry.Instance.GetRegistered(AvaloniaObject) and

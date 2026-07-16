@@ -12,8 +12,9 @@ namespace AvaloniaAiInspector.Agent;
 /// <summary>
 /// Maps wire methods onto the agent services. Wire names: <c>authenticate</c> (handled by the
 /// host), <c>getCapabilities</c>, <c>getTree</c>, <c>search</c>, <c>getAncestors</c>,
-/// <c>getProps</c> — the design §7 RPC column, camelCased. UI-touching methods run through the
-/// serialized <see cref="UiDispatcher"/> (§4).
+/// <c>getProps</c>, <c>setProp</c> — the design §7 RPC column, camelCased. UI-touching methods
+/// run through the serialized <see cref="UiDispatcher"/> (§4). <c>setProp</c> additionally
+/// mutates the target.
 /// </summary>
 public sealed class InspectorService
 {
@@ -55,6 +56,7 @@ public sealed class InspectorService
                 ["search"] = true,
                 ["ancestors"] = true,
                 ["props"] = true,
+                ["set-prop"] = true,
                 ["styles"] = compatCapabilities.StyleDiagnostics,
                 ["input-raw"] = compatCapabilities.RawInput,
             });
@@ -73,6 +75,8 @@ public sealed class InspectorService
                 () => _tree.GetAncestors(Params<NodeRef>(request)), cancellationToken),
             "getProps" => RunOnUiThread<object?>(
                 () => _properties.GetProps(Params<PropsRequest>(request)), cancellationToken),
+            "setProp" => RunOnUiThread<object?>(
+                () => _properties.SetProp(Params<SetPropRequest>(request)), cancellationToken),
             _ => throw new InspectorRpcException(
                 InspectorErrorCode.MethodNotFound, $"Unknown method '{request.Method}'."),
         };
