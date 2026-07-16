@@ -138,7 +138,7 @@ public class SearchTests
             var panel = new StackPanel();
             for (var i = 0; i < 5; i++)
             {
-                panel.Children.Add(new Border());
+                panel.Children.Add(new Border { Classes = { "target" } });
             }
 
             var window = new Window { Content = panel };
@@ -147,12 +147,14 @@ public class SearchTests
             return new TreeService(registry, new ListRootsProvider(window));
         });
 
+        // Filtered by style class, not bare Type: the default Window template contributes its
+        // own chrome Border elements, which a plain Type == "Border" search would also match.
         var page1 = await HeadlessFixture.Dispatch(
-            () => service.Search(new SearchRequest { Type = "Border", MaxResults = 2, Offset = 0 }));
+            () => service.Search(new SearchRequest { StyleClass = "target", MaxResults = 2, Offset = 0 }));
         var page2 = await HeadlessFixture.Dispatch(
-            () => service.Search(new SearchRequest { Type = "Border", MaxResults = 2, Offset = 2 }));
+            () => service.Search(new SearchRequest { StyleClass = "target", MaxResults = 2, Offset = 2 }));
         var page3 = await HeadlessFixture.Dispatch(
-            () => service.Search(new SearchRequest { Type = "Border", MaxResults = 2, Offset = 4 }));
+            () => service.Search(new SearchRequest { StyleClass = "target", MaxResults = 2, Offset = 4 }));
 
         Assert.Equal(5, page1.TotalMatches);
         Assert.Equal(2, page1.Matches.Count);
@@ -177,7 +179,7 @@ public class SearchTests
             var panel = new StackPanel();
             for (var i = 0; i < 5; i++)
             {
-                panel.Children.Add(new Border());
+                panel.Children.Add(new Border { Classes = { "target" } });
             }
 
             var window = new Window { Content = panel };
@@ -187,7 +189,7 @@ public class SearchTests
         });
 
         var result = await HeadlessFixture.Dispatch(
-            () => service.Search(new SearchRequest { Type = "Border", Offset = 50 }));
+            () => service.Search(new SearchRequest { StyleClass = "target", Offset = 50 }));
 
         Assert.Equal(5, result.TotalMatches);
         Assert.Empty(result.Matches);

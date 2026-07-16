@@ -135,13 +135,7 @@ public sealed partial class TreeService(NodeRegistry nodes, IRootsProvider roots
             (props ??= new Dictionary<string, string>())["classes"] = string.Join(" ", styled.Classes);
         }
 
-        var text = node switch
-        {
-            TextBlock textBlock => textBlock.Text,
-            TextBox textBox => textBox.Text,
-            ContentControl { Content: string content } => content,
-            _ => null,
-        };
+        var text = ExtractText(node);
 
         if (!string.IsNullOrEmpty(text))
         {
@@ -150,4 +144,15 @@ public sealed partial class TreeService(NodeRegistry nodes, IRootsProvider roots
 
         return props;
     }
+
+    /// <summary>The text-ish content of a node, for the "text" key prop and search's
+    /// <see cref="SearchRequest.Text"/> matching alike.</summary>
+    private static string? ExtractText(AvaloniaObject node)
+        => node switch
+        {
+            TextBlock textBlock => textBlock.Text,
+            TextBox textBox => textBox.Text,
+            ContentControl { Content: string content } => content,
+            _ => null,
+        };
 }
