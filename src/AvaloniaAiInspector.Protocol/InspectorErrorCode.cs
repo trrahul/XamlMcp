@@ -26,6 +26,8 @@ public enum InspectorErrorCode
     Unauthenticated = 1009,
     /// <summary>Search query is outside the supported subset.</summary>
     InvalidQuery = 1010,
+    /// <summary>Request names a method the agent does not implement.</summary>
+    MethodNotFound = 1011,
 }
 
 /// <summary>Canonical kebab-case names for <see cref="InspectorErrorCode"/> values.</summary>

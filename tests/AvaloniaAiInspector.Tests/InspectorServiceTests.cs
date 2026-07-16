@@ -86,11 +86,23 @@ public class InspectorServiceTests
         var service = await HeadlessFixture.Dispatch(
             () => CreateService(new ListRootsProvider()));
 
-        // Snapshot 0 is never current (BeginSnapshot starts at 1), so a default ref is stale.
-        var ex = await Assert.ThrowsAsync<InspectorRpcException>(
-            () => service.HandleAsync(
-                Request("getAncestors", new { snapshotId = 0, nodeId = 0 }), CancellationToken.None));
+        // Advance the registry to snapshot 1 via getTree, then present a snapshot-0 ref.
+        // Dispatched through the session so the headless UI thread pumps the operations.
+        var code = await HeadlessFixture.Dispatch(async () =>
+        {
+            await service.HandleAsync(Request("getTree", new { }), CancellationToken.None);
+            try
+            {
+                await service.HandleAsync(
+                    Request("getAncestors", new { snapshotId = 0, nodeId = 0 }), CancellationToken.None);
+                return (InspectorErrorCode?)null;
+            }
+            catch (InspectorRpcException ex)
+            {
+                return ex.Code;
+            }
+        });
 
-        Assert.Equal(InspectorErrorCode.StaleSnapshot, ex.Code);
+        Assert.Equal(InspectorErrorCode.StaleSnapshot, code);
     }
 }
