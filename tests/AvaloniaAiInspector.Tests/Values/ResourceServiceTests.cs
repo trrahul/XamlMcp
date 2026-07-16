@@ -1,5 +1,7 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Styling;
 using AvaloniaAiInspector.Agent.Nodes;
 using AvaloniaAiInspector.Agent.Values;
 using AvaloniaAiInspector.Protocol;
@@ -186,5 +188,74 @@ public class ResourceServiceTests
 
         Assert.NotNull(result.Resources);
         Assert.All(result.Resources, r => Assert.Equal("Application", r.DefinedIn));
+    }
+
+    [Fact]
+    public async Task GetResources_At_App_Scope_Should_Resolve_ThemeDictionaries_Value_Under_Non_Default_ActualThemeVariant()
+    {
+        var registry = new NodeRegistry();
+        var service = new ResourceService(registry);
+
+        // App resources are process-global in the shared headless session (see the null-Ref test
+        // above), so the RequestedThemeVariant flip and the ThemeDictionaries entry are both
+        // undone before this synchronous dispatched job returns - no other test's dispatched work
+        // can interleave inside it, so this is safe against the shared Application.Current state.
+        var (before, resolved) = await HeadlessFixture.Dispatch(() =>
+        {
+            var application = Application.Current!;
+            var originalVariant = application.RequestedThemeVariant;
+            const string key = "resource-service-app-scope-dark-only";
+
+            application.RequestedThemeVariant = ThemeVariant.Dark;
+            application.Resources.ThemeDictionaries[ThemeVariant.Dark] = new ResourceDictionary
+            {
+                [key] = "dark-value",
+            };
+
+            try
+            {
+                var beforeFix = application.ActualThemeVariant;
+                var resources = service.GetResources(new ResourcesRequest { Ref = null });
+                var row = Assert.Single(resources.Resources, r => r.Key == key);
+                return (beforeFix, row.Value);
+            }
+            finally
+            {
+                application.Resources.ThemeDictionaries.Remove(ThemeVariant.Dark);
+                application.RequestedThemeVariant = originalVariant;
+            }
+        });
+
+        Assert.Equal(ThemeVariant.Dark, before);
+        // Verified consequence (finding 1): app scope passed lookupVariant: null, so a
+        // ThemeDictionaries-only key enumerated but resolved as ValueKind.Null instead of its
+        // real value.
+        Assert.Equal(ValueKind.String, resolved.Kind);
+        Assert.Equal("dark-value", resolved.Text);
+    }
+
+    [Fact]
+    public async Task GetResources_With_A_Stale_Ref_And_Nonpositive_MaxResources_Should_Throw_StaleSnapshot()
+    {
+        var registry = new NodeRegistry();
+        var service = new ResourceService(registry);
+
+        var staleRef = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button();
+            var snapshotId = registry.BeginSnapshot();
+            var nodeId = registry.Record(button);
+            return new NodeRef(snapshotId, nodeId);
+        });
+
+        // A second BeginSnapshot invalidates staleRef.
+        await HeadlessFixture.Dispatch(() => registry.BeginSnapshot());
+
+        // Order proof: staleness (Ref present) must be checked before MaxResources, so a request
+        // that is invalid on both counts still reports StaleSnapshot, not InvalidQuery.
+        var ex = await Assert.ThrowsAsync<InspectorRpcException>(() => HeadlessFixture.Dispatch(() =>
+            service.GetResources(new ResourcesRequest { Ref = staleRef, MaxResources = 0 })));
+
+        Assert.Equal(InspectorErrorCode.StaleSnapshot, ex.Code);
     }
 }
