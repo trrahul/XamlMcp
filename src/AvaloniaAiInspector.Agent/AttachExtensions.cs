@@ -61,7 +61,8 @@ public static class AttachExtensions
 
             var service = new InspectorService(
                 AvaloniaCompat.Create(),
-                new TreeService(new NodeRegistry(), new DesktopRootsProvider(popups)),
+                new NodeRegistry(),
+                new DesktopRootsProvider(popups),
                 new UiDispatcher());
             s_server = InspectorServer.Start(service);
 

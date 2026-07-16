@@ -27,7 +27,8 @@ public class InspectorServiceTests
     private static InspectorService CreateService(IRootsProvider roots)
         => new(
             AvaloniaCompat.Create(),
-            new TreeService(new NodeRegistry(), roots),
+            new NodeRegistry(),
+            roots,
             new UiDispatcher());
 
     [Fact]

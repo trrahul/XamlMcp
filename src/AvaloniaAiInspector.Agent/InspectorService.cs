@@ -3,6 +3,7 @@ using System.Text.Json;
 using AvaloniaAiInspector.Agent.Compat;
 using AvaloniaAiInspector.Agent.Dispatch;
 using AvaloniaAiInspector.Agent.Nodes;
+using AvaloniaAiInspector.Agent.Values;
 using AvaloniaAiInspector.Protocol;
 using AvaloniaAiInspector.Protocol.JsonRpc;
 
@@ -10,22 +11,31 @@ namespace AvaloniaAiInspector.Agent;
 
 /// <summary>
 /// Maps wire methods onto the agent services. Wire names: <c>authenticate</c> (handled by the
-/// host), <c>getCapabilities</c>, <c>getTree</c>, <c>search</c>, <c>getAncestors</c> — the
-/// design §7 RPC column, camelCased. UI-touching methods run through the serialized
-/// <see cref="UiDispatcher"/> (§4).
+/// host), <c>getCapabilities</c>, <c>getTree</c>, <c>search</c>, <c>getAncestors</c>,
+/// <c>getProps</c> — the design §7 RPC column, camelCased. UI-touching methods run through the
+/// serialized <see cref="UiDispatcher"/> (§4).
 /// </summary>
 public sealed class InspectorService
 {
     private readonly AvaloniaCompat _compat;
     private readonly TreeService _tree;
+    private readonly PropertyService _properties;
     private readonly UiDispatcher _dispatcher;
 
-    /// <summary>Creates the service over the resolved compat layer and tree services.</summary>
-    public InspectorService(AvaloniaCompat compat, TreeService tree, UiDispatcher dispatcher)
+    /// <summary>
+    /// Creates the service over the resolved compat layer, composing <see cref="TreeService"/>
+    /// and <see cref="PropertyService"/> internally over one shared <paramref name="nodes"/>
+    /// registry (§6: node ids/snapshots are shared identity across every node-scoped RPC).
+    /// </summary>
+    public InspectorService(AvaloniaCompat compat, NodeRegistry nodes, IRootsProvider roots, UiDispatcher dispatcher)
     {
         _compat = compat ?? throw new ArgumentNullException(nameof(compat));
-        _tree = tree ?? throw new ArgumentNullException(nameof(tree));
+        ArgumentNullException.ThrowIfNull(nodes);
+        ArgumentNullException.ThrowIfNull(roots);
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+
+        _tree = new TreeService(nodes, roots);
+        _properties = new PropertyService(nodes);
     }
 
     /// <summary>Agent self-description for authenticate/getCapabilities (design §5.3).</summary>
@@ -44,6 +54,7 @@ public sealed class InspectorService
                 ["tree"] = true,
                 ["search"] = true,
                 ["ancestors"] = true,
+                ["props"] = true,
                 ["styles"] = compatCapabilities.StyleDiagnostics,
                 ["input-raw"] = compatCapabilities.RawInput,
             });
@@ -60,6 +71,8 @@ public sealed class InspectorService
                 () => _tree.Search(Params<SearchRequest>(request)), cancellationToken),
             "getAncestors" => RunOnUiThread<object?>(
                 () => _tree.GetAncestors(Params<NodeRef>(request)), cancellationToken),
+            "getProps" => RunOnUiThread<object?>(
+                () => _properties.GetProps(Params<PropsRequest>(request)), cancellationToken),
             _ => throw new InspectorRpcException(
                 InspectorErrorCode.MethodNotFound, $"Unknown method '{request.Method}'."),
         };
