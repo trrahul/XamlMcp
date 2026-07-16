@@ -418,7 +418,8 @@ AvaloniaAiInspector/
   src/AvaloniaAiInspector.Protocol/   # shared DTOs + RPC interface; no Avalonia dep
   src/AvaloniaAiInspector.Agent/      # net8.0; NuGet package; includes Compat shim layer
   src/AvaloniaAiInspector.Mcp/        # net10.0 stdio MCP server exe
-  samples/SampleApp/                  # tiny Avalonia app for manual/e2e testing
+  samples/SampleApp/                  # public-facing sample app (M9)
+  tests/TestHost/                     # minimal Avalonia exe for live out-of-process tests (M3+)
   tests/AvaloniaAiInspector.Tests/    # xUnit + Avalonia.Headless
   docs/specs/                         # this design + findings + future specs
   _reference/                         # gitignored shallow clones (Avalonia 11.x, 12.x, MCP SDK)

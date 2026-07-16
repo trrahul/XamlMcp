@@ -74,8 +74,9 @@ A milestone moves to `done` only when all of the following hold, in order:
 
 ## Milestones
 
-Dependencies are strictly linear (each milestone builds on the previous) except M5, which
-depends only on M3.
+Dependencies are strictly linear — each milestone builds on the previous one. (M5's exit gate
+verifies pseudo-classes through `props`, so it depends on M4 like everything else depends on its
+predecessor.)
 
 ### M1 — Scaffold, Protocol, JSON-RPC framing
 Solution + `Directory.Build.props` (guidelines settings), `Protocol` project with the full DTO
@@ -97,9 +98,13 @@ permissions), serialized UI dispatch with timeout/abort/`outcome-indeterminate` 
 **popup registry** (§8.5 — needed here because open popups are `tree` roots), and the first three
 read-only tools with the §6 identity model, §8.1 search subset, and `maxNodes`/`maxResults`
 pagination.
+M3 also introduces **`tests/TestHost`** — a minimal Avalonia exe (a window with a few named
+controls and a flyout) used from here on for live, out-of-process verification. It is a permanent
+test fixture, not a draft of SampleApp: M9's SampleApp is the separate, public-facing sample, and
+TestHost stays in `tests/` after M9.
 **Exit:** headless suite covers snapshot/staleness semantics (`stale-snapshot`, `stale-node`),
 search paging, and popup roots appearing in `tree` while a flyout is open; a real client can
-attach to a SampleApp-precursor and walk the tree.
+attach to TestHost and walk the tree.
 
 ### M4 — Properties, styles, resources
 `GetProps`/`SetProp` with owner-typed identity, source/priority, `ValueDto` codecs, `unset`;
@@ -120,9 +125,11 @@ discovered per node, honor `CanExecute`, and reject ambiguous selection; mechani
 present in results.
 
 ### M7 — Interaction effect observation
-The §8.5 fingerprint/diff engine, non-blocking settle window, class-level observable
-subscriptions for transient top-levels, change digest on all mutating tools, scoped snapshot
-option.
+The §8.5 fingerprint/diff engine, non-blocking settle window, and change digest on all mutating
+tools, with the scoped snapshot option. Transient top-level tracking consumes the **M3 popup
+registry** — M7 adds event journaling over the registry's existing subscriptions during the
+settle window (open/close entries timestamped into the digest); it creates no subscriptions of
+its own, so lifecycle ownership stays in one place.
 **Exit:** the §11 digest scenarios green (collapse-a-panel; transient flyout within settle
 window; digest size caps under a churning list).
 
