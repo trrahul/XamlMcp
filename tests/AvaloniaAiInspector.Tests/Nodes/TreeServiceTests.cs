@@ -148,7 +148,7 @@ public class TreeServiceTests
         var registry = new NodeRegistry();
         using var popupRegistry = new PopupRegistry();
 
-        var service = await HeadlessFixture.Dispatch(() =>
+        var window = await HeadlessFixture.Dispatch(() =>
         {
             var target = new Button();
             var popup = new Popup { PlacementTarget = target, Child = new Border() };
@@ -158,13 +158,29 @@ public class TreeServiceTests
             popup.IsOpen = true;
             Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
-            var provider = new DesktopRootsProvider(popupRegistry, () => new[] { window });
-            return new TreeService(registry, provider);
+            return window;
         });
 
-        var result = await HeadlessFixture.Dispatch(() => service.GetTree(new TreeRequest()));
+        // Headless popups (no native popup window in this platform) are hosted on an overlay
+        // layer of their own placement target's top-level, so with no windows reported by the
+        // lifetime, the union side of DesktopRootsProvider is the only way the window can
+        // surface as a root at all. The assembly shares one UI thread across every test, so an
+        // unrelated, concurrently-running test's popup may also be open; assert containment and
+        // occurrence-count of *this* window rather than the total root count.
+        var withoutWindows = new DesktopRootsProvider(popupRegistry, () => Array.Empty<TopLevel>());
+        var (windowId, withoutWindowsResult) = await HeadlessFixture.Dispatch(() =>
+        {
+            var result = new TreeService(registry, withoutWindows).GetTree(new TreeRequest());
+            return (registry.Record(window), result);
+        });
+        Assert.Single(withoutWindowsResult.Roots, r => r.NodeId == windowId);
 
-        Assert.Equal(2, result.Roots.Count);
+        // The windows source now also reports the same top-level the popup lives on - this
+        // exercises the dedup side: the union must not double-count it.
+        var withWindow = new DesktopRootsProvider(popupRegistry, () => new[] { window });
+        var withWindowResult = await HeadlessFixture.Dispatch(
+            () => new TreeService(registry, withWindow).GetTree(new TreeRequest()));
+        Assert.Single(withWindowResult.Roots, r => r.NodeId == windowId);
     }
 
     private static TreeNodeDto? FindNode(TreeNodeDto node, Func<TreeNodeDto, bool> predicate)
