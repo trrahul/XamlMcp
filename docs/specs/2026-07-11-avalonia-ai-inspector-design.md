@@ -154,8 +154,9 @@ Nodes are referenced by an integer `nodeId` assigned per snapshot. Two structure
 - a per-snapshot `Dictionary<int, WeakReference<AvaloniaObject>>` for id→object resolution.
 
 No strong references to tree nodes are held between calls. Each `tree`/`search` response carries a
-`snapshotId`; ids remain valid until the next `tree`/`search` call — matching the paid tool's
-documented "re-query to refresh" behavior. Passing an id from a previous snapshot, or one whose
+`snapshotId`; ids remain valid until the next snapshot-producing call — `tree`, `search`, or an
+interaction tool that returned a scoped snapshot (§8.5) — matching the paid tool's documented
+"re-query to refresh" behavior. Passing an id from a previous snapshot, or one whose
 `WeakReference` has died, returns a typed `stale-node` error so the assistant knows to re-query
 rather than acting on a wrong node.
 
@@ -170,13 +171,13 @@ The agent exposes these JSON-RPC methods; MCP tool names in parentheses. Full pa
 | `Search(query, by)` | `search` | find nodes by type / name / text / selector |
 | `GetAncestors(nodeId)` | `ancestors` | ancestor chain of a node |
 | `GetProps(nodeId, filter?)` | `props` | properties: name, type, value, **source/priority**, read-only flag |
-| `SetProp(nodeId, name, value)` | `set-prop` | set with type conversion; returns effective value + new source |
+| `SetProp(nodeId, name, value, observe?)` | `set-prop` | set with type conversion; returns effective value + new source + change digest (§8.5) |
 | `GetStyles(nodeId)` | `styles` | applied style selectors, setters, active state (§8.2) |
 | `GetResources(nodeId? / scope)` | `resources` | resolved resources at app or node scope |
-| `SetPseudoClass(nodeId, name, on)` | `pseudo-class` | toggle `:pointerover`, `:pressed`, etc. for visual-state testing |
+| `SetPseudoClass(nodeId, name, on, observe?)` | `pseudo-class` | toggle `:pointerover`, `:pressed`, etc.; returns change digest (§8.5) |
 | `Screenshot(nodeId?, options)` | `screenshot` | render a node or window to PNG (`byte[]`) (§8.4) |
-| `Input(nodeId?, spec)` | `input` | synthesized pointer (down/up/move/wheel) and key (press/release/text) (§8.3) |
-| `InvokeAction(nodeId, pattern, args?)` | `action` | invoke an automation-peer pattern on a node (§8.3, mechanism C) |
+| `Input(nodeId?, spec, observe?)` | `input` | synthesized pointer/key input; returns change digest + optional scoped snapshot (§8.5) |
+| `InvokeAction(nodeId, pattern, args?, observe?)` | `action` | invoke an automation-peer pattern; returns change digest + optional scoped snapshot (§8.5) |
 | `GetAssets()` / `OpenAsset(key)` | `assets` / `open-asset` | enumerate and read embedded/AvaloniaResource assets |
 
 `list-apps` and `attach` are MCP-server-side, backed by discovery files (§4).
@@ -245,6 +246,43 @@ The headless raw-event technique is **not** directly compilable (raw event args 
 These caveats are surfaced in the MCP tool description. (The headless `CaptureRenderedFrame` path
 is headless-only and does not apply to live windows.)
 
+### 8.5 Interaction effect observation — Tier P
+
+An AI drives the UI blind: after a click it must be told what happened, not left to re-query and
+compare whole trees (expensive, id-invalidating, and blind to transient effects like popups).
+Prior art: Playwright MCP echoes the *complete* page accessibility snapshot in every action
+response — proof the AI needs post-action state in the same tool result, but too heavy for a
+desktop visual tree. We return a **change digest** instead, with an opt-in scoped snapshot.
+
+All mutating tools (`input`, `action`, `set-prop`, `pseudo-class`) accept an `observe` parameter
+(on by default) and execute as: **fingerprint → dispatch → settle → fingerprint → diff**, entirely
+in-process on the UI thread where it is nearly free.
+
+- **Fingerprint:** one bounded walk over the app's `TopLevel`s capturing, per node: type,
+  name, child identity, and a fixed set of effect-relevant properties (`IsVisible`, `IsEnabled`,
+  `Bounds`, `Classes` incl. pseudo-classes, text-ish content), plus the set of open
+  `TopLevel`s/popups. Optionally (per `observe` options) a per-window pixel hash from the §8.4
+  render path.
+- **Settle window:** wait for a completed layout pass plus a quiet period (default 250 ms,
+  configurable per call) before the second fingerprint — the same "wait until the UI settles"
+  role that auto-waiting/assertion-polling plays in Playwright.
+- **Change digest** returned in the tool result: nodes added / removed (reported by path + type +
+  name, never by stale ids), property and pseudo-class changes (`old → new`), windows/popups
+  opened or closed, and `renderChanged` per window when pixel hashing was requested. The digest is
+  size-capped (first N entries per category + total counts) so virtualized-list churn cannot
+  flood the response; an `attribution` note reminds the assistant that changes are correlated by
+  time window, not proven causality (a timer may fire during the settle window).
+- **Scoped snapshot (opt-in):** `observe.snapshot = none | targetSubtree | window` returns a fresh
+  depth-limited tree of the interacted region in the same response, carrying a **new
+  `snapshotId`** under the §6 rules — one round-trip gives both "what changed" and "current state
+  with usable node ids".
+
+Transient `TopLevel`s that open *and close* within the settle window are still reported (opened +
+closed), since the fingerprint hooks `TopLevel` open/close during the window rather than only
+comparing endpoints. A standalone `observe(durationMs)` tool for non-interaction changes (timers,
+async loads) is a natural later addition on the same machinery; event push over the pipe remains
+the deferred v2 (§4).
+
 ## 9. Security & lifecycle
 
 - **Dev-gated by default** via the split entry points in §5.2: the void `Application` overload is
@@ -280,7 +318,10 @@ AvaloniaAiInspector/
 
 - **Agent:** drive a real control tree under `Avalonia.Headless`, asserting tree/search/ancestors,
   property read + source reporting, `SetProp`, `SetPseudoClass`, `Screenshot`, and `Input`/`Action`
-  behavior without a visible window. TDD (RED→GREEN) per capability.
+  behavior without a visible window. TDD (RED→GREEN) per capability. The §8.5 digest is asserted
+  end-to-end: e.g. a button click that collapses a panel must report the `IsVisible` change and
+  the removed subtree; a click that opens-and-closes a flyout within the settle window must still
+  report it.
 - **Compat shim:** dedicated shim-resolution tests asserting every Tier-S delegate resolves (or
   cleanly flags off) on each supported Avalonia line.
 - **Version matrix:** the headless suite runs against both Avalonia 11.3.x and 12.x package
@@ -309,5 +350,7 @@ This keeps the project fully license-clean.
 5. Agent: `Screenshot`; `SetPseudoClass`.
 6. Agent: `Input` mechanism A; `InvokeAction` via automation peers; mechanism B behind capability
    flags; `Assets`/`OpenAsset`.
-7. MCP server: SDK host, `list-apps`/`attach`, all tools mapped; contract tests.
-8. SampleApp + end-to-end loopback test; README + usage docs; NuGet packaging.
+7. Agent: interaction effect observation (§8.5) — fingerprint/diff engine, settle window, change
+   digest on all mutating tools, scoped snapshot option.
+8. MCP server: SDK host, `list-apps`/`attach`, all tools mapped; contract tests.
+9. SampleApp + end-to-end loopback test; README + usage docs; NuGet packaging.
