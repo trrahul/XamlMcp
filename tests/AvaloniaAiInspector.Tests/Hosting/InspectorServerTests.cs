@@ -105,6 +105,28 @@ public class InspectorServerTests : IDisposable
     }
 
     [Fact]
+    public async Task Disposing_Twice_Should_Not_Throw()
+    {
+        var server = StartServer();
+
+        await server.DisposeAsync();
+        await server.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task RefreshMainWindowTitle_Should_Rewrite_The_Discovery_File()
+    {
+        await using var server = StartServer();
+        var path = Path.Combine(_discoveryDir, $"{Environment.ProcessId}.json");
+
+        server.RefreshMainWindowTitle("TestHost Main");
+
+        var instance = JsonSerializer.Deserialize<DiscoveryInstanceDto>(
+            await File.ReadAllTextAsync(path), InspectorJson.Options)!;
+        Assert.Equal("TestHost Main", instance.MainWindowTitle);
+    }
+
+    [Fact]
     public async Task A_Second_Client_Should_Wait_Until_The_First_Session_Ends()
     {
         await using var server = StartServer();

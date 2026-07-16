@@ -81,6 +81,30 @@ public class InspectorServiceTests
     }
 
     [Fact]
+    public async Task Malformed_Params_Should_Error_Invalid_Query()
+    {
+        var service = await HeadlessFixture.Dispatch(
+            () => CreateService(new ListRootsProvider()));
+
+        var code = await HeadlessFixture.Dispatch(async () =>
+        {
+            try
+            {
+                // TreeRequest is a JSON object on the wire; an array can never deserialize into
+                // it, so this exercises the JsonException-to-InvalidQuery translation.
+                await service.HandleAsync(Request("getTree", new[] { 1, 2, 3 }), CancellationToken.None);
+                return (InspectorErrorCode?)null;
+            }
+            catch (InspectorRpcException ex)
+            {
+                return ex.Code;
+            }
+        });
+
+        Assert.Equal(InspectorErrorCode.InvalidQuery, code);
+    }
+
+    [Fact]
     public async Task GetAncestors_With_A_Stale_Ref_Should_Surface_Stale_Snapshot()
     {
         var service = await HeadlessFixture.Dispatch(

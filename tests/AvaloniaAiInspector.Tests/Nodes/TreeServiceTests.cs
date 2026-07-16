@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using AvaloniaAiInspector.Agent.Nodes;
 using AvaloniaAiInspector.Protocol;
+using AvaloniaAiInspector.Protocol.JsonRpc;
 using AvaloniaAiInspector.Tests.Compat;
 using Xunit;
 
@@ -76,6 +77,76 @@ public class TreeServiceTests
         Assert.Equal(10, scopedPanel.ChildCount);
         Assert.NotNull(scopedPanel.Children);
         Assert.True(scopedPanel.Children!.Count < 10);
+    }
+
+    [Fact]
+    public async Task GetTree_With_A_NonPositive_MaxNodes_Should_Error_Invalid_Query()
+    {
+        var registry = new NodeRegistry();
+
+        var service = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window { Content = new Button() };
+            window.Show();
+
+            return new TreeService(registry, new ListRootsProvider(window));
+        });
+
+        var ex = await HeadlessFixture.Dispatch(() => Assert.Throws<InspectorRpcException>(
+            () => service.GetTree(new TreeRequest { MaxNodes = 0 })));
+
+        Assert.Equal(InspectorErrorCode.InvalidQuery, ex.Code);
+    }
+
+    [Fact]
+    public async Task GetTree_With_A_Negative_Depth_Should_Error_Invalid_Query()
+    {
+        var registry = new NodeRegistry();
+
+        var service = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window { Content = new Button() };
+            window.Show();
+
+            return new TreeService(registry, new ListRootsProvider(window));
+        });
+
+        var ex = await HeadlessFixture.Dispatch(() => Assert.Throws<InspectorRpcException>(
+            () => service.GetTree(new TreeRequest { Depth = -1 })));
+
+        Assert.Equal(InspectorErrorCode.InvalidQuery, ex.Code);
+    }
+
+    [Fact]
+    public async Task A_Long_Text_Value_Should_Be_Truncated_In_KeyProps()
+    {
+        var registry = new NodeRegistry();
+        var longText = new string('a', 1000);
+        var needleBeyondTruncation = new string('b', 10) + longText[260..280];
+
+        var service = await HeadlessFixture.Dispatch(() =>
+        {
+            // Plant a substring that only occurs past the 256-char truncation point, so a search
+            // hit on it proves ExtractText (used by search) stays untruncated even though
+            // KeyProps trims what is displayed.
+            var text = longText[..500] + needleBeyondTruncation + longText[500..];
+            var textBlock = new TextBlock { Text = text };
+            var window = new Window { Content = textBlock };
+            window.Show();
+
+            return new TreeService(registry, new ListRootsProvider(window));
+        });
+
+        var result = await HeadlessFixture.Dispatch(() => service.GetTree(new TreeRequest()));
+        var textNode = FindNode(result.Roots[0], n => n.KeyProps is not null && n.KeyProps.ContainsKey("text"));
+        Assert.NotNull(textNode);
+        var displayed = textNode!.KeyProps!["text"];
+        Assert.Equal(257, displayed.Length);
+        Assert.EndsWith("…", displayed);
+
+        var search = await HeadlessFixture.Dispatch(
+            () => service.Search(new SearchRequest { Text = needleBeyondTruncation }));
+        Assert.Equal(1, search.TotalMatches);
     }
 
     [Fact]

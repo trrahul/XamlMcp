@@ -45,6 +45,40 @@ public class UiDispatcherTests
     }
 
     [Fact]
+    public async Task Caller_Cancellation_Should_Abort_A_Queued_Operation()
+    {
+        var dispatcher = new UiDispatcher();
+        var ran = false;
+
+        var threw = await HeadlessFixture.Dispatch(async () =>
+        {
+            // Occupy the UI thread with a job that blocks it long enough for our cancellation
+            // to fire before the queued operation could ever start.
+            Dispatcher.UIThread.Post(() => Thread.Sleep(500));
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+            try
+            {
+                await dispatcher.RunAsync(() => { ran = true; return 1; }, TimeSpan.FromSeconds(30), cts.Token);
+                return false;
+            }
+            catch (OperationCanceledException)
+            {
+                return true;
+            }
+        });
+
+        Assert.True(threw);
+
+        // Drain the queue: dispatch a final no-op through the fixture so the now-unblocked UI
+        // thread processes anything left over (the aborted operation must not be among it)
+        // before we assert the flag.
+        await HeadlessFixture.Dispatch(() => 0);
+
+        Assert.False(ran);
+    }
+
+    [Fact]
     public async Task An_Operation_That_Started_But_Overran_Should_Error_Outcome_Indeterminate()
     {
         var dispatcher = new UiDispatcher();
