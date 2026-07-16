@@ -1,3 +1,4 @@
+using System.Collections;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
@@ -260,6 +261,60 @@ public class ValueCodecTests
         Assert.Equal(ValueKind.Complex, dto.Kind);
         Assert.Equal("Uri", dto.Summary);
         Assert.Equal(value.ToString(), dto.Text);
+    }
+
+    // --- Exception-safety: Encode never throws for exotic values (finding fix) ---
+
+    [Fact]
+    public void Encode_Value_With_Throwing_ToString_Should_Return_Complex_Kind_With_Placeholder_Text()
+    {
+        var dto = ValueCodec.Encode(new ThrowingToStringValue());
+
+        Assert.Equal(ValueKind.Complex, dto.Kind);
+        Assert.Equal("<InvalidOperationException in ToString()>", dto.Text);
+        Assert.Equal(nameof(ThrowingToStringValue), dto.TypeName);
+    }
+
+    [Fact]
+    public void Encode_Collection_With_Throwing_Enumerator_Should_Return_Collection_Kind_With_Placeholder_Summary()
+    {
+        var dto = ValueCodec.Encode(new ThrowingEnumerable());
+
+        Assert.Equal(ValueKind.Collection, dto.Kind);
+        Assert.Contains("InvalidOperationException", dto.Summary);
+        Assert.Contains("while enumerating", dto.Summary);
+    }
+
+    [Fact]
+    public void Encode_Collection_With_Item_Whose_ToString_Throws_Should_Use_Placeholder_For_That_Item()
+    {
+        var items = new List<object> { new ThrowingToStringValue() };
+
+        var dto = ValueCodec.Encode(items);
+
+        Assert.Equal(ValueKind.Collection, dto.Kind);
+        Assert.Contains("<InvalidOperationException in ToString()>", dto.Summary);
+    }
+
+    private sealed class ThrowingToStringValue
+    {
+        public override string ToString() => throw new InvalidOperationException("boom");
+    }
+
+    private sealed class ThrowingEnumerable : IEnumerable
+    {
+        public IEnumerator GetEnumerator() => new ThrowingEnumerator();
+    }
+
+    private sealed class ThrowingEnumerator : IEnumerator
+    {
+        public object? Current => null;
+
+        public bool MoveNext() => throw new InvalidOperationException("boom");
+
+        public void Reset()
+        {
+        }
     }
 
     // --- Truncation ---
