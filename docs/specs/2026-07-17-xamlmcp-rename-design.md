@@ -143,7 +143,9 @@ Two new rows (scope additions get their own milestone, never a silent widening):
      compiles and passes tests on both Avalonia lines with **unchanged test counts**.
   3. *Neutrality & versioning implementation*: `FrameworkId`/`FrameworkVersion`,
      `ProtocolVersion`/`SchemaVersion` with the behaviors above, capability flags and
-     the `unsupported-capability` error — with their new tests.
+     the `unsupported-capability` error, plus the semantic packaging metadata
+     (`PackAsTool`/tool command `xamlmcp`, supported-matrix package descriptions) —
+     with their new tests.
   Milestone close: publish the `0.x-preview` packages and file the prefix-reservation
   request (name-control gate above). Completed plans `docs/plans/M1–M5` are
   **historical records — not rewritten**; each gets a one-line header notice that names
@@ -179,10 +181,14 @@ docs, the git history, and this spec.
 - Commit 2 (pure rename): full suite green on Avalonia 11.3.x and 12.x — no new tests,
   no skipped tests, same counts as before the rename.
 - Commit 3 (neutrality/versioning): existing capability/discovery tests updated for
-  `FrameworkId`/`ProtocolVersion`/`SchemaVersion`; new tests for version-mismatch
-  rejection (with the actionable message), unknown-`SchemaVersion` skip, and
-  malformed-discovery-file skip-and-prune; a search test asserting the
-  `unsupported-capability` error when a predicate's flag is forced off.
+  `FrameworkId`/`ProtocolVersion`/`SchemaVersion`; new tests for the
+  `ProtocolInfo.DescribeMismatch` check (null on match; actionable message naming both
+  versions and the side to update), `DiscoveryReader` guards (unknown/missing/wrong-type
+  `SchemaVersion`, malformed JSON, incomplete current-schema content → null),
+  `DiscoveryCatalog` skip-and-delete over a temp directory, an unknown-extra-JSON-field
+  acceptance test, and search tests asserting the `unsupported-capability` error when a
+  predicate's flag is forced off. The handshake-boundary rejection test is an M8 exit
+  criterion (that milestone builds the server).
 - Contract spike is paper-only — its "test" is the exit criterion above.
 
 ## Explicit non-goals
