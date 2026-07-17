@@ -62,7 +62,10 @@ public sealed class DiscoveryFile : IDisposable
         => WriteInstanceFile(Path, instance);
 
     /// <summary>
-    /// Writes the instance JSON to <paramref name="path"/>. On Unix the file is born 0600 via
+    /// Writes the instance JSON to <paramref name="path"/> atomically: the content lands in a
+    /// same-directory temp file first, then moves over the published path — a concurrent
+    /// <c>DiscoveryCatalog.Read</c> can never observe partial JSON (whose skip-and-prune would
+    /// delete a live agent's file mid-rewrite). On Unix the temp file is born 0600 via
     /// <see cref="FileStreamOptions.UnixCreateMode"/> - creating with <c>File.WriteAllText</c>
     /// then chmodding afterward leaves a window where the file exists at the umask's (wider)
     /// permissions before the token inside it is actually protected.
@@ -70,20 +73,25 @@ public sealed class DiscoveryFile : IDisposable
     private static void WriteInstanceFile(string path, DiscoveryInstanceDto instance)
     {
         var json = JsonSerializer.Serialize(instance, InspectorJson.Options);
+        // ".tmp" (not ".json") so a racing catalog listing never even reads the temp file.
+        var temporary = path + ".tmp";
         if (OperatingSystem.IsWindows())
         {
-            File.WriteAllText(path, json);
-            return;
+            File.WriteAllText(temporary, json);
+        }
+        else
+        {
+            using var stream = new FileStream(temporary, new FileStreamOptions
+            {
+                Mode = FileMode.Create,
+                Access = FileAccess.Write,
+                UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+            });
+            using var writer = new StreamWriter(stream);
+            writer.Write(json);
         }
 
-        using var stream = new FileStream(path, new FileStreamOptions
-        {
-            Mode = FileMode.Create,
-            Access = FileAccess.Write,
-            UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
-        });
-        using var writer = new StreamWriter(stream);
-        writer.Write(json);
+        File.Move(temporary, path, overwrite: true);
     }
 
     /// <summary>Best-effort delete; missing file or IO failure at shutdown is not an error.</summary>

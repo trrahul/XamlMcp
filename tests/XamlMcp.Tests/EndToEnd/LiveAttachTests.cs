@@ -121,15 +121,16 @@ public class LiveAttachTests : IDisposable
             {
                 try
                 {
-                    var json = await File.ReadAllTextAsync(path);
-                    return JsonSerializer.Deserialize<DiscoveryInstanceDto>(json, InspectorJson.Options)!;
+                    // The version-guarded read path (amendment A1): the live loop proves the
+                    // real SchemaVersion round-trip, not just raw DTO deserialization.
+                    if (DiscoveryReader.TryRead(await File.ReadAllTextAsync(path)) is { } instance)
+                    {
+                        return instance;
+                    }
                 }
                 catch (IOException)
                 {
                     // Writer may still be mid-write; retry.
-                }
-                catch (JsonException)
-                {
                 }
             }
 

@@ -1,44 +1,55 @@
-using System.Text.Json;
-
 namespace XamlMcp.Protocol;
 
 /// <summary>
-/// Discovery-directory enumeration (amendment A1): yields every instance file that parses at
-/// the current schema, and deletes files that are malformed or carry an unknown schema version
-/// — stale formats never accumulate. Liveness pruning (dead pid / pid-reuse guard) is the MCP
-/// server's job (M8) on top of this catalog.
+/// Directory-level discovery enumeration (amendment A1): skips and deletes files that fail
+/// <see cref="DiscoveryReader.TryRead"/>. Liveness pruning (pid reuse, dead pids) is the
+/// M8 server's job — this layer only owns schema validity.
 /// </summary>
 public static class DiscoveryCatalog
 {
-    /// <summary>Readable current-schema instances in <paramref name="directory"/> (empty when absent).</summary>
-    public static IReadOnlyList<DiscoveryInstanceDto> Enumerate(string directory)
+    /// <summary>All valid instances in <paramref name="directory"/>; invalid files are deleted.</summary>
+    public static IReadOnlyList<DiscoveryInstanceDto> Read(string directory)
     {
         if (!Directory.Exists(directory))
         {
-            return Array.Empty<DiscoveryInstanceDto>();
+            return [];
         }
 
         var instances = new List<DiscoveryInstanceDto>();
-        foreach (var path in Directory.EnumerateFiles(directory, "*.json"))
+        try
         {
-            DiscoveryInstanceDto? instance = null;
-            try
+            foreach (var path in Directory.EnumerateFiles(directory, "*.json"))
             {
-                instance = DiscoveryReader.TryRead(File.ReadAllText(path));
-            }
-            catch (IOException)
-            {
-                // Writer may be mid-write; leave the file alone and skip this pass.
-                continue;
-            }
+                string json;
+                try
+                {
+                    json = File.ReadAllText(path);
+                }
+                catch (IOException)
+                {
+                    continue; // Racing writer/deleter: leave it for the next listing.
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    continue;
+                }
 
-            if (instance is null)
-            {
-                TryDelete(path);
-                continue;
-            }
+                if (DiscoveryReader.TryRead(json) is { } instance)
+                {
+                    instances.Add(instance);
+                    continue;
+                }
 
-            instances.Add(instance);
+                TryDelete(path); // Skip-and-prune (amendment A1).
+            }
+        }
+        catch (IOException)
+        {
+            // The directory vanished or the listing failed mid-iteration (racing cleanup):
+            // return what was collected; the next pass sees the settled state.
+        }
+        catch (UnauthorizedAccessException)
+        {
         }
 
         return instances;

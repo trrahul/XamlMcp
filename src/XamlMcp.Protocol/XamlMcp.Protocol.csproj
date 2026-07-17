@@ -3,6 +3,6 @@
     <TargetFramework>net8.0</TargetFramework>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>Shared JSON-RPC contract (DTOs, framing) for XamlMcp. No UI-framework dependency.</Description>
+    <Description>Shared JSON-RPC contract (DTOs, framing) for XamlMcp. Supports Avalonia today; WPF planned; WinUI/MAUI not planned. No UI-framework dependency.</Description>
   </PropertyGroup>
 </Project>

@@ -4,7 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>Stdio MCP server exposing XamlMcp agents (Avalonia today, WPF planned) to AI clients.</Description>
+    <Description>Stdio MCP server (dotnet tool 'xamlmcp') exposing XamlMcp agents to AI clients. Avalonia today, WPF planned, WinUI/MAUI not planned.</Description>
     <!-- Distribution channel (amendment A1): .NET global tool. Packaging-only until M8 builds
          the real server; the exe is still the M8 stub. -->
     <PackAsTool>true</PackAsTool>

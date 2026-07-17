@@ -3,7 +3,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>In-process XamlMcp inspection agent for Avalonia apps. Add and call AttachXamlMcp().</Description>
+    <Description>In-process XamlMcp inspection agent for Avalonia apps. Add and call AttachXamlMcp(). Part of XamlMcp: Avalonia today, WPF planned, WinUI/MAUI not planned.</Description>
   </PropertyGroup>
   <ItemGroup>
     <!-- Compile floor: lowest supported Avalonia. Consumer apps unify upward (11.3.x or 12.x);

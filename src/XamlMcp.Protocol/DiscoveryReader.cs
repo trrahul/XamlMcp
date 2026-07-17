@@ -5,11 +5,12 @@ namespace XamlMcp.Protocol;
 /// <summary>
 /// Version-guarded discovery-file parsing (amendment A1). A version field inside a DTO cannot
 /// guard that DTO's own deserialization, so the schema version is probed on a JsonDocument
-/// first; unknown-version or malformed content yields null (callers skip and prune).
+/// first; unknown-version, malformed, or incomplete content yields null (callers skip/prune).
 /// </summary>
 public static class DiscoveryReader
 {
-    /// <summary>The parsed instance, or null if the JSON is malformed or not the current schema.</summary>
+    /// <summary>The parsed instance, or null if the JSON is malformed, not the current schema,
+    /// or missing required fields.</summary>
     public static DiscoveryInstanceDto? TryRead(string json)
     {
         try
@@ -24,12 +25,19 @@ public static class DiscoveryReader
                 .ConvertName(nameof(DiscoveryInstanceDto.SchemaVersion));
             if (!document.RootElement.TryGetProperty(property, out var version)
                 || version.ValueKind != JsonValueKind.Number
-                || version.GetInt32() != ProtocolInfo.DiscoverySchemaVersion)
+                || !version.TryGetInt32(out var schemaVersion)
+                || schemaVersion != ProtocolInfo.DiscoverySchemaVersion)
             {
                 return null;
             }
 
-            return document.RootElement.Deserialize<DiscoveryInstanceDto>(InspectorJson.Options);
+            var instance = document.RootElement.Deserialize<DiscoveryInstanceDto>(InspectorJson.Options);
+
+            // Constructor nullability is not schema validation: {"schemaVersion":1} alone
+            // deserializes into a DTO of nulls/defaults, which no caller can use.
+            return instance is { Pid: > 0, PipeName.Length: > 0, Token.Length: > 0, ProcessName.Length: > 0 }
+                ? instance
+                : null;
         }
         catch (JsonException)
         {
