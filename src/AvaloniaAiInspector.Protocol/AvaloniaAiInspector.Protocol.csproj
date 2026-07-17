@@ -1,8 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
-    <IsPackable>true</IsPackable>
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>Shared JSON-RPC contract (DTOs, framing) for AvaloniaAiInspector. No Avalonia dependency.</Description>
-  </PropertyGroup>
-</Project>

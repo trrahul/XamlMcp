@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/XamlMcp.Avalonia/XamlMcp.Avalonia.csproj" />
+    <Project Path="src/XamlMcp.Server/XamlMcp.Server.csproj" />
+    <Project Path="src/XamlMcp.Protocol/XamlMcp.Protocol.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/XamlMcp.Tests/XamlMcp.Tests.csproj" />
+    <Project Path="tests/TestHost/TestHost.csproj" />
+  </Folder>
+</Solution>

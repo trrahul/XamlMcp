@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors Condition="'$(Configuration)' == 'Release'">true</TreatWarningsAsErrors>
     <Authors>Rahul TR</Authors>
-    <Product>AvaloniaAiInspector</Product>
+    <Product>XamlMcp</Product>
     <RepositoryType>git</RepositoryType>
     <Version>0.1.0-dev</Version>
   </PropertyGroup>

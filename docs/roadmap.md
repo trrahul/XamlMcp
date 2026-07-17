@@ -152,7 +152,7 @@ agent RPCs, tool descriptions carrying the §8.4/§8.5 caveats.
 as an image.
 
 ### M9 — SampleApp, end-to-end, packaging, docs
-SampleApp wired with `.AttachAiInspector()`, the full inspect → set-prop → screenshot → input →
+SampleApp wired with `.AttachXamlMcp()`, the full inspect → set-prop → screenshot → input →
 digest loopback e2e test, README (install, dev-gating semantics, security model), NuGet packaging
 with correct metadata.
 **Exit:** e2e green in CI; packages install into a fresh Avalonia template app and work by

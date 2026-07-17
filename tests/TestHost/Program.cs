@@ -1,7 +1,7 @@
 using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Skia;
-using AvaloniaAiInspector.Agent;
+using XamlMcp.Avalonia;
 
 namespace TestHost;
 
@@ -21,6 +21,6 @@ public static class Program
             ? builder.UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false })
             : builder.UsePlatformDetect();
 
-        return builder.AttachAiInspector();
+        return builder.AttachXamlMcp();
     }
 }

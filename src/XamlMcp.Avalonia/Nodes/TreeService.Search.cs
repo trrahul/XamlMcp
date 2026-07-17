@@ -1,0 +1,148 @@
+using Avalonia;
+using Avalonia.Controls;
+using XamlMcp.Protocol;
+using XamlMcp.Protocol.JsonRpc;
+
+namespace XamlMcp.Avalonia.Nodes;
+
+/// <summary>§8.1: query-subset search over the visual tree of every app root, recording only the
+/// matched nodes into <see cref="NodeRegistry"/>.</summary>
+public sealed partial class TreeService
+{
+    /// <summary>Executes one search. UI thread only.</summary>
+    /// <exception cref="InspectorRpcException">
+    /// <see cref="InspectorErrorCode.InvalidQuery"/> if no criterion is present, <c>TypeMatch</c>
+    /// is neither "exact" nor "substring", or <c>MaxResults</c>/<c>Offset</c> is negative.
+    /// </exception>
+    public SearchResult Search(SearchRequest request)
+    {
+        if (request.Type is null && request.Name is null && request.StyleClass is null
+            && request.PseudoClass is null && request.Text is null)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery, "Search requires at least one criterion.");
+        }
+
+        if (request.MaxResults < 0 || request.Offset < 0)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery, "MaxResults and Offset must not be negative.");
+        }
+
+        Func<string, bool> typeMatches = request.TypeMatch switch
+        {
+            "exact" => t => string.Equals(t, request.Type, StringComparison.OrdinalIgnoreCase),
+            "substring" => t => t.Contains(request.Type!, StringComparison.OrdinalIgnoreCase),
+            _ => throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery, $"Unknown type match '{request.TypeMatch}'."),
+        };
+
+        // A leading ':' distinguishes pseudo-classes from style classes within the same
+        // StyledElement.Classes collection (PseudoClasses is that same collection, cast to a
+        // narrower view) - see StyledElement.PseudoClasses in Avalonia-11/12.x alike.
+        var pseudoClass = request.PseudoClass is null
+            ? null
+            : request.PseudoClass.StartsWith(':') ? request.PseudoClass : ":" + request.PseudoClass;
+
+        var snapshotId = nodes.BeginSnapshot();
+
+        var allMatches = new List<AvaloniaObject>();
+        foreach (var root in roots.GetRoots())
+        {
+            CollectMatches(root, request, typeMatches, pseudoClass, allMatches);
+        }
+
+        var totalMatches = allMatches.Count;
+        var page = allMatches.GetRange(
+            Math.Min(request.Offset, totalMatches),
+            Math.Max(0, Math.Min(request.MaxResults, totalMatches - request.Offset)));
+
+        var matches = new List<TreeNodeDto>(page.Count);
+        foreach (var node in page)
+        {
+            matches.Add(BuildFlatDto(node));
+        }
+
+        var truncated = request.Offset + matches.Count < totalMatches;
+
+        return new SearchResult(snapshotId, matches, totalMatches, request.Offset, truncated);
+    }
+
+    private void CollectMatches(
+        AvaloniaObject node,
+        SearchRequest request,
+        Func<string, bool> typeMatches,
+        string? pseudoClass,
+        List<AvaloniaObject> matches)
+    {
+        if (IsMatch(node, request, typeMatches, pseudoClass))
+        {
+            matches.Add(node);
+        }
+
+        foreach (var child in GetChildren(node, isLogical: false))
+        {
+            CollectMatches(child, request, typeMatches, pseudoClass, matches);
+        }
+    }
+
+    private static bool IsMatch(
+        AvaloniaObject node, SearchRequest request, Func<string, bool> typeMatches, string? pseudoClass)
+    {
+        if (request.Type is not null && !typeMatches(TypeName(node)))
+        {
+            return false;
+        }
+
+        if (request.Name is not null && !string.Equals(Name(node), request.Name, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (request.StyleClass is not null && !HasClass(node, request.StyleClass, pseudo: false))
+        {
+            return false;
+        }
+
+        if (pseudoClass is not null && !HasClass(node, pseudoClass, pseudo: true))
+        {
+            return false;
+        }
+
+        if (request.Text is not null)
+        {
+            var text = ExtractText(node);
+            if (text is null || text.IndexOf(request.Text, StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool HasClass(AvaloniaObject node, string value, bool pseudo)
+    {
+        if (node is not StyledElement styled)
+        {
+            return false;
+        }
+
+        foreach (var entry in styled.Classes)
+        {
+            if (entry.StartsWith(':') == pseudo && string.Equals(entry, value, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private TreeNodeDto BuildFlatDto(AvaloniaObject node)
+    {
+        var id = nodes.Record(node);
+        var childCount = GetChildren(node, isLogical: false).Count;
+        return new TreeNodeDto(id, TypeName(node), Name(node), childCount, KeyProps(node), Children: null);
+    }
+}

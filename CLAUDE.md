@@ -4,30 +4,33 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A free, license-clean alternative to Avalonia Accelerate's AI tooling: an in-process **Agent**
-NuGet package (net8.0, Avalonia 11.3+/12.x) serving UI inspection over a named pipe (JSON-RPC 2.0,
-hand-rolled System.Text.Json framing), plus a stdio **MCP server** (net10.0, ModelContextProtocol
-SDK). Implementation is milestone-driven; see the roadmap status table for where things stand.
+**XamlMcp** — an MCP-based AI inspection toolkit for XAML UI frameworks (Avalonia today, WPF
+planned as M10, WinUI/MAUI not planned). Free and license-clean vs. Avalonia Accelerate's AI
+tooling: an in-process agent NuGet package (`XamlMcp.Avalonia`, net8.0, Avalonia 11.3+/12.x)
+serving UI inspection over a named pipe (JSON-RPC 2.0, hand-rolled System.Text.Json framing),
+plus a stdio **MCP server** (`XamlMcp.Server`, net10.0, ModelContextProtocol SDK).
+Implementation is milestone-driven; see the roadmap status table for where things stand.
 
 ## Commands
 
 ```powershell
-dotnet build                 # whole solution (AvaloniaAiInspector.slnx - SDK 10 XML solution format)
-dotnet test                  # full suite (xunit, tests/AvaloniaAiInspector.Tests, net10.0) on Avalonia 11.3.18
+dotnet build                 # whole solution (XamlMcp.slnx - SDK 10 XML solution format)
+dotnet test                  # full suite (xunit, tests/XamlMcp.Tests, net10.0) on Avalonia 11.3.18
 dotnet test -p:AvaloniaTestVersion=12.1.0   # same suite on the 12.x line - run BOTH before any commit touching Compat/
 dotnet test --filter "FullyQualifiedName~LoopbackTests"                       # one test class
 dotnet test --filter "FullyQualifiedName~LoopbackTests.Authenticated_Echo"    # one test
-dotnet pack src/AvaloniaAiInspector.Protocol -c Release   # pack one project (multi-project pack fails on this SDK)
+dotnet pack src/XamlMcp.Protocol -c Release   # pack one project (multi-project pack fails on this SDK)
 ```
 
-Projects: `src/AvaloniaAiInspector.Protocol` (net8.0, zero deps — DTOs, framing, JSON-RPC),
-`src/AvaloniaAiInspector.Agent` (net8.0), `src/AvaloniaAiInspector.Mcp` (net10.0 exe),
-`tests/AvaloniaAiInspector.Tests` (net10.0), `tests/TestHost` (net10.0 exe — minimal Avalonia
+Projects: `src/XamlMcp.Protocol` (net8.0, zero deps — DTOs, framing, JSON-RPC),
+`src/XamlMcp.Avalonia` (net8.0), `src/XamlMcp.Server` (net10.0 exe),
+`tests/XamlMcp.Tests` (net10.0), `tests/TestHost` (net10.0 exe — minimal Avalonia
 app for live out-of-process tests; `--headless` switch).
 
 ## Read before working
 
 - [docs/specs/2026-07-11-avalonia-ai-inspector-design.md](docs/specs/2026-07-11-avalonia-ai-inspector-design.md)
+  (historical filename — pre-rename; Amendment A1 maps the names)
   — the authoritative design. Wherever another doc disagrees, this one wins.
 - [docs/roadmap.md](docs/roadmap.md) — milestone order, status table, and **task governance**
   (execution model per milestone, definition of done, review gates). Update its status table in

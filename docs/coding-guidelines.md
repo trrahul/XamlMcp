@@ -19,7 +19,7 @@ so code here reads like the ecosystem it extends. The enforced rules live in [.e
 - Allman braces; 4-space indent (2 for XAML/XML/JSON); ~120-char soft line limit.
 - Expression bodies for properties/indexers/accessors; block bodies for methods and constructors.
 - XML documentation on all public members. The Agent's public surface is deliberately tiny
-  (the two `AttachAiInspector` entry points); everything else should be `internal`.
+  (the two `AttachXamlMcp` entry points); everything else should be `internal`.
 - Prefer terseness to verbosity, but don't try to be too clever.
 
 ## Tests

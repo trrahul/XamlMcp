@@ -14,6 +14,6 @@
     <PackageReference Include="Avalonia.Themes.Simple" Version="11.3.18" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\AvaloniaAiInspector.Agent\AvaloniaAiInspector.Agent.csproj" />
+    <ProjectReference Include="..\..\src\XamlMcp.Avalonia\XamlMcp.Avalonia.csproj" />
   </ItemGroup>
 </Project>

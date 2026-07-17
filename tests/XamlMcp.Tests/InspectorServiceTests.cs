@@ -1,0 +1,171 @@
+using System.Text.Json;
+using Avalonia.Controls;
+using XamlMcp.Avalonia;
+using XamlMcp.Avalonia.Compat;
+using XamlMcp.Avalonia.Dispatch;
+using XamlMcp.Avalonia.Nodes;
+using XamlMcp.Protocol;
+using XamlMcp.Protocol.JsonRpc;
+using XamlMcp.Tests.Compat;
+using XamlMcp.Tests.Nodes;
+using Xunit;
+
+namespace XamlMcp.Tests;
+
+public class InspectorServiceTests
+{
+    private static JsonRpcRequest Request(string method, object? @params = null)
+        => new()
+        {
+            Method = method,
+            Id = JsonSerializer.SerializeToElement(1),
+            Params = @params is null
+                ? null
+                : JsonSerializer.SerializeToElement(@params, InspectorJson.Options),
+        };
+
+    private static InspectorService CreateService(IRootsProvider roots)
+        => new(
+            AvaloniaCompat.Create(),
+            new NodeRegistry(),
+            roots,
+            new UiDispatcher());
+
+    [Fact]
+    public async Task GetTree_Should_Round_Trip_A_TreeResult()
+    {
+        var (service, cleanup) = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window { Content = new Button { Name = "ok" } };
+            window.Show();
+            return (CreateService(new ListRootsProvider(window)), (Action)window.Close);
+        });
+
+        var result = await HeadlessFixture.Dispatch(
+            async () => await service.HandleAsync(Request("getTree", new { }), CancellationToken.None));
+
+        var tree = Assert.IsType<TreeResult>(result);
+        Assert.True(tree.SnapshotId >= 1);
+        Assert.Single(tree.Roots);
+        await HeadlessFixture.Dispatch(() => { cleanup(); return 0; });
+    }
+
+    [Fact]
+    public async Task SetProp_Should_Round_Trip_Through_The_Wire_Method()
+    {
+        var (service, cleanup) = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window { Content = new Button { Name = "ok" } };
+            window.Show();
+            return (CreateService(new ListRootsProvider(window)), (Action)window.Close);
+        });
+
+        var result = await HeadlessFixture.Dispatch(async () =>
+        {
+            var tree = Assert.IsType<TreeResult>(
+                await service.HandleAsync(Request("getTree", new { }), CancellationToken.None));
+            var root = tree.Roots[0];
+
+            var setPropRequest = new SetPropRequest
+            {
+                Ref = new NodeRef(tree.SnapshotId, root.NodeId),
+                Name = "Width",
+                Value = new ValueDto(ValueKind.Number, "200", "Double", null, false),
+            };
+
+            return await service.HandleAsync(Request("setProp", setPropRequest), CancellationToken.None);
+        });
+
+        var setPropResult = Assert.IsType<SetPropResult>(result);
+        Assert.Equal("200", setPropResult.EffectiveValue.Text);
+        Assert.Equal("LocalValue", setPropResult.NewPriority);
+
+        await HeadlessFixture.Dispatch(() => { cleanup(); return 0; });
+    }
+
+    [Fact]
+    public async Task An_Unknown_Method_Should_Error_Method_Not_Found()
+    {
+        var service = await HeadlessFixture.Dispatch(
+            () => CreateService(new ListRootsProvider()));
+
+        var ex = await Assert.ThrowsAsync<InspectorRpcException>(
+            () => service.HandleAsync(Request("teleport"), CancellationToken.None));
+
+        Assert.Equal(InspectorErrorCode.MethodNotFound, ex.Code);
+        Assert.Contains("teleport", ex.Message);
+    }
+
+    [Fact]
+    public async Task GetCapabilities_Should_Report_Implemented_Tools_And_Shim_Flags()
+    {
+        var service = await HeadlessFixture.Dispatch(
+            () => CreateService(new ListRootsProvider()));
+
+        var result = await service.HandleAsync(Request("getCapabilities"), CancellationToken.None);
+
+        var capabilities = Assert.IsType<CapabilitiesDto>(result);
+        Assert.Equal("XamlMcp", capabilities.Product);
+        Assert.True(capabilities.Tools["tree"]);
+        Assert.True(capabilities.Tools["search"]);
+        Assert.True(capabilities.Tools["ancestors"]);
+        Assert.True(capabilities.Tools["props"]);
+        Assert.True(capabilities.Tools["set-prop"]);
+        Assert.True(capabilities.Tools.ContainsKey("styles"));
+        Assert.True(capabilities.Tools.ContainsKey("input-raw"));
+        Assert.True(capabilities.Tools["resources"]);
+        Assert.True(capabilities.Tools["screenshot"]);
+        Assert.True(capabilities.Tools["pseudo-class"]);
+        Assert.NotEmpty(capabilities.AvaloniaVersion);
+    }
+
+    [Fact]
+    public async Task Malformed_Params_Should_Error_Invalid_Query()
+    {
+        var service = await HeadlessFixture.Dispatch(
+            () => CreateService(new ListRootsProvider()));
+
+        var code = await HeadlessFixture.Dispatch(async () =>
+        {
+            try
+            {
+                // TreeRequest is a JSON object on the wire; an array can never deserialize into
+                // it, so this exercises the JsonException-to-InvalidQuery translation.
+                await service.HandleAsync(Request("getTree", new[] { 1, 2, 3 }), CancellationToken.None);
+                return (InspectorErrorCode?)null;
+            }
+            catch (InspectorRpcException ex)
+            {
+                return ex.Code;
+            }
+        });
+
+        Assert.Equal(InspectorErrorCode.InvalidQuery, code);
+    }
+
+    [Fact]
+    public async Task GetAncestors_With_A_Stale_Ref_Should_Surface_Stale_Snapshot()
+    {
+        var service = await HeadlessFixture.Dispatch(
+            () => CreateService(new ListRootsProvider()));
+
+        // Advance the registry to snapshot 1 via getTree, then present a snapshot-0 ref.
+        // Dispatched through the session so the headless UI thread pumps the operations.
+        var code = await HeadlessFixture.Dispatch(async () =>
+        {
+            await service.HandleAsync(Request("getTree", new { }), CancellationToken.None);
+            try
+            {
+                await service.HandleAsync(
+                    Request("getAncestors", new { snapshotId = 0, nodeId = 0 }), CancellationToken.None);
+                return (InspectorErrorCode?)null;
+            }
+            catch (InspectorRpcException ex)
+            {
+                return ex.Code;
+            }
+        });
+
+        Assert.Equal(InspectorErrorCode.StaleSnapshot, code);
+    }
+}
