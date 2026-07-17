@@ -9,8 +9,11 @@ namespace XamlMcp.Avalonia.Nodes;
 
 /// <summary>§7/§8.1: depth-first visual or logical tree walk from the app roots (or a scoped
 /// subtree), recording every emitted node into <see cref="NodeRegistry"/>.</summary>
-public sealed partial class TreeService(NodeRegistry nodes, IRootsProvider roots)
+public sealed partial class TreeService(
+    NodeRegistry nodes, IRootsProvider roots, SearchCapabilities? searchCapabilities = null)
 {
+    private readonly SearchCapabilities _searchCapabilities = searchCapabilities ?? new();
+
     // Hard ceiling on MaxNodes (design §4 bounded responses): wide trees must degrade into
     // paging via a scoped Root + repeated calls, never into an unbounded payload.
     private const int MaxNodesCeiling = 10_000;

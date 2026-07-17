@@ -240,7 +240,29 @@ public class SearchTests
         Assert.Equal(InspectorErrorCode.InvalidQuery, ex.Code);
     }
 
-    private static async Task<TreeService> BuildService()
+    [Fact]
+    public async Task Search_By_StyleClass_With_Capability_Off_Should_Fail_Unsupported_Capability()
+    {
+        var service = await BuildService(new SearchCapabilities(StyleClass: false));
+
+        var ex = await Assert.ThrowsAsync<InspectorRpcException>(() => HeadlessFixture.Dispatch(
+            () => service.Search(new SearchRequest { StyleClass = "primary" })));
+
+        Assert.Equal(InspectorErrorCode.UnsupportedCapability, ex.Code);
+    }
+
+    [Fact]
+    public async Task Search_By_PseudoClass_With_Capability_Off_Should_Fail_Unsupported_Capability()
+    {
+        var service = await BuildService(new SearchCapabilities(PseudoClass: false));
+
+        var ex = await Assert.ThrowsAsync<InspectorRpcException>(() => HeadlessFixture.Dispatch(
+            () => service.Search(new SearchRequest { PseudoClass = "pointerover" })));
+
+        Assert.Equal(InspectorErrorCode.UnsupportedCapability, ex.Code);
+    }
+
+    private static async Task<TreeService> BuildService(SearchCapabilities? searchCapabilities = null)
     {
         var registry = new NodeRegistry();
 
@@ -260,7 +282,7 @@ public class SearchTests
             var window = new Window { Content = panel };
             window.Show();
 
-            return new TreeService(registry, new ListRootsProvider(window));
+            return new TreeService(registry, new ListRootsProvider(window), searchCapabilities);
         });
     }
 

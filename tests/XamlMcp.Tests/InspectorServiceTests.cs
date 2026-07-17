@@ -105,7 +105,11 @@ public class InspectorServiceTests
         var result = await service.HandleAsync(Request("getCapabilities"), CancellationToken.None);
 
         var capabilities = Assert.IsType<CapabilitiesDto>(result);
-        Assert.Equal("XamlMcp", capabilities.Product);
+        Assert.Equal("XamlMcp.Avalonia", capabilities.Product);
+        Assert.Equal(ProtocolInfo.ProtocolVersion, capabilities.ProtocolVersion);
+        Assert.Equal("avalonia", capabilities.FrameworkId);
+        Assert.True(capabilities.Tools["search.styleClass"]);
+        Assert.True(capabilities.Tools["search.pseudoClass"]);
         Assert.True(capabilities.Tools["tree"]);
         Assert.True(capabilities.Tools["search"]);
         Assert.True(capabilities.Tools["ancestors"]);
@@ -116,7 +120,7 @@ public class InspectorServiceTests
         Assert.True(capabilities.Tools["resources"]);
         Assert.True(capabilities.Tools["screenshot"]);
         Assert.True(capabilities.Tools["pseudo-class"]);
-        Assert.NotEmpty(capabilities.AvaloniaVersion);
+        Assert.NotEmpty(capabilities.FrameworkVersion);
     }
 
     [Fact]

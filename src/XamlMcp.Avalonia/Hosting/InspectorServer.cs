@@ -68,6 +68,7 @@ public sealed class InspectorServer : IAsyncDisposable
         using var process = Process.GetCurrentProcess();
         var capabilities = service.BuildCapabilities();
         var instance = new DiscoveryInstanceDto(
+            SchemaVersion: ProtocolInfo.DiscoverySchemaVersion,
             Pid: Environment.ProcessId,
             ProcessStartedUtc: process.StartTime.ToUniversalTime(),
             PipeName: pipeName,
@@ -75,7 +76,8 @@ public sealed class InspectorServer : IAsyncDisposable
             ProcessName: process.ProcessName,
             MainWindowTitle: null,
             StartedUtc: DateTime.UtcNow,
-            AvaloniaVersion: capabilities.AvaloniaVersion);
+            FrameworkId: capabilities.FrameworkId,
+            FrameworkVersion: capabilities.FrameworkVersion);
         var discovery = DiscoveryFile.Write(instance, options?.DiscoveryDirectory);
 
         return new InspectorServer(

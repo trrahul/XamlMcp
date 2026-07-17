@@ -28,6 +28,8 @@ public enum InspectorErrorCode
     InvalidQuery = 1010,
     /// <summary>Request names a method the agent does not implement.</summary>
     MethodNotFound = 1011,
+    /// <summary>Request uses a predicate or feature this agent's framework does not support.</summary>
+    UnsupportedCapability = 1012,
 }
 
 /// <summary>Canonical kebab-case names for <see cref="InspectorErrorCode"/> values.</summary>

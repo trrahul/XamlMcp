@@ -54,16 +54,21 @@ public sealed class InspectorService
     {
         var compatCapabilities = _compat.Capabilities;
         return new CapabilitiesDto(
-            Product: "XamlMcp",
+            Product: "XamlMcp.Avalonia",
             ProductVersion: typeof(InspectorService).Assembly
                 .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0",
-            AvaloniaVersion: compatCapabilities.AvaloniaVersion,
+            ProtocolVersion: ProtocolInfo.ProtocolVersion,
+            FrameworkId: "avalonia",
+            FrameworkVersion: compatCapabilities.AvaloniaVersion,
             Tools: new Dictionary<string, bool>
             {
-                // Implemented in M3; shim-gated flags forwarded from the M2 compat layer.
-                // Unimplemented tools are omitted until their milestone lands.
+                // Shim-gated flags forwarded from the M2 compat layer; framework-extension
+                // predicates report explicitly (amendment A1). Unimplemented tools are omitted
+                // until their milestone lands.
                 ["tree"] = true,
                 ["search"] = true,
+                ["search.styleClass"] = true,
+                ["search.pseudoClass"] = true,
                 ["ancestors"] = true,
                 ["props"] = true,
                 ["set-prop"] = true,

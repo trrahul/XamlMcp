@@ -29,6 +29,22 @@ public sealed partial class TreeService
                 InspectorErrorCode.InvalidQuery, "MaxResults and Offset must not be negative.");
         }
 
+        // Framework-extension predicates (amendment A1): a framework without the concept
+        // reports the capability flag false and rejects the predicate with a typed error.
+        if (request.StyleClass is not null && !_searchCapabilities.StyleClass)
+        {
+            throw new InspectorRpcException(InspectorErrorCode.UnsupportedCapability,
+                "This agent's framework does not support the styleClass search predicate " +
+                "(capability search.styleClass is false).");
+        }
+
+        if (request.PseudoClass is not null && !_searchCapabilities.PseudoClass)
+        {
+            throw new InspectorRpcException(InspectorErrorCode.UnsupportedCapability,
+                "This agent's framework does not support the pseudoClass search predicate " +
+                "(capability search.pseudoClass is false).");
+        }
+
         Func<string, bool> typeMatches = request.TypeMatch switch
         {
             "exact" => t => string.Equals(t, request.Type, StringComparison.OrdinalIgnoreCase),

@@ -62,7 +62,7 @@ public class InspectorServerTests : IDisposable
 
         var auth = await CallAsync(client, "authenticate", new { token = server.Token }, 1);
         Assert.Equal(
-            "XamlMcp",
+            "XamlMcp.Avalonia",
             auth!.Value.GetProperty("result").GetProperty("capabilities").GetProperty("product").GetString());
 
         var capabilities = await CallAsync(client, "getCapabilities", null, 2);
@@ -93,13 +93,17 @@ public class InspectorServerTests : IDisposable
             path = Path.Combine(_discoveryDir, $"{Environment.ProcessId}.json");
             Assert.True(File.Exists(path));
 
-            var instance = JsonSerializer.Deserialize<DiscoveryInstanceDto>(
-                await File.ReadAllTextAsync(path), InspectorJson.Options)!;
+            // Read through the version-guarded path (amendment A1) - proves the written file
+            // carries the current SchemaVersion, not just that the DTO round-trips.
+            var instance = DiscoveryReader.TryRead(await File.ReadAllTextAsync(path))
+                ?? throw new InvalidOperationException("discovery file failed the schema-version probe");
+            Assert.Equal(ProtocolInfo.DiscoverySchemaVersion, instance.SchemaVersion);
             Assert.Equal(Environment.ProcessId, instance.Pid);
             Assert.Equal(server.PipeName, instance.PipeName);
             Assert.Equal(server.Token, instance.Token);
             Assert.NotEmpty(instance.ProcessName);
-            Assert.NotEmpty(instance.AvaloniaVersion);
+            Assert.Equal("avalonia", instance.FrameworkId);
+            Assert.NotEmpty(instance.FrameworkVersion);
         }
 
         Assert.False(File.Exists(path));
