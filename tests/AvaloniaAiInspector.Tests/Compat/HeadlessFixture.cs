@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Headless;
+using Avalonia.Skia;
 using Avalonia.Themes.Simple;
 
 namespace AvaloniaAiInspector.Tests.Compat;
@@ -12,9 +13,13 @@ public sealed class TestApp : Application
         Styles.Add(new SimpleTheme());
     }
 
-    /// <summary>Entry point convention consumed by <see cref="HeadlessUnitTestSession.StartNew"/>.</summary>
+    /// <summary>Entry point convention consumed by <see cref="HeadlessUnitTestSession.StartNew"/>.
+    /// Real Skia drawing (not the default stub, whose <c>Save</c> writes nothing) so tests can
+    /// assert actual PNG bytes off <see cref="Avalonia.Media.Imaging.RenderTargetBitmap"/>.</summary>
     public static AppBuilder BuildAvaloniaApp()
-        => AppBuilder.Configure<TestApp>().UseHeadless(new AvaloniaHeadlessPlatformOptions());
+        => AppBuilder.Configure<TestApp>()
+            .UseSkia()
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
 }
 
 /// <summary>

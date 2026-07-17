@@ -19,7 +19,12 @@ public class SkiaRenderSmokeTests
             bitmap.Render(window);
 
             using var stream = new MemoryStream();
+            // Save(Stream, int?) is the only Save(Stream) overload on 11.x; on 12.x it still
+            // exists but is [Obsolete] in favor of Save(Stream, BitmapEncoderOptions) - suppressed
+            // so the same call compiles warning-free across the matrix.
+#pragma warning disable CS0618
             bitmap.Save(stream);
+#pragma warning restore CS0618
 
             window.Close();
             return stream.ToArray();
