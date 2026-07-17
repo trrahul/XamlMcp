@@ -85,6 +85,17 @@ public class LiveAttachTests : IDisposable
                                && row.GetProperty("ownerType").GetString() == "TextBlock");
             Assert.Equal("live-e2e", textRow.GetProperty("value").GetProperty("text").GetString());
             Assert.Equal("LocalValue", textRow.GetProperty("priority").GetString());
+
+            // M5 verify gate: a real screenshot over the pipe - PNG signature and nonzero pixel
+            // dimensions rendered by the TestHost process (Skia headless drawing).
+            var shot = await CallAsync(client, "screenshot", new { }, 5);
+            var shotResult = shot!.Value.GetProperty("result");
+            Assert.Equal("png", shotResult.GetProperty("format").GetString());
+            Assert.True(shotResult.GetProperty("pixelWidth").GetInt32() > 0);
+            Assert.True(shotResult.GetProperty("pixelHeight").GetInt32() > 0);
+            var png = shotResult.GetProperty("data").GetBytesFromBase64();
+            Assert.True(png.Length > 8);
+            Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, png[..4]);
         }
         finally
         {
