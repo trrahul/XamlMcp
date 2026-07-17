@@ -24,13 +24,7 @@ public sealed class ScreenshotService(NodeRegistry nodes, IRootsProvider roots)
     /// </exception>
     public ScreenshotResult Capture(ScreenshotRequest request)
     {
-        if (request.MaxBytes <= 0)
-        {
-            throw new InspectorRpcException(
-                InspectorErrorCode.InvalidQuery, $"maxBytes must be positive; got {request.MaxBytes}");
-        }
-
-        var visual = ResolveVisual(request.Ref);
+        var visual = ResolveVisual(request);
 
         var size = visual.Bounds.Size;
         if (size.Width <= 0 || size.Height <= 0)
@@ -97,12 +91,22 @@ public sealed class ScreenshotService(NodeRegistry nodes, IRootsProvider roots)
     }
 
     // Null Ref -> first app root (design §7 roots order); given Ref -> resolve (staleness first)
-    // then require a Visual, since RenderTargetBitmap.Render only accepts one.
-    private Visual ResolveVisual(NodeRef? nodeRef)
+    // then require a Visual, since RenderTargetBitmap.Render only accepts one. MaxBytes is
+    // checked after ref resolution in the Ref-present branch (codebase convention, established by
+    // the M4 ResourceService review fix): a stale Ref reports StaleSnapshot even when MaxBytes is
+    // also invalid.
+    private Visual ResolveVisual(ScreenshotRequest request)
     {
-        if (nodeRef is { } reference)
+        if (request.Ref is { } reference)
         {
             var node = nodes.Resolve(reference);
+
+            if (request.MaxBytes <= 0)
+            {
+                throw new InspectorRpcException(
+                    InspectorErrorCode.InvalidQuery, $"maxBytes must be positive; got {request.MaxBytes}");
+            }
+
             if (node is not Visual visual)
             {
                 throw new InspectorRpcException(
@@ -110,6 +114,12 @@ public sealed class ScreenshotService(NodeRegistry nodes, IRootsProvider roots)
             }
 
             return visual;
+        }
+
+        if (request.MaxBytes <= 0)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery, $"maxBytes must be positive; got {request.MaxBytes}");
         }
 
         var appRoots = roots.GetRoots();
