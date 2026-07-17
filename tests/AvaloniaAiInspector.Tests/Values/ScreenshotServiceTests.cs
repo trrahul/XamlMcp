@@ -228,4 +228,76 @@ public class ScreenshotServiceTests
 
         Assert.Equal(InspectorErrorCode.InvalidQuery, ex.Code);
     }
+
+    // Review finding 2: server-side resource ceilings apply before any bitmap allocation, so a
+    // client-supplied MaxBytes cannot be used to smuggle an oversized allocation past the server
+    // (design §4 bounded responses). A 9000px-wide window exceeds the MaxSidePixels cap even
+    // though MaxBytes is set as high as possible.
+    [Fact]
+    public async Task Capture_Of_An_Oversized_Window_Should_Throw_TooLarge_Regardless_Of_MaxBytes()
+    {
+        var registry = new NodeRegistry();
+
+        var ex = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window { Width = 9000, Height = 100 };
+            window.Show();
+
+            var service = new ScreenshotService(registry, new ListRootsProvider(window));
+            var caught = Assert.Throws<InspectorRpcException>(
+                () => service.Capture(new ScreenshotRequest { MaxBytes = int.MaxValue }));
+
+            window.Close();
+            return caught;
+        });
+
+        Assert.Equal(InspectorErrorCode.TooLarge, ex.Code);
+    }
+
+    // Review finding 3: the background composite's fill/dest rects must use the final bitmap's
+    // own logical size, not the source DIP bounds - PixelSize.FromSize rounds up (Math.Ceiling),
+    // so a fractional-size visual otherwise leaves the rounded-up edge row/column uncomposited
+    // (transparent) even when a background was requested. Both captures below render nothing
+    // visible (no Background on the Border itself), isolating the composite fill from any
+    // content/scaling interaction: the only source of a byte difference is whether the fill/dest
+    // rect reaches the true edge of the final bitmap.
+    [Fact]
+    public async Task Capture_With_Background_Of_A_Fractional_Size_Visual_Should_Fill_To_The_Rounded_Edge()
+    {
+        var registry = new NodeRegistry();
+
+        var (reference, fractional) = await HeadlessFixture.Dispatch(() =>
+        {
+            // PixelSize.FromSize(100.5, 1.0) ceils to 101 (and 50.5 -> 51) - an integer-sized
+            // control of that exact rounded size is byte-for-byte what a correctly-filled
+            // fractional capture should produce.
+            var referenceBorder = new Border { Width = 101, Height = 51 };
+            var referenceWindow = new Window { Width = 200, Height = 200, Content = referenceBorder };
+            referenceWindow.Show();
+            var referenceSnapshot = registry.BeginSnapshot();
+            var referenceRef = new NodeRef(referenceSnapshot, registry.Record(referenceBorder));
+            var referenceService =
+                new ScreenshotService(registry, new ListRootsProvider(referenceWindow));
+            var referenceResult = referenceService.Capture(
+                new ScreenshotRequest { Ref = referenceRef, Background = "#FFFF0000" });
+            referenceWindow.Close();
+
+            var fractionalBorder = new Border { Width = 100.5, Height = 50.5, UseLayoutRounding = false };
+            var fractionalWindow = new Window { Width = 200, Height = 200, Content = fractionalBorder };
+            fractionalWindow.Show();
+            var fractionalSnapshot = registry.BeginSnapshot();
+            var fractionalRef = new NodeRef(fractionalSnapshot, registry.Record(fractionalBorder));
+            var fractionalService =
+                new ScreenshotService(registry, new ListRootsProvider(fractionalWindow));
+            var fractionalResult = fractionalService.Capture(
+                new ScreenshotRequest { Ref = fractionalRef, Background = "#FFFF0000" });
+            fractionalWindow.Close();
+
+            return (referenceResult, fractionalResult);
+        });
+
+        Assert.Equal(101, fractional.PixelWidth);
+        Assert.Equal(51, fractional.PixelHeight);
+        Assert.Equal(reference.Data, fractional.Data);
+    }
 }
