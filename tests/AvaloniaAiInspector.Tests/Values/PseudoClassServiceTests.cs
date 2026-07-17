@@ -93,8 +93,11 @@ public class PseudoClassServiceTests
             return (beforeProps, afterProps);
         });
 
+        // Before the toggle the :pointerover selector is inactive - Background may still carry a
+        // priority from the default theme, but it must not be the toggled style's red (sanity
+        // check that the "after" assertion below is actually exercising the toggle).
         var beforeBackground = Assert.Single(before.Properties, p => p.Name == "Background");
-        Assert.Equal("Unset", beforeBackground.Priority);
+        Assert.NotEqual("#ffff0000", beforeBackground.Value.Text);
 
         var afterBackground = Assert.Single(after.Properties, p => p.Name == "Background");
         Assert.Equal(ValueKind.Brush, afterBackground.Value.Kind);
