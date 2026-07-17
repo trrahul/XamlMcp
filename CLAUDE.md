@@ -52,8 +52,9 @@ Tier-S/U usage in code must carry a comment naming the Avalonia version fork it 
 ## Verification discipline
 
 - `_reference/` (gitignored) holds shallow clones: `Avalonia` (master/12.x line), `Avalonia-11`
-  (release/11.3.9), `mcp-csharp-sdk`. **Grep these for ground truth instead of fetching GitHub or
-  answering from memory** — several design decisions came from facts that contradicted plausible
+  (tag `11.3.18` — keep this pinned to the Agent's exact compile floor; an M5 review cycle chased
+  a "bug" that upstream had already fixed between 11.3.9 and 11.3.18), `mcp-csharp-sdk`.
+  **Grep these for ground truth instead of fetching GitHub or answering from memory** — several design decisions came from facts that contradicted plausible
   assumptions (e.g. `PopupOverlayLayer` is internal; the MCP SDK text-serializes unknown results;
   `GetRegisteredAttached` already walks base types).
 - API-accessibility claims must account for the ref/lib split — check

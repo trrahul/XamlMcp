@@ -24,7 +24,8 @@ framework.
 
 Package descriptions and the README state the supported matrix plainly: **Avalonia
 today, WPF planned, WinUI/MAUI not planned** — no generic "all XAML frameworks" claims
-(Codex #10).
+(Codex #10). The package descriptions land in M5.5 commit 3 (they are semantic copy, not
+mechanical rename); the README is an M9 deliverable and carries the same wording.
 
 ## Scope decisions
 
@@ -57,10 +58,12 @@ Avalonia leakage in `src/AvaloniaAiInspector.Protocol`:
 - `CapabilitiesDto.AvaloniaVersion` and `DiscoveryInstanceDto.AvaloniaVersion`
   (`CapabilitiesDto.cs:7,30`) → replaced by `FrameworkId` (`"avalonia"`, later `"wpf"`)
   plus `FrameworkVersion`.
-- `TreeNodeDto.StyleClass` / `.PseudoClass` and the corresponding search fields
-  (`TreeDtos.cs:50,54`, `SearchRequest`) → remain, reclassified as **framework
-  extensions**: optional fields a framework may not populate, mirrored by capability
-  flags `search.styleClass` and `search.pseudoClass` in the `Tools` dictionary
+- `SearchRequest.StyleClass` / `.PseudoClass` (the search predicates in `TreeDtos.cs`)
+  and the `KeyProps["classes"]` entry in tree output (`TreeService.cs` — the actual wire
+  leak of Avalonia's class list; there is no `TreeNodeDto.StyleClass` property) → remain,
+  reclassified as **framework extensions**: predicates/keys a framework may not support,
+  mirrored by capability flags `search.styleClass` and `search.pseudoClass` in the
+  `Tools` dictionary (a framework without the concept omits the `classes` key entirely)
   (alongside the existing `pseudo-class` tool flag). A search request using a predicate
   whose flag is false fails with a typed `unsupported-capability` error (new
   `InspectorErrorCode` member). WPF has neither style classes nor pseudo-classes
@@ -76,8 +79,9 @@ Avalonia leakage in `src/AvaloniaAiInspector.Protocol`:
   its own `FrameworkId`.
 
 M5.5 includes a full audit classifying **every RPC and DTO field** as *common* /
-*capability-gated* / *framework extension*, recorded as an amendment to the main design
-doc. The audit's correctness check is the WPF contract spike below.
+*capability-gated* / *framework extension*, recorded in the WPF contract-spike findings
+doc and incorporated by reference as a normative appendix of the main design doc's
+amendment. The audit's correctness check is the spike itself.
 
 ## WPF contract spike (paper-only, inside M5.5, Codex #2)
 
@@ -110,15 +114,20 @@ M5.5 adds:
 - `ProtocolVersion` (integer, starts at 1) in `CapabilitiesDto` — the pipe JSON-RPC
   contract version, bumped only on breaking contract changes. The MCP server refuses
   agents with a different value via a typed error whose message names both versions and
-  says which side to update (actionable diagnostic, not a bare mismatch). Unknown JSON
+  says which side to update (actionable diagnostic, not a bare mismatch). **Division of
+  labor:** M5.5 ships the field plus `ProtocolInfo.DescribeMismatch` (the check and the
+  message, unit-tested); M8 — the milestone that builds the server — wires it into the
+  handshake and adds the boundary-level rejection test to its exit gate. Unknown JSON
   fields are ignored on read (STJ default, now stated as a guarantee); additive fields
   and new capability-gated tools do not bump the version.
 - `SchemaVersion` (integer, starts at 1) in the discovery file. Because a version field
-  inside a DTO cannot guard that DTO's own deserialization (re-review MEDIUM), the
-  server parses each discovery file as a `JsonDocument` first, reads `SchemaVersion`,
-  and only then maps to `DiscoveryInstanceDto`; entries with an unknown version or
-  malformed JSON are skipped (and pruned like dead-pid entries), never failing the
-  listing.
+  inside a DTO cannot guard that DTO's own deserialization (re-review MEDIUM), reading
+  is two-stage: probe the JSON as a `JsonDocument`, read `SchemaVersion`, then map to
+  `DiscoveryInstanceDto` and validate required fields. M5.5 ships this as
+  `DiscoveryReader` (string → DTO-or-null) plus `DiscoveryCatalog` (directory
+  enumeration that skips **and deletes** unknown-version/malformed files), both in
+  `XamlMcp.Protocol` and unit-tested against a temp directory. M8's `list-apps`
+  consumes the catalog and adds the pid-reuse/dead-pid pruning it already owns.
 
 ## Roadmap changes
 
@@ -158,7 +167,7 @@ the decisions already made:
 | Discovery dir override | `AVALONIA_AI_INSPECTOR_DIR` | `XAML_MCP_DIR` |
 | Discovery dir | `%LOCALAPPDATA%/AvaloniaAiInspector/instances/` | `%LOCALAPPDATA%/XamlMcp/instances/` |
 | Capabilities `Product` | `AvaloniaAiInspector` | `XamlMcp.Avalonia` |
-| Pipe name prefix | per main design §4 | `xamlmcp-` + existing per-launch suffix scheme |
+| Pipe name | `avalonia-ai-inspector.<pid>` | `xamlmcp.<pid>` |
 | Tool command | — | `xamlmcp` |
 | Namespaces / assemblies / test assemblies / packages | `AvaloniaAiInspector.*` | `XamlMcp.*` per the table above |
 

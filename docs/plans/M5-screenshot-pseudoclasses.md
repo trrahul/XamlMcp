@@ -170,12 +170,43 @@ they share the list, M3 fact). Capabilities gains `["pseudo-class"] = true`.
 
 ### Task 4: Gates + closeout `[inline]`
 
-- [ ] Full suite green both legs; `dotnet pack` Agent + Protocol.
-- [ ] Verify gate: extend `LiveAttachTests` — `screenshot` of the TestHost window over the pipe;
-  assert PNG signature and nonzero pixel dimensions (real render through the real transport;
-  requires Task 1's TestHost Skia switch).
-- [ ] `/code-review` + `/codex-review` on `m4..HEAD`; triage in this file.
-- [ ] Roadmap M5 → `done`; tag `m5`.
+- [x] Full suite green both legs (211/211 after review fixes); `dotnet pack` Agent + Protocol.
+- [x] Verify gate: `LiveAttachTests` extended — a real PNG (signature + nonzero dimensions)
+  rendered by the TestHost process and delivered over the pipe.
+- [x] `/code-review` (opus whole-branch) + `/codex-review` on `m4..HEAD`; triage below.
+- [x] Roadmap M5 → `done`; tag `m5`.
+
+## Review triage (m4..HEAD)
+
+Whole-branch (opus): READY — full 11.x/12.x hazard sweep of the new files found no third
+compile-vs-runtime hazard beyond the two this milestone already caught and fixed
+(`IRenderRoot.RenderScaling` absent on 12.x; `PseudolassesExtensions` holder-class typo).
+Codex: FAIL — 2 HIGH / 1 MEDIUM:
+
+**Fixed** (commits `0088a20` + `62b160d`):
+
+1. **Server-side resource ceilings** (codex HIGH): screenshot pixel dimensions are now capped
+   (8192/side, 16M total) *before* any bitmap allocation, and the byte cap is
+   `min(request.MaxBytes, 8 MiB)` — the client can lower the ceiling, never raise it (§4
+   bounded responses).
+2. **Composite fill/dest rounding** (codex MEDIUM): the background fill and `DrawImage` dest
+   now use the final bitmap's own logical size instead of the DIP bounds, closing the
+   transparent-edge gap `PixelSize.FromSize`'s round-up produced on fractional sizes.
+
+**Refuted after red-green investigation** (recorded in detail because both reviewers and the
+orchestrator initially believed it):
+
+- *Positioned-child captures clip/blank on 11.x* (codex HIGH): the claim was sourced from
+  `_reference/Avalonia-11`, which was pinned at `release/11.3.9`. The failing-test-first
+  discipline showed the repro PASSING on the real 11.3.18 package; upstream fixed non-zero
+  bounds rendering (PR #20174, commit `e365849`) before this project's floor. The clone is now
+  re-pinned to tag `11.3.18` and CLAUDE.md documents the keep-clones-at-the-floor rule.
+
+**Deferred (whole-branch triage):** null-`Ref` screenshot root not `Record`ed (result carries
+no ref field — traceability nicety); pseudo-class toggles are last-write-wins vs. internal
+control state (documented on the service; same semantics as F12); the M8 MCP reader must size
+its frame cap ≥ `MaxBytes × ~1.37` (carried to M8); `InspectorService` ctor doc omits the two
+new services (cosmetic); suite now carries a native SkiaSharp dependency (CI-portability note).
 
 ## Self-review notes
 
