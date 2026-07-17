@@ -114,6 +114,7 @@ public class InspectorServiceTests
         Assert.True(capabilities.Tools.ContainsKey("styles"));
         Assert.True(capabilities.Tools.ContainsKey("input-raw"));
         Assert.True(capabilities.Tools["resources"]);
+        Assert.True(capabilities.Tools["screenshot"]);
         Assert.NotEmpty(capabilities.AvaloniaVersion);
     }
 
