@@ -13,10 +13,12 @@ done*. Update the status table in the same commit that completes the work it des
 | M3 | Pipe host, auth, discovery, dispatch; tree/search/ancestors | mixed | done (2026-07-16) |
 | M4 | Properties, styles, resources | subagent | done (2026-07-16) |
 | M5 | Screenshot, pseudo-classes | subagent | done (2026-07-17) |
+| M5.5 | Rename to XamlMcp, protocol neutrality, versioning | inline | in progress |
 | M6 | Input, actions, assets | mixed | not started |
 | M7 | Interaction effect observation | inline | not started |
 | M8 | MCP server | subagent | not started |
 | M9 | SampleApp, end-to-end, packaging, docs | mixed | not started |
+| M10 | WPF agent (XamlMcp.Wpf, net8.0-windows) | — | not started |
 
 Status values: `not started` → `plan written` → `in progress` → `gates` → `done (YYYY-MM-DD)`.
 
@@ -117,6 +119,14 @@ asserted with the shim force-disabled.
 **Exit:** headless render assertions (non-empty PNG, expected dimensions); pseudo-class toggles
 visible in `props` output.
 
+### M5.5 — Rename to XamlMcp + protocol neutrality
+Per [the rename spec](specs/2026-07-17-xamlmcp-rename-design.md): three green commits —
+design amendment, pure mechanical rename (unchanged test counts), neutrality/versioning
+implementation. Close: pack `0.1.0-preview.1` of Protocol + Avalonia, publish to claim the
+NuGet IDs, request `XamlMcp.*` prefix reservation.
+**Exit:** both-line suites green; repo-wide search shows old identifiers only in historical
+docs; version-mismatch/skip tests green; packages packed.
+
 ### M6 — Input, actions, assets
 Mechanism A (routed-event injection incl. hit-testing), mechanism C (`action` with automation
 patterns + `command`), mechanism B behind capability flags, `assets`/`open-asset`.
@@ -147,3 +157,8 @@ digest loopback e2e test, README (install, dev-gating semantics, security model)
 with correct metadata.
 **Exit:** e2e green in CI; packages install into a fresh Avalonia template app and work by
 following only the README.
+
+### M10 — WPF agent
+`XamlMcp.Wpf` (net8.0-windows) speaking the existing protocol; spec written when M9 closes,
+against the [WPF contract spike](specs/2026-07-17-wpf-contract-spike.md). Protocol is
+provisional until this milestone validates it.

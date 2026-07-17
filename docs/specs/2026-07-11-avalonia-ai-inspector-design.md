@@ -474,3 +474,26 @@ This keeps the project fully license-clean.
    digest on all mutating tools, scoped snapshot option.
 8. MCP server: SDK host, `list-apps`/`attach`, all tools mapped; contract tests.
 9. SampleApp + end-to-end loopback test; README + usage docs; NuGet packaging.
+
+## Amendment A1 (M5.5, 2026-07-17): XamlMcp rename & protocol neutrality
+
+Authoritative spec: [2026-07-17-xamlmcp-rename-design.md](2026-07-17-xamlmcp-rename-design.md);
+WPF mapping: [2026-07-17-wpf-contract-spike.md](2026-07-17-wpf-contract-spike.md).
+
+- Names in the body of this document predate the rename: read `AvaloniaAiInspector.Protocol`
+  as `XamlMcp.Protocol`, `AvaloniaAiInspector.Agent` as `XamlMcp.Avalonia`,
+  `AvaloniaAiInspector.Mcp` as `XamlMcp.Server`, `AttachAiInspector()` as `AttachXamlMcp()`,
+  `AVALONIA_AI_INSPECTOR(_DIR)` as `XAML_MCP(_DIR)`, pipe `avalonia-ai-inspector.<pid>` as
+  `xamlmcp.<pid>`, discovery dir `%LOCALAPPDATA%/AvaloniaAiInspector/instances/` as
+  `%LOCALAPPDATA%/XamlMcp/instances/`.
+- §5.3/§7 contract changes: `CapabilitiesDto` drops `AvaloniaVersion` for
+  `FrameworkId`/`FrameworkVersion` and gains `ProtocolVersion` (int, starts at 1; exact-match
+  lockstep — both ends ship from this repo; mismatch is a typed error naming both versions and
+  the side to update). The discovery file gains `SchemaVersion` (int, starts at 1) read via
+  JsonDocument probe before DTO mapping; unknown-version or malformed files are skipped and
+  pruned. The `KeyProps["classes"]` tree key and the search StyleClass/PseudoClass predicates
+  are framework extensions gated by `search.styleClass`/`search.pseudoClass` capability flags;
+  an unsupported predicate fails with `unsupported-capability` (1012).
+- §12 scope: Avalonia is the reference implementation; WPF (modern .NET only,
+  net8.0-windows+) follows as M10 per the spike doc. WinUI/MAUI are non-goals.
+- `XamlMcp.Server` ships as a .NET global tool, command `xamlmcp` (M8/M9).
