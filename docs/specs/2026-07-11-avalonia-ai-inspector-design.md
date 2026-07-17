@@ -285,9 +285,14 @@ covers what an assistant actually queries by.
   **Degradation:** if the shim reports unavailable, `styles` falls back to per-property
   `BindingPriority` from `GetDiagnostic` plus enumerating reachable `Styles` collections, and the
   tool result says so explicitly.
-- **Pseudo-classes — Tier P:** `control.Classes.Set(":name", bool)` via the public
-  `PseudoClassesExtensions.Set` (dispatches to the guard-free explicit `IPseudoClasses`
-  implementation — the same route F12 uses).
+- **Pseudo-classes — Tier P, with a naming hazard:** the guard-free explicit `IPseudoClasses`
+  implementation on `Classes` (the same route F12 uses), called **directly** via
+  `((IPseudoClasses)control.Classes).Add/Remove`. The `Set` extension method's holder class is
+  spelled `PseudolassesExtensions` (sic) on the 11.x line and was renamed
+  `PseudoClassesExtensions` on 12.x
+  (`_reference/Avalonia-11/src/Avalonia.Base/Controls/PseudoClassesExtensions.cs:5` vs. master) —
+  a compiled call to the extension binds to the holder class name and throws
+  `TypeLoadException` on the other line, so the extension must not be used.
 
 ### 8.3 Input synthesis and actions — three mechanisms
 The headless raw-event technique is **not** directly compilable (raw event args are `[PrivateApi]`;
