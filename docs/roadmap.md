@@ -12,7 +12,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M2 | Compat shim + capability flags | inline | done (2026-07-16) |
 | M3 | Pipe host, auth, discovery, dispatch; tree/search/ancestors | mixed | done (2026-07-16) |
 | M4 | Properties, styles, resources | subagent | done (2026-07-16) |
-| M5 | Screenshot, pseudo-classes | subagent | not started |
+| M5 | Screenshot, pseudo-classes | subagent | plan written |
 | M6 | Input, actions, assets | mixed | not started |
 | M7 | Interaction effect observation | inline | not started |
 | M8 | MCP server | subagent | not started |
