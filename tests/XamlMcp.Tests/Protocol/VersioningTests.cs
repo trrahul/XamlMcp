@@ -57,6 +57,33 @@ public class VersioningTests
         => Assert.Null(DiscoveryReader.TryRead("{not json"));
 
     [Fact]
+    public void Reading_Discovery_Json_With_String_Schema_Version_Should_Return_Null()
+        => Assert.Null(DiscoveryReader.TryRead("""{"schemaVersion":"1","pid":42}"""));
+
+    [Fact]
+    public void Reading_Discovery_Json_With_Overflowing_Schema_Version_Should_Return_Null()
+        => Assert.Null(DiscoveryReader.TryRead("""{"schemaVersion":99999999999999999999}"""));
+
+    [Fact]
+    public void Reading_Incomplete_Current_Schema_Json_Should_Return_Null()
+        => Assert.Null(DiscoveryReader.TryRead("""{"schemaVersion":1}"""));
+
+    [Fact]
+    public void Deserializing_Capabilities_With_Unknown_Field_Should_Ignore_It()
+    {
+        // Additive-compat guarantee (amendment A1): unknown fields never break a reader.
+        var json = """
+            {"product":"XamlMcp.Avalonia","productVersion":"1.0","protocolVersion":1,
+             "frameworkId":"avalonia","frameworkVersion":"11.3.18","tools":{},"futureField":true}
+            """;
+
+        var capabilities = JsonSerializer.Deserialize<CapabilitiesDto>(json, InspectorJson.Options);
+
+        Assert.NotNull(capabilities);
+        Assert.Equal(1, capabilities!.ProtocolVersion);
+    }
+
+    [Fact]
     public void Reading_Discovery_Json_With_Unknown_Extra_Fields_Should_Still_Return_Dto()
     {
         // Additive-fields guarantee (amendment A1): unknown JSON members are ignored on read,
@@ -72,7 +99,7 @@ public class VersioningTests
 
     [Fact]
     public void Enumerating_A_Missing_Directory_Should_Return_Empty()
-        => Assert.Empty(DiscoveryCatalog.Enumerate(
+        => Assert.Empty(DiscoveryCatalog.Read(
             Path.Combine(Path.GetTempPath(), "xamlmcp-tests", Path.GetRandomFileName())));
 
     [Fact]
@@ -90,7 +117,7 @@ public class VersioningTests
                 JsonSerializer.Serialize(Instance(schemaVersion: 999, pid: 7), InspectorJson.Options));
             File.WriteAllText(Path.Combine(directory, "garbage.json"), "{not json");
 
-            var instances = DiscoveryCatalog.Enumerate(directory);
+            var instances = DiscoveryCatalog.Read(directory);
 
             Assert.Single(instances);
             Assert.Equal(42, instances[0].Pid);
