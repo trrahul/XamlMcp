@@ -170,6 +170,32 @@ public class ScreenshotServiceTests
     }
 
     [Fact]
+    public async Task Capture_With_A_Stale_Ref_And_Nonpositive_MaxBytes_Should_Throw_StaleSnapshot()
+    {
+        var registry = new NodeRegistry();
+
+        var staleRef = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button();
+            var snapshotId = registry.BeginSnapshot();
+            var nodeId = registry.Record(button);
+            return new NodeRef(snapshotId, nodeId);
+        });
+
+        // A second BeginSnapshot (as a fresh getTree call would trigger) invalidates staleRef.
+        await HeadlessFixture.Dispatch(() => registry.BeginSnapshot());
+
+        var service = new ScreenshotService(registry, new ListRootsProvider());
+
+        // Order proof: staleness (Ref present) must be checked before MaxBytes, so a request that
+        // is invalid on both counts still reports StaleSnapshot, not InvalidQuery.
+        var ex = await HeadlessFixture.Dispatch(() => Assert.Throws<InspectorRpcException>(
+            () => service.Capture(new ScreenshotRequest { Ref = staleRef, MaxBytes = 0 })));
+
+        Assert.Equal(InspectorErrorCode.StaleSnapshot, ex.Code);
+    }
+
+    [Fact]
     public async Task Capture_With_An_Unparseable_Background_Should_Throw_InvalidQuery()
     {
         var registry = new NodeRegistry();
