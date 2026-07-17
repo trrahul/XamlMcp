@@ -12,8 +12,8 @@ namespace AvaloniaAiInspector.Agent;
 /// <summary>
 /// Maps wire methods onto the agent services. Wire names: <c>authenticate</c> (handled by the
 /// host), <c>getCapabilities</c>, <c>getTree</c>, <c>search</c>, <c>getAncestors</c>,
-/// <c>getProps</c>, <c>setProp</c>, <c>getStyles</c>, <c>getResources</c> — the design §7 RPC
-/// column, camelCased. UI-touching methods run through the serialized <see cref="UiDispatcher"/>
+/// <c>getProps</c>, <c>setProp</c>, <c>getStyles</c>, <c>getResources</c>, <c>screenshot</c> —
+/// the design §7 RPC column, camelCased. UI-touching methods run through the serialized <see cref="UiDispatcher"/>
 /// (§4). <c>setProp</c> additionally mutates the target.
 /// </summary>
 public sealed class InspectorService
@@ -23,6 +23,7 @@ public sealed class InspectorService
     private readonly PropertyService _properties;
     private readonly StyleService _styles;
     private readonly ResourceService _resources;
+    private readonly ScreenshotService _screenshots;
     private readonly UiDispatcher _dispatcher;
 
     /// <summary>
@@ -42,6 +43,7 @@ public sealed class InspectorService
         _properties = new PropertyService(nodes);
         _styles = new StyleService(nodes, _compat.GetAppliedStyleFrames);
         _resources = new ResourceService(nodes);
+        _screenshots = new ScreenshotService(nodes, roots);
     }
 
     /// <summary>Agent self-description for authenticate/getCapabilities (design §5.3).</summary>
@@ -65,6 +67,7 @@ public sealed class InspectorService
                 ["styles"] = compatCapabilities.StyleDiagnostics,
                 ["input-raw"] = compatCapabilities.RawInput,
                 ["resources"] = true,
+                ["screenshot"] = true,
             });
     }
 
@@ -87,6 +90,8 @@ public sealed class InspectorService
                 () => _styles.GetStyles(Params<NodeRef>(request)), cancellationToken),
             "getResources" => RunOnUiThread<object?>(
                 () => _resources.GetResources(Params<ResourcesRequest>(request)), cancellationToken),
+            "screenshot" => RunOnUiThread<object?>(
+                () => _screenshots.Capture(Params<ScreenshotRequest>(request)), cancellationToken),
             _ => throw new InspectorRpcException(
                 InspectorErrorCode.MethodNotFound, $"Unknown method '{request.Method}'."),
         };

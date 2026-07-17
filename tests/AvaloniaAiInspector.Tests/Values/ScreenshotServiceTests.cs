@@ -26,7 +26,7 @@ public class ScreenshotServiceTests
     {
         var registry = new NodeRegistry();
 
-        var result = await HeadlessFixture.Dispatch(() =>
+        var (result, decodedSize) = await HeadlessFixture.Dispatch(() =>
         {
             var window = new Window { Width = 120, Height = 80 };
             window.Show();
@@ -35,7 +35,11 @@ public class ScreenshotServiceTests
             var captured = service.Capture(new ScreenshotRequest());
 
             window.Close();
-            return captured;
+
+            // Decode inside the dispatch: Bitmap's ctor needs the Avalonia platform render
+            // interface resolved via the ambient locator, which only exists on the UI thread.
+            using var decoded = new Bitmap(new MemoryStream(captured.Data));
+            return (captured, decoded.PixelSize);
         });
 
         AssertPngSignature(result.Data);
@@ -44,8 +48,7 @@ public class ScreenshotServiceTests
         Assert.Equal(80, result.PixelHeight);
         Assert.Equal(1.0, result.Scaling);
 
-        using var decoded = new Bitmap(new MemoryStream(result.Data));
-        Assert.True(decoded.PixelSize.Width > 0 && decoded.PixelSize.Height > 0);
+        Assert.True(decodedSize.Width > 0 && decodedSize.Height > 0);
     }
 
     [Fact]
