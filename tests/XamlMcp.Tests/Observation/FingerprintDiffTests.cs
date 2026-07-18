@@ -124,8 +124,14 @@ public class FingerprintDiffTests
 
         // The digest stays bounded: reported values are display-truncated (cap + ellipsis)
         // even though the comparison must not be.
-        Assert.True(change.OldValue!.Length <= 257);
-        Assert.True(change.NewValue!.Length <= 257);
+        Assert.True(change.OldValue!.Length <= 258);
+        Assert.True(change.NewValue!.Length <= 258);
+
+        // And the old -> new contract holds: identical reported values would hide WHAT
+        // changed, so the display window must shift to where the texts actually diverge.
+        Assert.NotEqual(change.OldValue, change.NewValue);
+        Assert.Contains("old", change.OldValue);
+        Assert.Contains("new", change.NewValue);
     }
 
     [Fact]
