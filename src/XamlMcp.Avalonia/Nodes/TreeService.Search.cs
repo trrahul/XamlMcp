@@ -123,7 +123,7 @@ public sealed partial class TreeService
 
         if (request.Text is not null)
         {
-            var text = ExtractText(node);
+            var text = NodeText.Extract(node);
             if (text is null || text.IndexOf(request.Text, StringComparison.OrdinalIgnoreCase) < 0)
             {
                 return false;

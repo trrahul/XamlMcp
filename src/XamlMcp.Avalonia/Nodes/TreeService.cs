@@ -17,10 +17,6 @@ public sealed partial class TreeService(
     // paging via a scoped Root + repeated calls, never into an unbounded payload.
     private const int MaxNodesCeiling = 10_000;
 
-    // Cap on the displayed length of the "text" KeyProps value; ExtractText itself stays
-    // unbounded so search's substring matching still sees the full string.
-    private const int MaxTextLength = 256;
-
     /// <summary>Executes one tree walk. UI thread only.</summary>
     /// <exception cref="InspectorRpcException">Invalid Scope, MaxNodes, Depth, or a stale Root.</exception>
     public TreeResult GetTree(TreeRequest request)
@@ -170,27 +166,14 @@ public sealed partial class TreeService(
             (props ??= new Dictionary<string, string>())["classes"] = string.Join(" ", styled.Classes);
         }
 
-        var text = ExtractText(node);
+        var text = NodeText.Extract(node);
 
         if (!string.IsNullOrEmpty(text))
         {
-            (props ??= new Dictionary<string, string>())["text"] = TruncateText(text);
+            // Display-truncated; search matches the untruncated string, not this.
+            (props ??= new Dictionary<string, string>())["text"] = NodeText.Truncate(text)!;
         }
 
         return props;
     }
-
-    /// <summary>Bounds the displayed text value; search matches the untruncated string, not this.</summary>
-    private static string TruncateText(string text)
-        => text.Length <= MaxTextLength ? text : string.Concat(text.AsSpan(0, MaxTextLength), "…");
-
-    /// <summary>The text-ish content of a node, used for the "text" key prop and search matching.</summary>
-    private static string? ExtractText(AvaloniaObject node)
-        => node switch
-        {
-            TextBlock textBlock => textBlock.Text,
-            TextBox textBox => textBox.Text,
-            ContentControl { Content: string content } => content,
-            _ => null,
-        };
 }

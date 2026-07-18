@@ -87,12 +87,16 @@ public static class ChangeDiff
         AddIfChanged(node, "isEnabled", Bool(before.IsEnabled), Bool(after.IsEnabled), changes, ref total);
         AddIfChanged(node, "bounds", before.Bounds, after.Bounds, changes, ref total);
         AddIfChanged(node, "classes", before.Classes, after.Classes, changes, ref total);
-        AddIfChanged(node, "text", before.Text, after.Text, changes, ref total);
+        // Text compares untruncated (a tail-only change past the display cap must still
+        // count) but reports display-truncated values to keep the digest bounded.
+        AddIfChanged(node, "text", before.Text, after.Text, changes, ref total,
+            NodeText.Truncate(before.Text), NodeText.Truncate(after.Text));
     }
 
     private static void AddIfChanged(
         DigestNodeDto node, string property, string? oldValue, string? newValue,
-        List<DigestPropertyChangeDto> changes, ref int total)
+        List<DigestPropertyChangeDto> changes, ref int total,
+        string? reportedOldValue = null, string? reportedNewValue = null)
     {
         if (string.Equals(oldValue, newValue, StringComparison.Ordinal))
         {
@@ -102,7 +106,8 @@ public static class ChangeDiff
         total++;
         if (changes.Count < MaxEntriesPerCategory)
         {
-            changes.Add(new DigestPropertyChangeDto(node, property, oldValue, newValue));
+            changes.Add(new DigestPropertyChangeDto(
+                node, property, reportedOldValue ?? oldValue, reportedNewValue ?? newValue));
         }
     }
 

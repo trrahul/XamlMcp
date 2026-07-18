@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.VisualTree;
+using XamlMcp.Avalonia.Nodes;
 
 namespace XamlMcp.Avalonia.Observation;
 
@@ -14,8 +15,6 @@ public sealed class TreeFingerprint
 {
     /// <summary>Hard ceiling on captured nodes per fingerprint.</summary>
     public const int MaxNodes = 10_000;
-
-    private const int MaxTextLength = 256;
 
     private TreeFingerprint(IReadOnlyDictionary<AvaloniaObject, NodeFacts> nodes, bool truncated)
     {
@@ -71,27 +70,13 @@ public sealed class TreeFingerprint
             (node as InputElement)?.IsEnabled ?? true,
             node.Bounds.ToString(),
             node is StyledElement styled ? string.Join(" ", styled.Classes) : "",
-            ExtractText(node));
+            // Untruncated - the diff must see tail-only changes past the display cap.
+            NodeText.Extract(node));
 
         var index = 0;
         foreach (var child in node.GetVisualChildren())
         {
             Walk(child, path, index++, nodes, ref truncated);
         }
-    }
-
-    /// <summary>The same text-ish extraction rule as the tree walk, truncated at the tree walk's display cap.</summary>
-    private static string? ExtractText(AvaloniaObject node)
-    {
-        var text = node switch
-        {
-            TextBlock textBlock => textBlock.Text,
-            TextBox textBox => textBox.Text,
-            ContentControl { Content: string content } => content,
-            _ => null,
-        };
-        return text is { Length: > MaxTextLength }
-            ? string.Concat(text.AsSpan(0, MaxTextLength), "…")
-            : text;
     }
 }
