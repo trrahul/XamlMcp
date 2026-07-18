@@ -50,7 +50,17 @@ public sealed class InteractionTools
         [Description("\"none\" | \"targetSubtree\" | \"window\" - a value other than \"none\" mints a fresh scoped snapshot and invalidates every previously issued nodeId.")] string snapshot = "none",
         [Description("Also compare a per-window pixel hash via the render path.")] bool pixelHash = false,
         CancellationToken cancellationToken = default)
-        => throw new NotImplementedException();
+    {
+        var request = new SetPropRequest
+        {
+            Ref = new NodeRef(snapshotId, nodeId),
+            Owner = owner,
+            Name = name,
+            Value = BuildValue(value, valueKind, unset),
+            Observe = ToolCall.BuildObserve(observe, settleMs, snapshot, pixelHash),
+        };
+        return ToolCall.CallAsync(_session, "setProp", request, cancellationToken);
+    }
 
     /// <summary>Adds or removes a pseudo-class on a node.</summary>
     /// <returns><c>InspectorJson</c>-serialized <see cref="PseudoClassResult"/>.</returns>
@@ -75,7 +85,16 @@ public sealed class InteractionTools
         [Description("\"none\" | \"targetSubtree\" | \"window\" - a value other than \"none\" mints a fresh scoped snapshot and invalidates every previously issued nodeId.")] string snapshot = "none",
         [Description("Also compare a per-window pixel hash via the render path.")] bool pixelHash = false,
         CancellationToken cancellationToken = default)
-        => throw new NotImplementedException();
+    {
+        var request = new PseudoClassRequest
+        {
+            Ref = new NodeRef(snapshotId, nodeId),
+            Name = name,
+            On = on,
+            Observe = ToolCall.BuildObserve(observe, settleMs, snapshot, pixelHash),
+        };
+        return ToolCall.CallAsync(_session, "pseudoClass", request, cancellationToken);
+    }
 
     /// <summary>Synthesizes one pointer/keyboard/text input.</summary>
     /// <returns><c>InspectorJson</c>-serialized <see cref="InputResult"/>.</returns>
@@ -114,7 +133,26 @@ public sealed class InteractionTools
         [Description("\"none\" | \"targetSubtree\" | \"window\" - a value other than \"none\" mints a fresh scoped snapshot and invalidates every previously issued nodeId.")] string snapshot = "none",
         [Description("Also compare a per-window pixel hash via the render path.")] bool pixelHash = false,
         CancellationToken cancellationToken = default)
-        => throw new NotImplementedException();
+    {
+        var request = new InputRequest
+        {
+            Ref = ToolCall.OptionalRef(snapshotId, nodeId),
+            Kind = kind,
+            X = x,
+            Y = y,
+            Button = button,
+            ClickCount = clickCount,
+            DeltaX = deltaX,
+            DeltaY = deltaY,
+            Key = key,
+            Direction = direction,
+            Text = text,
+            Modifiers = modifiers,
+            Mechanism = mechanism,
+            Observe = ToolCall.BuildObserve(observe, settleMs, snapshot, pixelHash),
+        };
+        return ToolCall.CallAsync(_session, "input", request, cancellationToken);
+    }
 
     /// <summary>Invokes an automation pattern (or a command slot) on a node.</summary>
     /// <returns><c>InspectorJson</c>-serialized <see cref="ActionResult"/>.</returns>
@@ -146,5 +184,40 @@ public sealed class InteractionTools
         [Description("\"none\" | \"targetSubtree\" | \"window\" - a value other than \"none\" mints a fresh scoped snapshot and invalidates every previously issued nodeId.")] string snapshot = "none",
         [Description("Also compare a per-window pixel hash via the render path.")] bool pixelHash = false,
         CancellationToken cancellationToken = default)
-        => throw new NotImplementedException();
+    {
+        var request = new ActionRequest
+        {
+            Ref = new NodeRef(snapshotId, nodeId),
+            Pattern = pattern,
+            Args = args is null ? null : BuildValue(args, argsKind, unset: false),
+            CommandProperty = commandProperty,
+            CommandOwner = commandOwner,
+            ScrollHorizontal = scrollHorizontal,
+            ScrollVertical = scrollVertical,
+            Observe = ToolCall.BuildObserve(observe, settleMs, snapshot, pixelHash),
+        };
+        return ToolCall.CallAsync(_session, "invokeAction", request, cancellationToken);
+    }
+
+    /// <summary>
+    /// Builds the wire <see cref="ValueDto"/> for <c>set-prop</c>/<c>action</c>: <paramref
+    /// name="unset"/> wins over everything else (design §7.1 - clearing a local value never
+    /// needs a payload), otherwise <paramref name="kind"/> selects the <see cref="ValueKind"/>
+    /// and <paramref name="text"/> becomes its text form.
+    /// </summary>
+    /// <exception cref="McpException"><paramref name="kind"/> does not name a <see cref="ValueKind"/>.</exception>
+    private static ValueDto BuildValue(string? text, string kind, bool unset)
+    {
+        if (unset)
+        {
+            return new ValueDto(ValueKind.Unset, null, null, null, false);
+        }
+
+        if (!Enum.TryParse<ValueKind>(kind, ignoreCase: true, out var parsed))
+        {
+            throw new McpException($"invalid-query: unknown valueKind '{kind}'");
+        }
+
+        return new ValueDto(parsed, text, null, null, false);
+    }
 }

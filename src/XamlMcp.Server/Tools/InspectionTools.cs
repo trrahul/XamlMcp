@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Text;
+using System.Text.Json;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -200,13 +202,34 @@ public sealed class InspectionTools
         "TopLevels - do not appear in a window render (capture them separately by ref). The " +
         "render is local-origin - a self-contained snapshot of the visual, not a screen-region " +
         "crop. background fills a fully transparent capture (text renders poorly without one).")]
-    public Task<IEnumerable<ContentBlock>> Screenshot(
+    public async Task<IEnumerable<ContentBlock>> Screenshot(
         [Description("Snapshot id of the node to capture; omit with nodeId to capture the first app root.")] long? snapshotId = null,
         [Description("Node id of the node to capture; omit with snapshotId to capture the first app root.")] int? nodeId = null,
         [Description("Background fill, Color.Parse'able (e.g. \"#FFFF0000\"); omit for a transparent background.")] string? background = null,
         [Description("Cap on the encoded PNG byte length; exceeding it reports too-large instead of an oversized response.")] int maxBytes = 2 * 1024 * 1024,
         CancellationToken cancellationToken = default)
-        => throw new NotImplementedException();
+    {
+        var request = new ScreenshotRequest
+        {
+            Ref = ToolCall.OptionalRef(snapshotId, nodeId),
+            Background = background,
+            MaxBytes = maxBytes,
+        };
+        var element = await ToolCall.CallElementAsync(_session, "screenshot", request, cancellationToken)
+            .ConfigureAwait(false);
+        var result = ToolCall.DeserializeResult<ScreenshotResult>(element, nameof(ScreenshotResult));
+
+        return new ContentBlock[]
+        {
+            ImageContentBlock.FromBytes(result.Data, "image/png"),
+            new TextContentBlock
+            {
+                Text = JsonSerializer.Serialize(
+                    new { result.Format, result.PixelWidth, result.PixelHeight, result.Scaling },
+                    InspectorJson.Options),
+            },
+        };
+    }
 
     /// <summary>Reads one asset by its <c>avares:</c> URI.</summary>
     /// <returns>
@@ -227,9 +250,88 @@ public sealed class InspectionTools
         "image block; text/*, application/json, application/xml, and any +xml/+json suffix " +
         "(including application/xaml+xml for .axaml/.xaml) return decoded UTF-8 text; anything " +
         "else returns a base64-encoded text block.")]
-    public Task<IEnumerable<ContentBlock>> OpenAsset(
+    public async Task<IEnumerable<ContentBlock>> OpenAsset(
         [Description("The avares: URI to read, from assets.")] string uri,
         [Description("Client-requested cap on bytes read; the server ceiling still applies.")] int maxBytes = 2 * 1024 * 1024,
         CancellationToken cancellationToken = default)
-        => throw new NotImplementedException();
+    {
+        var request = new OpenAssetRequest { Uri = uri, MaxBytes = maxBytes };
+        var element = await ToolCall.CallElementAsync(_session, "openAsset", request, cancellationToken)
+            .ConfigureAwait(false);
+        var result = ToolCall.DeserializeResult<OpenAssetResult>(element, nameof(OpenAssetResult));
+
+        return BuildOpenAssetBlocks(result);
+    }
+
+    /// <summary>
+    /// The design §7 content-type switch for <see cref="OpenAsset"/>: <c>image/*</c> becomes an
+    /// image block, text-shaped types (including <c>application/xaml+xml</c> - what
+    /// <c>AssetService</c> emits for <c>.axaml</c>/<c>.xaml</c>, the single most inspectable
+    /// asset kind) decode as UTF-8 text, and everything else falls back to a base64 text block
+    /// rather than silently dropping unrecognized binary content.
+    /// </summary>
+    private static IEnumerable<ContentBlock> BuildOpenAssetBlocks(OpenAssetResult result)
+    {
+        var mediaType = ParseMediaType(result.ContentType);
+
+        if (mediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+        {
+            return new ContentBlock[]
+            {
+                ImageContentBlock.FromBytes(result.Data, result.ContentType),
+                new TextContentBlock
+                {
+                    Text = JsonSerializer.Serialize(
+                        new { result.Uri, result.ContentType, result.Length }, InspectorJson.Options),
+                },
+            };
+        }
+
+        if (IsTextMediaType(mediaType))
+        {
+            return new ContentBlock[]
+            {
+                new TextContentBlock { Text = Encoding.UTF8.GetString(result.Data) },
+                new TextContentBlock
+                {
+                    Text = JsonSerializer.Serialize(
+                        new { result.Uri, result.ContentType, result.Length }, InspectorJson.Options),
+                },
+            };
+        }
+
+        return new ContentBlock[]
+        {
+            new TextContentBlock
+            {
+                Text = JsonSerializer.Serialize(
+                    new
+                    {
+                        result.Uri,
+                        result.ContentType,
+                        result.Length,
+                        encoding = "base64",
+                        data = Convert.ToBase64String(result.Data),
+                    },
+                    InspectorJson.Options),
+            },
+        };
+    }
+
+    /// <summary>Strips <c>;</c>-parameters (e.g. <c>; charset=utf-8</c>) and returns the bare
+    /// media type, case preserved (callers compare case-insensitively).</summary>
+    private static string ParseMediaType(string contentType)
+    {
+        var semicolon = contentType.IndexOf(';');
+        return (semicolon >= 0 ? contentType[..semicolon] : contentType).Trim();
+    }
+
+    /// <summary><c>text/*</c>, <c>application/json</c>, <c>application/xml</c>, and any
+    /// <c>+xml</c>/<c>+json</c> suffix (e.g. <c>application/xaml+xml</c>) decode as text.</summary>
+    private static bool IsTextMediaType(string mediaType)
+        => mediaType.StartsWith("text/", StringComparison.OrdinalIgnoreCase)
+            || mediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase)
+            || mediaType.Equals("application/xml", StringComparison.OrdinalIgnoreCase)
+            || mediaType.EndsWith("+xml", StringComparison.OrdinalIgnoreCase)
+            || mediaType.EndsWith("+json", StringComparison.OrdinalIgnoreCase);
 }

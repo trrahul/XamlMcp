@@ -77,4 +77,50 @@ internal static class ToolCall
 
         return snapshotId.HasValue ? new NodeRef(snapshotId.Value, nodeId!.Value) : null;
     }
+
+    /// <summary>
+    /// Builds the §8.5 observe quartet into an <see cref="ObserveOptionsDto"/> - or, when every
+    /// value is still the tool's default, returns null so the wire request omits <c>observe</c>
+    /// entirely. The agent's dispatch (<c>InspectorService.RunObserved</c>) treats a missing/null
+    /// <c>observe</c> as "observe with these same defaults", so sending the defaults explicitly
+    /// would be indistinguishable noise on the wire - and the
+    /// <c>Input_Should_Forward_Observe_Options</c> contract test pins the omission.
+    /// </summary>
+    public static ObserveOptionsDto? BuildObserve(bool observe, int settleMs, string snapshot, bool pixelHash)
+    {
+        if (observe && settleMs == 250 && snapshot == "none" && !pixelHash)
+        {
+            return null;
+        }
+
+        return new ObserveOptionsDto
+        {
+            Enabled = observe,
+            SettleMs = settleMs,
+            Snapshot = snapshot,
+            PixelHash = pixelHash,
+        };
+    }
+
+    /// <summary>
+    /// Deserializes a binary tool's typed result (<c>ScreenshotResult</c>/<c>OpenAssetResult</c>),
+    /// turning a malformed shape into an actionable <see cref="McpException"/> instead of letting a
+    /// raw <see cref="JsonException"/> escape the tool surface.
+    /// </summary>
+    /// <exception cref="McpException">
+    /// <paramref name="element"/> does not deserialize as <typeparamref name="T"/>, or deserializes
+    /// to null.
+    /// </exception>
+    public static T DeserializeResult<T>(JsonElement element, string typeName)
+    {
+        try
+        {
+            return element.Deserialize<T>(InspectorJson.Options)
+                ?? throw new McpException($"internal error: malformed agent result ({typeName})");
+        }
+        catch (JsonException)
+        {
+            throw new McpException($"internal error: malformed agent result ({typeName})");
+        }
+    }
 }
