@@ -386,6 +386,131 @@ public class ToolContractTests
     }
 
     [Fact]
+    public async Task SetProp_With_A_Numeric_ValueKind_Should_Report_Invalid_Query()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            await using var agent = new FakeAgent(SampleCapabilities());
+            agent.Handle("setProp", _ => new SetPropResult(new ValueDto(ValueKind.String, "hello", null, null, false), "LocalValue"));
+            agent.Start();
+            WriteDiscoveryFile(directory, agent.Instance);
+
+            await using var session = new AgentSession(directory);
+            await session.AttachAsync(agent.Instance.Pid);
+            var tools = new InteractionTools(session);
+
+            // "20" parses cleanly via Enum.TryParse (there is no 20th member, but the numeric
+            // overload never checks that) into an undefined ValueKind - a caller typo must not
+            // silently become an arbitrary undefined member on the wire.
+            var exception = await Assert.ThrowsAsync<McpException>(
+                () => tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "x", valueKind: "20"));
+
+            Assert.StartsWith("invalid-query: unknown valueKind", exception.Message);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SetProp_With_ValueKind_Unset_Should_Report_Invalid_Query_Pointing_To_The_Unset_Parameter()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            await using var agent = new FakeAgent(SampleCapabilities());
+            agent.Handle("setProp", _ => new SetPropResult(new ValueDto(ValueKind.String, "hello", null, null, false), "LocalValue"));
+            agent.Start();
+            WriteDiscoveryFile(directory, agent.Instance);
+
+            await using var session = new AgentSession(directory);
+            await session.AttachAsync(agent.Instance.Pid);
+            var tools = new InteractionTools(session);
+
+            // valueKind: "unset" is a defined ValueKind member (the wire marker ClearValue
+            // writes), so Enum.TryParse/IsDefined alone would wave it through - the caller meant
+            // the unset parameter, not this kind, and must be told so explicitly.
+            var exception = await Assert.ThrowsAsync<McpException>(
+                () => tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "x", valueKind: "unset"));
+
+            Assert.StartsWith("invalid-query:", exception.Message);
+            Assert.Contains("unset", exception.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("unset: true", exception.Message, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SetProp_With_A_Differently_Cased_ValueKind_Should_Still_Be_Accepted()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            await using var agent = new FakeAgent(SampleCapabilities());
+            agent.Handle("setProp", _ => new SetPropResult(new ValueDto(ValueKind.String, "hello", null, null, false), "LocalValue"));
+            agent.Start();
+            WriteDiscoveryFile(directory, agent.Instance);
+
+            await using var session = new AgentSession(directory);
+            await session.AttachAsync(agent.Instance.Pid);
+            var tools = new InteractionTools(session);
+
+            await tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "hello", valueKind: "String");
+
+            var lastParams = agent.LastParams("setProp")!.Value;
+            Assert.Equal("string", lastParams.GetProperty("value").GetProperty("kind").GetString());
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task OpenAsset_With_A_Null_ContentType_Should_Fall_Back_To_Base64()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            await using var agent = new FakeAgent(SampleCapabilities());
+            agent.Start();
+            WriteDiscoveryFile(directory, agent.Instance);
+
+            await using var session = new AgentSession(directory);
+            await session.AttachAsync(agent.Instance.Pid);
+            var tools = new InspectionTools(session);
+
+            var bytes = new byte[] { 1, 2, 3 };
+            // InspectorJson.Options ignores null when writing (WhenWritingNull), so an explicit
+            // null and an omitted contentType property both put nothing on the wire - either way
+            // OpenAssetResult.ContentType deserializes to null here.
+            agent.Handle("openAsset", _ => new
+            {
+                Uri = "avares://x/blob",
+                ContentType = (string?)null,
+                Length = bytes.Length,
+                Data = bytes,
+            });
+
+            var blocks = (await tools.OpenAsset("avares://x/blob")).ToArray();
+
+            var fallback = Assert.IsType<TextContentBlock>(blocks[0]);
+            using var fallbackJson = JsonDocument.Parse(fallback.Text);
+            Assert.Equal("base64", fallbackJson.RootElement.GetProperty("encoding").GetString());
+            Assert.Equal(Convert.ToBase64String(bytes), fallbackJson.RootElement.GetProperty("data").GetString());
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Input_Should_Forward_Observe_Options()
     {
         var directory = CreateTempDirectory();
