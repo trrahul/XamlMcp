@@ -67,6 +67,23 @@ public sealed partial class TreeService(
         return new TreeResult(snapshotId, resultRoots, truncated, emitted);
     }
 
+    /// <summary>§8.5 scoped snapshot: a fresh snapshot (NEW snapshotId, invalidating all prior
+    /// refs per §6) walked from an already-resolved <paramref name="root"/> object — the
+    /// observation engine resolves the scope BEFORE the mutation, so no ref survives to here.</summary>
+    public TreeResult SnapshotSubtree(AvaloniaObject root, int maxNodes = 500)
+    {
+        var snapshotId = nodes.BeginSnapshot();
+        var emitted = 0;
+        var truncated = false;
+
+        var resultRoots = WalkSiblings(
+                new[] { root }, isLogical: false, depth: null,
+                Math.Min(maxNodes, MaxNodesCeiling), ref emitted, ref truncated)
+            ?? (IReadOnlyList<TreeNodeDto>)Array.Empty<TreeNodeDto>();
+
+        return new TreeResult(snapshotId, resultRoots, truncated, emitted);
+    }
+
     private IReadOnlyList<AvaloniaObject> ResolveRoots(NodeRef? root)
         => root is { } nodeRef ? new[] { nodes.Resolve(nodeRef) } : roots.GetRoots();
 

@@ -29,6 +29,7 @@ public class InspectorServiceTests
             AvaloniaCompat.Create(),
             new NodeRegistry(),
             roots,
+            new PopupRegistry(),
             new UiDispatcher());
 
     [Fact]

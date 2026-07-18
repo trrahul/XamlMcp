@@ -1,0 +1,156 @@
+using System.Security.Cryptography;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using XamlMcp.Avalonia.Nodes;
+using XamlMcp.Protocol;
+using XamlMcp.Protocol.JsonRpc;
+
+namespace XamlMcp.Avalonia.Observation;
+
+/// <summary>
+/// The §8.5 observe cycle: fingerprint → mutate → settle → fingerprint → diff, plus the
+/// popup/window journal merge, optional per-window pixel hash and the opt-in scoped snapshot.
+/// Runs entirely ON the UI thread (dispatched via
+/// <c>UiDispatcher.RunAsync(Func&lt;Task&lt;T&gt;&gt;)</c>): the settle wait awaits — it never
+/// sleeps or spins the thread, so the app keeps processing, which is exactly what is being
+/// observed.
+/// </summary>
+public sealed class ObservationService(
+    NodeRegistry nodes, IRootsProvider roots, PopupRegistry popups, TreeService tree)
+{
+    /// <summary>Ceiling on the per-call settle window (§4 bounded-work rule).</summary>
+    public const int MaxSettleMs = 5000;
+
+    // Same grid ceiling as the screenshot path (§4): a pixel hash must never smuggle an
+    // oversized bitmap allocation past the server.
+    private const int MaxHashSidePixels = 8192;
+
+    /// <summary>Runs <paramref name="mutate"/> under the observe cycle and returns its result
+    /// plus the digest/snapshot payloads (null when <see cref="ObserveOptionsDto.Enabled"/> is
+    /// false).</summary>
+    /// <exception cref="InspectorRpcException">
+    /// <see cref="InspectorErrorCode.InvalidQuery"/> for an unknown snapshot option — thrown
+    /// BEFORE the mutation runs; staleness codes if <paramref name="scope"/> no longer
+    /// resolves. Exceptions from the mutation itself propagate unchanged.
+    /// </exception>
+    public async Task<(T Result, ChangeDigestDto? Digest, ObservedSnapshotDto? Snapshot)>
+        RunObservedAsync<T>(ObserveOptionsDto? options, NodeRef? scope, Func<T> mutate)
+    {
+        if (options is { Enabled: false })
+        {
+            return (mutate(), null, null);
+        }
+
+        var snapshotMode = options?.Snapshot ?? "none";
+        if (snapshotMode is not ("none" or "targetSubtree" or "window"))
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery,
+                $"Unknown observe snapshot option '{snapshotMode}'; expected none, targetSubtree or window.");
+        }
+
+        // Resolve the scope BEFORE mutating: the mutation may detach/remove the node, and a
+        // stale ref must fail against the snapshot the caller actually has (validation-order
+        // rule) - not after side effects.
+        AvaloniaObject? scopeObject = null;
+        if (snapshotMode != "none" && scope is { } scopeRef)
+        {
+            scopeObject = nodes.Resolve(scopeRef);
+        }
+
+        var settleMs = Math.Clamp(options?.SettleMs ?? 250, 0, MaxSettleMs);
+
+        var rootsBefore = roots.GetRoots();
+        var before = TreeFingerprint.Capture(rootsBefore);
+        var hashesBefore = options is { PixelHash: true } ? HashRoots(rootsBefore) : null;
+        var journalVersion = popups.JournalVersion;
+
+        var result = mutate();
+
+        // The settle window (§8.5): a quiet period, resumed at Loaded priority - documented
+        // "processed after layout and render but before input" on both lines, and layout runs
+        // inside the Render-priority dispatcher job, so this IS the completed-layout-pass
+        // guarantee. The await keeps the UI thread free the whole time.
+        await Dispatcher.UIThread.AwaitWithPriority(
+            Task.Delay(settleMs), DispatcherPriority.Loaded);
+
+        var rootsAfter = roots.GetRoots();
+        var after = TreeFingerprint.Capture(rootsAfter);
+        var journal = popups.JournalSince(journalVersion);
+
+        IReadOnlyList<string>? renderChanged = null;
+        if (hashesBefore is not null)
+        {
+            var changed = new List<string>();
+            foreach (var (topLevel, hash) in HashRoots(rootsAfter))
+            {
+                if (!hashesBefore.TryGetValue(topLevel, out var previous)
+                    || !string.Equals(previous, hash, StringComparison.Ordinal))
+                {
+                    changed.Add(Describe(topLevel));
+                }
+            }
+
+            renderChanged = changed;
+        }
+
+        var digest = ChangeDiff.Diff(before, after, journal, renderChanged, settleMs);
+
+        ObservedSnapshotDto? snapshot = null;
+        if (snapshotMode != "none")
+        {
+            // targetSubtree degrades to the window when no scope ref was supplied (e.g.
+            // position-based input); window mode uses the scope's own TopLevel when known.
+            var snapshotRoot = snapshotMode == "targetSubtree" && scopeObject is not null
+                ? scopeObject
+                : (scopeObject is Visual visual ? TopLevel.GetTopLevel(visual) : null)
+                    ?? (AvaloniaObject?)rootsAfter.FirstOrDefault()
+                    ?? throw new InspectorRpcException(
+                        InspectorErrorCode.InvalidQuery, "No roots available for the scoped snapshot.");
+            snapshot = new ObservedSnapshotDto(tree.SnapshotSubtree(snapshotRoot));
+        }
+
+        return (result, digest, snapshot);
+    }
+
+    /// <summary>SHA-256 of each root's rendered PNG (the §8.4 render path), reference-keyed.
+    /// Rendering must never fail the mutation - unrenderable roots are skipped.</summary>
+    private static Dictionary<TopLevel, string> HashRoots(IReadOnlyList<TopLevel> topLevels)
+    {
+        var hashes = new Dictionary<TopLevel, string>(ReferenceEqualityComparer.Instance);
+        foreach (var topLevel in topLevels)
+        {
+            try
+            {
+                var scaling = topLevel.RenderScaling;
+                var pixelSize = PixelSize.FromSize(topLevel.Bounds.Size, scaling);
+                if (pixelSize.Width <= 0 || pixelSize.Height <= 0
+                    || pixelSize.Width > MaxHashSidePixels || pixelSize.Height > MaxHashSidePixels)
+                {
+                    continue;
+                }
+
+                using var rendered = new RenderTargetBitmap(
+                    pixelSize, new Vector(96 * scaling, 96 * scaling));
+                rendered.Render(topLevel);
+                using var stream = new MemoryStream();
+                // Bitmap.Save(Stream) is [Obsolete] on the 12.x line only; the Agent compiles
+                // against 11.3.18 where it is not (same note as ScreenshotService).
+                rendered.Save(stream);
+                hashes[topLevel] = Convert.ToHexString(SHA256.HashData(stream.ToArray()));
+            }
+            catch (Exception)
+            {
+                // A root that cannot render (zero-size, disposed surface, platform quirk) simply
+                // contributes no hash - observation must never fail the mutation it wraps.
+            }
+        }
+
+        return hashes;
+    }
+
+    private static string Describe(TopLevel topLevel)
+        => topLevel.Name is { Length: > 0 } name ? $"{topLevel.GetType().Name}#{name}" : topLevel.GetType().Name;
+}

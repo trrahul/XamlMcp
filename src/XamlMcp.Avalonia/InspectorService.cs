@@ -5,6 +5,7 @@ using XamlMcp.Avalonia.Compat;
 using XamlMcp.Avalonia.Dispatch;
 using XamlMcp.Avalonia.Interaction;
 using XamlMcp.Avalonia.Nodes;
+using XamlMcp.Avalonia.Observation;
 using XamlMcp.Avalonia.Values;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
@@ -34,19 +35,24 @@ public sealed class InspectorService
     private readonly InputService _input;
     private readonly ActionService _actions;
     private readonly AssetService _assets;
+    private readonly ObservationService _observation;
     private readonly UiDispatcher _dispatcher;
 
     /// <summary>
     /// Creates the service over the resolved compat layer, composing <see cref="TreeService"/>,
     /// <see cref="PropertyService"/>, <see cref="StyleService"/> and <see cref="ResourceService"/>
     /// internally over one shared <paramref name="nodes"/> registry (§6: node ids/snapshots are
-    /// shared identity across every node-scoped RPC).
+    /// shared identity across every node-scoped RPC). The <paramref name="popups"/> registry
+    /// feeds the §8.5 observation journal.
     /// </summary>
-    public InspectorService(AvaloniaCompat compat, NodeRegistry nodes, IRootsProvider roots, UiDispatcher dispatcher)
+    public InspectorService(
+        AvaloniaCompat compat, NodeRegistry nodes, IRootsProvider roots,
+        PopupRegistry popups, UiDispatcher dispatcher)
     {
         _compat = compat ?? throw new ArgumentNullException(nameof(compat));
         ArgumentNullException.ThrowIfNull(nodes);
         ArgumentNullException.ThrowIfNull(roots);
+        ArgumentNullException.ThrowIfNull(popups);
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
 
         _tree = new TreeService(nodes, roots);
@@ -58,6 +64,7 @@ public sealed class InspectorService
         _input = new InputService(nodes, roots, _compat);
         _actions = new ActionService(nodes);
         _assets = new AssetService();
+        _observation = new ObservationService(nodes, roots, popups, _tree);
     }
 
     /// <summary>Agent self-description for authenticate/getCapabilities (design §5.3).</summary>
@@ -93,6 +100,7 @@ public sealed class InspectorService
                 ["resources"] = true,
                 ["screenshot"] = true,
                 ["pseudo-class"] = true,
+                ["observe"] = true,
             });
     }
 
@@ -109,20 +117,32 @@ public sealed class InspectorService
                 () => _tree.GetAncestors(Params<NodeRef>(request)), cancellationToken),
             "getProps" => RunOnUiThread<object?>(
                 () => _properties.GetProps(Params<PropsRequest>(request)), cancellationToken),
-            "setProp" => RunOnUiThread<object?>(
-                () => _properties.SetProp(Params<SetPropRequest>(request)), cancellationToken),
+            "setProp" => RunObserved<SetPropRequest, SetPropResult>(
+                request, r => r.Observe, r => r.Ref,
+                r => _properties.SetProp(r),
+                (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
+                cancellationToken),
             "getStyles" => RunOnUiThread<object?>(
                 () => _styles.GetStyles(Params<NodeRef>(request)), cancellationToken),
             "getResources" => RunOnUiThread<object?>(
                 () => _resources.GetResources(Params<ResourcesRequest>(request)), cancellationToken),
             "screenshot" => RunOnUiThread<object?>(
                 () => _screenshots.Capture(Params<ScreenshotRequest>(request)), cancellationToken),
-            "pseudoClass" => RunOnUiThread<object?>(
-                () => _pseudoClasses.Set(Params<PseudoClassRequest>(request)), cancellationToken),
-            "input" => RunOnUiThread<object?>(
-                () => _input.Input(Params<InputRequest>(request)), cancellationToken),
-            "invokeAction" => RunOnUiThread<object?>(
-                () => _actions.InvokeAction(Params<ActionRequest>(request)), cancellationToken),
+            "pseudoClass" => RunObserved<PseudoClassRequest, PseudoClassResult>(
+                request, r => r.Observe, r => r.Ref,
+                r => _pseudoClasses.Set(r),
+                (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
+                cancellationToken),
+            "input" => RunObserved<InputRequest, InputResult>(
+                request, r => r.Observe, r => r.Ref,
+                r => _input.Input(r),
+                (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
+                cancellationToken),
+            "invokeAction" => RunObserved<ActionRequest, ActionResult>(
+                request, r => r.Observe, r => r.Ref,
+                r => _actions.InvokeAction(r),
+                (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
+                cancellationToken),
             // UI-thread dispatched like everything else: AssetLoader's assembly-name cache is an
             // unsynchronized Dictionary shared with the app's own UI-thread asset loads (see
             // AssetService class doc) - a background-thread call would race it.
@@ -135,6 +155,32 @@ public sealed class InspectorService
 
     private Task<T> RunOnUiThread<T>(Func<T> operation, CancellationToken cancellationToken)
         => _dispatcher.RunAsync(operation, timeout: null, cancellationToken);
+
+    /// <summary>Dispatches one mutating method under the §8.5 observe cycle. The settle window
+    /// rides ON TOP of the normal §4 timeout budget — otherwise a long settle would eat the
+    /// whole budget and misreport <c>outcome-indeterminate</c>.</summary>
+    private Task<object?> RunObserved<TRequest, TResult>(
+        JsonRpcRequest request,
+        Func<TRequest, ObserveOptionsDto?> observe,
+        Func<TRequest, NodeRef?> scope,
+        Func<TRequest, TResult> mutate,
+        Func<TResult, ChangeDigestDto?, ObservedSnapshotDto?, TResult> attach,
+        CancellationToken cancellationToken) where TRequest : new()
+    {
+        var typed = Params<TRequest>(request);
+        var options = observe(typed);
+        var enabled = options?.Enabled ?? true;
+        var settle = TimeSpan.FromMilliseconds(
+            Math.Clamp(options?.SettleMs ?? 250, 0, ObservationService.MaxSettleMs));
+        var timeout = UiDispatcher.DefaultTimeout + (enabled ? settle : TimeSpan.Zero);
+
+        return _dispatcher.RunAsync<object?>(async () =>
+        {
+            var (result, digest, snapshot) =
+                await _observation.RunObservedAsync(options, scope(typed), () => mutate(typed));
+            return attach(result, digest, snapshot);
+        }, timeout, cancellationToken);
+    }
 
     /// <summary>
     /// Deserializes params, defaulting when omitted. A missing node ref degrades to

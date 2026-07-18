@@ -34,6 +34,7 @@ public class InspectorServerTests : IDisposable
                 AvaloniaCompat.Create(),
                 new NodeRegistry(),
                 new ListRootsProvider(),
+                new PopupRegistry(),
                 new UiDispatcher()),
             new InspectorServerOptions { DiscoveryDirectory = _discoveryDir });
 

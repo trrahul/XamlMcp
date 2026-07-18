@@ -63,6 +63,7 @@ public static class AttachExtensions
                 AvaloniaCompat.Create(),
                 new NodeRegistry(),
                 new DesktopRootsProvider(popups),
+                popups,
                 new UiDispatcher());
             s_server = InspectorServer.Start(service);
 
