@@ -16,6 +16,9 @@
     <PackageReference Include="Avalonia.Headless" Version="$(AvaloniaTestVersion)" />
     <PackageReference Include="Avalonia.Skia" Version="$(AvaloniaTestVersion)" />
     <PackageReference Include="Avalonia.Themes.Simple" Version="$(AvaloniaTestVersion)" />
+    <!-- The SDK's own McpClient drives the live e2e (LiveMcpTests) - the "real MCP client"
+         of the M8 exit criterion. Same version as the server project references. -->
+    <PackageReference Include="ModelContextProtocol" Version="1.4.1" />
   </ItemGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets/**" Exclude="Assets/embedded.txt" />
