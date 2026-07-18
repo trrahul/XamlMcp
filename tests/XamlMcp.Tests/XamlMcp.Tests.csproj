@@ -33,5 +33,8 @@
     <!-- Not linked: LiveAttachTests locates and launches the built exe itself (design §11). This
          reference only orders the build so TestHost.dll exists before the test run starts. -->
     <ProjectReference Include="..\TestHost\TestHost.csproj" ReferenceOutputAssembly="false" />
+    <!-- Not linked: a future e2e locates and launches the built exe itself, same as TestHost
+         above. This reference only orders the build so SampleApp.dll exists first. -->
+    <ProjectReference Include="..\..\samples\SampleApp\SampleApp.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,37 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SampleApp.MainWindow"
+        Width="450" Height="350" Title="XamlMcp Sample">
+  <Window.Resources>
+    <SolidColorBrush x:Key="AccentBrush" Color="#FF6A5ACD" />
+  </Window.Resources>
+  <Window.Styles>
+    <Style Selector="TextBlock.status">
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+  </Window.Styles>
+  <StackPanel Margin="16" Spacing="8">
+    <TextBlock x:Name="heading" Classes="status" Text="XamlMcp sample - drive me from an AI client" />
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <Button x:Name="incrementButton" Content="Increment" Click="OnIncrement" />
+      <TextBlock x:Name="counterText" Text="0" VerticalAlignment="Center" />
+    </StackPanel>
+    <TextBox x:Name="inputBox" Watermark="Type here (input tool: kind=type)" />
+    <CheckBox x:Name="optionCheck" Content="Toggle me (action tool: toggle)" />
+    <Slider x:Name="volumeSlider" Minimum="0" Maximum="100" Value="25" />
+    <ListBox x:Name="fruitList" SelectionMode="Single">
+      <ListBoxItem Content="Apple" />
+      <ListBoxItem Content="Banana" />
+      <ListBoxItem Content="Cherry" />
+    </ListBox>
+    <Button x:Name="flyoutButton" Content="Open flyout (popup journal)" Click="OnFlyout">
+      <FlyoutBase.AttachedFlyout>
+        <Flyout>
+          <TextBlock x:Name="flyoutContent" Text="A transient popup" />
+        </Flyout>
+      </FlyoutBase.AttachedFlyout>
+    </Button>
+    <Button x:Name="commandButton" Content="Run command" Command="{Binding RunCommand}" CommandParameter="sample-42" />
+    <TextBlock x:Name="commandStatus" Text="(command not run)" />
+  </StackPanel>
+</Window>

@@ -8,4 +8,7 @@
     <Project Path="tests/XamlMcp.Tests/XamlMcp.Tests.csproj" />
     <Project Path="tests/TestHost/TestHost.csproj" />
   </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/SampleApp/SampleApp.csproj" />
+  </Folder>
 </Solution>
