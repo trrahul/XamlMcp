@@ -137,9 +137,7 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
                 var button = ParseButton(request.Button);
                 using var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, isPrimary: true);
                 // Tier U (11.x fork): PointerPressed/Released/WheelEventArgs constructors are
-                // [Unstable] on the 11.x line ("might be removed in 12.0") and stabilized
-                // (attribute removed) on the 12.x line - both lines bake the RoutedEvent into
-                // the base ctor, so construct-and-RaiseEvent is the whole mechanism.
+                // [Unstable] on 11.x, stabilized on 12.x; both bake the RoutedEvent into the ctor, so construct-and-RaiseEvent is the whole mechanism.
 #pragma warning disable CS0618
                 var press = new PointerPressedEventArgs(hit, pointer, (Visual)root, point,
                     (ulong)Environment.TickCount64,

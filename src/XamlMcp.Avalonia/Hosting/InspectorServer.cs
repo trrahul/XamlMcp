@@ -101,9 +101,8 @@ public sealed class InspectorServer : IAsyncDisposable
         }
         catch (Exception)
         {
-            // The accept loop's own fault (anything besides the expected cancellation) must
-            // never skip cleanup below - the discovery file is a live credential and must not
-            // outlive disposal.
+            // The accept loop's own fault (anything besides the expected cancellation) must never
+            // skip cleanup below - the discovery file is a live credential and must not outlive disposal.
         }
         finally
         {
@@ -174,7 +173,7 @@ public sealed class InspectorServer : IAsyncDisposable
             var authentication = request.Params?.Deserialize<AuthenticateRequest>(InspectorJson.Options);
             if (authentication is null || !TokensMatch(authentication.Token))
             {
-                // The connection closes any pre-auth frame that did not authenticate (§9).
+                // The connection closes any pre-auth frame that did not authenticate.
                 throw new InspectorRpcException(InspectorErrorCode.Unauthenticated, "Invalid token.");
             }
 

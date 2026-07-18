@@ -1,6 +1,5 @@
-// Stdio MCP host (design §5.4, amendment A1): a stateless dotnet-tool process that talks MCP to
-// the AI client on stdio and JSON-RPC over a named pipe to exactly one attached agent at a time
-// (XamlMcp.Server.AgentSession). Logging goes to stderr only - stdout is the MCP transport.
+// Stdio MCP host: talks MCP to the AI client on stdio, JSON-RPC to one attached agent over a
+// named pipe. Logging goes to stderr only - stdout is the MCP transport.
 
 using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;

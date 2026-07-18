@@ -57,7 +57,7 @@ public sealed class AssetService
         }
 
         // The loader also serves legacy resm: manifest resources; the advertised surface is
-        // avares-only (design §7) - any other scheme would silently widen what a client can read.
+        // avares-only - any other scheme would silently widen what a client can read.
         if (!string.Equals(uri.Scheme, "avares", StringComparison.OrdinalIgnoreCase))
         {
             throw new InspectorRpcException(
@@ -103,7 +103,7 @@ public sealed class AssetService
         return new OpenAssetResult(request.Uri, ContentTypeFor(uri), data.Length, data);
     }
 
-    // Extension table per design §7 - case-insensitive, else application/octet-stream.
+    // Extension table, case-insensitive, else application/octet-stream.
     private static string ContentTypeFor(Uri uri)
         => Path.GetExtension(uri.AbsolutePath).ToLowerInvariant() switch
         {

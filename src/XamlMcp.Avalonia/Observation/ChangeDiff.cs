@@ -79,7 +79,7 @@ public static class ChangeDiff
     private static void CompareFacts(
         NodeFacts before, NodeFacts after, List<DigestPropertyChangeDto> changes, ref int total)
     {
-        // The digest identifies the node by its BEFORE path: that is the location the caller's
+        // The digest identifies the node by its before path: that is the location the caller's
         // mental model (and any prior tree/snapshot) knows it by.
         var node = new DigestNodeDto(before.Path, before.Type, before.Name);
 

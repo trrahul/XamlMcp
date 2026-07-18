@@ -17,7 +17,7 @@ public static class ValueCodec
     public const int MaxTextLength = 256;
 
     // First 3 items of a collection summary; each item's own short text is capped independently
-    // (never via Encode - collections never recurse into the full codec, design §7.1).
+    // (never via Encode - collections never recurse into the full codec).
     private const int CollectionSampleLength = 32;
     private const int CollectionSampleCount = 3;
 
@@ -37,22 +37,11 @@ public static class ValueCodec
                 => Bounded(ValueKind.Thickness, SafeToString(thickness), nameof(global::Avalonia.Thickness), null),
             global::Avalonia.Rect rect => Bounded(ValueKind.Rect, SafeToString(rect), nameof(global::Avalonia.Rect), null),
             global::Avalonia.Point point => Bounded(ValueKind.Point, SafeToString(point), nameof(global::Avalonia.Point), null),
-            // Fact correction vs. the M4 plan: Avalonia.Data.IBinding was removed entirely on the
-            // 12.x line, and Avalonia.Data.BindingBase (the concrete common base of Binding/
-            // MultiBinding/CompiledBinding/TemplateBinding/DynamicResourceExtension on both lines)
-            // *relocated assemblies* - 11.x declares it in Avalonia.Markup.dll
-            // (_reference/Avalonia-11/src/Markup/Avalonia.Markup/Data/BindingBase.cs), 12.x in
-            // Avalonia.Base.dll (_reference/Avalonia/src/Avalonia.Base/Data/BindingBase.cs). A
-            // compiled reference to either type embeds an assembly-qualified token; loading Agent
-            // (built against 11.3.18) against the other line throws TypeLoadException the first
-            // time this method JITs, for every value, not just bindings - reproduced locally
-            // against the real 12.1.0 package. So this walks the runtime type's base-type names
-            // by string instead of pattern-matching a compiled type reference (Tier-S style, but
-            // for a relocated Tier-P type rather than a hidden member).
+            // Avalonia.Data.BindingBase's declaring assembly differs by line (11.x: Avalonia.Markup.dll,
+            // 12.x: Avalonia.Base.dll); a compiled type reference throws TypeLoadException on the other line.
             _ when IsBindingBase(value) => EncodeBinding(value),
-            // Avalonia.Styling.ITemplate does not cover the 2-arg ITemplate<TParam,TControl> family
-            // (IDataTemplate lives in Avalonia.Controls.Templates and shares no common base) - both
-            // branches must be checked (verified fact, both 11.x and 12.x).
+            // Avalonia.Styling.ITemplate doesn't cover ITemplate<TParam,TControl> (IDataTemplate has
+            // no common base with it), so both branches must be checked.
             ITemplate or IDataTemplate => EncodeTemplate(value),
             Control control => EncodeControlRef(control),
             IEnumerable enumerable => EncodeCollection(enumerable),
@@ -76,10 +65,8 @@ public static class ValueCodec
 
         if (value.Kind == ValueKind.Null)
         {
-            // A reference-typed or Nullable<T> target accepts null outright; a non-nullable value
-            // type (e.g. double) must reject it with a wire error instead of falling through to
-            // text conversion, where empty/null Text used to silently become "" for a string
-            // property or a Parse("") crash for e.g. IBrush (finding fix).
+            // Non-nullable value types must reject null with a wire error rather than falling through
+            // to text conversion, where empty Text silently became "" or crashed a Parse call.
             if (!targetType.IsValueType || Nullable.GetUnderlyingType(targetType) is not null)
             {
                 return null;
@@ -104,11 +91,8 @@ public static class ValueCodec
 
         if (text.Length == 0 && targetType != typeof(string))
         {
-            // An empty string is a legitimate value for a string property, but every other
-            // conversion path parses text into something structured (Brush.Parse, Color.Parse,
-            // Enum.Parse, ...) - a null/empty Text here (e.g. a re-submitted Encode() of a
-            // gradient brush, which carries no Text form by design) must not reach Parse("") and
-            // surface as a generic parse-failure message (finding fix).
+            // Empty string is valid for a string property, but every other conversion path parses
+            // structured text - empty/null Text here (e.g. re-submitting a gradient brush's DTO) must not reach Parse("").
             throw new InspectorRpcException(
                 InspectorErrorCode.InvalidQuery, $"no text form to convert for kind '{value.Kind}'");
         }
@@ -174,7 +158,7 @@ public static class ValueCodec
 
         if (targetType == typeof(IBrush) || typeof(Brush).IsAssignableFrom(targetType))
         {
-            // Brush.Parse returns IBrush - Brush itself is abstract (verified fact, both lines).
+            // Brush.Parse returns IBrush - Brush itself is abstract.
             return Brush.Parse(text);
         }
 
@@ -191,25 +175,19 @@ public static class ValueCodec
         if (brush is ISolidColorBrush solid)
         {
             var summary = $"{SafeToString(solid.Color)}, opacity {SafeToString(solid.Opacity)}";
-            // Round-trip fix: Text must be a form ConvertForSet can feed back into Brush.Parse.
-            // Explicit #AARRGGBB hex rather than solid.Color.ToString() - Color.ToString() returns
-            // a known-color name (e.g. "Red") for exact matches instead of hex, which is a
-            // different (if usually also parseable) text form; hex is deterministic regardless of
-            // whether the color happens to match a known name.
+            // Text must round-trip through ConvertForSet/Brush.Parse; explicit #AARRGGBB hex avoids
+            // Color.ToString() returning a known-color name instead of hex for exact matches.
             var text = $"#{solid.Color.ToUInt32():x8}";
             return Bounded(ValueKind.Brush, text, typeName, summary);
         }
 
-        // Non-solid brushes (gradients, tile brushes, ...) have no text form to round-trip -
-        // ConvertForSet's empty-Text guard turns a re-submit of this DTO into InvalidQuery instead
-        // of a Brush.Parse("") crash.
+        // Non-solid brushes have no text form to round-trip; ConvertForSet's empty-Text guard turns
+        // a re-submit into InvalidQuery instead of a Brush.Parse("") crash.
         return Bounded(ValueKind.Brush, null, typeName, typeName);
     }
 
-    // Walks the runtime type's base-type chain by full name only - never a compiled reference to
-    // Avalonia.Data.BindingBase itself (see the comment on Encode's binding branch: that type's
-    // declaring assembly differs between the 11.x and 12.x lines, so a direct reference throws
-    // TypeLoadException on whichever line the Agent was not compiled against).
+    // Walks the runtime type's base-type chain by full name only, never a compiled reference to
+    // Avalonia.Data.BindingBase itself - its declaring assembly differs between lines.
     private static bool IsBindingBase(object value)
     {
         var runtimeType = value.GetType();
@@ -222,11 +200,8 @@ public static class ValueCodec
             }
         }
 
-        // Nit fix: an 11.x-only custom IBinding implementor (implements the marker interface
-        // directly rather than deriving from BindingBase) would otherwise fall through to
-        // EncodeComplex. Avalonia.Data.IBinding does not exist on the 12.x line at all (removed -
-        // see the comment on Encode's binding branch), so - same posture as the BindingBase walk
-        // above - this checks the interface's FullName by string, never a compiled reference.
+        // Avalonia.Data.IBinding exists only on 11.x (removed on 12.x); an 11.x-only custom
+        // implementor would otherwise fall through to EncodeComplex, so this checks by FullName too.
         foreach (var iface in runtimeType.GetInterfaces())
         {
             if (iface.FullName == "Avalonia.Data.IBinding")
@@ -286,10 +261,8 @@ public static class ValueCodec
             }
             catch (Exception ex)
             {
-                // A hostile Dispose() must degrade the same way a hostile MoveNext() does (finding
-                // fix) - it means the enumerator implementation cannot be trusted, so the samples
-                // collected so far (if any) give way to the placeholder rather than presenting a
-                // read that silently swallowed a Dispose fault.
+                // A hostile Dispose() must degrade the same way a hostile MoveNext() does; collected
+                // samples give way to the placeholder rather than silently swallowing a Dispose fault.
                 enumerationError ??= $"<{ex.GetType().Name} while enumerating>";
             }
         }
@@ -305,8 +278,8 @@ public static class ValueCodec
             }
             catch (Exception ex)
             {
-                // ICollection.Count is caller-supplied code too (finding fix) - degrade to a
-                // placeholder instead of letting a throwing Count abort the whole Encode.
+                // ICollection.Count is caller-supplied code too - degrade to a placeholder instead of
+                // letting a throwing Count abort the whole Encode.
                 countText = $"<{ex.GetType().Name}>";
             }
 
@@ -327,7 +300,7 @@ public static class ValueCodec
     }
 
     // Each item's short text: invariant ToString, truncated to 32 chars - never a recursive
-    // Encode() call (design §7.1 depth-1 rule).
+    // Encode() call (depth-1 rule).
     private static string ShortText(object? item)
     {
         if (item is null)
@@ -340,10 +313,8 @@ public static class ValueCodec
         return text.Length <= CollectionSampleLength ? text : text[..CollectionSampleLength];
     }
 
-    // Values passed through this codec come from the inspected app, not this process - a
-    // throwing ToString()/IFormattable.ToString() (or one that returns null) must degrade to a
-    // placeholder naming the exception type rather than aborting the whole read. Precedent:
-    // StyleDiagnosticsCompat.SafeValueText.
+    // Values come from the inspected app, not this process - a throwing or null-returning
+    // ToString() must degrade to a placeholder naming the exception type, not abort the read.
     private static string SafeToString(object value)
     {
         try

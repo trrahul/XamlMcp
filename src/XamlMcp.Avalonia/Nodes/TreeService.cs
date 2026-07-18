@@ -13,8 +13,8 @@ public sealed partial class TreeService(
 {
     private readonly SearchCapabilities _searchCapabilities = searchCapabilities ?? new();
 
-    // Hard ceiling on MaxNodes (design §4 bounded responses): wide trees must degrade into
-    // paging via a scoped Root + repeated calls, never into an unbounded payload.
+    // Hard ceiling on MaxNodes: wide trees must degrade into paging via a scoped Root + repeated
+    // calls, never into an unbounded payload.
     private const int MaxNodesCeiling = 10_000;
 
     /// <summary>Executes one tree walk. UI thread only.</summary>

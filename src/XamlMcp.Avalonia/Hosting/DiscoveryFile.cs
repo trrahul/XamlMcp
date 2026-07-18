@@ -6,9 +6,8 @@ namespace XamlMcp.Avalonia.Hosting;
 /// <summary>The agent's discovery file, written on attach and deleted on shutdown; the token is the credential.</summary>
 public sealed class DiscoveryFile : IDisposable
 {
-    // Serializes Rewrite against Dispose: the lazy title refresh is posted at Background
-    // priority and can fire after (or race) disposal - a disposed-flag check alone would
-    // still let a rewrite recreate the file between the check and the delete.
+    // Serializes Rewrite against Dispose: a disposed-flag check alone would still let a racing
+    // rewrite recreate the file between the check and the delete.
     private readonly object _gate = new();
     private bool _disposed;
 
@@ -34,13 +33,12 @@ public sealed class DiscoveryFile : IDisposable
         }
         else
         {
-            // Owner-only permissions (design §9): the pipe's OS protection is weaker on Unix,
-            // so the token file itself must not be world-readable.
+            // Owner-only permissions: the pipe's OS protection is weaker on Unix, so the token
+            // file itself must not be world-readable.
             Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
-            // CreateDirectory does not tighten the mode of an already-existing directory, so
-            // force it every time - otherwise a directory left behind with a looser mode by a
-            // prior run (or another process) would let the token file inherit that looseness.
+            // CreateDirectory doesn't tighten an already-existing directory's mode, so force it
+            // every time - otherwise a leftover looser mode would let the token file inherit it.
             File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
 

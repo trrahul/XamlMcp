@@ -58,10 +58,8 @@ public static class AttachExtensions
                 new UiDispatcher());
             s_server = InspectorServer.Start(service);
 
-            // AttachCore runs in AfterSetup, before the classic desktop lifetime has created its
-            // MainWindow, so the title cannot be read yet. Posting at Background priority defers
-            // the read until after normal startup has set MainWindow; if it never does (no
-            // classic desktop lifetime, or no window), the title stays null harmlessly.
+            // AttachCore runs before the classic desktop lifetime creates MainWindow, so the title
+            // can't be read yet; posting at Background priority defers the read until it exists (or leaves the title null harmlessly).
             Dispatcher.UIThread.Post(
                 () => s_server?.RefreshMainWindowTitle(
                     (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)
@@ -72,7 +70,7 @@ public static class AttachExtensions
             {
                 if (s_server is { } server)
                 {
-                    // Best-effort graceful shutdown so the discovery file is deleted (§4).
+                    // Best-effort graceful shutdown so the discovery file is deleted.
                     server.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2));
                 }
             };

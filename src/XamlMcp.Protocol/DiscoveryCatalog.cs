@@ -40,7 +40,7 @@ public static class DiscoveryCatalog
                     continue;
                 }
 
-                TryDelete(path); // Skip-and-prune (amendment A1).
+                TryDelete(path); // Skip-and-prune.
             }
         }
         catch (IOException)

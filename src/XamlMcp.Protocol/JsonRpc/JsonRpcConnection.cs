@@ -175,10 +175,8 @@ public sealed class JsonRpcConnection
         }
         catch (Exception ex)
         {
-            // The "never throws for handler misbehavior" contract: answer, keep serving.
-            // Notifications get no answer per JSON-RPC 2.0. Exception details cross the wire
-            // only on authenticated sessions (they are the developer's own diagnostics);
-            // pre-auth failures stay generic (design §9).
+            // Never throws for handler misbehavior: answer and keep serving (notifications get no
+            // answer). Exception details cross the wire only on authenticated sessions; pre-auth stays generic.
             if (!isNotification)
             {
                 var message = wasPreAuth
@@ -189,7 +187,7 @@ public sealed class JsonRpcConnection
         }
 
         // A pre-auth frame can only be an authenticate attempt; if it did not authenticate the
-        // session, close instead of allowing unlimited retries (design §9).
+        // session, close instead of allowing unlimited retries.
         if (wasPreAuth && !IsAuthenticated)
         {
             return false;

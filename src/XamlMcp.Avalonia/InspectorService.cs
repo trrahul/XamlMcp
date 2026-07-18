@@ -64,9 +64,8 @@ public sealed class InspectorService
             FrameworkVersion: compatCapabilities.AvaloniaVersion,
             Tools: new Dictionary<string, bool>
             {
-                // Shim-gated flags forwarded from the M2 compat layer; framework-extension
-                // predicates report explicitly (amendment A1). Unimplemented tools are omitted
-                // until their milestone lands.
+                // Shim-gated flags forwarded from the compat layer; framework-extension predicates
+                // report explicitly. Unimplemented tools are omitted until their milestone lands.
                 ["tree"] = true,
                 ["search"] = true,
                 ["search.styleClass"] = true,
@@ -128,8 +127,7 @@ public sealed class InspectorService
                 (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
                 cancellationToken),
             // UI-thread dispatched like everything else: AssetLoader's assembly-name cache is an
-            // unsynchronized Dictionary shared with the app's own UI-thread asset loads (see
-            // AssetService class doc) - a background-thread call would race it.
+            // unsynchronized Dictionary shared with the app's own UI-thread asset loads - a background-thread call would race it.
             "getAssets" => RunOnUiThread<object?>(() => _assets.GetAssets(), cancellationToken),
             "openAsset" => RunOnUiThread<object?>(
                 () => _assets.OpenAsset(Params<OpenAssetRequest>(request)), cancellationToken),

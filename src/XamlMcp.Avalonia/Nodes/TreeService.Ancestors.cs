@@ -18,9 +18,8 @@ public sealed partial class TreeService
 
         for (var current = node as Visual; current is not null; )
         {
-            // The TopLevel is the root the rest of the system uses (§8.1); on 12.x an internal
-            // TopLevelHost wraps it (a Tier-S-only surface), so the walk must stop at the
-            // TopLevel itself rather than past it, on both lines.
+            // The TopLevel is the root the rest of the system uses; on 12.x an internal TopLevelHost
+            // wraps it (a Tier-S-only surface), so the walk must stop at the TopLevel itself on both lines.
             if (current is TopLevel) break;
 
             var parent = current.GetVisualParent();

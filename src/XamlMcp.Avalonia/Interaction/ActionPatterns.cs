@@ -3,7 +3,7 @@ using Avalonia.Automation.Provider;
 
 namespace XamlMcp.Avalonia.Interaction;
 
-/// <summary>The action-pattern vocabulary: discovery advertises exactly what dispatch accepts (design A2).</summary>
+/// <summary>The action-pattern vocabulary: discovery advertises exactly what dispatch accepts.</summary>
 internal static class ActionPatterns
 {
     public const string Invoke = "invoke";

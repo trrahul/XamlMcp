@@ -192,22 +192,16 @@ public sealed class InteractionTools
             return new ValueDto(ValueKind.Unset, null, null, null, false);
         }
 
-        // ValueKind.Unset is a defined member, so IsDefined alone would wave it through - but a
-        // caller passing valueKind: "unset" almost certainly meant the unset parameter, not this
-        // kind, and deserves a message that says so rather than the generic one below.
+        // ValueKind.Unset is a defined member, so IsDefined alone would wave it through; reject it
+        // explicitly since valueKind: "unset" almost certainly meant the unset parameter instead.
         if (string.Equals(kind, nameof(ValueKind.Unset), StringComparison.OrdinalIgnoreCase))
         {
             throw new McpException(
                 $"invalid-query: valueKind '{kind}' is not a settable kind - pass unset: true to clear the value instead.");
         }
 
-        // Enum.TryParse also accepts numeric strings (e.g. "20" -> the undefined member
-        // (ValueKind)20, or "3" -> the defined-but-surely-unintended ValueKind.String) without
-        // ever consulting IsDefined, so a bare integral string must be rejected before the parse
-        // even runs - IsDefined alone would still let a numeric string matching a real member
-        // (like "3") through. It ALSO accepts comma-separated member lists even for non-[Flags]
-        // enums, summing their values ("Boolean, Number" -> 3 == the defined String member), so
-        // composites must be rejected too - only a single member name is a valid input.
+        // Enum.TryParse accepts numeric strings and comma-separated member lists (summed, even for
+        // non-[Flags] enums) that IsDefined alone wouldn't catch, so both must be rejected first.
         if (int.TryParse(kind, out _)
             || kind.Contains(',')
             || !Enum.TryParse<ValueKind>(kind, ignoreCase: true, out var parsed)

@@ -215,12 +215,8 @@ public sealed class InspectionTools
         var request = new OpenAssetRequest { Uri = uri, MaxBytes = maxBytes };
         var element = await ToolCall.CallElementAsync(_session, "openAsset", request, cancellationToken)
             .ConfigureAwait(false);
-        // ContentType is NOT required here, even though it is non-nullable in the DTO and a
-        // conforming agent always sends one (AssetService worst-cases to
-        // application/octet-stream) - a null here means a noncompliant agent, and
-        // BuildOpenAssetBlocks/ParseMediaType degrade that to the base64 fallback rather than
-        // reject it. This is a deliberate asymmetry with Data below, which stays a hard
-        // malformed-result error: without bytes there is nothing left to degrade TO.
+        // ContentType isn't required here despite being non-nullable in the DTO: a null means a
+        // noncompliant agent, degraded to the base64 fallback instead of rejected (unlike Data below).
         var result = ToolCall.DeserializeResult<OpenAssetResult>(
             element, nameof(OpenAssetResult), static r => r.Data is not null);
 

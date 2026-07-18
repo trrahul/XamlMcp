@@ -42,9 +42,8 @@ public sealed class StyleService(
             frame.Priority,
             frame.Setters.Select(setter => new StyleSetterDto(setter.Property, setter.ValueText)).ToList());
 
-    // Best-effort fallback source (design §8.2): the node's own Styles (if it is a
-    // StyledElement), each logical ancestor's Styles, and Application.Current's Styles - none of
-    // these require the Tier-S shim, all are Tier P on both Avalonia lines.
+    // Best-effort fallback source: the node's own Styles (if a StyledElement), each logical
+    // ancestor's Styles, and Application.Current's Styles - none require the Tier-S shim, all are Tier P on both lines.
     private static IEnumerable<Styles> CollectStylesCollections(AvaloniaObject node)
     {
         if (node is StyledElement styled)
@@ -66,10 +65,8 @@ public sealed class StyleService(
         }
     }
 
-    // A Styles collection can nest child Styles collections one level deep (design §8.2); other
-    // IStyle entries (e.g. ControlTheme) carry no public activation/selector surface worth
-    // reconstructing here and are skipped silently - the fallback is best-effort by design, not
-    // a full re-implementation of style resolution.
+    // A Styles collection can nest child Styles collections one level deep; other IStyle entries
+    // (e.g. ControlTheme) carry no public selector surface worth reconstructing and are skipped silently - this fallback is best-effort, not a full re-implementation of style resolution.
     private static void CollectFallbackFrames(IEnumerable<IStyle> styles, int depth, List<StyleFrameDto> result)
     {
         foreach (var item in styles)
@@ -98,8 +95,8 @@ public sealed class StyleService(
             }
         }
 
-        // IsActive is unknowable without the shim - the whole point of the degraded path
-        // (design §8.2) - and Priority carries no meaning outside the resolved value store.
+        // IsActive is unknowable without the shim - the whole point of the degraded path - and
+        // Priority carries no meaning outside the resolved value store.
         return new StyleFrameDto("Style", style.Selector?.ToString(), IsActive: false, "Unknown", setters);
     }
 }

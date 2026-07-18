@@ -16,9 +16,7 @@ public sealed class ObservationService(
     /// <summary>Ceiling on the per-call settle window.</summary>
     public const int MaxSettleMs = 5000;
 
-    // Same grid ceilings as the screenshot path (§4): a pixel hash must never smuggle an
-    // oversized bitmap allocation past the server - BOTH the per-side and the total-pixel
-    // ceiling (8192x8192 alone would be a ~256 MB surface).
+    // Same ceilings as the screenshot path so a pixel hash can't allocate an oversized bitmap.
     private const int MaxHashSidePixels = 8192;
     private const int MaxHashTotalPixels = 16_777_216;
 
@@ -42,9 +40,8 @@ public sealed class ObservationService(
             return (mutate(), null, null);
         }
 
-        // Resolve the scope BEFORE mutating: the mutation may detach/remove the node, and a
-        // stale ref must fail against the snapshot the caller actually has (validation-order
-        // rule) - not after side effects.
+        // Resolve the scope before mutating: the mutation may detach/remove the node, and a stale
+        // ref must fail against the snapshot the caller actually has, not after side effects.
         AvaloniaObject? scopeObject = null;
         if (snapshotMode != "none" && scope is { } scopeRef)
         {
@@ -60,16 +57,8 @@ public sealed class ObservationService(
 
         var result = mutate();
 
-        // The settle window (§8.5): a quiet period followed by a Loaded-priority hop - Loaded
-        // is documented "processed after layout and render but before input" on both lines,
-        // and layout runs inside the Render-priority dispatcher job, so the hop IS the
-        // completed-layout-pass guarantee. Both awaits keep the UI thread free.
-        // Cross-line hazard (do NOT "simplify" to Dispatcher.AwaitWithPriority): that helper's
-        // DispatcherPriorityAwaitable is a CLASS on the 11.x line but a STRUCT on 12.x
-        // (_reference/*/src/Avalonia.Base/Threading/DispatcherPriorityAwaitable.cs:7 vs :16) -
-        // an 11.3.18-compiled await of it throws TypeLoadException ("value type mismatch")
-        // at 12.x runtime. Task.Delay resumes via the dispatcher's SynchronizationContext;
-        // InvokeAsync/GetTask are the same Tier-P members UiDispatcher already uses.
+        // Do not simplify to Dispatcher.AwaitWithPriority: DispatcherPriorityAwaitable is a class
+        // on 11.x but a struct on 12.x, so an 11.3.18-compiled await of it throws TypeLoadException at 12.x runtime.
         await Task.Delay(settleMs);
         await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded).GetTask();
 
@@ -95,7 +84,7 @@ public sealed class ObservationService(
             }
 
             // Union, not after-only: a window that rendered before but is gone (closed,
-            // unrenderable) IS a render change.
+            // unrenderable) is a render change.
             foreach (var topLevel in hashesBefore.Keys)
             {
                 if (!hashesAfter.ContainsKey(topLevel))

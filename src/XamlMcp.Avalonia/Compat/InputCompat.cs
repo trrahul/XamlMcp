@@ -47,10 +47,8 @@ internal static class InputCompat
                 return static topLevel => (IInputRoot)(object)topLevel;
             }
 
-            // 12.x: the root moved to the internal PresentationSource, reachable only through
-            // the internal TopLevel.InputRoot property (the one true-internal reflection read).
-            // It returns the TopLevel's single cached _source field, so the instance is stable
-            // per window - the per-root device cache below relies on that.
+            // 12.x: the root moved to the internal PresentationSource, reachable only through the
+            // internal TopLevel.InputRoot property, which returns a stable per-window instance that the per-root device cache below relies on.
             var property = typeof(TopLevel).GetProperty(
                     "InputRoot", BindingFlags.NonPublic | BindingFlags.Instance)
                 ?? throw new MissingMemberException(
@@ -64,20 +62,16 @@ internal static class InputCompat
         => CompatMember<Func<IInputRoot, RawPointerKind, Point, RawInputModifiers, ulong, RawInputEventArgs>>
             .Probe("rawPointerEvent", () =>
             {
-                // [PrivateApi] RawPointerEventArgs + MouseDevice (ctors ref-internal, lib-public
-                // on both 11.x and 12.x, same signatures): constructor and name mapping resolve
-                // here at probe time, so drift in a future line clears the capability flag
-                // instead of throwing on first dispatch.
+                // [PrivateApi] RawPointerEventArgs + MouseDevice (ctors ref-internal, lib-public on
+                // both 11.x and 12.x): resolved here at probe time, so drift in a future line clears the capability flag instead of throwing on first dispatch.
                 var eventPlan = ConstructorPlan.Resolve(typeof(RawPointerEventArgs),
                     typeof(MouseDevice), typeof(ulong), typeof(IInputRoot),
                     typeof(RawPointerEventType), typeof(Point), typeof(RawInputModifiers));
                 var devicePlan = ConstructorPlan.Resolve(typeof(MouseDevice));
                 var eventTypes = MapKinds<RawPointerKind>(typeof(RawPointerEventType));
 
-                // Platform impls own one MouseDevice per window (HeadlessWindowImpl, X11Window,
-                // ...); mirror that per input root so device-local click-count/capture state
-                // cannot leak across windows. Never dispose these devices - a disposed
-                // MouseDevice silently swallows every subsequent ProcessRawEvent.
+                // Platform impls own one MouseDevice per window; mirror that per input root so
+                // device-local click-count/capture state cannot leak. Never dispose these devices - a disposed MouseDevice silently swallows every subsequent ProcessRawEvent.
                 var devices = new ConditionalWeakTable<IInputRoot, object>();
                 return (root, kind, position, modifiers, timestamp) =>
                 {
@@ -92,9 +86,8 @@ internal static class InputCompat
         => CompatMember<Func<IInputRoot, RawKeyKind, Key, RawInputModifiers, PhysicalKey, string?, ulong, RawInputEventArgs>>
             .Probe("rawKeyEvent", () =>
             {
-                // [PrivateApi] RawKeyEventArgs ctor drift: 11.x has three overloads (widest puts
-                // KeyDeviceType before keySymbol), 12.x collapses to one with a trailing optional
-                // KeyDeviceType - absorbed by the by-type slot mapping, validated at probe time.
+                // [PrivateApi] RawKeyEventArgs ctor drift: 11.x has three overloads, 12.x collapses
+                // to one with a trailing optional KeyDeviceType - absorbed by the by-type slot mapping, validated at probe time.
                 var eventPlan = ConstructorPlan.Resolve(typeof(RawKeyEventArgs),
                     typeof(IKeyboardDevice), typeof(ulong), typeof(IInputRoot),
                     typeof(RawKeyEventType), typeof(Key), typeof(RawInputModifiers),

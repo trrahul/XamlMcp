@@ -28,18 +28,8 @@ public sealed class PseudoClassService(NodeRegistry nodes)
 
         var name = request.Name[0] == ':' ? request.Name : $":{request.Name}";
 
-        // Classes implements IPseudoClasses over the same underlying list as the style-class
-        // entries (M3-verified fact). Deliberately NOT PseudoClassesExtensions.Set(classes, name,
-        // on) - that extension method's holder class is spelled "PseudolassesExtensions" (typo,
-        // missing 'C') on the 11.x line but "PseudoClassesExtensions" (fixed) on 12.x
-        // (_reference/Avalonia{-11,}/src/Avalonia.Base/Controls/PseudoClassesExtensions.cs). A
-        // call written as extension-method syntax embeds a reference to whichever name the
-        // compile-time (11.3.18) assembly resolved, which throws TypeLoadException the first time
-        // it JITs against the 12.x runtime lib - same class of hazard as the BindingBase relocation
-        // in ValueCodec.EncodeBinding, corrects the task brief's "no version fork comment needed"
-        // call. IPseudoClasses.Add/Remove themselves are unchanged across lines (verified,
-        // identical file content both lines), so this reimplements Set's one-line body against the
-        // interface directly instead.
+        // Not PseudoClassesExtensions.Set: its holder class is "PseudolassesExtensions" (typo) on 11.x
+        // but "PseudoClassesExtensions" on 12.x, so a compile-time-bound call would throw on the other line.
         var pseudoClasses = (IPseudoClasses)element.Classes;
         if (request.On)
         {

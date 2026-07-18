@@ -46,14 +46,8 @@ public sealed class AgentClient : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(instance);
 
-        // CurrentUserOnly (design §9: "CurrentUserOnly is still always set, as best-effort
-        // hardening") is not optional here even though the server side already sets it: this
-        // client sends the discovery token as the very first frame on the wire (the authenticate
-        // call below), before it has any other way to know it dialed the real agent. Without
-        // CurrentUserOnly, a same-named pipe pre-created by a different, non-owning user (a
-        // squat race between the agent's `CreateNamedPipe` and this connect) would receive that
-        // token; CurrentUserOnly makes the OS verify same-user ownership as part of the connect
-        // itself, before any bytes - including the token - go out.
+        // CurrentUserOnly guards against a squatted same-named pipe from another user: it forces
+        // same-user ownership checks before the discovery token, sent as the first frame, goes out.
         var pipe = new NamedPipeClientStream(
             ".", instance.PipeName, PipeDirection.InOut,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
@@ -90,18 +84,14 @@ public sealed class AgentClient : IAsyncDisposable
                 }
                 catch (JsonException)
                 {
-                    // Never let the raw JsonException (or its message, which may echo wire
-                    // content) escape - the SDK suppresses non-McpException messages anyway, so
-                    // surface a sanitized, actionable one instead.
+                    // JsonException's message may echo wire content, so never let it escape raw;
+                    // surface a sanitized message instead.
                     throw new McpException("Agent handshake returned a malformed result.");
                 }
 
                 if (parsed is null || parsed.Capabilities is null)
                 {
-                    // A null result is already McpException-worthy on its own account; a
-                    // non-null result with a null Capabilities is the same "malformed handshake"
-                    // shape from the caller's point of view, so both share one message and one
-                    // throw site instead of two subtly different ones.
+                    // Null result and null Capabilities are both "malformed handshake" from the caller's view.
                     throw new McpException("Agent handshake returned a malformed result.");
                 }
 
@@ -144,9 +134,8 @@ public sealed class AgentClient : IAsyncDisposable
             throw new AgentDisconnectedException("The agent connection is no longer usable.");
         }
 
-        // Acquired with the caller's own token: if cancellation fires while still queued behind
-        // another in-flight call, WaitAsync throws before this method ever touches the stream,
-        // so the client stays alive for the next caller.
+        // Acquired with the caller's own token: if cancellation fires while still queued, WaitAsync
+        // throws before touching the stream, so the client stays alive for the next caller.
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -170,9 +159,8 @@ public sealed class AgentClient : IAsyncDisposable
         string method, object? parameters, CancellationToken deadlineToken, CancellationToken callerToken)
     {
         var id = Interlocked.Increment(ref _nextId);
-        // Set immediately before the first WriteFrameAsync: once true, request bytes may already
-        // be on the wire (or the response only partly read), so the stream can no longer be
-        // trusted for a later call even if THIS call's own cancellation is the caller's own.
+        // True once request bytes may be on the wire; from then on the stream can't be trusted
+        // for a later call, even if this call's cancellation came from the caller itself.
         var ioStarted = false;
         try
         {
@@ -189,18 +177,15 @@ public sealed class AgentClient : IAsyncDisposable
         }
         catch (OperationCanceledException) when (!callerToken.IsCancellationRequested)
         {
-            // The linked token fired but the caller did not cancel - that is the internal
-            // deadline. I/O may be mid-flight and unsynchronized, so the client cannot be
-            // trusted for any later call.
+            // The linked token fired, not the caller's: this is the internal deadline. I/O may be
+            // mid-flight and unsynchronized, so the client can't be trusted for a later call.
             _isDead = true;
             throw new AgentTimeoutException($"Agent call '{method}' timed out.");
         }
         catch (OperationCanceledException) when (ioStarted)
         {
-            // The caller cancelled its own token, but only after I/O had already started -
-            // the stream is left unsynchronized for the next call, so mark the client dead.
-            // The exception type stays OperationCanceledException: callers must still see their
-            // own cancellation, only the client's liveness state changes.
+            // Caller cancelled after I/O had already started, leaving the stream unsynchronized,
+            // so mark the client dead; rethrow unchanged so the caller still sees its own cancellation.
             _isDead = true;
             throw;
         }
@@ -212,9 +197,8 @@ public sealed class AgentClient : IAsyncDisposable
         }
         catch (ObjectDisposedException ex)
         {
-            // DisposeAsync raced this call and tore down the pipe mid read/write. Same fatal/dead
-            // path as a physical transport failure - mirrors JsonRpcConnection.RunAsync, which
-            // catches this exact exception for the same reason on the server side.
+            // DisposeAsync raced this call and tore down the pipe mid read/write; treated as a
+            // fatal transport failure, same as JsonRpcConnection.RunAsync does server-side.
             throw Fatal("The agent connection failed.", ex);
         }
         catch (JsonException ex)
@@ -280,12 +264,8 @@ public sealed class AgentClient : IAsyncDisposable
     {
         _isDead = true;
 
-        // _gate is deliberately NOT disposed here. A SemaphoreSlim holds no unmanaged resources
-        // unless something has read its AvailableWaitHandle (this class never does), so skipping
-        // Dispose costs nothing. Disposing it would race an in-flight CallAsync: its
-        // `finally { _gate.Release(); }` would throw ObjectDisposedException, masking the call's
-        // real outcome (the AgentDisconnectedException this very dispose race is supposed to
-        // produce via ExecuteAsync's ObjectDisposedException/IOException handling below).
+        // _gate is deliberately not disposed: disposing it would race an in-flight CallAsync's
+        // `finally { _gate.Release(); }`, throwing ObjectDisposedException and masking the real outcome.
         await _pipe.DisposeAsync().ConfigureAwait(false);
     }
 

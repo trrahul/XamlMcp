@@ -139,13 +139,7 @@ public sealed class AgentSession : IAsyncDisposable
             _gate.Release();
         }
 
-        // _gate is deliberately NOT disposed - same reasoning as AgentClient.DisposeAsync's
-        // comment: a SemaphoreSlim holds no unmanaged resources unless something reads its
-        // AvailableWaitHandle (this class never does), so skipping Dispose costs nothing. The
-        // bug this fixes: disposing the gate here could still race an AttachAsync/
-        // DetachIfCurrentAsync that was already queued behind it before this method ran - it
-        // would acquire the (about-to-be-disposed) gate, do its work, and then its own
-        // `finally { _gate.Release(); }` would throw ObjectDisposedException instead of the
-        // clean "The server is shutting down." the _disposed check above now guarantees.
+        // _gate is deliberately not disposed: a queued Attach/DetachIfCurrent could still acquire
+        // it after disposal, throwing ObjectDisposedException instead of the clean shutdown error.
     }
 }

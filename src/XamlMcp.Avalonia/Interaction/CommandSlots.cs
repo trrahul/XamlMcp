@@ -11,10 +11,8 @@ public static class CommandSlots
     public static IReadOnlyList<(AvaloniaProperty Command, AvaloniaProperty? Parameter)> Discover(
         AvaloniaObject node)
     {
-        // AvaloniaPropertyRegistry.Instance.GetRegistered(AvaloniaObject) and
-        // .GetRegisteredAttached(Type) each walk the full base-type chain internally and cache
-        // their result (verified fact, both 11.x/12.x) - call each exactly once, matching
-        // PropertyService.CollectProperties' convention.
+        // GetRegistered/GetRegisteredAttached each already walk the full base-type chain and cache
+        // their result - call each exactly once, matching PropertyService.CollectProperties' convention.
         var registered = AvaloniaPropertyRegistry.Instance.GetRegistered(node);
         var attached = AvaloniaPropertyRegistry.Instance.GetRegisteredAttached(node.GetType());
 
@@ -53,7 +51,7 @@ public static class CommandSlots
         var parameter = slot.Parameter is { } parameterProperty ? node.GetValue(parameterProperty) : null;
 
         // App-owned code: a throwing CanExecute must not abort props enumeration - report the
-        // slot as not currently executable (the M2 SafeValueText principle applied to commands).
+        // slot as not currently executable.
         bool canExecute;
         try
         {

@@ -41,18 +41,14 @@ public sealed class UiDispatcher
             if (cancellationToken.IsCancellationRequested)
             {
                 // The caller (not the timeout) cancelled mid-wait. Abort and observe the queued
-                // operation before throwing - otherwise it can run later with nobody waiting on
-                // it, mutating state unseen and turning any fault into an unobserved exception.
+                // operation before throwing, or it can run later unseen, mutating state with an unobserved exception.
                 releaseDeferred = !dispatched.Abort();
                 ObserveAndRelease(task, releaseDeferred);
                 throw new OperationCanceledException(cancellationToken);
             }
 
-            // Abort() returning true means the operation never left the dispatcher queue
-            // (its task transitions to Canceled); false means it already started running - in
-            // which case the gate is NOT released here: the abandoned operation is still doing
-            // UI work (§4 one-in-flight would break, and §8.5 digests would interleave), so
-            // the gate follows it to completion instead.
+            // Abort() true means the operation never left the queue; false means it already started
+            // running, so the gate is not released here - it follows the abandoned operation to completion instead of letting the next request interleave with its UI work.
             var aborted = dispatched.Abort();
             releaseDeferred = !aborted;
             ObserveAndRelease(task, releaseDeferred);
@@ -85,9 +81,8 @@ public sealed class UiDispatcher
         var releaseDeferred = false;
         try
         {
-            // Explicit type argument selects InvokeAsync<TResult>(Func<TResult>) with
-            // TResult = Task<T>: the returned DispatcherOperation is abortable while queued,
-            // which the Func<Task> overloads (plain Task, no Abort) are not.
+            // Explicit type argument selects InvokeAsync<TResult>(Func<TResult>) with TResult =
+            // Task<T> - the returned DispatcherOperation is abortable while queued; the Func<Task> overloads are not.
             var dispatched = Dispatcher.UIThread.InvokeAsync<Task<T>>(() => operation());
             var task = dispatched.GetTask().Unwrap();
 
@@ -107,9 +102,8 @@ public sealed class UiDispatcher
                 throw new OperationCanceledException(cancellationToken);
             }
 
-            // Started-but-unfinished (typically mid-settle §8.5): the gate follows the abandoned
-            // operation to completion - releasing it here would let the next RPC interleave
-            // with the zombie's remaining UI work and corrupt both observations.
+            // Started-but-unfinished: the gate follows the abandoned operation to completion -
+            // releasing it here would let the next RPC interleave with the zombie's remaining UI work.
             var aborted = dispatched.Abort();
             releaseDeferred = !aborted;
             ObserveAndRelease(task, releaseDeferred);

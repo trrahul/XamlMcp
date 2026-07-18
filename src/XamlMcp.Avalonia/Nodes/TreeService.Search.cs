@@ -25,8 +25,8 @@ public sealed partial class TreeService
                 InspectorErrorCode.InvalidQuery, "MaxResults and Offset must not be negative.");
         }
 
-        // Framework-extension predicates (amendment A1): a framework without the concept
-        // reports the capability flag false and rejects the predicate with a typed error.
+        // Framework-extension predicates: a framework without the concept reports the capability
+        // flag false and rejects the predicate with a typed error.
         if (request.StyleClass is not null && !_searchCapabilities.StyleClass)
         {
             throw new InspectorRpcException(InspectorErrorCode.UnsupportedCapability,
@@ -50,8 +50,7 @@ public sealed partial class TreeService
         };
 
         // A leading ':' distinguishes pseudo-classes from style classes within the same
-        // StyledElement.Classes collection (PseudoClasses is that same collection, cast to a
-        // narrower view) - see StyledElement.PseudoClasses in Avalonia-11/12.x alike.
+        // StyledElement.Classes collection (PseudoClasses is that same collection, cast to a narrower view).
         var pseudoClass = request.PseudoClass is null
             ? null
             : request.PseudoClass.StartsWith(':') ? request.PseudoClass : ":" + request.PseudoClass;
