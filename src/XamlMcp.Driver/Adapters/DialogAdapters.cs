@@ -10,8 +10,9 @@ public static class DialogAdapters
     private const int StructureCap = 40;
 
     // spike F4: the item-dialog edit carries aid='1001', the classic-template edit carries
-    // aid='1148' — no other aid is a valid file-name edit.
-    private static readonly string[] FileNameEditAutomationIds = ["1001", "1148"];
+    // aid='1148'; the folder-picker edit carries aid='1152' (verified live on the Win11
+    // IFileDialog folder mode, M11 T8) — no other aid is a valid file-name edit.
+    private static readonly string[] FileNameEditAutomationIds = ["1001", "1148", "1152"];
 
     /// Classifies the dialog and produces a bounded structure description — never control values.
     public static DialogDescription Describe(IUiaNode dialog)
