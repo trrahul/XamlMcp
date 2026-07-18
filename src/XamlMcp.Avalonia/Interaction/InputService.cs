@@ -1,0 +1,283 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using XamlMcp.Avalonia.Compat;
+using XamlMcp.Avalonia.Nodes;
+using XamlMcp.Protocol;
+using XamlMcp.Protocol.JsonRpc;
+
+namespace XamlMcp.Avalonia.Interaction;
+
+/// <summary>
+/// Implements the input RPC (design §8.3): mechanism A routed-event injection as the primary
+/// path — hit-test the point, construct public event args, <c>RaiseEvent</c> on the hit element.
+/// Mechanism B (raw injection via the M2 shim, behind the <c>input-raw</c> capability flag) is
+/// selected with <c>mechanism: "raw"</c>.
+/// </summary>
+public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, AvaloniaCompat compat)
+{
+    /// <summary>Executes one synthesized input per <paramref name="request"/> and reports which
+    /// mechanism ran and which element the input was attributed to (design §8.3).</summary>
+    public InputResult Input(InputRequest request)
+        => request.Mechanism switch
+        {
+            "routed" => RoutedInput(request),
+            "raw" => RawInput(request),
+            _ => throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
+                $"Unknown input mechanism '{request.Mechanism}'; expected 'routed' or 'raw'."),
+        };
+
+    private InputResult RawInput(InputRequest request)
+    {
+        if (!compat.Capabilities.RawInput)
+        {
+            throw new InspectorRpcException(InspectorErrorCode.UnsupportedCapability,
+                "input-raw is unavailable: the compat shim could not resolve raw input on this Avalonia line.");
+        }
+
+        throw new InspectorRpcException(InspectorErrorCode.UnsupportedCapability,
+            "input-raw dispatch is not implemented yet (M6 Task 4).");
+    }
+
+    private InputResult RoutedInput(InputRequest request)
+    {
+        var modifiers = ParseModifiers(request.Modifiers);
+        switch (request.Kind)
+        {
+            case "click":
+            {
+                var (root, point, target) = ResolvePointerTarget(request);
+                var hit = HitTest(root, point);
+                var button = ParseButton(request.Button);
+                using var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, isPrimary: true);
+                // Tier U (11.x fork): PointerPressed/Released/WheelEventArgs constructors are
+                // [Unstable] on the 11.x line ("might be removed in 12.0") and stabilized
+                // (attribute removed) on the 12.x line - both lines bake the RoutedEvent into
+                // the base ctor, so construct-and-RaiseEvent is the whole mechanism.
+#pragma warning disable CS0618
+                var press = new PointerPressedEventArgs(hit, pointer, (Visual)root, point,
+                    (ulong)Environment.TickCount64,
+                    new PointerPointProperties(ToPressedModifier(button) | ToRawModifiers(modifiers), ToPressedKind(button)),
+                    modifiers, request.ClickCount);
+                hit.RaiseEvent(press);
+                var release = new PointerReleasedEventArgs(hit, pointer, (Visual)root, point,
+                    (ulong)Environment.TickCount64,
+                    new PointerPointProperties(ToRawModifiers(modifiers), ToReleasedKind(button)),
+                    modifiers, button);
+                hit.RaiseEvent(release);
+#pragma warning restore CS0618
+                return Describe("routed", request.Kind, target ?? hit);
+            }
+            case "move":
+            {
+                var (root, point, target) = ResolvePointerTarget(request);
+                var hit = HitTest(root, point);
+                using var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, isPrimary: true);
+                // Tier U (11.x fork): see the click case - the move variant is the base
+                // PointerEventArgs, whose public ctor takes the RoutedEvent explicitly.
+#pragma warning disable CS0618
+                var move = new PointerEventArgs(InputElement.PointerMovedEvent, hit, pointer,
+                    (Visual)root, point, (ulong)Environment.TickCount64,
+                    new PointerPointProperties(ToRawModifiers(modifiers), PointerUpdateKind.Other),
+                    modifiers);
+                hit.RaiseEvent(move);
+#pragma warning restore CS0618
+                return Describe("routed", request.Kind, target ?? hit);
+            }
+            case "wheel":
+            {
+                var (root, point, target) = ResolvePointerTarget(request);
+                var hit = HitTest(root, point);
+                using var pointer = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, isPrimary: true);
+                // Tier U (11.x fork): see the click case.
+#pragma warning disable CS0618
+                var wheel = new PointerWheelEventArgs(hit, pointer, (Visual)root, point,
+                    (ulong)Environment.TickCount64,
+                    new PointerPointProperties(ToRawModifiers(modifiers), PointerUpdateKind.Other),
+                    modifiers, new Vector(request.DeltaX, request.DeltaY));
+                hit.RaiseEvent(wheel);
+#pragma warning restore CS0618
+                return Describe("routed", request.Kind, target ?? hit);
+            }
+            case "key":
+            {
+                var receiver = ResolveDirectTarget(request);
+                var key = ParseKey(request.Key);
+                if (request.Direction is not ("down" or "up" or "press"))
+                {
+                    throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
+                        $"Unknown key direction '{request.Direction}'; expected 'down', 'up' or 'press'.");
+                }
+
+                if (request.Direction is "down" or "press")
+                {
+                    receiver.RaiseEvent(new KeyEventArgs
+                        { RoutedEvent = InputElement.KeyDownEvent, Key = key, KeyModifiers = modifiers });
+                }
+
+                if (request.Direction is "up" or "press")
+                {
+                    receiver.RaiseEvent(new KeyEventArgs
+                        { RoutedEvent = InputElement.KeyUpEvent, Key = key, KeyModifiers = modifiers });
+                }
+
+                return Describe("routed", request.Kind, receiver);
+            }
+            case "type":
+            {
+                var receiver = ResolveDirectTarget(request);
+                receiver.RaiseEvent(new TextInputEventArgs
+                    { RoutedEvent = InputElement.TextInputEvent, Text = request.Text ?? "" });
+                return Describe("routed", request.Kind, receiver);
+            }
+            default:
+                throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
+                    $"Unknown input kind '{request.Kind}'; expected click, move, wheel, key or type.");
+        }
+    }
+
+    /// <summary>Pointer kinds aim at a point in root coordinates: the node's center when a ref is
+    /// given, else the explicit x/y on the primary root.</summary>
+    private (TopLevel Root, Point Point, Interactive? Target) ResolvePointerTarget(InputRequest request)
+    {
+        if (request.Ref is { } nodeRef)
+        {
+            var target = ResolveInteractive(nodeRef);
+            var root = TopLevel.GetTopLevel(target)
+                ?? throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
+                    "The target node is not attached to a TopLevel.");
+            var center = new Point(target.Bounds.Width / 2, target.Bounds.Height / 2);
+            var point = target.TranslatePoint(center, root)
+                ?? throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
+                    "The target node's coordinates cannot be translated to its TopLevel.");
+            return (root, point, target);
+        }
+
+        var primary = roots.GetRoots().FirstOrDefault()
+            ?? throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
+                "No roots available for position-based input.");
+        if (request.X is not { } x || request.Y is not { } y)
+        {
+            throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
+                "Position-based input requires both x and y (root coordinates).");
+        }
+
+        return (primary, new Point(x, y), null);
+    }
+
+    /// <summary>Key/type raise directly on the resolved node, or on the primary root when no ref
+    /// is given (design §8.3 - no hit-testing for non-pointer input).</summary>
+    private Interactive ResolveDirectTarget(InputRequest request)
+    {
+        if (request.Ref is { } nodeRef)
+        {
+            return ResolveInteractive(nodeRef);
+        }
+
+        return roots.GetRoots().FirstOrDefault()
+            ?? throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
+                "No roots available for input.");
+    }
+
+    private Interactive ResolveInteractive(NodeRef nodeRef)
+        => nodes.Resolve(nodeRef) as Interactive
+            ?? throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
+                "The target node is not an interactive element.");
+
+    private static Interactive HitTest(TopLevel root, Point point)
+        => root.InputHitTest(point) as Interactive
+            ?? throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
+                $"Nothing hit-testable at ({point.X}, {point.Y}).");
+
+    /// <summary>Attribution: the ref'd node when one was given (that is what the caller asked to
+    /// interact with; events raise on the innermost hit and bubble through it), otherwise the
+    /// innermost hit element - the truthful answer to "what sits at this position".</summary>
+    private static InputResult Describe(string mechanism, string kind, Interactive element)
+        => new(mechanism, kind, element.GetType().Name, (element as StyledElement)?.Name);
+
+    private static MouseButton ParseButton(string button)
+        => button switch
+        {
+            "left" => MouseButton.Left,
+            "right" => MouseButton.Right,
+            "middle" => MouseButton.Middle,
+            _ => throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
+                $"Unknown button '{button}'; expected left, right or middle."),
+        };
+
+    private static Key ParseKey(string? key)
+        => Enum.TryParse<Key>(key, ignoreCase: true, out var parsed)
+            ? parsed
+            : throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
+                $"Unknown key '{key}' (expected an Avalonia Key name, e.g. 'Enter').");
+
+    private static KeyModifiers ParseModifiers(string modifiers)
+    {
+        var result = KeyModifiers.None;
+        foreach (var token in modifiers.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            result |= token.ToLowerInvariant() switch
+            {
+                "control" or "ctrl" => KeyModifiers.Control,
+                "shift" => KeyModifiers.Shift,
+                "alt" => KeyModifiers.Alt,
+                "meta" => KeyModifiers.Meta,
+                _ => throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
+                    $"Unknown modifier '{token}'; expected control, shift, alt or meta."),
+            };
+        }
+
+        return result;
+    }
+
+    private static RawInputModifiers ToRawModifiers(KeyModifiers modifiers)
+    {
+        var result = RawInputModifiers.None;
+        if (modifiers.HasFlag(KeyModifiers.Alt))
+        {
+            result |= RawInputModifiers.Alt;
+        }
+
+        if (modifiers.HasFlag(KeyModifiers.Control))
+        {
+            result |= RawInputModifiers.Control;
+        }
+
+        if (modifiers.HasFlag(KeyModifiers.Shift))
+        {
+            result |= RawInputModifiers.Shift;
+        }
+
+        if (modifiers.HasFlag(KeyModifiers.Meta))
+        {
+            result |= RawInputModifiers.Meta;
+        }
+
+        return result;
+    }
+
+    private static RawInputModifiers ToPressedModifier(MouseButton button)
+        => button switch
+        {
+            MouseButton.Left => RawInputModifiers.LeftMouseButton,
+            MouseButton.Right => RawInputModifiers.RightMouseButton,
+            _ => RawInputModifiers.MiddleMouseButton,
+        };
+
+    private static PointerUpdateKind ToPressedKind(MouseButton button)
+        => button switch
+        {
+            MouseButton.Left => PointerUpdateKind.LeftButtonPressed,
+            MouseButton.Right => PointerUpdateKind.RightButtonPressed,
+            _ => PointerUpdateKind.MiddleButtonPressed,
+        };
+
+    private static PointerUpdateKind ToReleasedKind(MouseButton button)
+        => button switch
+        {
+            MouseButton.Left => PointerUpdateKind.LeftButtonReleased,
+            MouseButton.Right => PointerUpdateKind.RightButtonReleased,
+            _ => PointerUpdateKind.MiddleButtonReleased,
+        };
+}

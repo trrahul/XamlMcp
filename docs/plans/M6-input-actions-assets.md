@@ -305,7 +305,9 @@ internal sealed class DelegateCommand(Action<object?> execute) : System.Windows.
   root = `GetRoots()[0]`), key/type target the root itself.
 - Pointer kinds hit-test with `InputHitTest(point)` and `RaiseEvent` on the hit element
   (`InvalidQuery` when nothing hit-testable); key/type raise directly on the resolved
-  target. Result reports the actual receiving element's type short name + `Name`.
+  target. Attribution (amended during Task 3): the result reports the **ref'd node** when
+  a ref was given (hit-testing lands on template internals like `AccessText` — events
+  bubble through the ref'd node either way), else the innermost hit element.
 - `click` = one press (`ClickCount` baked in) + one release with real
   `(ulong)Environment.TickCount64` timestamps and a fresh disposed `Pointer` per call.
 - `Modifiers` parses case-insensitively into `KeyModifiers`; unknown token →

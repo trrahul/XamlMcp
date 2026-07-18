@@ -1,0 +1,189 @@
+using Avalonia.Controls;
+using XamlMcp.Avalonia.Compat;
+using XamlMcp.Avalonia.Interaction;
+using XamlMcp.Avalonia.Nodes;
+using XamlMcp.Protocol;
+using XamlMcp.Protocol.JsonRpc;
+using XamlMcp.Tests.Compat;
+using XamlMcp.Tests.Nodes;
+using Xunit;
+
+namespace XamlMcp.Tests.Interaction;
+
+public class InputServiceTests
+{
+    private static (InputService Service, NodeRegistry Registry) CreateService(Window window)
+    {
+        var registry = new NodeRegistry();
+        return (new InputService(registry, new ListRootsProvider(window), AvaloniaCompat.Create()),
+            registry);
+    }
+
+    private static NodeRef Snapshot(NodeRegistry registry, global::Avalonia.AvaloniaObject node)
+    {
+        var snapshotId = registry.BeginSnapshot();
+        var nodeId = registry.Record(node);
+        return new NodeRef(snapshotId, nodeId);
+    }
+
+    /// <summary>Pointer events hit-test the rendered scene; tick the headless render timer the
+    /// same way <c>InputCompatTests</c> does (a live app's render loop ticks continuously).</summary>
+    private static void RenderTick()
+    {
+        global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        global::Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+    }
+
+    [Fact]
+    public async Task Calling_Input_Click_On_A_Button_Ref_Should_Raise_Click()
+    {
+        var (clicks, result) = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button { Width = 120, Height = 32, Content = "go" };
+            var seen = 0;
+            button.Click += (_, _) => seen++;
+            var window = new Window { Width = 200, Height = 100, Content = button };
+            window.Show();
+            RenderTick();
+
+            var (service, registry) = CreateService(window);
+            var response = service.Input(new InputRequest
+            {
+                Ref = Snapshot(registry, button),
+                Kind = "click",
+            });
+
+            window.Close();
+            return (seen, response);
+        });
+
+        Assert.Equal(1, clicks);
+        Assert.Equal("routed", result.Mechanism);
+        Assert.Equal("Button", result.TargetType);
+    }
+
+    [Fact]
+    public async Task Calling_Input_Type_On_A_TextBox_Should_Insert_Text()
+    {
+        var text = await HeadlessFixture.Dispatch(() =>
+        {
+            var textBox = new TextBox { Width = 160 };
+            var window = new Window { Width = 200, Height = 100, Content = textBox };
+            window.Show();
+            RenderTick();
+            textBox.Focus();
+
+            var (service, registry) = CreateService(window);
+            service.Input(new InputRequest
+            {
+                Ref = Snapshot(registry, textBox),
+                Kind = "type",
+                Text = "hello",
+            });
+
+            var typed = textBox.Text;
+            window.Close();
+            return typed;
+        });
+
+        Assert.Equal("hello", text);
+    }
+
+    [Fact]
+    public async Task Calling_Input_Click_By_Position_Should_Hit_Test_The_Root()
+    {
+        var (clicks, result) = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button { Content = "go" }; // fills the window content area
+            var seen = 0;
+            button.Click += (_, _) => seen++;
+            var window = new Window { Width = 200, Height = 100, Content = button };
+            window.Show();
+            RenderTick();
+
+            var (service, _) = CreateService(window);
+            var response = service.Input(new InputRequest { Kind = "click", X = 100, Y = 50 });
+
+            window.Close();
+            return (seen, response);
+        });
+
+        Assert.Equal(1, clicks);
+        // Position-based attribution reports the innermost hit element - for a templated Button
+        // that is a template child (AccessText on the current lines), whose exact type is
+        // template detail; only assert something was attributed.
+        Assert.NotNull(result.TargetType);
+    }
+
+    [Fact]
+    public async Task Calling_Input_Key_Press_Should_Raise_KeyDown_And_KeyUp()
+    {
+        var (downs, ups) = await HeadlessFixture.Dispatch(() =>
+        {
+            var textBox = new TextBox { Width = 160 };
+            var seenDowns = new List<global::Avalonia.Input.Key>();
+            var seenUps = new List<global::Avalonia.Input.Key>();
+            textBox.KeyDown += (_, e) => seenDowns.Add(e.Key);
+            textBox.KeyUp += (_, e) => seenUps.Add(e.Key);
+            var window = new Window { Width = 200, Height = 100, Content = textBox };
+            window.Show();
+            RenderTick();
+
+            var (service, registry) = CreateService(window);
+            service.Input(new InputRequest
+            {
+                Ref = Snapshot(registry, textBox),
+                Kind = "key",
+                Key = "A",
+                Direction = "press",
+            });
+
+            window.Close();
+            return (seenDowns, seenUps);
+        });
+
+        Assert.Equal([global::Avalonia.Input.Key.A], downs);
+        Assert.Equal([global::Avalonia.Input.Key.A], ups);
+    }
+
+    [Fact]
+    public async Task Calling_Input_With_An_Unknown_Kind_Should_Report_Invalid_Query()
+    {
+        var exception = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window { Width = 200, Height = 100 };
+            window.Show();
+
+            var (service, _) = CreateService(window);
+            var thrown = Record.Exception(
+                () => service.Input(new InputRequest { Kind = "hover", X = 10, Y = 10 }));
+
+            window.Close();
+            return thrown;
+        });
+
+        var rpcException = Assert.IsType<InspectorRpcException>(exception);
+        Assert.Equal(InspectorErrorCode.InvalidQuery, rpcException.Code);
+    }
+
+    [Fact]
+    public async Task Calling_Input_By_Position_Without_Coordinates_Should_Report_Invalid_Query()
+    {
+        var exception = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window { Width = 200, Height = 100 };
+            window.Show();
+
+            var (service, _) = CreateService(window);
+            var thrown = Record.Exception(
+                () => service.Input(new InputRequest { Kind = "click" }));
+
+            window.Close();
+            return thrown;
+        });
+
+        var rpcException = Assert.IsType<InspectorRpcException>(exception);
+        Assert.Equal(InspectorErrorCode.InvalidQuery, rpcException.Code);
+    }
+}

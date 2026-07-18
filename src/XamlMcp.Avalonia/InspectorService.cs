@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using XamlMcp.Avalonia.Compat;
 using XamlMcp.Avalonia.Dispatch;
+using XamlMcp.Avalonia.Interaction;
 using XamlMcp.Avalonia.Nodes;
 using XamlMcp.Avalonia.Values;
 using XamlMcp.Protocol;
@@ -13,9 +14,9 @@ namespace XamlMcp.Avalonia;
 /// Maps wire methods onto the agent services. Wire names: <c>authenticate</c> (handled by the
 /// host), <c>getCapabilities</c>, <c>getTree</c>, <c>search</c>, <c>getAncestors</c>,
 /// <c>getProps</c>, <c>setProp</c>, <c>getStyles</c>, <c>getResources</c>, <c>screenshot</c>,
-/// <c>pseudoClass</c> — the design §7 RPC column, camelCased. UI-touching methods run through the
-/// serialized <see cref="UiDispatcher"/> (§4). <c>setProp</c>/<c>pseudoClass</c> additionally
-/// mutate the target.
+/// <c>pseudoClass</c>, <c>input</c> — the design §7 RPC column, camelCased. UI-touching methods
+/// run through the serialized <see cref="UiDispatcher"/> (§4). <c>setProp</c>/<c>pseudoClass</c>/
+/// <c>input</c> additionally mutate the target.
 /// </summary>
 public sealed class InspectorService
 {
@@ -26,6 +27,7 @@ public sealed class InspectorService
     private readonly ResourceService _resources;
     private readonly ScreenshotService _screenshots;
     private readonly PseudoClassService _pseudoClasses;
+    private readonly InputService _input;
     private readonly UiDispatcher _dispatcher;
 
     /// <summary>
@@ -47,6 +49,7 @@ public sealed class InspectorService
         _resources = new ResourceService(nodes);
         _screenshots = new ScreenshotService(nodes, roots);
         _pseudoClasses = new PseudoClassService(nodes);
+        _input = new InputService(nodes, roots, _compat);
     }
 
     /// <summary>Agent self-description for authenticate/getCapabilities (design §5.3).</summary>
@@ -73,6 +76,7 @@ public sealed class InspectorService
                 ["props"] = true,
                 ["set-prop"] = true,
                 ["styles"] = compatCapabilities.StyleDiagnostics,
+                ["input"] = true,
                 ["input-raw"] = compatCapabilities.RawInput,
                 ["resources"] = true,
                 ["screenshot"] = true,
@@ -103,6 +107,8 @@ public sealed class InspectorService
                 () => _screenshots.Capture(Params<ScreenshotRequest>(request)), cancellationToken),
             "pseudoClass" => RunOnUiThread<object?>(
                 () => _pseudoClasses.Set(Params<PseudoClassRequest>(request)), cancellationToken),
+            "input" => RunOnUiThread<object?>(
+                () => _input.Input(Params<InputRequest>(request)), cancellationToken),
             _ => throw new InspectorRpcException(
                 InspectorErrorCode.MethodNotFound, $"Unknown method '{request.Method}'."),
         };
