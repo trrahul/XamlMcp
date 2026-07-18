@@ -601,17 +601,18 @@ Run both legs; commit `test(server): live MCP stdio e2e through the real server 
 
 ### Task 6: Gates + closeout `[inline]`
 
-- [ ] Both legs green; `dotnet build -c Release` clean (TreatWarningsAsErrors).
-- [ ] **verify gate:** live drive of the real surface per the repo verify skill, adapted
+- [x] Both legs green; `dotnet build -c Release` clean (TreatWarningsAsErrors).
+- [x] **verify gate:** live drive of the real surface per the repo verify skill, adapted
   to M8's surface — the MCP server itself: scratchpad MCP client (or `claude mcp add` a
   scratch registration) against a real TestHost; exercise list-apps → attach → tree →
   screenshot (confirm the image block renders) → input/action with digest → open-asset;
   probe: attach to a dead pid, call a tool before attach, kill TestHost mid-session and
-  observe `agent-disconnected` + re-attach.
-- [ ] `dotnet pack src/XamlMcp.Server -c Release` — the dotnet-tool package packs.
-- [ ] Review gates on `git diff m7..HEAD`: `/code-review` (opus adversarial subagent) +
+  observe `agent-disconnected` + re-attach. (17-probe drive PASS — incl. partial-ref
+  invalid-query, stale ref, invalid valueKind, pruning after kill, same-pid reattach.)
+- [x] `dotnet pack src/XamlMcp.Server -c Release` — the dotnet-tool package packs.
+- [x] Review gates on `git diff m7..HEAD`: `/code-review` (opus adversarial subagent) +
   `/codex-review`; triage in this file (fixed, or rejected with reasons).
-- [ ] Closeout commit: roadmap row `done (date)`, plan boxes checked, ledger updated;
+- [x] Closeout commit: roadmap row `done (date)`, plan boxes checked, ledger updated;
   tag `m8`.
 
 ## Plan review triage (codex on d2aeddb, pre-execution)
@@ -654,4 +655,53 @@ folded into the tasks above before any execution:
 
 ## Review triage (m7..HEAD)
 
-(filled at the gate)
+Gates: opus whole-milestone review NOT READY (2 Important, 9 recorded per-task minors all
+triaged DEFER); codex FAIL (2 HIGH / 4 MEDIUM). Consolidated — 6 fixed
+(red tests 48f5582 + fixes d67eb6b, re-review READY), 1 rejected with reason:
+
+**Fixed:**
+1. (opus Important / codex MEDIUM) Connect-timeout `McpException` interpolated
+   `instance.PipeName` — the one reachable credential-class leak. Now pid-only; test
+   asserts neither pipe-name nor token appears in attach-failure errors.
+2. (opus Important) Client `NamedPipeClientStream` lacked `PipeOptions.CurrentUserOnly` —
+   the client is the side that transmits the token; the flag closes the pipe-name squat
+   race (design §9 mandates it everywhere; the server already set it).
+3. (codex MEDIUM) Malformed authenticate result: `JsonException` escaped un-sanitized and
+   null `capabilities` NRE'd later in AgentSession → both now
+   `McpException("Agent handshake returned a malformed result.")` with the stream
+   disposed.
+4. (codex MEDIUM) `ScreenshotResult.Data` / `OpenAssetResult.ContentType|Data` null →
+   NRE (SDK-suppressed) instead of the promised malformed-result error →
+   `DeserializeResult` gained a validity hook; both binary tools validate.
+5. (codex MEDIUM) `AgentSession.DisposeAsync` disposed the gate while operations could
+   still be queued (release-after-dispose) → gate is no longer disposed (same rationale
+   as AgentClient), `_disposed` under the gate, post-dispose attach →
+   `McpException("The server is shutting down.")`.
+6. (codex HIGH, resolved as contract clarification) "Failed attach leaves the session
+   detached" contradicted the code preserving the attachment on an unknown-pid lookup.
+   Resolved contract: lookup failure PRESERVES the attachment (a typo'd pid must not
+   cost the session); failures after the previous client is disposed leave it detached.
+   XML doc updated; both phases pinned by tests.
+
+**Rejected with reason:**
+- (codex HIGH) "Tool calls obtain the client without the session gate — a concurrent
+  attach can let a mutation modify the wrong process." A racing call uses the client
+  that was current when it started; `AttachAsync` disposes that client FIRST, so the
+  call either completes against the app its refs belong to (indistinguishable from the
+  attach arriving a moment later — MCP requests are logically concurrent and unordered)
+  or dies with the typed `agent-disconnected` error. It can never reach the new app
+  with the old app's refs, because refs resolve inside the old app's snapshot registry.
+  The opus reviewer probed the same seam and cleared it; serializing every tool call
+  through the session gate would instead head-of-line-block reads behind attach.
+
+**Per-task review minors deferred to M9** (all triaged DEFER by the final reviewer):
+FakeAgent CurrentUserOnly omission (test-only); hang-test thread leak (test-only);
+pessimistic `ioStarted` (accepted safety bias); `_current` non-volatile read (atomic,
+self-healing); Win32Exception KEEP branch untested (correct by inspection);
+`DeleteIfUnchanged` public (test seam); `mainWindowTitle` key omitted when null
+(WhenWritingNull); `BuildValue` accepts numeric/`unset`/`complex` ValueKind strings
+(agent validates; add `Enum.IsDefined` in M9); `ParseMediaType` NRE on null contentType
+(agent always sets it).
+
+Final state: 347/347 both legs, Release clean, live 17-probe verify drive PASS,
+`XamlMcp.Server` packs as dotnet tool `xamlmcp`.
