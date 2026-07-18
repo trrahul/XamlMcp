@@ -1,0 +1,209 @@
+using System.Diagnostics;
+using System.Text.Json;
+using XamlMcp.Protocol;
+using XamlMcp.Protocol.JsonRpc;
+using XamlMcp.Server;
+using Xunit;
+
+namespace XamlMcp.Tests.Mcp;
+
+public class AgentClientTests
+{
+    private static CapabilitiesDto SampleCapabilities() => new(
+        Product: "XamlMcp.Avalonia",
+        ProductVersion: "0.1.0",
+        ProtocolVersion: ProtocolInfo.ProtocolVersion,
+        FrameworkId: "avalonia",
+        FrameworkVersion: "11.3.18",
+        Tools: new Dictionary<string, bool> { ["tree"] = true });
+
+    [Fact]
+    public async Task Connecting_With_The_Discovery_Token_Should_Yield_Capabilities()
+    {
+        await using var agent = new FakeAgent(SampleCapabilities());
+        agent.Start();
+
+        await using var client = await AgentClient.ConnectAsync(agent.Instance);
+
+        Assert.Equal("XamlMcp.Avalonia", client.Capabilities.Product);
+        Assert.True(client.Capabilities.Tools["tree"]);
+    }
+
+    [Fact]
+    public async Task Connecting_With_A_Wrong_Token_Should_Throw_McpException()
+    {
+        await using var agent = new FakeAgent(SampleCapabilities());
+        agent.Start();
+
+        var tampered = agent.Instance with { Token = agent.Instance.Token + "-wrong" };
+
+        // McpException does not exist in M8 Task 1's dependency set (added by M8 Task 3, which
+        // will translate this at the tool layer) - InvalidOperationException stands in for it.
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => AgentClient.ConnectAsync(tampered));
+        Assert.Contains("Invalid token.", exception.Message);
+    }
+
+    [Fact]
+    public async Task Calling_A_Method_Should_Round_Trip_Params_And_Result()
+    {
+        await using var agent = new FakeAgent(SampleCapabilities());
+        agent.Handle("echo", p => new { Echoed = p });
+        agent.Start();
+
+        await using var client = await AgentClient.ConnectAsync(agent.Instance);
+
+        var result = await client.CallAsync("echo", new { SomeValue = 42 });
+
+        Assert.Equal(42, result.GetProperty("echoed").GetProperty("someValue").GetInt32());
+
+        // Proves the wire actually carried camelCase property names, not just that the round
+        // trip worked (InspectorJson.Options.PropertyNamingPolicy is CamelCase).
+        var lastParams = agent.LastParams("echo");
+        Assert.True(lastParams!.Value.TryGetProperty("someValue", out var value));
+        Assert.Equal(42, value.GetInt32());
+    }
+
+    [Fact]
+    public async Task A_Typed_Agent_Error_Should_Throw_InspectorRpcException_With_Code_And_Message()
+    {
+        await using var agent = new FakeAgent(SampleCapabilities());
+        agent.Handle("stale-snapshot", _ =>
+            throw new InspectorRpcException(InspectorErrorCode.StaleSnapshot, "Snapshot is stale; re-query."));
+        agent.Start();
+
+        await using var client = await AgentClient.ConnectAsync(agent.Instance);
+
+        var exception = await Assert.ThrowsAsync<InspectorRpcException>(
+            () => client.CallAsync("stale-snapshot", null));
+
+        Assert.Equal(InspectorErrorCode.StaleSnapshot, exception.Code);
+        Assert.Equal("Snapshot is stale; re-query.", exception.Message);
+    }
+
+    [Fact]
+    public async Task Concurrent_Calls_Should_Serialize_Not_Interleave()
+    {
+        await using var agent = new FakeAgent(SampleCapabilities());
+        agent.Handle("slow-echo", p =>
+        {
+            Thread.Sleep(150);
+            return new { Echoed = p };
+        });
+        agent.Start();
+
+        await using var client = await AgentClient.ConnectAsync(agent.Instance);
+
+        var first = client.CallAsync("slow-echo", new { N = 1 });
+        var second = client.CallAsync("slow-echo", new { N = 2 });
+
+        var results = await Task.WhenAll(first, second);
+
+        Assert.Equal(1, results[0].GetProperty("echoed").GetProperty("n").GetInt32());
+        Assert.Equal(2, results[1].GetProperty("echoed").GetProperty("n").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_Dead_Pipe_Should_Throw_AgentDisconnectedException_On_The_Next_Call()
+    {
+        await using var agent = new FakeAgent(SampleCapabilities());
+        agent.Handle("ping", _ => new { Ok = true });
+        agent.Start();
+
+        await using var client = await AgentClient.ConnectAsync(agent.Instance);
+        await client.CallAsync("ping", null);
+
+        await agent.DisposeAsync();
+
+        await Assert.ThrowsAsync<AgentDisconnectedException>(() => client.CallAsync("ping", null));
+        Assert.True(client.IsDead);
+    }
+
+    [Fact]
+    public async Task Connecting_To_An_Absent_Pipe_Should_Fail_Within_The_Deadline()
+    {
+        var instance = new DiscoveryInstanceDto(
+            SchemaVersion: ProtocolInfo.DiscoverySchemaVersion,
+            Pid: Environment.ProcessId,
+            ProcessStartedUtc: DateTime.UtcNow,
+            PipeName: $"xamlmcp-test-absent.{Guid.NewGuid()}",
+            Token: "unused",
+            ProcessName: "test",
+            MainWindowTitle: null,
+            StartedUtc: DateTime.UtcNow,
+            FrameworkId: "avalonia",
+            FrameworkVersion: "11.3.18");
+
+        var stopwatch = Stopwatch.StartNew();
+        // Same McpException substitution as the wrong-token test above.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => AgentClient.ConnectAsync(instance));
+        stopwatch.Stop();
+
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(29));
+    }
+
+    [Fact]
+    public async Task A_Response_Larger_Than_The_Request_Cap_Should_Still_Be_Read()
+    {
+        await using var agent = new FakeAgent(SampleCapabilities());
+        // Above JsonRpcConnection.MaxFrameBytes (1 MiB, the AGENT's request cap - irrelevant to
+        // a response the client reads), below AgentClient.MaxResponseFrameBytes (16 MiB).
+        var payload = new string('a', 2 * 1024 * 1024);
+        agent.Handle("big", _ => new { Data = payload });
+        agent.Start();
+
+        await using var client = await AgentClient.ConnectAsync(agent.Instance);
+
+        var result = await client.CallAsync("big", null);
+
+        Assert.Equal(payload.Length, result.GetProperty("data").GetString()!.Length);
+    }
+
+    [Fact]
+    public async Task Cancelling_While_Queued_Behind_Another_Call_Should_Not_Kill_The_Client()
+    {
+        await using var agent = new FakeAgent(SampleCapabilities());
+        agent.Handle("slow", _ =>
+        {
+            Thread.Sleep(300);
+            return new { Ok = true };
+        });
+        agent.Handle("ping", _ => new { Ok = true });
+        agent.Start();
+
+        await using var client = await AgentClient.ConnectAsync(agent.Instance);
+
+        var first = client.CallAsync("slow", null);
+
+        using var cts = new CancellationTokenSource();
+        var second = client.CallAsync("ping", null, cts.Token);
+        cts.Cancel(); // Cancel while queued behind `first` - no I/O has happened for this call yet.
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => second);
+        await first;
+
+        var third = await client.CallAsync("ping", null);
+        Assert.True(third.GetProperty("ok").GetBoolean());
+        Assert.False(client.IsDead);
+    }
+
+    [Fact]
+    public async Task A_Timed_Out_Call_Should_Mark_The_Client_Dead()
+    {
+        await using var agent = new FakeAgent(SampleCapabilities());
+        agent.Handle("hang", _ =>
+        {
+            Thread.Sleep(Timeout.Infinite);
+            return null;
+        });
+        agent.Start();
+
+        await using var client = await AgentClient.ConnectAsync(agent.Instance);
+        client.CallTimeout = TimeSpan.FromMilliseconds(200);
+
+        await Assert.ThrowsAsync<AgentTimeoutException>(() => client.CallAsync("hang", null));
+        Assert.True(client.IsDead);
+
+        await Assert.ThrowsAsync<AgentDisconnectedException>(() => client.CallAsync("ping", null));
+    }
+}
