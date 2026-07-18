@@ -16,9 +16,9 @@ namespace XamlMcp.Avalonia;
 /// host), <c>getCapabilities</c>, <c>getTree</c>, <c>search</c>, <c>getAncestors</c>,
 /// <c>getProps</c>, <c>setProp</c>, <c>getStyles</c>, <c>getResources</c>, <c>screenshot</c>,
 /// <c>pseudoClass</c>, <c>input</c>, <c>invokeAction</c>, <c>getAssets</c>, <c>openAsset</c> —
-/// the design §7/§8.3 RPC column, camelCased. UI-touching methods run through the serialized
-/// <see cref="UiDispatcher"/> (§4); <c>getAssets</c>/<c>openAsset</c> touch no Avalonia objects
-/// so they dispatch directly.
+/// the design §7/§8.3 RPC column, camelCased. Every method runs through the serialized
+/// <see cref="UiDispatcher"/> (§4) — including <c>getAssets</c>/<c>openAsset</c>, whose
+/// AssetLoader path shares an unsynchronized cache with the app's UI thread.
 /// <c>setProp</c>/<c>pseudoClass</c>/<c>input</c>/<c>invokeAction</c> additionally mutate the
 /// target.
 /// </summary>

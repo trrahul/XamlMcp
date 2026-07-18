@@ -839,6 +839,18 @@ Accepted, not fixed (recorded reasons):
 
 Final state: 264/264 both legs; Release build clean; live e2e green.
 
+### Post-close codex follow-up (fix commits 3810417..f13ffee re-reviewed after the m6 tag)
+
+FAIL: 3 MEDIUM / 1 NIT, all fixed in the follow-up pair (red test + fix):
+1. Scroll's `cannot-execute` embedded the peer's `ex.Message` (app-defined peers can put
+   sensitive text there) — now reports the exception type name only.
+2. No regression pin that `getAssets`/`openAsset` route through the `UiDispatcher` — added
+   a synchronous-completion probe (the test body holds the UI thread, so a routed call
+   cannot be `IsCompleted` at call time; a reverted `Task.FromResult` path is).
+3. The non-scrollable-axis → `cannot-execute` translation was untested — the new red test
+   covers it (same test as #1).
+4. NIT: stale class doc claiming asset RPCs "dispatch directly" — corrected.
+
 ## Self-review notes (author)
 
 - Design §8.3 coverage: mechanism A (Task 3), B gated (Task 4), C incl. `command`

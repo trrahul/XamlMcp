@@ -32,6 +32,35 @@ public class InspectorServiceTests
             new UiDispatcher());
 
     [Fact]
+    public async Task Asset_Methods_Should_Route_Through_The_Serialized_Ui_Dispatcher()
+    {
+        // Regression pin for the M6 review fix: AssetLoader's assembly-name cache is an
+        // unsynchronized Dictionary shared with the app's UI thread, so these two methods MUST
+        // dispatch through the UiDispatcher. The test body runs ON the UI thread, so a
+        // dispatcher-routed call cannot have completed synchronously - while a reverted
+        // Task.FromResult fast path completes instantly and fails the IsCompleted asserts.
+        var (getAssetsEarly, openAssetEarly) = await HeadlessFixture.Dispatch(async () =>
+        {
+            var service = CreateService(new ListRootsProvider());
+
+            var getAssetsTask = service.HandleAsync(Request("getAssets"), CancellationToken.None);
+            var getAssetsCompletedSynchronously = getAssetsTask.IsCompleted;
+            await getAssetsTask;
+
+            var openAssetTask = service.HandleAsync(
+                Request("openAsset", new { uri = "avares://XamlMcp.Tests/Assets/fixture.txt" }),
+                CancellationToken.None);
+            var openAssetCompletedSynchronously = openAssetTask.IsCompleted;
+            await openAssetTask;
+
+            return (getAssetsCompletedSynchronously, openAssetCompletedSynchronously);
+        });
+
+        Assert.False(getAssetsEarly);
+        Assert.False(openAssetEarly);
+    }
+
+    [Fact]
     public async Task GetTree_Should_Round_Trip_A_TreeResult()
     {
         var (service, cleanup) = await HeadlessFixture.Dispatch(() =>

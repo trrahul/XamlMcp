@@ -160,9 +160,11 @@ public sealed class ActionService(NodeRegistry nodes)
         catch (InvalidOperationException ex)
         {
             // ScrollViewerAutomationPeer throws this for a non-scrollable axis (both lines).
+            // Type name only: app-defined peers can put arbitrary (sensitive) text into
+            // exception messages, which must not cross the wire.
             throw new InspectorRpcException(
                 InspectorErrorCode.CannotExecute,
-                $"scroll cannot execute on {control.GetType().Name}: {ex.Message}");
+                $"scroll cannot execute on {control.GetType().Name}: {ex.GetType().Name}");
         }
 
         return new ActionResult("scroll", null);
