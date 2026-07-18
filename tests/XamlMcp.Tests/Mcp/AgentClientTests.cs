@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
@@ -205,5 +206,78 @@ public class AgentClientTests
         Assert.True(client.IsDead);
 
         await Assert.ThrowsAsync<AgentDisconnectedException>(() => client.CallAsync("ping", null));
+    }
+
+    [Fact]
+    public async Task Disposing_During_An_InFlight_Call_Should_Surface_AgentDisconnectedException()
+    {
+        await using var agent = new FakeAgent(SampleCapabilities());
+        agent.Handle("slow", _ =>
+        {
+            Thread.Sleep(2000);
+            return new { Ok = true };
+        });
+        agent.Start();
+
+        var client = await AgentClient.ConnectAsync(agent.Instance);
+
+        // No token passed - the call is in flight (request already written, awaiting the
+        // response) when DisposeAsync races it below.
+        var pending = client.CallAsync("slow", null);
+        await Task.Delay(100);
+
+        await client.DisposeAsync();
+
+        // The dispose race must surface as AgentDisconnectedException, not the raw
+        // ObjectDisposedException from the pipe read or from the gate's own disposal.
+        await Assert.ThrowsAsync<AgentDisconnectedException>(() => pending);
+    }
+
+    [Fact]
+    public async Task Cancelling_MidFlight_Should_Mark_The_Client_Dead()
+    {
+        await using var agent = new FakeAgent(SampleCapabilities());
+        agent.Handle("slow", _ =>
+        {
+            Thread.Sleep(2000);
+            return new { Ok = true };
+        });
+        agent.Handle("ping", _ => new { Ok = true });
+        agent.Start();
+
+        await using var client = await AgentClient.ConnectAsync(agent.Instance);
+
+        using var cts = new CancellationTokenSource();
+        var pending = client.CallAsync("slow", null, cts.Token);
+
+        // Give the request bytes time to actually go out before cancelling - this must be a
+        // mid-flight cancel (I/O already started), not a queued-behind-the-gate one.
+        await Task.Delay(100);
+        cts.Cancel();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => pending);
+
+        // The stream is unsynchronized now (request written, response never fully read) - the
+        // client must be dead immediately, without ever touching the wire for the next call.
+        await Assert.ThrowsAsync<AgentDisconnectedException>(() => client.CallAsync("ping", null));
+        Assert.True(client.IsDead);
+    }
+
+    [Fact]
+    public async Task A_NonString_Error_Message_Should_Be_Treated_As_A_Malformed_Envelope()
+    {
+        await using var agent = new FakeAgent(SampleCapabilities());
+        agent.HandleRaw("bad-error", request =>
+        {
+            var id = request.Id!.Value.GetInt32();
+            var json = $"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"error\":{{\"code\":1000,\"message\":123}}}}";
+            return Encoding.UTF8.GetBytes(json);
+        });
+        agent.Start();
+
+        await using var client = await AgentClient.ConnectAsync(agent.Instance);
+
+        await Assert.ThrowsAsync<AgentDisconnectedException>(() => client.CallAsync("bad-error", null));
+        Assert.True(client.IsDead);
     }
 }

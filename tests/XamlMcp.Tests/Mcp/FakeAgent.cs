@@ -3,6 +3,7 @@ using System.IO.Pipes;
 using System.Security.Cryptography;
 using System.Text.Json;
 using XamlMcp.Protocol;
+using XamlMcp.Protocol.Framing;
 using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Tests.Mcp;
@@ -23,6 +24,9 @@ public sealed class FakeAgent : IAsyncDisposable
     private readonly CancellationTokenSource _stopping = new();
     private Task? _acceptLoop;
     private int _disposed;
+    private string? _rawMethod;
+    private Func<JsonRpcRequest, byte[]>? _rawResponder;
+    private volatile Stream? _currentStream;
 
     /// <summary>Creates the agent with a random pipe name/token and the given capabilities payload.</summary>
     public FakeAgent(CapabilitiesDto capabilities)
@@ -53,6 +57,21 @@ public sealed class FakeAgent : IAsyncDisposable
     /// <summary>Registers (or replaces) the scripted response for <paramref name="method"/>.</summary>
     public void Handle(string method, Func<JsonElement?, object?> responder)
         => _handlers[method] = responder;
+
+    /// <summary>
+    /// Registers a raw-frame responder for <paramref name="method"/>: instead of returning a
+    /// value that <see cref="JsonRpcConnection"/> wraps in a normal success envelope, the
+    /// connection writes exactly the bytes <paramref name="rawResponder"/> produces (given the
+    /// raw incoming request, so it can echo the id the client expects) and then ends the
+    /// session, bypassing the framework's own envelope construction entirely. Only for tests
+    /// that need to put a wire-invalid shape (e.g. a non-string <c>error.message</c>) in front
+    /// of the client - every other scripted behavior should use <see cref="Handle"/>.
+    /// </summary>
+    public void HandleRaw(string method, Func<JsonRpcRequest, byte[]> rawResponder)
+    {
+        _rawMethod = method;
+        _rawResponder = rawResponder;
+    }
 
     /// <summary>The raw params of the most recent request for <paramref name="method"/>, cloned.</summary>
     public JsonElement? LastParams(string method)
@@ -92,10 +111,12 @@ public sealed class FakeAgent : IAsyncDisposable
                 continue;
             }
 
+            _currentStream = pipe;
             JsonRpcConnection? connection = null;
             connection = new JsonRpcConnection(
                 pipe, (request, ct) => HandleWithAuthAsync(connection!, request, ct), leaveOpen: true);
             await connection.RunAsync(stopping).ConfigureAwait(false);
+            _currentStream = null;
 
             try
             {
@@ -108,7 +129,7 @@ public sealed class FakeAgent : IAsyncDisposable
         }
     }
 
-    private Task<object?> HandleWithAuthAsync(
+    private async Task<object?> HandleWithAuthAsync(
         JsonRpcConnection connection, JsonRpcRequest request, CancellationToken cancellationToken)
     {
         if (request.Method == JsonRpcConnection.AuthenticateMethod)
@@ -121,7 +142,7 @@ public sealed class FakeAgent : IAsyncDisposable
             }
 
             connection.IsAuthenticated = true;
-            return Task.FromResult<object?>(new AuthenticateResult(_capabilities));
+            return new AuthenticateResult(_capabilities);
         }
 
         lock (_lastParamsLock)
@@ -129,9 +150,22 @@ public sealed class FakeAgent : IAsyncDisposable
             _lastParams[request.Method] = request.Params?.Clone();
         }
 
+        if (request.Method == _rawMethod && _rawResponder is not null)
+        {
+            var stream = _currentStream
+                ?? throw new InvalidOperationException("No active connection to write the raw frame to.");
+            var bytes = _rawResponder(request);
+            await new FrameWriter(stream).WriteFrameAsync(bytes, cancellationToken).ConfigureAwait(false);
+
+            // JsonRpcConnection.DispatchFrameAsync writes nothing for OperationCanceledException
+            // (it just ends the session) - that is exactly what we need, since we already wrote
+            // the response ourselves and a second, normal envelope would corrupt the stream.
+            throw new OperationCanceledException("Raw response already written by the test double.");
+        }
+
         if (_handlers.TryGetValue(request.Method, out var handler))
         {
-            return Task.FromResult(handler(request.Params));
+            return handler(request.Params);
         }
 
         throw new InspectorRpcException(InspectorErrorCode.MethodNotFound, $"Unknown method '{request.Method}'.");
