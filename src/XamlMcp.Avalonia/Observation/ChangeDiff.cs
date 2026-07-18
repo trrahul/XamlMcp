@@ -89,25 +89,31 @@ public static class ChangeDiff
         AddIfChanged(node, "classes", before.Classes, after.Classes, changes, ref total);
         // Text compares untruncated (a tail-only change past the display cap must still
         // count) but reports display-truncated values to keep the digest bounded.
-        AddIfChanged(node, "text", before.Text, after.Text, changes, ref total,
-            NodeText.Truncate(before.Text), NodeText.Truncate(after.Text));
+        if (!string.Equals(before.Text, after.Text, StringComparison.Ordinal))
+        {
+            Add(node, "text", NodeText.Truncate(before.Text), NodeText.Truncate(after.Text),
+                changes, ref total);
+        }
     }
 
     private static void AddIfChanged(
         DigestNodeDto node, string property, string? oldValue, string? newValue,
-        List<DigestPropertyChangeDto> changes, ref int total,
-        string? reportedOldValue = null, string? reportedNewValue = null)
+        List<DigestPropertyChangeDto> changes, ref int total)
     {
-        if (string.Equals(oldValue, newValue, StringComparison.Ordinal))
+        if (!string.Equals(oldValue, newValue, StringComparison.Ordinal))
         {
-            return;
+            Add(node, property, oldValue, newValue, changes, ref total);
         }
+    }
 
+    private static void Add(
+        DigestNodeDto node, string property, string? oldValue, string? newValue,
+        List<DigestPropertyChangeDto> changes, ref int total)
+    {
         total++;
         if (changes.Count < MaxEntriesPerCategory)
         {
-            changes.Add(new DigestPropertyChangeDto(
-                node, property, reportedOldValue ?? oldValue, reportedNewValue ?? newValue));
+            changes.Add(new DigestPropertyChangeDto(node, property, oldValue, newValue));
         }
     }
 
