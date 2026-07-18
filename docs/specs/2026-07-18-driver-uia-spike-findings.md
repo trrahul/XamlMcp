@@ -69,7 +69,7 @@ Evidence: `rec/11/baseline.txt` vs `save-t0.txt` vs `save-after.txt` (Win32 sect
 
 ### F4 — File-name edit: locatable by AutomationId, ValuePattern **set verified** (Q3)
 
-Two dialog template shapes were observed — the adapter must handle both:
+Three dialog template shapes were observed — the adapter must handle all of them:
 
 - **Save picker** (vista-style item dialog): `ComboBox aid='FileNameControlHost'
   class='AppControlHost'` containing `Edit aid='1001' class='Edit'`, ValuePattern
@@ -77,6 +77,10 @@ Two dialog template shapes were observed — the adapter must handle both:
 - **Open picker** (classic template): `ComboBox aid='1148' class='ComboBox'` containing
   `Edit aid='1148' class='Edit'`, ValuePattern supported; file-type combo is
   `aid='1136'`.
+- **Folder picker** (item dialog in folder mode; found post-spike by the M11 T8 DedupAI
+  verify): direct-child `Edit aid='1152' class='Edit' name='Folder:'`, ValuePattern
+  supported; accept is Button aid `1` ("Select Folder"), cancel aid `2`. The original
+  1001/1148-only allow-list misclassified it as a message box.
 
 Exercised, not just observed — **on both template shapes**: `ValuePattern.SetValue`
 round-trips (read-back returns the set value) on the save dialog's `aid='1001'` edit
@@ -164,7 +168,7 @@ Derived only from the facts above; "dialog" means the matched `#32770` element.
 | Adapter | Element | Selector | Evidence |
 |---|---|---|---|
 | File dialog | dialog window | visible top-level HWND, class `#32770`, `GW_OWNER` → app window, same pid | F1, F2, F3 |
-| File dialog | file-name edit | descendant, ControlType=Edit, ClassName=`Edit`, aid `1001` (item dialog) or `1148` (classic) | F4 |
+| File dialog | file-name edit | descendant, ControlType=Edit, ClassName=`Edit`, aid `1001` (item dialog), `1148` (classic), or `1152` (folder picker) | F4 |
 | File dialog | accept button | direct child, ControlType=Button, aid `1` | F5 |
 | File dialog | cancel button | direct child, ControlType=Button, aid `2` | F5 |
 | Message box | dialog window | as file dialog (class `#32770`) | F1, F2, F6 |
