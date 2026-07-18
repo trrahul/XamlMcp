@@ -99,6 +99,36 @@ public class FingerprintDiffTests
     }
 
     [Fact]
+    public async Task Changing_Text_Past_The_Truncation_Cap_Should_Report_A_Text_Change()
+    {
+        var digest = await HeadlessFixture.Dispatch(() =>
+        {
+            // 300 identical chars, then a differing tail: the change is entirely past the
+            // 256-char display cap, so a capture that truncates before diffing misses it.
+            var prefix = new string('a', 300);
+            var text = new TextBlock { Name = "label", Text = prefix + "old" };
+            var window = new Window { Width = 200, Height = 100, Content = text };
+            window.Show();
+
+            var roots = new[] { (TopLevel)window };
+            var before = TreeFingerprint.Capture(roots);
+            text.Text = prefix + "new";
+            var after = TreeFingerprint.Capture(roots);
+
+            window.Close();
+            return ChangeDiff.Diff(before, after, [], 0, null, 0);
+        });
+
+        var change = Assert.Single(digest.PropertyChanges,
+            c => c.Node.Name == "label" && c.Property == "text");
+
+        // The digest stays bounded: reported values are display-truncated (cap + ellipsis)
+        // even though the comparison must not be.
+        Assert.True(change.OldValue!.Length <= 257);
+        Assert.True(change.NewValue!.Length <= 257);
+    }
+
+    [Fact]
     public async Task Category_Caps_Should_Truncate_But_Count_All()
     {
         var digest = await HeadlessFixture.Dispatch(() =>
