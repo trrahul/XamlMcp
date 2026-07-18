@@ -262,6 +262,70 @@ public class AgentClientTests
     }
 
     [Fact]
+    public async Task A_Connect_Timeout_Error_Should_Not_Contain_The_Pipe_Name()
+    {
+        var instance = new DiscoveryInstanceDto(
+            SchemaVersion: ProtocolInfo.DiscoverySchemaVersion,
+            Pid: Environment.ProcessId,
+            ProcessStartedUtc: DateTime.UtcNow,
+            PipeName: $"xamlmcp-test-absent.{Guid.NewGuid()}",
+            Token: "unused",
+            ProcessName: "test",
+            MainWindowTitle: null,
+            StartedUtc: DateTime.UtcNow,
+            FrameworkId: "avalonia",
+            FrameworkVersion: "11.3.18");
+
+        var exception = await Assert.ThrowsAsync<McpException>(() => AgentClient.ConnectAsync(instance));
+
+        // Neither secret ever crosses the MCP boundary; the pid is the only identifying detail
+        // that is safe to surface (design: token/pipeName never appear in any message).
+        Assert.DoesNotContain(instance.PipeName, exception.Message);
+        Assert.DoesNotContain(instance.Token, exception.Message);
+        Assert.Contains($"pid {instance.Pid}", exception.Message);
+    }
+
+    [Fact]
+    public async Task A_Malformed_Handshake_Result_Should_Throw_A_Sanitized_McpException()
+    {
+        await using var agent = new FakeAgent(SampleCapabilities());
+        agent.HandleRaw(JsonRpcConnection.AuthenticateMethod, request =>
+        {
+            var id = request.Id!.Value.GetInt32();
+            // "result" is a bare JSON string, not the AuthenticateResult object shape - forces a
+            // JsonException on the client's Deserialize<AuthenticateResult> call.
+            var json = $"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":\"garbage\"}}";
+            return Encoding.UTF8.GetBytes(json);
+        });
+        agent.Start();
+
+        // ThrowsAsync<McpException> itself proves no raw JsonException escaped: if one had, this
+        // assertion would fail with "expected McpException but got JsonException".
+        var exception = await Assert.ThrowsAsync<McpException>(
+            () => AgentClient.ConnectAsync(agent.Instance));
+
+        Assert.Equal("Agent handshake returned a malformed result.", exception.Message);
+    }
+
+    [Fact]
+    public async Task A_Null_Capabilities_Handshake_Should_Throw_A_Sanitized_McpException()
+    {
+        await using var agent = new FakeAgent(SampleCapabilities());
+        agent.HandleRaw(JsonRpcConnection.AuthenticateMethod, request =>
+        {
+            var id = request.Id!.Value.GetInt32();
+            var json = $"{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{{\"capabilities\":null}}}}";
+            return Encoding.UTF8.GetBytes(json);
+        });
+        agent.Start();
+
+        var exception = await Assert.ThrowsAsync<McpException>(
+            () => AgentClient.ConnectAsync(agent.Instance));
+
+        Assert.Equal("Agent handshake returned a malformed result.", exception.Message);
+    }
+
+    [Fact]
     public async Task A_NonString_Error_Message_Should_Be_Treated_As_A_Malformed_Envelope()
     {
         await using var agent = new FakeAgent(SampleCapabilities());

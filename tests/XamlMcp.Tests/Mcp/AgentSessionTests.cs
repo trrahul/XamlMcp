@@ -182,6 +182,56 @@ public class AgentSessionTests
     }
 
     [Fact]
+    public async Task Disposing_The_Session_Should_Fail_Queued_Attaches_Cleanly()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            var session = new AgentSession(directory);
+            await session.DisposeAsync();
+
+            // Must be the sanitized McpException the _disposed check produces, never the raw
+            // ObjectDisposedException a disposed-out-from-under-it SemaphoreSlim would throw.
+            var exception = await Assert.ThrowsAsync<McpException>(() => session.AttachAsync(1));
+
+            Assert.Equal("The server is shutting down.", exception.Message);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_Failed_Pid_Lookup_Should_Preserve_The_Current_Attachment()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            await using var agent = new FakeAgent(SampleCapabilities());
+            agent.Handle("ping", _ => new { Ok = true });
+            agent.Start();
+            WriteDiscoveryFile(directory, agent.Instance);
+
+            await using var session = new AgentSession(directory);
+            await session.AttachAsync(agent.Instance.Pid);
+            var originalClient = session.Current;
+
+            await Assert.ThrowsAsync<McpException>(() => session.AttachAsync(999_999));
+
+            Assert.Same(originalClient, session.Current);
+            Assert.False(originalClient!.IsDead);
+
+            var result = await session.Current!.CallAsync("ping", null);
+            Assert.True(result.GetProperty("ok").GetBoolean());
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task DetachIfCurrent_With_A_Stale_Client_Should_Not_Detach_The_Replacement()
     {
         var directory = CreateTempDirectory();

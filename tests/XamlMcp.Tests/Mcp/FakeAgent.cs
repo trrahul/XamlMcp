@@ -132,6 +132,24 @@ public sealed class FakeAgent : IAsyncDisposable
     private async Task<object?> HandleWithAuthAsync(
         JsonRpcConnection connection, JsonRpcRequest request, CancellationToken cancellationToken)
     {
+        // Checked BEFORE the authenticate special-case below (and before recording LastParams) so
+        // a scripted raw response can also stand in for "authenticate" itself - the M8
+        // final-review handshake-hardening tests need to hand the client a wire-invalid
+        // authenticate *result* (garbage JSON, null capabilities), which the normal
+        // token-check/AuthenticateResult path below can never produce.
+        if (request.Method == _rawMethod && _rawResponder is not null)
+        {
+            var stream = _currentStream
+                ?? throw new InvalidOperationException("No active connection to write the raw frame to.");
+            var bytes = _rawResponder(request);
+            await new FrameWriter(stream).WriteFrameAsync(bytes, cancellationToken).ConfigureAwait(false);
+
+            // JsonRpcConnection.DispatchFrameAsync writes nothing for OperationCanceledException
+            // (it just ends the session) - that is exactly what we need, since we already wrote
+            // the response ourselves and a second, normal envelope would corrupt the stream.
+            throw new OperationCanceledException("Raw response already written by the test double.");
+        }
+
         if (request.Method == JsonRpcConnection.AuthenticateMethod)
         {
             var authentication = request.Params?.Deserialize<AuthenticateRequest>(InspectorJson.Options);
@@ -148,19 +166,6 @@ public sealed class FakeAgent : IAsyncDisposable
         lock (_lastParamsLock)
         {
             _lastParams[request.Method] = request.Params?.Clone();
-        }
-
-        if (request.Method == _rawMethod && _rawResponder is not null)
-        {
-            var stream = _currentStream
-                ?? throw new InvalidOperationException("No active connection to write the raw frame to.");
-            var bytes = _rawResponder(request);
-            await new FrameWriter(stream).WriteFrameAsync(bytes, cancellationToken).ConfigureAwait(false);
-
-            // JsonRpcConnection.DispatchFrameAsync writes nothing for OperationCanceledException
-            // (it just ends the session) - that is exactly what we need, since we already wrote
-            // the response ourselves and a second, normal envelope would corrupt the stream.
-            throw new OperationCanceledException("Raw response already written by the test double.");
         }
 
         if (_handlers.TryGetValue(request.Method, out var handler))

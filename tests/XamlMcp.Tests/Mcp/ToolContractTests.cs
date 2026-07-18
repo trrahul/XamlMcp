@@ -510,6 +510,63 @@ public class ToolContractTests
         }
     }
 
+    [Fact]
+    public async Task A_Screenshot_Result_Missing_Data_Should_Report_Malformed_Result()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            await using var agent = new FakeAgent(SampleCapabilities());
+            // No "data" property at all - InspectorJson's options let the positional record
+            // constructor silently bind ScreenshotResult.Data to null instead of throwing, so
+            // the malformed-shape guard must be an explicit non-null check, not just a
+            // catch(JsonException).
+            agent.Handle("screenshot", _ => new { Format = "png", PixelWidth = 1, PixelHeight = 1, Scaling = 1.0 });
+            agent.Start();
+            WriteDiscoveryFile(directory, agent.Instance);
+
+            await using var session = new AgentSession(directory);
+            await session.AttachAsync(agent.Instance.Pid);
+            var tools = new InspectionTools(session);
+
+            var exception = await Assert.ThrowsAsync<McpException>(() => tools.Screenshot());
+
+            Assert.Equal("internal error: malformed agent result (ScreenshotResult)", exception.Message);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task An_OpenAsset_Result_Missing_ContentType_Should_Report_Malformed_Result()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            await using var agent = new FakeAgent(SampleCapabilities());
+            // No "contentType" (or "data") property - same silent-null shape as the screenshot
+            // case above, this time on OpenAssetResult.
+            agent.Handle("openAsset", _ => new { Uri = "avares://x/icon.png", Length = 0 });
+            agent.Start();
+            WriteDiscoveryFile(directory, agent.Instance);
+
+            await using var session = new AgentSession(directory);
+            await session.AttachAsync(agent.Instance.Pid);
+            var tools = new InspectionTools(session);
+
+            var exception = await Assert.ThrowsAsync<McpException>(
+                () => tools.OpenAsset("avares://x/icon.png"));
+
+            Assert.Equal("internal error: malformed agent result (OpenAssetResult)", exception.Message);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static IEnumerable<string> ToolNames()
         => ToolMethods().Select(m => m.GetCustomAttribute<McpServerToolAttribute>()!.Name!);
 
