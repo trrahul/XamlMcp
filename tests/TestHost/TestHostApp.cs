@@ -44,6 +44,9 @@ public sealed class TestHostApp : Application
         FlyoutBase.SetAttachedFlyout(
             flyoutButton,
             new Flyout { Content = new TextBlock { Text = "flyout content" } });
+        // Clicking actually shows the flyout (M7 live test: an observed click must journal
+        // popup-opened) - SetAttachedFlyout alone never opens it.
+        flyoutButton.Click += (_, _) => FlyoutBase.ShowAttachedFlyout(flyoutButton);
 
         var inputText = new TextBox { Name = "inputText", Width = 200 };
         var optionCheck = new CheckBox { Name = "optionCheck", Content = "Option" };

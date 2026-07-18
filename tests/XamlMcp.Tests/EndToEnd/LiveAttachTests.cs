@@ -151,6 +151,38 @@ public class LiveAttachTests : IDisposable
             Assert.Equal(
                 "xamlmcp-test-asset",
                 System.Text.Encoding.UTF8.GetString(assetResult.GetProperty("data").GetBytesFromBase64()));
+
+            // M7 verify gate (1/2): an OBSERVED click over the pipe - the digest reports
+            // counterText's text transition ("1" -> "2": the M6 block above already clicked
+            // incrementButton once).
+            var observedClick = await CallAsync(client, "input", new
+            {
+                @ref = new { snapshotId, nodeId = incrementButtonId },
+                kind = "click",
+                observe = new { settleMs = 100 },
+            }, 12);
+            var digest = observedClick!.Value.GetProperty("result").GetProperty("digest");
+            Assert.Contains(
+                digest.GetProperty("propertyChanges").EnumerateArray(),
+                change => change.GetProperty("node").GetProperty("name").GetString() == "counterText"
+                          && change.GetProperty("property").GetString() == "text"
+                          && change.GetProperty("newValue").GetString() == "2");
+            Assert.Equal(100, digest.GetProperty("settleMs").GetInt32());
+
+            // M7 verify gate (2/2): an observed click that opens a flyout - the popup journal
+            // reports popup-opened in the same tool result.
+            var flyoutButtonId = FindNodeIdByName(result, "flyoutButton")
+                ?? throw new InvalidOperationException("flyoutButton not found in the tree response.");
+            var observedFlyout = await CallAsync(client, "input", new
+            {
+                @ref = new { snapshotId, nodeId = flyoutButtonId },
+                kind = "click",
+                observe = new { settleMs = 100 },
+            }, 13);
+            var flyoutDigest = observedFlyout!.Value.GetProperty("result").GetProperty("digest");
+            Assert.Contains(
+                flyoutDigest.GetProperty("topLevelChanges").EnumerateArray(),
+                change => change.GetProperty("kind").GetString() == "popup-opened");
         }
         finally
         {
