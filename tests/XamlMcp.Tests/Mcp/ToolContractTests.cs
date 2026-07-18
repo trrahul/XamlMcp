@@ -665,14 +665,16 @@ public class ToolContractTests
     }
 
     [Fact]
-    public async Task An_OpenAsset_Result_Missing_ContentType_Should_Report_Malformed_Result()
+    public async Task An_OpenAsset_Result_Missing_Data_Should_Report_Malformed_Result()
     {
         var directory = CreateTempDirectory();
         try
         {
             await using var agent = new FakeAgent(SampleCapabilities());
-            // No "contentType" (or "data") property - same silent-null shape as the screenshot
-            // case above, this time on OpenAssetResult.
+            // No "data" property - same silent-null shape as the screenshot case above, this
+            // time on OpenAssetResult. The malformed guard is Data-only now: a missing/null
+            // "contentType" alone is NOT malformed - it takes the base64-fallback path covered by
+            // OpenAsset_With_A_Null_ContentType_Should_Fall_Back_To_Base64.
             agent.Handle("openAsset", _ => new { Uri = "avares://x/icon.png", Length = 0 });
             agent.Start();
             WriteDiscoveryFile(directory, agent.Instance);
