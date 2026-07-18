@@ -57,28 +57,9 @@ public sealed class ResourceService(NodeRegistry nodes)
             new object[] { application }, application, GetHostThemeVariant(application), request.MaxResources);
     }
 
-    // Nearest-first host chain for node scope: the node itself, then its logical ancestors, then
-    // Application.Current, each contributing candidate keys in that priority order for Collect's nearest-wins shadowing.
+    // Each host contributes candidate keys nearest-first for Collect's nearest-wins shadowing.
     private static IEnumerable<object> HostChain(AvaloniaObject node)
-    {
-        if (node is StyledElement styled)
-        {
-            yield return styled;
-
-            foreach (var ancestor in ((ILogical)styled).GetLogicalAncestors())
-            {
-                if (ancestor is StyledElement ancestorStyled)
-                {
-                    yield return ancestorStyled;
-                }
-            }
-        }
-
-        if (Application.Current is { } application)
-        {
-            yield return application;
-        }
-    }
+        => LogicalHostChain.Walk(node);
 
     private static ResourcesResult Collect(
         IEnumerable<object> hosts, IResourceHost? lookupHost, ThemeVariant? lookupVariant, int maxResources)

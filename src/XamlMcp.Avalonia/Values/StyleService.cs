@@ -42,26 +42,21 @@ public sealed class StyleService(
             frame.Priority,
             frame.Setters.Select(setter => new StyleSetterDto(setter.Property, setter.ValueText)).ToList());
 
-    // Best-effort fallback source: the node's own Styles (if a StyledElement), each logical
-    // ancestor's Styles, and Application.Current's Styles - none require the Tier-S shim, all are Tier P on both lines.
+    // Best-effort fallback source: the shared host chain's Styles collections - none require
+    // the Tier-S shim, all are Tier P on both lines.
     private static IEnumerable<Styles> CollectStylesCollections(AvaloniaObject node)
     {
-        if (node is StyledElement styled)
+        foreach (var host in LogicalHostChain.Walk(node))
         {
-            yield return styled.Styles;
-
-            foreach (var ancestor in ((ILogical)styled).GetLogicalAncestors())
+            switch (host)
             {
-                if (ancestor is StyledElement ancestorStyled)
-                {
-                    yield return ancestorStyled.Styles;
-                }
+                case StyledElement styled:
+                    yield return styled.Styles;
+                    break;
+                case Application application:
+                    yield return application.Styles;
+                    break;
             }
-        }
-
-        if (Application.Current is { } application)
-        {
-            yield return application.Styles;
         }
     }
 
