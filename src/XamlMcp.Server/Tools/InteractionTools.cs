@@ -205,7 +205,10 @@ public sealed class InteractionTools
     /// needs a payload), otherwise <paramref name="kind"/> selects the <see cref="ValueKind"/>
     /// and <paramref name="text"/> becomes its text form.
     /// </summary>
-    /// <exception cref="McpException"><paramref name="kind"/> does not name a <see cref="ValueKind"/>.</exception>
+    /// <exception cref="McpException">
+    /// <paramref name="kind"/> parses as a number, names <see cref="ValueKind.Unset"/>, or does
+    /// not otherwise name a defined <see cref="ValueKind"/> member.
+    /// </exception>
     private static ValueDto BuildValue(string? text, string kind, bool unset)
     {
         if (unset)
@@ -213,7 +216,23 @@ public sealed class InteractionTools
             return new ValueDto(ValueKind.Unset, null, null, null, false);
         }
 
-        if (!Enum.TryParse<ValueKind>(kind, ignoreCase: true, out var parsed))
+        // ValueKind.Unset is a defined member, so IsDefined alone would wave it through - but a
+        // caller passing valueKind: "unset" almost certainly meant the unset parameter, not this
+        // kind, and deserves a message that says so rather than the generic one below.
+        if (string.Equals(kind, nameof(ValueKind.Unset), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new McpException(
+                $"invalid-query: valueKind '{kind}' is not a settable kind - pass unset: true to clear the value instead.");
+        }
+
+        // Enum.TryParse also accepts numeric strings (e.g. "20" -> the undefined member
+        // (ValueKind)20, or "3" -> the defined-but-surely-unintended ValueKind.String) without
+        // ever consulting IsDefined, so a bare integral string must be rejected before the parse
+        // even runs - IsDefined alone would still let a numeric string matching a real member
+        // (like "3") through.
+        if (int.TryParse(kind, out _)
+            || !Enum.TryParse<ValueKind>(kind, ignoreCase: true, out var parsed)
+            || !Enum.IsDefined(parsed))
         {
             throw new McpException($"invalid-query: unknown valueKind '{kind}'");
         }

@@ -57,9 +57,11 @@ public static class AppCatalog
     /// name="expectedToken"/>. Guards the gap between a pruning decision and the actual delete: an
     /// agent's own rewrite only ever changes <c>MainWindowTitle</c>, but a pid-generation
     /// replacement (the old process died and a new one reused the pid between listing and delete)
-    /// writes a new token at the same path and must not be deleted. Public so the guard itself is
-    /// directly unit-testable; delete failures are best-effort ignored, same as <see
-    /// cref="DiscoveryCatalog"/>.
+    /// writes a new token at the same path and must not be deleted. Public - a deliberate test
+    /// seam, not an oversight: this repo's policy (established M6) is public+XML-doc'd members
+    /// over <c>InternalsVisibleTo</c>, so the guard is directly unit-testable without granting the
+    /// test assembly blanket access to internals. Delete failures are best-effort ignored, same as
+    /// <see cref="DiscoveryCatalog"/>.
     /// </summary>
     public static void DeleteIfUnchanged(string path, int expectedPid, string expectedToken)
     {

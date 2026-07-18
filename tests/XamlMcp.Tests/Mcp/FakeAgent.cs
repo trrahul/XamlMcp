@@ -19,6 +19,7 @@ public sealed class FakeAgent : IAsyncDisposable
 {
     private readonly CapabilitiesDto _capabilities;
     private readonly Dictionary<string, Func<JsonElement?, object?>> _handlers = new();
+    private readonly Dictionary<string, Func<JsonElement?, CancellationToken, object?>> _cancelableHandlers = new();
     private readonly Dictionary<string, JsonElement?> _lastParams = new();
     private readonly object _lastParamsLock = new();
     private readonly CancellationTokenSource _stopping = new();
@@ -59,6 +60,15 @@ public sealed class FakeAgent : IAsyncDisposable
         => _handlers[method] = responder;
 
     /// <summary>
+    /// Registers (or replaces) a scripted response for <paramref name="method"/> that also
+    /// receives the connection's cancellation token - for a handler that deliberately blocks (a
+    /// timeout test), so it can wait on the token instead of Thread.Sleep(Timeout.Infinite),
+    /// letting server-side teardown reclaim the thread once the accept loop is cancelled.
+    /// </summary>
+    public void HandleCancelable(string method, Func<JsonElement?, CancellationToken, object?> responder)
+        => _cancelableHandlers[method] = responder;
+
+    /// <summary>
     /// Registers a raw-frame responder for <paramref name="method"/>: instead of returning a
     /// value that <see cref="JsonRpcConnection"/> wraps in a normal success envelope, the
     /// connection writes exactly the bytes <paramref name="rawResponder"/> produces (given the
@@ -97,7 +107,7 @@ public sealed class FakeAgent : IAsyncDisposable
                 PipeDirection.InOut,
                 maxNumberOfServerInstances: 1,
                 PipeTransmissionMode.Byte,
-                PipeOptions.Asynchronous);
+                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             try
             {
                 await pipe.WaitForConnectionAsync(stopping).ConfigureAwait(false);
@@ -166,6 +176,11 @@ public sealed class FakeAgent : IAsyncDisposable
         lock (_lastParamsLock)
         {
             _lastParams[request.Method] = request.Params?.Clone();
+        }
+
+        if (_cancelableHandlers.TryGetValue(request.Method, out var cancelableHandler))
+        {
+            return cancelableHandler(request.Params, cancellationToken);
         }
 
         if (_handlers.TryGetValue(request.Method, out var handler))

@@ -190,9 +190,13 @@ public class AgentClientTests
     public async Task A_Timed_Out_Call_Should_Mark_The_Client_Dead()
     {
         await using var agent = new FakeAgent(SampleCapabilities());
-        agent.Handle("hang", _ =>
+        // Waits on the connection's own cancellation token instead of Thread.Sleep(Timeout.
+        // Infinite) - the client-side timeout below never reaches the server, so this handler
+        // would otherwise block a thread pool thread forever; agent.DisposeAsync() (below, via
+        // `await using`) cancels that token and reclaims it.
+        agent.HandleCancelable("hang", (_, ct) =>
         {
-            Thread.Sleep(Timeout.Infinite);
+            ct.WaitHandle.WaitOne();
             return null;
         });
         agent.Start();

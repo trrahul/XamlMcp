@@ -12,7 +12,18 @@ namespace XamlMcp.Server;
 public sealed class AgentSession : IAsyncDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private AgentClient? _current;
+
+    /// <summary>
+    /// Written only under <see cref="_gate"/> (every method above/below that assigns it), but
+    /// read lock-free by <see cref="Current"/> and <see cref="Require"/> - a tool call must never
+    /// block on an in-flight attach/detach just to read the pointer. <c>volatile</c> guarantees
+    /// those reads observe the latest published value instead of a stale, thread-cached one;
+    /// correctness under a genuine race relies on the dead-client contract, not on catching the
+    /// exact instant of the swap - a reader that wins the race against a concurrent detach still
+    /// gets a real (if about-to-be-replaced) client, and a call against it fails as
+    /// agent-disconnected/agent-timeout rather than silently misbehaving.
+    /// </summary>
+    private volatile AgentClient? _current;
 
     /// <summary>
     /// Set only inside <see cref="DisposeAsync"/>, itself only ever read/written while holding

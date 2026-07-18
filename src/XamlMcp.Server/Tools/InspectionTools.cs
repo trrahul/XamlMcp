@@ -259,8 +259,11 @@ public sealed class InspectionTools
         var request = new OpenAssetRequest { Uri = uri, MaxBytes = maxBytes };
         var element = await ToolCall.CallElementAsync(_session, "openAsset", request, cancellationToken)
             .ConfigureAwait(false);
+        // ContentType is intentionally NOT required here: the agent can genuinely omit it (an
+        // asset with no inferrable media type), and BuildOpenAssetBlocks/ParseMediaType treat a
+        // null contentType as "fall back to base64", not as a malformed result.
         var result = ToolCall.DeserializeResult<OpenAssetResult>(
-            element, nameof(OpenAssetResult), static r => r.ContentType is not null && r.Data is not null);
+            element, nameof(OpenAssetResult), static r => r.Data is not null);
 
         return BuildOpenAssetBlocks(result);
     }
@@ -321,9 +324,17 @@ public sealed class InspectionTools
     }
 
     /// <summary>Strips <c>;</c>-parameters (e.g. <c>; charset=utf-8</c>) and returns the bare
-    /// media type, case preserved (callers compare case-insensitively).</summary>
-    private static string ParseMediaType(string contentType)
+    /// media type, case preserved (callers compare case-insensitively). A null or whitespace-only
+    /// <paramref name="contentType"/> (the agent has nothing better to report) returns
+    /// <see cref="string.Empty"/> rather than throwing - callers match against empty just like
+    /// any other unrecognized media type, landing on the base64 fallback branch.</summary>
+    private static string ParseMediaType(string? contentType)
     {
+        if (string.IsNullOrWhiteSpace(contentType))
+        {
+            return string.Empty;
+        }
+
         var semicolon = contentType.IndexOf(';');
         return (semicolon >= 0 ? contentType[..semicolon] : contentType).Trim();
     }
