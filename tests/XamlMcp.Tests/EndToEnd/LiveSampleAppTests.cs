@@ -26,6 +26,10 @@ public class LiveSampleAppTests : IDisposable
         catch (DirectoryNotFoundException)
         {
         }
+        catch (IOException)
+        {
+            // A straggling child handle; the OS temp cleaner owns the leftovers.
+        }
     }
 
     [Fact]
@@ -49,7 +53,11 @@ public class LiveSampleAppTests : IDisposable
             ?? throw new InvalidOperationException("Failed to start the SampleApp process.");
         try
         {
-            await PollForFileAsync(Path.Combine(_discoveryDir, $"{sample.Id}.json"), TimeSpan.FromSeconds(15));
+            var discoveryPath = Path.Combine(_discoveryDir, $"{sample.Id}.json");
+            await PollForFileAsync(discoveryPath, TimeSpan.FromSeconds(15));
+            var discoveryJson = await File.ReadAllTextAsync(discoveryPath);
+            var instance = XamlMcp.Protocol.DiscoveryReader.TryRead(discoveryJson)
+                ?? throw new InvalidOperationException("Discovery file did not parse.");
 
             var transport = new StdioClientTransport(new StdioClientTransportOptions
             {
@@ -62,6 +70,13 @@ public class LiveSampleAppTests : IDisposable
                 },
             });
             await using var client = await McpClient.CreateAsync(transport);
+
+            // The documented public flow: list-apps first, then attach - and the listing must
+            // never expose the credential pair the discovery file holds.
+            var apps = await CallText(client, "list-apps");
+            Assert.Contains($"\"pid\":{sample.Id}", apps.Replace(" ", ""), StringComparison.Ordinal);
+            Assert.DoesNotContain(instance.Token, apps, StringComparison.Ordinal);
+            Assert.DoesNotContain(instance.PipeName, apps, StringComparison.Ordinal);
 
             await CallText(client, "attach", new() { ["pid"] = sample.Id });
 
@@ -149,6 +164,9 @@ public class LiveSampleAppTests : IDisposable
             try
             {
                 sample.Kill(entireProcessTree: true);
+                // Bounded wait so the class Dispose's directory delete cannot race the dying
+                // process's own discovery-file cleanup.
+                sample.WaitForExit(5000);
             }
             catch (InvalidOperationException)
             {

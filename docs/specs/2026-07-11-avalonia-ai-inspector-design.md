@@ -403,8 +403,10 @@ v2 (§4).
 - **Dev-gated by default** via the split entry points in §5.2: the void `Application` overload is
   `[Conditional("DEBUG")]` (compiled out of consumer Release builds at *their* call site); the
   fluent `AppBuilder` overload is inert unless `AVALONIA_AI_INSPECTOR=1` is set. A plain `#if DEBUG`
-  inside the package would gate on *our* pack-time configuration and ship enabled — the README
-  documents the difference.
+  inside the package would gate on *our* pack-time configuration — it could never see the
+  consumer's build configuration at all (fact correction, M9 review: a Release-packed guard would
+  ship *disabled*, not enabled; either polarity is wrong because it is the wrong party's flag) —
+  the README documents the difference.
 - **Token is mandatory, not defense-in-depth.** OS-level pipe protection is asymmetric on .NET 8:
   Windows gets a real current-user ACL via `PipeOptions.CurrentUserOnly`; on Linux/macOS the pipe
   is a Unix socket at `/tmp/CoreFxPipe_<name>` whose file mode follows the umask, with

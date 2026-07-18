@@ -229,8 +229,11 @@ public sealed class InteractionTools
         // (ValueKind)20, or "3" -> the defined-but-surely-unintended ValueKind.String) without
         // ever consulting IsDefined, so a bare integral string must be rejected before the parse
         // even runs - IsDefined alone would still let a numeric string matching a real member
-        // (like "3") through.
+        // (like "3") through. It ALSO accepts comma-separated member lists even for non-[Flags]
+        // enums, summing their values ("Boolean, Number" -> 3 == the defined String member), so
+        // composites must be rejected too - only a single member name is a valid input.
         if (int.TryParse(kind, out _)
+            || kind.Contains(',')
             || !Enum.TryParse<ValueKind>(kind, ignoreCase: true, out var parsed)
             || !Enum.IsDefined(parsed))
         {

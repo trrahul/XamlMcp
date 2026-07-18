@@ -13,7 +13,8 @@ namespace XamlMcp.Avalonia;
 /// Dev-gated attach entry points (design §5.2/§9). The <see cref="Application"/> overload is
 /// compiled out of the consumer's Release builds; the <see cref="AppBuilder"/> overload is
 /// inert unless <c>XAML_MCP=1</c> is set at launch. A plain <c>#if DEBUG</c>
-/// inside this package would gate on our pack-time configuration and ship enabled.
+/// inside this package would gate on our pack-time configuration and could never see the
+/// consumer's build configuration at all.
 /// </summary>
 public static class AttachExtensions
 {

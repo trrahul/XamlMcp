@@ -12,16 +12,20 @@ validates it. Supported matrix: **Avalonia today, WPF planned, WinUI/MAUI not pl
 
 | Package | What it is |
 |---|---|
-| `XamlMcp.Avalonia` | In-process agent for Avalonia apps (net8.0, Avalonia 11.3+ and 12.x) |
+| `XamlMcp.Avalonia` | In-process agent for Avalonia apps (net8.0, Avalonia 11.3.18+ and 12.x) |
 | `XamlMcp.Protocol` | Shared JSON-RPC contract — DTOs and framing; no UI-framework dependency |
 | `XamlMcp.Server` | Stdio MCP server: a `dotnet tool` named `xamlmcp` that connects AI clients to running agents |
 
 ## Install
 
-Add the agent to the app you want to inspect:
+Prerequisite: the app you inspect can target .NET 8 or later, but the `xamlmcp` tool (and
+building this repo or the sample from source) needs the **.NET 10 SDK/runtime**.
+
+Add the agent to the app you want to inspect (all packages are previews for now — the
+`--prerelease` flag is required until a stable version ships):
 
 ```
-dotnet add package XamlMcp.Avalonia
+dotnet add package XamlMcp.Avalonia --prerelease
 ```
 
 The agent's floor is **Avalonia 11.3.18**. If your project pins older references (the
@@ -31,16 +35,18 @@ error — bump your `Avalonia.*` package references to at least 11.3.18.
 Install the MCP server as a global tool:
 
 ```
-dotnet tool install --global XamlMcp.Server
+dotnet tool install --global XamlMcp.Server --prerelease
 ```
 
-(While the packages are in preview on a local feed, append `--add-source <path-to-feed>`
-and `--prerelease` as needed. If your NuGet configuration uses package source mapping,
-`--add-source` is rejected — map `XamlMcp.*` to the feed in a `nuget.config` instead.)
+(Installing from a local preview feed instead: `dotnet add package` takes
+`--source <path-to-feed>`, `dotnet tool install` takes `--add-source <path-to-feed>`. If
+your NuGet configuration uses package source mapping, source flags are rejected — map
+`XamlMcp.*` to the feed in a `nuget.config` instead.)
 
 ## Attach the agent
 
-Two entry points, both **dev-gated** so the inspector never runs in your users' builds:
+Two entry points, both **dev-gated** — nothing listens unless you opt in per build
+(option B) or per launch (option A):
 
 ```csharp
 using XamlMcp.Avalonia;
@@ -64,8 +70,13 @@ public override void OnFrameworkInitializationCompleted()
 Why two shapes? `[Conditional]` requires a `void` method, so the fluent `AppBuilder`
 overload can't use it and gates on the environment variable instead. And why not a plain
 `#if DEBUG` inside the package? That would gate on how *this package* was compiled at pack
-time — it ships Release and would be permanently enabled. Both overloads instead gate on
-*your* build configuration or *your* launch environment.
+time and could never see *your* app's configuration at all. Both overloads instead gate
+on your build configuration or your launch environment.
+
+Know the difference: option B's call is **gone** from your Release binaries; option A's
+code ships in Release but stays inert unless `XAML_MCP=1` is present at launch — anyone
+who controls the launch environment can enable it. If you need hard exclusion with the
+fluent shape, wrap the `.AttachXamlMcp()` line in your own `#if DEBUG`.
 
 When attached, the agent writes a discovery file under `%LOCALAPPDATA%/XamlMcp/instances/`
 (override the directory with `XAML_MCP_DIR`) and serves JSON-RPC 2.0 on the named pipe
@@ -139,7 +150,8 @@ Two things AI-client authors should know:
 
 ## Sample
 
-[`samples/SampleApp`](samples/SampleApp) is a small Avalonia app wired with
+[`samples/SampleApp`](https://github.com/trrahul/AvaloniaAiInspector/tree/master/samples/SampleApp)
+is a small Avalonia app wired with
 `.AttachXamlMcp()` and something for every tool to touch. Run it and drive it:
 
 ```
