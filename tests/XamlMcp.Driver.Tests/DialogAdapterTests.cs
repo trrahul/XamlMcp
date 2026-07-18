@@ -40,6 +40,37 @@ public class DialogAdapterTests
         Assert.Equal("C:\\temp\\open.txt", Assert.Single(edit.SetValues));
     }
 
+    // Folder-picker shape (verified live against the Win11 IFileDialog folder mode, M11 T8):
+    // the folder edit is a direct child — Edit aid='1152' class='Edit' name='Folder:'.
+    [Fact]
+    public void SetFileName_Should_Find_Folder_Picker_Edit_By_AutomationId_1152()
+    {
+        var edit = new FakeUiaNode { ControlType = "Edit", ClassName = "Edit", AutomationId = "1152" };
+        var dialog = new FakeUiaNode { ControlType = "Window" };
+        dialog.ChildNodes.Add(edit);
+
+        DialogAdapters.SetFileName(dialog, "C:\\Users\\user\\Pictures");
+
+        Assert.Equal("C:\\Users\\user\\Pictures", Assert.Single(edit.SetValues));
+    }
+
+    [Fact]
+    public void Describe_Should_Classify_FileDialog_For_A_Folder_Picker()
+    {
+        var edit = new FakeUiaNode { ControlType = "Edit", ClassName = "Edit", AutomationId = "1152" };
+        var select = new FakeUiaNode { ControlType = "Button", AutomationId = "1" };
+        var cancel = new FakeUiaNode { ControlType = "Button", AutomationId = "2" };
+        var dialog = new FakeUiaNode { ControlType = "Window" };
+        dialog.ChildNodes.Add(edit);
+        dialog.ChildNodes.Add(select);
+        dialog.ChildNodes.Add(cancel);
+
+        var result = DialogAdapters.Describe(dialog);
+
+        Assert.Equal(DialogKind.FileDialog, result.Kind);
+        Assert.True(result.HasFileNameEdit);
+    }
+
     // spike F4/F5: accept/cancel are direct-child Buttons aid 1/2; a nested ListItem aid='1' must not match.
     [Fact]
     public void Accept_And_Cancel_Should_Invoke_Only_Direct_Child_Buttons_Not_Nested_ListItems()
