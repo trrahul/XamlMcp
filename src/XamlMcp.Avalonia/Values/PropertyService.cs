@@ -1,7 +1,11 @@
 using System.Linq;
 using Avalonia;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
+using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Diagnostics;
+using XamlMcp.Avalonia.Interaction;
 using XamlMcp.Avalonia.Nodes;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
@@ -39,7 +43,64 @@ public sealed class PropertyService(NodeRegistry nodes)
             return byOwner != 0 ? byOwner : string.CompareOrdinal(a.Name, b.Name);
         });
 
-        return new PropsResult(rows, [], []);
+        var (patterns, commandSlots) = node is Control control
+            ? DiscoverPatternsAndCommandSlots(control)
+            : ([], []);
+
+        return new PropsResult(rows, patterns, commandSlots);
+    }
+
+    // §8.3: per-node automation patterns + command slots, surfaced through props so a caller can
+    // discover what invokeAction supports before calling it. Non-Control nodes (nothing
+    // ControlAutomationPeer can wrap) report empty lists.
+    private static (IReadOnlyList<string> Patterns, IReadOnlyList<CommandSlotDto> CommandSlots)
+        DiscoverPatternsAndCommandSlots(Control control)
+    {
+        var peer = ControlAutomationPeer.CreatePeerForElement(control);
+        var patterns = new List<string>();
+        if (peer.GetProvider<IInvokeProvider>() is not null)
+        {
+            patterns.Add("invoke");
+        }
+
+        if (peer.GetProvider<IToggleProvider>() is not null)
+        {
+            patterns.Add("toggle");
+        }
+
+        if (peer.GetProvider<IValueProvider>() is not null)
+        {
+            patterns.Add("value");
+        }
+
+        if (peer.GetProvider<IRangeValueProvider>() is not null)
+        {
+            patterns.Add("rangeValue");
+        }
+
+        if (peer.GetProvider<IExpandCollapseProvider>() is not null)
+        {
+            patterns.Add("expandCollapse");
+        }
+
+        if (peer.GetProvider<ISelectionItemProvider>() is not null)
+        {
+            patterns.Add("selectionItem");
+        }
+
+        if (peer.GetProvider<IScrollProvider>() is not null)
+        {
+            patterns.Add("scroll");
+        }
+
+        var slots = CommandSlots.Discover(control);
+        var slotDtos = slots.Select(slot => CommandSlots.Describe(control, slot)).ToList();
+        if (slotDtos.Count > 0)
+        {
+            patterns.Add("command");
+        }
+
+        return (patterns, slotDtos);
     }
 
     /// <summary>Executes one setProp write: resolve → identity → read-only guard → convert/clear

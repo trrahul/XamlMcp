@@ -14,9 +14,10 @@ namespace XamlMcp.Avalonia;
 /// Maps wire methods onto the agent services. Wire names: <c>authenticate</c> (handled by the
 /// host), <c>getCapabilities</c>, <c>getTree</c>, <c>search</c>, <c>getAncestors</c>,
 /// <c>getProps</c>, <c>setProp</c>, <c>getStyles</c>, <c>getResources</c>, <c>screenshot</c>,
-/// <c>pseudoClass</c>, <c>input</c> — the design §7 RPC column, camelCased. UI-touching methods
-/// run through the serialized <see cref="UiDispatcher"/> (§4). <c>setProp</c>/<c>pseudoClass</c>/
-/// <c>input</c> additionally mutate the target.
+/// <c>pseudoClass</c>, <c>input</c>, <c>invokeAction</c> — the design §7/§8.3 RPC column,
+/// camelCased. UI-touching methods run through the serialized <see cref="UiDispatcher"/> (§4).
+/// <c>setProp</c>/<c>pseudoClass</c>/<c>input</c>/<c>invokeAction</c> additionally mutate the
+/// target.
 /// </summary>
 public sealed class InspectorService
 {
@@ -28,6 +29,7 @@ public sealed class InspectorService
     private readonly ScreenshotService _screenshots;
     private readonly PseudoClassService _pseudoClasses;
     private readonly InputService _input;
+    private readonly ActionService _actions;
     private readonly UiDispatcher _dispatcher;
 
     /// <summary>
@@ -50,6 +52,7 @@ public sealed class InspectorService
         _screenshots = new ScreenshotService(nodes, roots);
         _pseudoClasses = new PseudoClassService(nodes);
         _input = new InputService(nodes, roots, _compat);
+        _actions = new ActionService(nodes);
     }
 
     /// <summary>Agent self-description for authenticate/getCapabilities (design §5.3).</summary>
@@ -78,6 +81,8 @@ public sealed class InspectorService
                 ["styles"] = compatCapabilities.StyleDiagnostics,
                 ["input"] = true,
                 ["input-raw"] = compatCapabilities.RawInput,
+                ["action"] = true,
+                ["action.command"] = true,
                 ["resources"] = true,
                 ["screenshot"] = true,
                 ["pseudo-class"] = true,
@@ -109,6 +114,8 @@ public sealed class InspectorService
                 () => _pseudoClasses.Set(Params<PseudoClassRequest>(request)), cancellationToken),
             "input" => RunOnUiThread<object?>(
                 () => _input.Input(Params<InputRequest>(request)), cancellationToken),
+            "invokeAction" => RunOnUiThread<object?>(
+                () => _actions.InvokeAction(Params<ActionRequest>(request)), cancellationToken),
             _ => throw new InspectorRpcException(
                 InspectorErrorCode.MethodNotFound, $"Unknown method '{request.Method}'."),
         };

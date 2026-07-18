@@ -1,0 +1,291 @@
+using System.Windows.Input;
+using Avalonia;
+using Avalonia.Controls;
+using XamlMcp.Avalonia.Interaction;
+using XamlMcp.Avalonia.Nodes;
+using XamlMcp.Avalonia.Values;
+using XamlMcp.Protocol;
+using XamlMcp.Protocol.JsonRpc;
+using XamlMcp.Tests.Compat;
+using Xunit;
+
+namespace XamlMcp.Tests.Interaction;
+
+public class ActionServiceTests
+{
+    private static (ActionService Service, NodeRegistry Registry) CreateService()
+    {
+        var registry = new NodeRegistry();
+        return (new ActionService(registry), registry);
+    }
+
+    private static NodeRef Snapshot(NodeRegistry registry, global::Avalonia.AvaloniaObject node)
+    {
+        var snapshotId = registry.BeginSnapshot();
+        var nodeId = registry.Record(node);
+        return new NodeRef(snapshotId, nodeId);
+    }
+
+    /// <summary>Always-executable command that records what it was executed with, for the
+    /// command-slot tests. <see cref="CanExecuteValue"/> lets a test force CanExecute false.</summary>
+    private sealed class RecordingCommand : ICommand
+    {
+        public bool Executed { get; private set; }
+        public object? ExecutedWith { get; private set; }
+        public bool CanExecuteValue { get; set; } = true;
+
+        public event EventHandler? CanExecuteChanged { add { } remove { } }
+        public bool CanExecute(object? parameter) => CanExecuteValue;
+
+        public void Execute(object? parameter)
+        {
+            Executed = true;
+            ExecutedWith = parameter;
+        }
+    }
+
+    /// <summary>A second ICommand-typed property on the same owner, for the ambiguity test
+    /// (design §8.3: the plan's exact shape for the two-slot fixture).</summary>
+    private sealed class TwoCommandControl : Button
+    {
+        public static readonly StyledProperty<ICommand?> ExtraCommandProperty =
+            AvaloniaProperty.Register<TwoCommandControl, ICommand?>("ExtraCommand");
+    }
+
+    [Fact]
+    public async Task Calling_Invoke_On_A_Button_Should_Raise_Click()
+    {
+        var (clicks, result) = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button { Content = "go" };
+            var seen = 0;
+            button.Click += (_, _) => seen++;
+            var window = new Window { Content = button };
+            window.Show();
+
+            var (service, registry) = CreateService();
+            var response = service.InvokeAction(new ActionRequest
+            {
+                Ref = Snapshot(registry, button),
+                Pattern = "invoke",
+            });
+
+            window.Close();
+            return (seen, response);
+        });
+
+        Assert.Equal(1, clicks);
+        Assert.Equal("invoke", result.Pattern);
+        Assert.Null(result.State);
+    }
+
+    [Fact]
+    public async Task Calling_Toggle_On_A_CheckBox_Should_Flip_IsChecked()
+    {
+        var (isChecked, result) = await HeadlessFixture.Dispatch(() =>
+        {
+            var checkBox = new CheckBox { IsChecked = false };
+            var window = new Window { Content = checkBox };
+            window.Show();
+
+            var (service, registry) = CreateService();
+            var response = service.InvokeAction(new ActionRequest
+            {
+                Ref = Snapshot(registry, checkBox),
+                Pattern = "toggle",
+            });
+
+            var value = checkBox.IsChecked;
+            window.Close();
+            return (value, response);
+        });
+
+        Assert.True(isChecked);
+        Assert.Equal("toggle", result.Pattern);
+        Assert.Equal("On", result.State?.Text);
+    }
+
+    [Fact]
+    public async Task Calling_Value_On_A_TextBox_Should_Set_Text()
+    {
+        var text = await HeadlessFixture.Dispatch(() =>
+        {
+            var textBox = new TextBox();
+            var window = new Window { Content = textBox };
+            window.Show();
+
+            var (service, registry) = CreateService();
+            service.InvokeAction(new ActionRequest
+            {
+                Ref = Snapshot(registry, textBox),
+                Pattern = "value",
+                Args = new ValueDto(ValueKind.String, "abc", null, null, false),
+            });
+
+            var value = textBox.Text;
+            window.Close();
+            return value;
+        });
+
+        Assert.Equal("abc", text);
+    }
+
+    [Fact]
+    public async Task Calling_Command_Should_Execute_The_Bound_Command()
+    {
+        var (executed, executedWith) = await HeadlessFixture.Dispatch(() =>
+        {
+            var command = new RecordingCommand();
+            var button = new Button { Command = command, CommandParameter = "42" };
+            var window = new Window { Content = button };
+            window.Show();
+
+            var (service, registry) = CreateService();
+            service.InvokeAction(new ActionRequest
+            {
+                Ref = Snapshot(registry, button),
+                Pattern = "command",
+            });
+
+            window.Close();
+            return (command.Executed, command.ExecutedWith);
+        });
+
+        Assert.True(executed);
+        Assert.Equal("42", executedWith);
+    }
+
+    [Fact]
+    public async Task Calling_Command_When_CanExecute_Is_False_Should_Report_Cannot_Execute()
+    {
+        var (exception, executed) = await HeadlessFixture.Dispatch(() =>
+        {
+            var command = new RecordingCommand { CanExecuteValue = false };
+            var button = new Button { Command = command, CommandParameter = "42" };
+            var window = new Window { Content = button };
+            window.Show();
+
+            var (service, registry) = CreateService();
+            var thrown = Record.Exception(() => service.InvokeAction(new ActionRequest
+            {
+                Ref = Snapshot(registry, button),
+                Pattern = "command",
+            }));
+
+            window.Close();
+            return (thrown, command.Executed);
+        });
+
+        var rpcException = Assert.IsType<InspectorRpcException>(exception);
+        Assert.Equal(InspectorErrorCode.CannotExecute, rpcException.Code);
+        Assert.False(executed);
+    }
+
+    [Fact]
+    public async Task Calling_Command_With_Two_Slots_Should_Report_Ambiguous_Command()
+    {
+        var exception = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new TwoCommandControl
+            {
+                Command = new RecordingCommand(),
+                [TwoCommandControl.ExtraCommandProperty] = new RecordingCommand(),
+            };
+            var window = new Window { Content = button };
+            window.Show();
+
+            var (service, registry) = CreateService();
+            var thrown = Record.Exception(() => service.InvokeAction(new ActionRequest
+            {
+                Ref = Snapshot(registry, button),
+                Pattern = "command",
+            }));
+
+            window.Close();
+            return thrown;
+        });
+
+        var rpcException = Assert.IsType<InspectorRpcException>(exception);
+        Assert.Equal(InspectorErrorCode.AmbiguousCommand, rpcException.Code);
+    }
+
+    [Fact]
+    public async Task Calling_Command_With_A_Slot_Selector_Should_Disambiguate()
+    {
+        var executed = await HeadlessFixture.Dispatch(() =>
+        {
+            var command = new RecordingCommand();
+            var button = new TwoCommandControl
+            {
+                Command = command,
+                [TwoCommandControl.ExtraCommandProperty] = new RecordingCommand(),
+            };
+            var window = new Window { Content = button };
+            window.Show();
+
+            var (service, registry) = CreateService();
+            service.InvokeAction(new ActionRequest
+            {
+                Ref = Snapshot(registry, button),
+                Pattern = "command",
+                CommandProperty = "Command",
+            });
+
+            window.Close();
+            return command.Executed;
+        });
+
+        Assert.True(executed);
+    }
+
+    [Fact]
+    public async Task Calling_An_Unsupported_Pattern_Should_Report_Cannot_Execute()
+    {
+        var exception = await HeadlessFixture.Dispatch(() =>
+        {
+            var textBlock = new TextBlock { Text = "hi" };
+            var window = new Window { Content = textBlock };
+            window.Show();
+
+            var (service, registry) = CreateService();
+            var thrown = Record.Exception(() => service.InvokeAction(new ActionRequest
+            {
+                Ref = Snapshot(registry, textBlock),
+                Pattern = "toggle",
+            }));
+
+            window.Close();
+            return thrown;
+        });
+
+        var rpcException = Assert.IsType<InspectorRpcException>(exception);
+        Assert.Equal(InspectorErrorCode.CannotExecute, rpcException.Code);
+    }
+
+    [Fact]
+    public async Task Getting_Props_On_A_Command_Button_Should_List_The_Slot_And_Patterns()
+    {
+        var result = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button
+            {
+                Command = new RecordingCommand(),
+                CommandParameter = "42",
+            };
+            var window = new Window { Content = button };
+            window.Show();
+
+            var registry = new NodeRegistry();
+            var propertyService = new PropertyService(registry);
+            var response = propertyService.GetProps(new PropsRequest { Ref = Snapshot(registry, button) });
+
+            window.Close();
+            return response;
+        });
+
+        Assert.Contains("invoke", result.Patterns);
+        Assert.Contains("command", result.Patterns);
+        Assert.Contains(result.CommandSlots,
+            slot => slot == new CommandSlotDto("Button", "Command", "CommandParameter", true));
+    }
+}
