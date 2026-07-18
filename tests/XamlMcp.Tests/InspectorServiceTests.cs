@@ -33,6 +33,62 @@ public class InspectorServiceTests
             new UiDispatcher());
 
     [Fact]
+    public async Task Every_Routed_Method_Should_Have_A_Capability_Entry()
+    {
+        // Guards the double-maintained surface (scan F5): the HandleAsync switch and the
+        // capability dictionary have no compile-time link. Each routed wire method must be
+        // dispatchable (anything but MethodNotFound) and advertised under its capability key.
+        var methodCapabilities = new Dictionary<string, string>
+        {
+            ["getTree"] = "tree",
+            ["search"] = "search",
+            ["getAncestors"] = "ancestors",
+            ["getProps"] = "props",
+            ["setProp"] = "set-prop",
+            ["getStyles"] = "styles",
+            ["getResources"] = "resources",
+            ["screenshot"] = "screenshot",
+            ["pseudoClass"] = "pseudo-class",
+            ["input"] = "input",
+            ["invokeAction"] = "action",
+            ["getAssets"] = "assets",
+            ["openAsset"] = "open-asset",
+        };
+
+        var notFound = await HeadlessFixture.Dispatch(async () =>
+        {
+            var service = CreateService(new ListRootsProvider());
+            var tools = service.BuildCapabilities().Tools;
+            var missing = new List<string>();
+
+            foreach (var (method, capability) in methodCapabilities)
+            {
+                if (!tools.ContainsKey(capability))
+                {
+                    missing.Add($"{method}: no capability '{capability}'");
+                }
+
+                try
+                {
+                    await service.HandleAsync(Request(method, new { }), CancellationToken.None);
+                }
+                catch (InspectorRpcException ex) when (ex.Code == InspectorErrorCode.MethodNotFound)
+                {
+                    missing.Add($"{method}: not routed");
+                }
+                catch (Exception)
+                {
+                    // Any other outcome (bad params, empty roots, shim gaps) proves routing.
+                }
+            }
+
+            return missing;
+        });
+
+        Assert.Empty(notFound);
+    }
+
+    [Fact]
     public async Task Asset_Methods_Should_Route_Through_The_Serialized_Ui_Dispatcher()
     {
         // Regression pin for the M6 review fix: AssetLoader's assembly-name cache is an
