@@ -20,7 +20,15 @@ internal static class NodeText
         };
 
     public static string? Truncate(string? text)
-        => text is { Length: > MaxDisplayLength }
-            ? string.Concat(text.AsSpan(0, MaxDisplayLength), "…")
-            : text;
+    {
+        if (text is not { Length: > MaxDisplayLength })
+        {
+            return text;
+        }
+
+        // Back off one unit when the cut would strand a high surrogate - an unpaired
+        // surrogate serializes as mojibake.
+        var cut = char.IsHighSurrogate(text[MaxDisplayLength - 1]) ? MaxDisplayLength - 1 : MaxDisplayLength;
+        return string.Concat(text.AsSpan(0, cut), "…");
+    }
 }
