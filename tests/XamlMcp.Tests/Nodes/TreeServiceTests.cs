@@ -150,6 +150,42 @@ public class TreeServiceTests
     }
 
     [Fact]
+    public async Task Truncating_Text_At_A_Surrogate_Pair_Boundary_Should_Not_Split_The_Pair()
+    {
+        var registry = new NodeRegistry();
+
+        var service = await HeadlessFixture.Dispatch(() =>
+        {
+            // An astral-plane char (2 UTF-16 units) straddling the 256-char display cap: a raw
+            // index cut would keep only its high surrogate, serializing as mojibake.
+            var textBlock = new TextBlock { Text = new string('a', 255) + "\U0001F600" + new string('b', 100) };
+            var window = new Window { Content = textBlock };
+            window.Show();
+
+            return new TreeService(registry, new ListRootsProvider(window));
+        });
+
+        var result = await HeadlessFixture.Dispatch(() => service.GetTree(new TreeRequest()));
+        var textNode = FindNode(result.Roots[0], n => n.KeyProps is not null && n.KeyProps.ContainsKey("text"));
+        var displayed = textNode!.KeyProps!["text"];
+
+        for (var i = 0; i < displayed.Length; i++)
+        {
+            if (char.IsHighSurrogate(displayed[i]))
+            {
+                Assert.True(
+                    i + 1 < displayed.Length && char.IsLowSurrogate(displayed[i + 1]),
+                    $"unpaired high surrogate at index {i} of the displayed text");
+                i++;
+            }
+            else
+            {
+                Assert.False(char.IsLowSurrogate(displayed[i]), $"orphan low surrogate at index {i}");
+            }
+        }
+    }
+
+    [Fact]
     public async Task GetTree_With_RootRef_Should_Scope_To_That_Subtree()
     {
         var registry = new NodeRegistry();
