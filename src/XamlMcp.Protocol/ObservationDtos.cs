@@ -34,7 +34,9 @@ public sealed record DigestPropertyChangeDto(
 public sealed record DigestTopLevelChangeDto(string Kind, string Type, string? Name);
 
 /// <summary>The §8.5 change digest. Lists are capped (first N per category); the *Total
-/// counts carry the real magnitudes so virtualized churn cannot flood the response.</summary>
+/// counts carry the real magnitudes so virtualized churn cannot flood the response. When
+/// <see cref="Truncated"/> is true a fingerprint hit its node ceiling and added/removed
+/// reporting is incomplete near the boundary.</summary>
 public sealed record ChangeDigestDto(
     IReadOnlyList<DigestNodeDto> NodesAdded, int NodesAddedTotal,
     IReadOnlyList<DigestNodeDto> NodesRemoved, int NodesRemovedTotal,
@@ -42,7 +44,8 @@ public sealed record ChangeDigestDto(
     IReadOnlyList<DigestTopLevelChangeDto> TopLevelChanges, int TopLevelChangesTotal,
     IReadOnlyList<string>? RenderChanged,
     int SettleMs,
-    string Attribution);
+    string Attribution,
+    bool Truncated = false);
 
 /// <summary>The opt-in scoped snapshot: a fresh depth-limited tree with a NEW snapshotId
 /// (design §8.5 — one round-trip gives both "what changed" and usable node ids).</summary>

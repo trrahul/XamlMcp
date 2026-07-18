@@ -17,10 +17,12 @@ public static class ChangeDiff
         "Changes are correlated by settle window, not proven causality: unrelated app "
         + "activity (timers, async work) inside the window is reported too.";
 
-    /// <summary>Diffs two fingerprints into a capped digest.</summary>
+    /// <summary>Diffs two fingerprints into a capped digest. <paramref name="journalTotal"/> is
+    /// the REAL number of journal events in the window (version delta) - the retained
+    /// <paramref name="journal"/> list may be shorter when the registry's ring overflowed.</summary>
     public static ChangeDigestDto Diff(
         TreeFingerprint before, TreeFingerprint after,
-        IReadOnlyList<TopLevelJournalEntry> journal,
+        IReadOnlyList<TopLevelJournalEntry> journal, int journalTotal,
         IReadOnlyList<string>? renderChanged, int settleMs)
     {
         var added = new List<DigestNodeDto>();
@@ -72,10 +74,11 @@ public static class ChangeDiff
             added, addedTotal,
             removed, removedTotal,
             propertyChanges, propertyChangesTotal,
-            topLevelChanges, journal.Count,
+            topLevelChanges, journalTotal,
             renderChanged,
             settleMs,
-            AttributionNote);
+            AttributionNote,
+            before.Truncated || after.Truncated);
     }
 
     private static void CompareFacts(

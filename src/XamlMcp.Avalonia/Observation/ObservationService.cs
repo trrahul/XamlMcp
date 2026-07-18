@@ -23,9 +23,11 @@ public sealed class ObservationService(
     /// <summary>Ceiling on the per-call settle window (§4 bounded-work rule).</summary>
     public const int MaxSettleMs = 5000;
 
-    // Same grid ceiling as the screenshot path (§4): a pixel hash must never smuggle an
-    // oversized bitmap allocation past the server.
+    // Same grid ceilings as the screenshot path (§4): a pixel hash must never smuggle an
+    // oversized bitmap allocation past the server - BOTH the per-side and the total-pixel
+    // ceiling (8192x8192 alone would be a ~256 MB surface).
     private const int MaxHashSidePixels = 8192;
+    private const int MaxHashTotalPixels = 16_777_216;
 
     /// <summary>Runs <paramref name="mutate"/> under the observe cycle and returns its result
     /// plus the digest/snapshot payloads (null when <see cref="ObserveOptionsDto.Enabled"/> is
@@ -38,17 +40,19 @@ public sealed class ObservationService(
     public async Task<(T Result, ChangeDigestDto? Digest, ObservedSnapshotDto? Snapshot)>
         RunObservedAsync<T>(ObserveOptionsDto? options, NodeRef? scope, Func<T> mutate)
     {
-        if (options is { Enabled: false })
-        {
-            return (mutate(), null, null);
-        }
-
+        // Garbage options are rejected even when observation is disabled - fail fast on what
+        // the caller actually sent, consistent with every other option validation.
         var snapshotMode = options?.Snapshot ?? "none";
         if (snapshotMode is not ("none" or "targetSubtree" or "window"))
         {
             throw new InspectorRpcException(
                 InspectorErrorCode.InvalidQuery,
                 $"Unknown observe snapshot option '{snapshotMode}'; expected none, targetSubtree or window.");
+        }
+
+        if (options is { Enabled: false })
+        {
+            return (mutate(), null, null);
         }
 
         // Resolve the scope BEFORE mutating: the mutation may detach/remove the node, and a
@@ -85,12 +89,16 @@ public sealed class ObservationService(
         var rootsAfter = roots.GetRoots();
         var after = TreeFingerprint.Capture(rootsAfter);
         var journal = popups.JournalSince(journalVersion);
+        // The retained list may be shorter than the real event count (the registry's ring
+        // caps at 256) - the digest's *Total contract is the version delta.
+        var journalTotal = (int)Math.Min(popups.JournalVersion - journalVersion, int.MaxValue);
 
         IReadOnlyList<string>? renderChanged = null;
         if (hashesBefore is not null)
         {
             var changed = new List<string>();
-            foreach (var (topLevel, hash) in HashRoots(rootsAfter))
+            var hashesAfter = HashRoots(rootsAfter);
+            foreach (var (topLevel, hash) in hashesAfter)
             {
                 if (!hashesBefore.TryGetValue(topLevel, out var previous)
                     || !string.Equals(previous, hash, StringComparison.Ordinal))
@@ -99,10 +107,20 @@ public sealed class ObservationService(
                 }
             }
 
+            // Union, not after-only: a window that rendered before but is gone (closed,
+            // unrenderable) IS a render change.
+            foreach (var topLevel in hashesBefore.Keys)
+            {
+                if (!hashesAfter.ContainsKey(topLevel))
+                {
+                    changed.Add(Describe(topLevel));
+                }
+            }
+
             renderChanged = changed;
         }
 
-        var digest = ChangeDiff.Diff(before, after, journal, renderChanged, settleMs);
+        var digest = ChangeDiff.Diff(before, after, journal, journalTotal, renderChanged, settleMs);
 
         ObservedSnapshotDto? snapshot = null;
         if (snapshotMode != "none")
@@ -133,7 +151,8 @@ public sealed class ObservationService(
                 var scaling = topLevel.RenderScaling;
                 var pixelSize = PixelSize.FromSize(topLevel.Bounds.Size, scaling);
                 if (pixelSize.Width <= 0 || pixelSize.Height <= 0
-                    || pixelSize.Width > MaxHashSidePixels || pixelSize.Height > MaxHashSidePixels)
+                    || pixelSize.Width > MaxHashSidePixels || pixelSize.Height > MaxHashSidePixels
+                    || (long)pixelSize.Width * pixelSize.Height > MaxHashTotalPixels)
                 {
                     continue;
                 }
@@ -145,7 +164,10 @@ public sealed class ObservationService(
                 // Bitmap.Save(Stream) is [Obsolete] on the 12.x line only; the Agent compiles
                 // against 11.3.18 where it is not (same note as ScreenshotService).
                 rendered.Save(stream);
-                hashes[topLevel] = Convert.ToHexString(SHA256.HashData(stream.ToArray()));
+                // GetBuffer, not ToArray: hash the stream's own buffer instead of duplicating
+                // the (potentially multi-MB) encoded PNG.
+                hashes[topLevel] = Convert.ToHexString(
+                    SHA256.HashData(stream.GetBuffer().AsSpan(0, (int)stream.Length)));
             }
             catch (Exception)
             {

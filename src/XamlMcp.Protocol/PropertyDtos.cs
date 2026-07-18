@@ -30,7 +30,9 @@ public sealed record PropsResult(
     IReadOnlyList<CommandSlotDto> CommandSlots);
 
 /// <summary>Result of set-prop: the effective value after the write and its new priority,
-/// plus the §8.5 observation payload when observe ran.</summary>
+/// plus the §8.5 observation payload when observe ran. <see cref="EffectiveValue"/> is read
+/// immediately after the write, BEFORE the settle window - a style/binding reacting during
+/// the settle shows up in <see cref="Digest"/>, not here.</summary>
 public sealed record SetPropResult(ValueDto EffectiveValue, string NewPriority,
     ChangeDigestDto? Digest = null, ObservedSnapshotDto? Snapshot = null);
 

@@ -25,11 +25,11 @@ public class FingerprintDiffTests
             var before = TreeFingerprint.Capture(roots);
             panel.IsVisible = false;
             var afterHide = TreeFingerprint.Capture(roots);
-            var hide = ChangeDiff.Diff(before, afterHide, [], null, 0);
+            var hide = ChangeDiff.Diff(before, afterHide, [], 0, null, 0);
 
             stack.Children.Remove(panel);
             var afterRemove = TreeFingerprint.Capture(roots);
-            var remove = ChangeDiff.Diff(afterHide, afterRemove, [], null, 0);
+            var remove = ChangeDiff.Diff(afterHide, afterRemove, [], 0, null, 0);
 
             window.Close();
             return (hide, remove);
@@ -60,7 +60,7 @@ public class FingerprintDiffTests
             var after = TreeFingerprint.Capture(roots);
 
             window.Close();
-            return ChangeDiff.Diff(before, after, [], null, 0);
+            return ChangeDiff.Diff(before, after, [], 0, null, 0);
         });
 
         var added = Assert.Single(digest.NodesAdded, n => n.Type == "Button");
@@ -85,7 +85,7 @@ public class FingerprintDiffTests
             var after = TreeFingerprint.Capture(roots);
 
             window.Close();
-            return ChangeDiff.Diff(before, after, [], null, 0);
+            return ChangeDiff.Diff(before, after, [], 0, null, 0);
         });
 
         var textChange = Assert.Single(digest.PropertyChanges,
@@ -117,7 +117,7 @@ public class FingerprintDiffTests
             var after = TreeFingerprint.Capture(roots);
 
             window.Close();
-            return ChangeDiff.Diff(before, after, [], null, 0);
+            return ChangeDiff.Diff(before, after, [], 0, null, 0);
         });
 
         Assert.Equal(ChangeDiff.MaxEntriesPerCategory, digest.NodesAdded.Count);

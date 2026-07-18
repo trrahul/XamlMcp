@@ -32,6 +32,7 @@ public sealed class UiDispatcher
         var effectiveTimeout = timeout ?? DefaultTimeout;
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var releaseDeferred = false;
         try
         {
             var dispatched = Dispatcher.UIThread.InvokeAsync(operation);
@@ -53,15 +54,19 @@ public sealed class UiDispatcher
                 // The caller (not the timeout) cancelled mid-wait. Abort and observe the queued
                 // operation before throwing - otherwise it can run later with nobody waiting on
                 // it, mutating state unseen and turning any fault into an unobserved exception.
-                dispatched.Abort();
-                Observe(task);
+                releaseDeferred = !dispatched.Abort();
+                ObserveAndRelease(task, releaseDeferred);
                 throw new OperationCanceledException(cancellationToken);
             }
 
             // Abort() returning true means the operation never left the dispatcher queue
-            // (its task transitions to Canceled); false means it already started running.
+            // (its task transitions to Canceled); false means it already started running - in
+            // which case the gate is NOT released here: the abandoned operation is still doing
+            // UI work (§4 one-in-flight would break, and §8.5 digests would interleave), so
+            // the gate follows it to completion instead.
             var aborted = dispatched.Abort();
-            Observe(task);
+            releaseDeferred = !aborted;
+            ObserveAndRelease(task, releaseDeferred);
             throw aborted
                 ? new InspectorRpcException(
                     InspectorErrorCode.AppUnresponsive,
@@ -72,7 +77,10 @@ public sealed class UiDispatcher
         }
         finally
         {
-            _gate.Release();
+            if (!releaseDeferred)
+            {
+                _gate.Release();
+            }
         }
     }
 
@@ -93,6 +101,7 @@ public sealed class UiDispatcher
         var effectiveTimeout = timeout ?? DefaultTimeout;
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var releaseDeferred = false;
         try
         {
             // Explicit type argument selects InvokeAsync<TResult>(Func<TResult>) with
@@ -112,13 +121,17 @@ public sealed class UiDispatcher
 
             if (cancellationToken.IsCancellationRequested)
             {
-                dispatched.Abort();
-                Observe(task);
+                releaseDeferred = !dispatched.Abort();
+                ObserveAndRelease(task, releaseDeferred);
                 throw new OperationCanceledException(cancellationToken);
             }
 
+            // Started-but-unfinished (typically mid-settle §8.5): the gate follows the abandoned
+            // operation to completion - releasing it here would let the next RPC interleave
+            // with the zombie's remaining UI work and corrupt both observations.
             var aborted = dispatched.Abort();
-            Observe(task);
+            releaseDeferred = !aborted;
+            ObserveAndRelease(task, releaseDeferred);
             throw aborted
                 ? new InspectorRpcException(
                     InspectorErrorCode.AppUnresponsive,
@@ -129,14 +142,26 @@ public sealed class UiDispatcher
         }
         finally
         {
-            _gate.Release();
+            if (!releaseDeferred)
+            {
+                _gate.Release();
+            }
         }
     }
 
-    /// <summary>Observes an abandoned operation task so its cancellation/fault is never unobserved.</summary>
-    private static void Observe(Task task)
+    /// <summary>Observes an abandoned operation task (its cancellation/fault must never go
+    /// unobserved) and, when the caller deferred it, releases the serialization gate once the
+    /// abandoned operation actually finishes.</summary>
+    private void ObserveAndRelease(Task task, bool releaseGate)
         => _ = task.ContinueWith(
-            static t => _ = t.Exception,
+            t =>
+            {
+                _ = t.Exception;
+                if (releaseGate)
+                {
+                    _gate.Release();
+                }
+            },
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
