@@ -142,8 +142,16 @@ public sealed partial class TreeService(
             return (IReadOnlyList<AvaloniaObject>?)children ?? Array.Empty<AvaloniaObject>();
         }
 
-        // Visual.GetVisualChildren is Tier P.
-        return node is Visual visual ? visual.GetVisualChildren().ToList() : Array.Empty<AvaloniaObject>();
+        if (node is not Visual visual)
+        {
+            return Array.Empty<AvaloniaObject>();
+        }
+
+        // Visual.GetVisualChildren is Tier P; it returns the live VisualChildren list, which
+        // already implements IReadOnlyList - avoid copying it per visited node, but keep the
+        // ToList fallback in case a future Avalonia changes the returned shape.
+        var visualChildren = visual.GetVisualChildren();
+        return visualChildren as IReadOnlyList<AvaloniaObject> ?? visualChildren.ToList();
     }
 
     private static string TypeName(AvaloniaObject node)

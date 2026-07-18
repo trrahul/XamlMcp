@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia.Platform;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
@@ -35,10 +36,12 @@ public sealed class AssetService
                     uris.Add(uri.ToString());
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
                 // Assemblies without embedded Avalonia resources (no generated AvaloniaResources
                 // manifest) throw from GetAssets - skip them, they simply contribute nothing.
+                // Traced so a genuinely corrupt manifest stays diagnosable.
+                Debug.WriteLine($"getAssets: skipping '{name}': {ex.GetType().Name}");
             }
         }
 

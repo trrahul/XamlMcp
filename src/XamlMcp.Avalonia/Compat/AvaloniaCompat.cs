@@ -8,9 +8,6 @@ namespace XamlMcp.Avalonia.Compat;
 /// <summary>Resolves Tier-S members against the loaded Avalonia version; delegates must run on the UI thread.</summary>
 public sealed class AvaloniaCompat
 {
-    private readonly ICompatMember[] _inputMembers;
-    private readonly ICompatMember[] _allMembers;
-
     private AvaloniaCompat(Version avaloniaVersion)
     {
         AvaloniaVersion = avaloniaVersion;
@@ -21,15 +18,19 @@ public sealed class AvaloniaCompat
         SendRawInput = InputCompat.ResolveSendRawInput();
         GetAppliedStyleFrames = StyleDiagnosticsCompat.ResolveGetAppliedStyleFrames();
 
-        _inputMembers = new ICompatMember[]
+        var inputMembers = new ICompatMember[]
         {
             GetInputRoot, CreatePointerEvent, CreateKeyEvent, CreateTextEvent, SendRawInput,
         };
-        _allMembers = new ICompatMember[]
-        {
-            GetInputRoot, CreatePointerEvent, CreateKeyEvent, CreateTextEvent, SendRawInput,
-            GetAppliedStyleFrames,
-        };
+        var allMembers = inputMembers.Append<ICompatMember>(GetAppliedStyleFrames);
+        Capabilities = new CompatCapabilities(
+            AvaloniaVersion.ToString(),
+            RawInput: inputMembers.All(m => m.IsResolved),
+            StyleDiagnostics: GetAppliedStyleFrames.IsResolved,
+            Failures: allMembers
+                .Where(m => !m.IsResolved)
+                .Select(m => $"{m.Name}: {m.FailureReason}")
+                .ToList());
     }
 
     /// <summary>Assembly version of the Avalonia.Base actually loaded in this process.</summary>
@@ -53,15 +54,8 @@ public sealed class AvaloniaCompat
     /// <summary>Applied value frames (styles, themes, local values) of an AvaloniaObject.</summary>
     public CompatMember<Func<AvaloniaObject, IReadOnlyList<StyleFrameInfo>>> GetAppliedStyleFrames { get; }
 
-    /// <summary>Flag snapshot for the GetCapabilities RPC.</summary>
-    public CompatCapabilities Capabilities => new(
-        AvaloniaVersion.ToString(),
-        RawInput: _inputMembers.All(m => m.IsResolved),
-        StyleDiagnostics: GetAppliedStyleFrames.IsResolved,
-        Failures: _allMembers
-            .Where(m => !m.IsResolved)
-            .Select(m => $"{m.Name}: {m.FailureReason}")
-            .ToList());
+    /// <summary>Flag snapshot for the GetCapabilities RPC; members resolve once, so this is computed once.</summary>
+    public CompatCapabilities Capabilities { get; }
 
     /// <summary>Probes the loaded Avalonia and resolves all shim members.</summary>
     public static AvaloniaCompat Create()

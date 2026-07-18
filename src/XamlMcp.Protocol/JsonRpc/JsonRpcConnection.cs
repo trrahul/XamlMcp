@@ -57,19 +57,8 @@ public sealed class JsonRpcConnection
                 {
                     frame = await ReadWithPreAuthDeadlineAsync(cancellationToken).ConfigureAwait(false);
                 }
-                catch (FramingException)
-                {
-                    return;
-                }
-                catch (OperationCanceledException)
-                {
-                    return;
-                }
-                catch (IOException)
-                {
-                    return;
-                }
-                catch (ObjectDisposedException)
+                catch (Exception ex) when (ex is FramingException
+                    or OperationCanceledException or IOException or ObjectDisposedException)
                 {
                     return;
                 }
@@ -84,11 +73,7 @@ public sealed class JsonRpcConnection
                 {
                     keepGoing = await DispatchFrameAsync(frame, cancellationToken).ConfigureAwait(false);
                 }
-                catch (IOException)
-                {
-                    return;
-                }
-                catch (ObjectDisposedException)
+                catch (Exception ex) when (ex is IOException or ObjectDisposedException)
                 {
                     return;
                 }

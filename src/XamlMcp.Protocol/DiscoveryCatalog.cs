@@ -25,13 +25,9 @@ public static class DiscoveryCatalog
                 {
                     json = File.ReadAllText(path);
                 }
-                catch (IOException)
+                catch (Exception ex) when (IsRacingIoFailure(ex))
                 {
                     continue; // Racing writer/deleter: leave it for the next listing.
-                }
-                catch (UnauthorizedAccessException)
-                {
-                    continue;
                 }
 
                 if (DiscoveryReader.TryRead(json) is { } instance)
@@ -43,13 +39,10 @@ public static class DiscoveryCatalog
                 TryDelete(path); // Skip-and-prune.
             }
         }
-        catch (IOException)
+        catch (Exception ex) when (IsRacingIoFailure(ex))
         {
             // The directory vanished or the listing failed mid-iteration (racing cleanup):
             // return what was collected; the next pass sees the settled state.
-        }
-        catch (UnauthorizedAccessException)
-        {
         }
 
         return entries;
@@ -61,13 +54,13 @@ public static class DiscoveryCatalog
         {
             File.Delete(path);
         }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
+        catch (Exception ex) when (IsRacingIoFailure(ex))
         {
         }
     }
+
+    private static bool IsRacingIoFailure(Exception ex)
+        => ex is IOException or UnauthorizedAccessException;
 }
 
 /// <summary>One discovery entry: the parsed DTO paired with the exact file path it was read from.</summary>

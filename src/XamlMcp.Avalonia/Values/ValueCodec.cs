@@ -27,8 +27,7 @@ public static class ValueCodec
         {
             null => new ValueDto(ValueKind.Null, null, null, null, false),
             bool b => Bounded(ValueKind.Boolean, SafeToString(b), typeof(bool).Name, null),
-            byte or sbyte or short or ushort or int or uint or long or ulong or float or double or decimal
-                => EncodeNumber(value),
+            _ when IsNumericPrimitive(value.GetType()) => EncodeNumber(value),
             string s => Bounded(ValueKind.String, s, typeof(string).Name, null),
             Enum e => Bounded(ValueKind.Enum, SafeToString(e), e.GetType().Name, null),
             Color color => Bounded(ValueKind.Color, SafeToString(color), nameof(Color), null),

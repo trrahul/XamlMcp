@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using Avalonia;
 using Avalonia.Controls;
@@ -144,10 +145,12 @@ public sealed class ObservationService(
                 hashes[topLevel] = Convert.ToHexString(
                     SHA256.HashData(stream.GetBuffer().AsSpan(0, (int)stream.Length)));
             }
-            catch (Exception)
+            catch (Exception ex)
             {
                 // A root that cannot render (zero-size, disposed surface, platform quirk) simply
                 // contributes no hash - observation must never fail the mutation it wraps.
+                // Traced so a genuine render-path bug stays diagnosable.
+                Debug.WriteLine($"pixelHash: skipping {Describe(topLevel)}: {ex.GetType().Name}");
             }
         }
 

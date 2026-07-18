@@ -228,16 +228,18 @@ public sealed class InspectionTools
     {
         var mediaType = ParseMediaType(result.ContentType);
 
+        TextContentBlock MetadataBlock() => new()
+        {
+            Text = JsonSerializer.Serialize(
+                new { result.Uri, result.ContentType, result.Length }, InspectorJson.Options),
+        };
+
         if (mediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
         {
             return new ContentBlock[]
             {
                 ImageContentBlock.FromBytes(result.Data, result.ContentType),
-                new TextContentBlock
-                {
-                    Text = JsonSerializer.Serialize(
-                        new { result.Uri, result.ContentType, result.Length }, InspectorJson.Options),
-                },
+                MetadataBlock(),
             };
         }
 
@@ -246,11 +248,7 @@ public sealed class InspectionTools
             return new ContentBlock[]
             {
                 new TextContentBlock { Text = Encoding.UTF8.GetString(result.Data) },
-                new TextContentBlock
-                {
-                    Text = JsonSerializer.Serialize(
-                        new { result.Uri, result.ContentType, result.Length }, InspectorJson.Options),
-                },
+                MetadataBlock(),
             };
         }
 

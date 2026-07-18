@@ -116,11 +116,7 @@ public sealed class ScreenshotService(NodeRegistry nodes, IRootsProvider roots)
         {
             var node = nodes.Resolve(reference);
 
-            if (request.MaxBytes <= 0)
-            {
-                throw new InspectorRpcException(
-                    InspectorErrorCode.InvalidQuery, $"maxBytes must be positive; got {request.MaxBytes}");
-            }
+            RequirePositiveMaxBytes(request.MaxBytes);
 
             if (node is not Visual visual)
             {
@@ -131,11 +127,7 @@ public sealed class ScreenshotService(NodeRegistry nodes, IRootsProvider roots)
             return visual;
         }
 
-        if (request.MaxBytes <= 0)
-        {
-            throw new InspectorRpcException(
-                InspectorErrorCode.InvalidQuery, $"maxBytes must be positive; got {request.MaxBytes}");
-        }
+        RequirePositiveMaxBytes(request.MaxBytes);
 
         var appRoots = roots.GetRoots();
         if (appRoots.Count == 0)
@@ -144,5 +136,16 @@ public sealed class ScreenshotService(NodeRegistry nodes, IRootsProvider roots)
         }
 
         return appRoots[0];
+    }
+
+    // Called per branch, not hoisted: a stale Ref must report StaleSnapshot/StaleNode even
+    // when MaxBytes is also invalid.
+    private static void RequirePositiveMaxBytes(int maxBytes)
+    {
+        if (maxBytes <= 0)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery, $"maxBytes must be positive; got {maxBytes}");
+        }
     }
 }

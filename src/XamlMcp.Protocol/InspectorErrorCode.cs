@@ -32,7 +32,15 @@ public enum InspectorErrorCode
 /// <summary>Canonical kebab-case names for <see cref="InspectorErrorCode"/> values.</summary>
 public static class InspectorErrorCodeNames
 {
+    // The enum is small and fixed ("never renumber"), so compute each name once.
+    private static readonly Dictionary<InspectorErrorCode, string> s_names =
+        Enum.GetValues<InspectorErrorCode>().ToDictionary(
+            code => code,
+            code => System.Text.Json.JsonNamingPolicy.KebabCaseLower.ConvertName(code.ToString()));
+
     /// <summary>Returns the kebab-case wire name for <paramref name="code"/> (e.g. "stale-node").</summary>
     public static string Name(InspectorErrorCode code)
-        => System.Text.Json.JsonNamingPolicy.KebabCaseLower.ConvertName(code.ToString());
+        => s_names.TryGetValue(code, out var name)
+            ? name
+            : System.Text.Json.JsonNamingPolicy.KebabCaseLower.ConvertName(code.ToString());
 }

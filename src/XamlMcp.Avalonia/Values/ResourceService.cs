@@ -24,12 +24,7 @@ public sealed class ResourceService(NodeRegistry nodes)
             // Staleness must be checked before MaxResources: a stale Ref reports StaleSnapshot/
             // StaleNode even when MaxResources is also invalid.
             var node = nodes.Resolve(nodeRef);
-
-            if (request.MaxResources <= 0)
-            {
-                throw new InspectorRpcException(
-                    InspectorErrorCode.InvalidQuery, "MaxResources must be positive.");
-            }
+            RequirePositiveMaxResources(request.MaxResources);
 
             // Value resolution runs from the node itself (falling back to Application.Current),
             // using the node's own ActualThemeVariant - never the per-host variant used below for key enumeration.
@@ -39,11 +34,7 @@ public sealed class ResourceService(NodeRegistry nodes)
             return Collect(HostChain(node), lookupHost, lookupVariant, request.MaxResources);
         }
 
-        if (request.MaxResources <= 0)
-        {
-            throw new InspectorRpcException(
-                InspectorErrorCode.InvalidQuery, "MaxResources must be positive.");
-        }
+        RequirePositiveMaxResources(request.MaxResources);
 
         // App scope (Ref null): enumerate Application.Current only - never node/ancestors.
         if (Application.Current is not { } application)
@@ -60,6 +51,15 @@ public sealed class ResourceService(NodeRegistry nodes)
     // Each host contributes candidate keys nearest-first for Collect's nearest-wins shadowing.
     private static IEnumerable<object> HostChain(AvaloniaObject node)
         => LogicalHostChain.Walk(node);
+
+    private static void RequirePositiveMaxResources(int maxResources)
+    {
+        if (maxResources <= 0)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery, "MaxResources must be positive.");
+        }
+    }
 
     private static ResourcesResult Collect(
         IEnumerable<object> hosts, IResourceHost? lookupHost, ThemeVariant? lookupVariant, int maxResources)
