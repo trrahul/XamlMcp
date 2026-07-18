@@ -24,12 +24,7 @@ public sealed class DiscoveryFile : IDisposable
     /// LocalApplicationData.
     /// </summary>
     public static string ResolveDirectory(string? directoryOverride = null)
-        => directoryOverride
-           ?? Environment.GetEnvironmentVariable("XAML_MCP_DIR")
-           ?? System.IO.Path.Combine(
-               Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-               "XamlMcp",
-               "instances");
+        => DiscoveryPaths.ResolveDirectory(directoryOverride);
 
     /// <summary>Writes <paramref name="instance"/> as <c>&lt;pid&gt;.json</c> in the resolved directory.</summary>
     public static DiscoveryFile Write(DiscoveryInstanceDto instance, string? directoryOverride = null)

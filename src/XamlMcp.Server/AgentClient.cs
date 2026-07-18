@@ -1,5 +1,6 @@
 using System.IO.Pipes;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.Framing;
 using XamlMcp.Protocol.JsonRpc;
@@ -13,11 +14,6 @@ namespace XamlMcp.Server;
 /// call marks the client dead (<see cref="IsDead"/>); every call after that fails immediately
 /// without touching the stream.
 /// </summary>
-/// <remarks>
-/// M8 Task 1 skeleton: the wire logic (<see cref="ConnectAsync"/>, <see cref="CallAsync"/>)
-/// is not implemented yet - it lands in the follow-up commit once the red tests confirm this
-/// skeleton compiles and the tests fail for the right reason.
-/// </remarks>
 public sealed class AgentClient : IAsyncDisposable
 {
     /// <summary>
@@ -27,13 +23,20 @@ public sealed class AgentClient : IAsyncDisposable
     /// </summary>
     public const int MaxResponseFrameBytes = 16 * 1024 * 1024;
 
+    private static readonly TimeSpan s_connectDeadline = TimeSpan.FromSeconds(5);
+
     private readonly NamedPipeClientStream _pipe;
+    private readonly FrameReader _reader;
+    private readonly FrameWriter _writer;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private int _nextId;
     private volatile bool _isDead;
 
     private AgentClient(NamedPipeClientStream pipe)
     {
         _pipe = pipe;
+        _reader = new FrameReader(pipe, () => MaxResponseFrameBytes);
+        _writer = new FrameWriter(pipe);
     }
 
     /// <summary>The agent's self-description, captured from the authenticate response.</summary>
@@ -56,27 +59,213 @@ public sealed class AgentClient : IAsyncDisposable
 
     /// <summary>
     /// Connects to <paramref name="instance"/>'s pipe and authenticates with its token. An
-    /// internal 5 s deadline covers both the pipe connect and the authenticate round-trip.
+    /// internal 5 s deadline covers both the pipe connect and the authenticate round-trip -
+    /// <see cref="NamedPipeClientStream.ConnectAsync(int)"/> would otherwise wait forever on a
+    /// half-dead pipe. Every failed connect/auth path disposes the stream before throwing.
     /// </summary>
     /// <exception cref="InvalidOperationException">
     /// Connect timed out or the agent rejected the token.
     /// M8 Task 3 will translate this to McpException at the tool layer.
     /// </exception>
-    public static Task<AgentClient> ConnectAsync(
+    public static async Task<AgentClient> ConnectAsync(
         DiscoveryInstanceDto instance, CancellationToken cancellationToken = default)
-        => throw new NotImplementedException();
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+
+        var pipe = new NamedPipeClientStream(
+            ".", instance.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        try
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(s_connectDeadline);
+
+            try
+            {
+                await pipe.ConnectAsync(Timeout.Infinite, deadline.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // M8 Task 3 will translate this to McpException at the tool layer.
+                throw new InvalidOperationException(
+                    $"Timed out connecting to agent pipe '{instance.PipeName}'.");
+            }
+
+            var client = new AgentClient(pipe);
+            AuthenticateResult authenticated;
+            try
+            {
+                var result = await client.ExecuteAsync(
+                    JsonRpcConnection.AuthenticateMethod,
+                    new AuthenticateRequest(instance.Token),
+                    deadline.Token,
+                    cancellationToken).ConfigureAwait(false);
+                authenticated = result.Deserialize<AuthenticateResult>(InspectorJson.Options)
+                    ?? throw new InvalidOperationException("Agent returned an empty authenticate result.");
+            }
+            catch (AgentTimeoutException)
+            {
+                // M8 Task 3 will translate this to McpException at the tool layer.
+                throw new InvalidOperationException("Timed out authenticating with the agent.");
+            }
+            catch (InspectorRpcException ex)
+            {
+                // M8 Task 3 will translate this to McpException at the tool layer.
+                throw new InvalidOperationException($"Agent authentication failed: {ex.Message}");
+            }
+            catch (AgentDisconnectedException ex)
+            {
+                // M8 Task 3 will translate this to McpException at the tool layer.
+                throw new InvalidOperationException("Agent closed the connection during authentication.", ex);
+            }
+
+            client.Capabilities = authenticated.Capabilities;
+            return client;
+        }
+        catch
+        {
+            await pipe.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Sends one JSON-RPC request and returns a clone of its result element. Single-flight:
     /// concurrent callers serialize behind a semaphore rather than interleaving on the wire.
+    /// Cancelling <paramref name="cancellationToken"/> while still queued behind another call
+    /// is safe - no I/O has happened yet, so the client is not marked dead.
     /// </summary>
     /// <exception cref="InspectorRpcException">The agent answered with a typed error.</exception>
     /// <exception cref="AgentDisconnectedException">The transport failed or the peer closed.</exception>
     /// <exception cref="AgentTimeoutException">The call exceeded <see cref="CallTimeout"/>.</exception>
     /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
-    public Task<JsonElement> CallAsync(
+    public async Task<JsonElement> CallAsync(
         string method, object? parameters, CancellationToken cancellationToken = default)
-        => throw new NotImplementedException();
+    {
+        ArgumentException.ThrowIfNullOrEmpty(method);
+        if (_isDead)
+        {
+            throw new AgentDisconnectedException("The agent connection is no longer usable.");
+        }
+
+        // Acquired with the caller's own token: if cancellation fires while still queued behind
+        // another in-flight call, WaitAsync throws before this method ever touches the stream,
+        // so the client stays alive for the next caller.
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_isDead)
+            {
+                throw new AgentDisconnectedException("The agent connection is no longer usable.");
+            }
+
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(CallTimeout);
+            return await ExecuteAsync(method, parameters, deadline.Token, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// The shared write-request/read-response cycle behind both <see cref="ConnectAsync"/>'s
+    /// authenticate call and <see cref="CallAsync"/>. <paramref name="deadlineToken"/> is the
+    /// linked token that also carries the internal timeout; <paramref name="callerToken"/> is
+    /// the original caller token, consulted only to tell "the caller cancelled" apart from
+    /// "the internal deadline fired" when <paramref name="deadlineToken"/> cancels.
+    /// </summary>
+    private async Task<JsonElement> ExecuteAsync(
+        string method, object? parameters, CancellationToken deadlineToken, CancellationToken callerToken)
+    {
+        var id = Interlocked.Increment(ref _nextId);
+        try
+        {
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(
+                new WireRequest { Id = id, Method = method, Params = parameters }, InspectorJson.Options);
+            await _writer.WriteFrameAsync(bytes, deadlineToken).ConfigureAwait(false);
+
+            var frame = await _reader.ReadFrameAsync(deadlineToken).ConfigureAwait(false)
+                ?? throw Fatal("The agent closed the connection.", null);
+
+            return ParseResponse(frame, id);
+        }
+        catch (OperationCanceledException) when (!callerToken.IsCancellationRequested)
+        {
+            // The linked token fired but the caller did not cancel - that is the internal
+            // deadline. I/O may be mid-flight and unsynchronized, so the client cannot be
+            // trusted for any later call.
+            _isDead = true;
+            throw new AgentTimeoutException($"Agent call '{method}' timed out.");
+        }
+        catch (IOException ex)
+        {
+            // FramingException (malformed/oversized frame) is itself an IOException, so this
+            // also covers the reader's own protocol failures, not just physical transport ones.
+            throw Fatal("The agent connection failed.", ex);
+        }
+        catch (JsonException ex)
+        {
+            throw Fatal("The agent sent malformed JSON.", ex);
+        }
+    }
+
+    /// <summary>
+    /// Validates the response envelope (<c>jsonrpc == "2.0"</c>, id echoes <paramref
+    /// name="expectedId"/>, exactly one of <c>result</c>/<c>error</c>) and returns a clone of
+    /// the result element, or throws the typed agent error. Any envelope shape violation is
+    /// treated as a fatal transport failure - a peer that cannot speak the protocol correctly
+    /// cannot be trusted for the next call either.
+    /// </summary>
+    private JsonElement ParseResponse(byte[] frame, int expectedId)
+    {
+        using var document = JsonDocument.Parse(frame);
+        var root = document.RootElement;
+
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("jsonrpc", out var jsonRpc)
+            || jsonRpc.ValueKind != JsonValueKind.String
+            || jsonRpc.GetString() != "2.0"
+            || !root.TryGetProperty("id", out var idElement)
+            || idElement.ValueKind != JsonValueKind.Number
+            || !idElement.TryGetInt32(out var id)
+            || id != expectedId)
+        {
+            throw Fatal("The agent sent an invalid response envelope.", null);
+        }
+
+        var hasResult = root.TryGetProperty("result", out var resultElement);
+        var hasError = root.TryGetProperty("error", out var errorElement);
+        if (hasResult == hasError)
+        {
+            throw Fatal("The agent response had neither or both of result/error.", null);
+        }
+
+        if (hasError)
+        {
+            if (errorElement.ValueKind != JsonValueKind.Object
+                || !errorElement.TryGetProperty("code", out var codeElement)
+                || !codeElement.TryGetInt32(out var code)
+                || !errorElement.TryGetProperty("message", out var messageElement))
+            {
+                throw Fatal("The agent sent a malformed error envelope.", null);
+            }
+
+            // error.data.code (if present) is informational only - the numeric code above is
+            // the wire contract; the enum happily holds values it does not itself define.
+            throw new InspectorRpcException((InspectorErrorCode)code, messageElement.GetString() ?? "");
+        }
+
+        return resultElement.Clone();
+    }
+
+    private AgentDisconnectedException Fatal(string message, Exception? innerException)
+    {
+        _isDead = true;
+        return innerException is null
+            ? new AgentDisconnectedException(message)
+            : new AgentDisconnectedException(message, innerException);
+    }
 
     /// <summary>Marks the client dead and disposes the underlying pipe.</summary>
     public async ValueTask DisposeAsync()
@@ -84,6 +273,23 @@ public sealed class AgentClient : IAsyncDisposable
         _isDead = true;
         _gate.Dispose();
         await _pipe.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Write-side request shape: unlike <see cref="JsonRpcRequest"/> (read-side, <c>Id</c> is a
+    /// raw <see cref="JsonElement"/> for arbitrary echoing), this client always sends a
+    /// monotonically increasing integer id it can match against the response.
+    /// </summary>
+    private sealed record WireRequest
+    {
+        [JsonPropertyName("jsonrpc")]
+        public string JsonRpc { get; init; } = "2.0";
+
+        public int Id { get; init; }
+
+        public string Method { get; init; } = "";
+
+        public object? Params { get; init; }
     }
 }
 
