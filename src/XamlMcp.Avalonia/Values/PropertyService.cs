@@ -1,7 +1,6 @@
 using System.Linq;
 using Avalonia;
 using Avalonia.Automation.Peers;
-using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Diagnostics;
@@ -47,54 +46,26 @@ public sealed class PropertyService(NodeRegistry nodes)
         return new PropsResult(rows, patterns, commandSlots);
     }
 
-    // §8.3: per-node automation patterns + command slots, surfaced through props so a caller can
-    // discover what invokeAction supports before calling it. Non-Control nodes (nothing
-    // ControlAutomationPeer can wrap) report empty lists.
+    // Per-node automation patterns + command slots, surfaced through props so a caller can
+    // discover what invokeAction supports before calling it; non-Control nodes report empty lists.
     private static (IReadOnlyList<string> Patterns, IReadOnlyList<CommandSlotDto> CommandSlots)
         DiscoverPatternsAndCommandSlots(Control control)
     {
         var peer = ControlAutomationPeer.CreatePeerForElement(control);
         var patterns = new List<string>();
-        if (peer.GetProvider<IInvokeProvider>() is not null)
+        foreach (var (isSupported, verbs) in ActionPatterns.ProviderVerbs)
         {
-            patterns.Add("invoke");
-        }
-
-        if (peer.GetProvider<IToggleProvider>() is not null)
-        {
-            patterns.Add("toggle");
-        }
-
-        if (peer.GetProvider<IValueProvider>() is not null)
-        {
-            patterns.Add("value");
-        }
-
-        if (peer.GetProvider<IRangeValueProvider>() is not null)
-        {
-            patterns.Add("rangeValue");
-        }
-
-        if (peer.GetProvider<IExpandCollapseProvider>() is not null)
-        {
-            patterns.Add("expandCollapse");
-        }
-
-        if (peer.GetProvider<ISelectionItemProvider>() is not null)
-        {
-            patterns.Add("selectionItem");
-        }
-
-        if (peer.GetProvider<IScrollProvider>() is not null)
-        {
-            patterns.Add("scroll");
+            if (isSupported(peer))
+            {
+                patterns.AddRange(verbs);
+            }
         }
 
         var slots = CommandSlots.Discover(control);
         var slotDtos = slots.Select(slot => CommandSlots.Describe(control, slot)).ToList();
         if (slotDtos.Count > 0)
         {
-            patterns.Add("command");
+            patterns.Add(ActionPatterns.Command);
         }
 
         return (patterns, slotDtos);
@@ -115,8 +86,8 @@ public sealed class PropertyService(NodeRegistry nodes)
 
         if (request.Value.Kind == ValueKind.Unset)
         {
-            // Restores style/inherited precedence instead of pinning a local value forever
-            // (design §7.1) - ConvertForSet must never see Unset (it asserts on that itself).
+            // Restores style/inherited precedence instead of pinning a local value forever -
+            // ConvertForSet must never see Unset (it asserts on that itself).
             Mutate(property, () => node.ClearValue(property));
         }
         else
@@ -128,10 +99,8 @@ public sealed class PropertyService(NodeRegistry nodes)
         return new SetPropResult(ValueCodec.Encode(node.GetValue(property)), GetPriority(node, property));
     }
 
-    // A conversion that succeeds can still fail Avalonia's own property validation (e.g. a
-    // negative Width - Layoutable.WidthProperty's validate callback throws ArgumentException from
-    // AvaloniaObject.SetValue) - that must surface as InvalidQuery, not an unhandled internal
-    // error, matching every other post-conversion wire failure in this method (finding fix).
+    // A conversion that succeeds can still fail Avalonia's own property validation (e.g. a negative
+    // Width throwing from AvaloniaObject.SetValue) - that must surface as InvalidQuery, not an unhandled error.
     private static void Mutate(AvaloniaProperty property, Action mutate)
     {
         try
@@ -145,10 +114,8 @@ public sealed class PropertyService(NodeRegistry nodes)
         }
     }
 
-    // Resolves a single AvaloniaProperty by Name (ordinal) among the Task 2 union enumeration,
-    // disambiguating same-named DISTINCT properties (different owners) via Owner (OwnerType.Name,
-    // ordinal) when given. The same AvaloniaProperty instance can legitimately surface once after
-    // CollectProperties' dedupe (e.g. via AddOwner) - that is not ambiguity.
+    // Resolves a property by Name (ordinal), disambiguating same-named distinct properties
+    // (different owners) via Owner - the same AvaloniaProperty surfacing once after dedupe (e.g. via AddOwner) is not ambiguity.
     private static AvaloniaProperty ResolveProperty(AvaloniaObject node, string? owner, string name)
     {
         var candidates = CollectProperties(node)
@@ -181,11 +148,8 @@ public sealed class PropertyService(NodeRegistry nodes)
         return candidates[0];
     }
 
-    // AvaloniaPropertyRegistry.Instance.GetRegistered(AvaloniaObject) and
-    // .GetRegisteredAttached(Type) each walk the full base-type chain internally and cache their
-    // result (verified fact, both 11.x/12.x - _reference/*/src/Avalonia.Base/
-    // AvaloniaPropertyRegistry.cs) - call each exactly once and union + dedupe by reference rather
-    // than re-walking base types ourselves.
+    // GetRegistered/GetRegisteredAttached each already walk the full base-type chain and cache
+    // their result - call each exactly once and union + dedupe by reference rather than re-walking base types ourselves.
     private static List<AvaloniaProperty> CollectProperties(AvaloniaObject node)
     {
         var registered = AvaloniaPropertyRegistry.Instance.GetRegistered(node);
@@ -221,9 +185,8 @@ public sealed class PropertyService(NodeRegistry nodes)
         }
         catch (Exception ex)
         {
-            // A direct property's getter is caller-supplied code from the inspected app and can
-            // throw (same risk GetPriority already guards two lines below) - degrade this row
-            // rather than aborting the whole getProps read (design §7.1).
+            // A direct property's getter is caller-supplied code and can throw - degrade this row
+            // rather than aborting the whole getProps read.
             return new ValueDto(
                 ValueKind.Complex, null, property.PropertyType.Name, $"<{ex.GetType().Name} in getter>", false);
         }
@@ -233,17 +196,15 @@ public sealed class PropertyService(NodeRegistry nodes)
     {
         try
         {
-            // AvaloniaObjectExtensions.GetDiagnostic is public on both lines and returns the
-            // resolved AvaloniaPropertyValue (Value/Priority/IsOverriddenCurrentValue) - verified
-            // fact, _reference/*/src/Avalonia.Base/Diagnostics/AvaloniaObjectExtensions.cs.
+            // GetDiagnostic is public on both lines and returns the resolved AvaloniaPropertyValue
+            // (Value/Priority/IsOverriddenCurrentValue).
             var diagnostic = node.GetDiagnostic(property);
             return diagnostic.Priority == BindingPriority.Unset ? "Unset" : diagnostic.Priority.ToString();
         }
         catch (Exception)
         {
             // An unset/inapplicable property can throw out of GetDiagnostic instead of cleanly
-            // reporting BindingPriority.Unset - degrade to "Unset" either way (design §7.1: a
-            // read must never fail because one property's diagnostic is unavailable).
+            // reporting BindingPriority.Unset - degrade to "Unset" either way.
             return "Unset";
         }
     }

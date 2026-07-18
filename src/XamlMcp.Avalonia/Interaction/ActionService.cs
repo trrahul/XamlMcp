@@ -22,7 +22,7 @@ public sealed class ActionService(NodeRegistry nodes)
             ?? throw new InspectorRpcException(
                 InspectorErrorCode.InvalidQuery, $"node {node.GetType().Name} is not a Control");
 
-        if (request.Pattern == "command")
+        if (request.Pattern == ActionPatterns.Command)
         {
             return ExecuteCommand(control, request);
         }
@@ -30,15 +30,15 @@ public sealed class ActionService(NodeRegistry nodes)
         var peer = ControlAutomationPeer.CreatePeerForElement(control);
         return request.Pattern switch
         {
-            "invoke" => Invoke(peer, control),
-            "toggle" => Toggle(peer, control),
-            "value" => SetTextValue(peer, control, request),
-            "rangeValue" => SetRangeValue(peer, control, request),
-            "expand" => ExpandCollapse(peer, control, expand: true),
-            "collapse" => ExpandCollapse(peer, control, expand: false),
-            "select" or "addToSelection" or "removeFromSelection"
+            ActionPatterns.Invoke => Invoke(peer, control),
+            ActionPatterns.Toggle => Toggle(peer, control),
+            ActionPatterns.Value => SetTextValue(peer, control, request),
+            ActionPatterns.RangeValue => SetRangeValue(peer, control, request),
+            ActionPatterns.Expand => ExpandCollapse(peer, control, expand: true),
+            ActionPatterns.Collapse => ExpandCollapse(peer, control, expand: false),
+            ActionPatterns.Select or ActionPatterns.AddToSelection or ActionPatterns.RemoveFromSelection
                 => SelectionItem(peer, control, request.Pattern),
-            "scroll" => Scroll(peer, control, request),
+            ActionPatterns.Scroll => Scroll(peer, control, request),
             _ => throw new InspectorRpcException(
                 InspectorErrorCode.InvalidQuery, $"Unknown action pattern '{request.Pattern}'."),
         };
@@ -46,21 +46,21 @@ public sealed class ActionService(NodeRegistry nodes)
 
     private static ActionResult Invoke(AutomationPeer peer, Control control)
     {
-        var provider = RequireProvider<IInvokeProvider>(peer, control, "invoke");
+        var provider = RequireProvider<IInvokeProvider>(peer, control, ActionPatterns.Invoke);
         provider.Invoke();
-        return new ActionResult("invoke", null);
+        return new ActionResult(ActionPatterns.Invoke, null);
     }
 
     private static ActionResult Toggle(AutomationPeer peer, Control control)
     {
-        var provider = RequireProvider<IToggleProvider>(peer, control, "toggle");
+        var provider = RequireProvider<IToggleProvider>(peer, control, ActionPatterns.Toggle);
         provider.Toggle();
-        return new ActionResult("toggle", ValueCodec.Encode(provider.ToggleState));
+        return new ActionResult(ActionPatterns.Toggle, ValueCodec.Encode(provider.ToggleState));
     }
 
     private static ActionResult SetTextValue(AutomationPeer peer, Control control, ActionRequest request)
     {
-        var provider = RequireProvider<IValueProvider>(peer, control, "value");
+        var provider = RequireProvider<IValueProvider>(peer, control, ActionPatterns.Value);
         if (provider.IsReadOnly)
         {
             throw new InspectorRpcException(
@@ -68,12 +68,12 @@ public sealed class ActionService(NodeRegistry nodes)
         }
 
         provider.SetValue(request.Args?.Text);
-        return new ActionResult("value", ValueCodec.Encode(provider.Value));
+        return new ActionResult(ActionPatterns.Value, ValueCodec.Encode(provider.Value));
     }
 
     private static ActionResult SetRangeValue(AutomationPeer peer, Control control, ActionRequest request)
     {
-        var provider = RequireProvider<IRangeValueProvider>(peer, control, "rangeValue");
+        var provider = RequireProvider<IRangeValueProvider>(peer, control, ActionPatterns.RangeValue);
         if (!double.TryParse(
                 request.Args?.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
         {
@@ -91,12 +91,12 @@ public sealed class ActionService(NodeRegistry nodes)
         }
 
         provider.SetValue(value);
-        return new ActionResult("rangeValue", ValueCodec.Encode(provider.Value));
+        return new ActionResult(ActionPatterns.RangeValue, ValueCodec.Encode(provider.Value));
     }
 
     private static ActionResult ExpandCollapse(AutomationPeer peer, Control control, bool expand)
     {
-        var pattern = expand ? "expand" : "collapse";
+        var pattern = expand ? ActionPatterns.Expand : ActionPatterns.Collapse;
         var provider = RequireProvider<IExpandCollapseProvider>(peer, control, pattern);
         if (expand)
         {
@@ -115,10 +115,10 @@ public sealed class ActionService(NodeRegistry nodes)
         var provider = RequireProvider<ISelectionItemProvider>(peer, control, pattern);
         switch (pattern)
         {
-            case "select":
+            case ActionPatterns.Select:
                 provider.Select();
                 break;
-            case "addToSelection":
+            case ActionPatterns.AddToSelection:
                 provider.AddToSelection();
                 break;
             default:
@@ -136,23 +136,22 @@ public sealed class ActionService(NodeRegistry nodes)
         ValidateScrollPercent(request.ScrollHorizontal, "scrollHorizontal");
         ValidateScrollPercent(request.ScrollVertical, "scrollVertical");
 
-        var provider = RequireProvider<IScrollProvider>(peer, control, "scroll");
+        var provider = RequireProvider<IScrollProvider>(peer, control, ActionPatterns.Scroll);
         try
         {
-            // -1 is UIA's "no scroll" sentinel for the axis that should not move (design §8.3).
+            // -1 is UIA's "no scroll" sentinel for the axis that should not move.
             provider.SetScrollPercent(request.ScrollHorizontal ?? -1, request.ScrollVertical ?? -1);
         }
         catch (InvalidOperationException ex)
         {
-            // ScrollViewerAutomationPeer throws this for a non-scrollable axis (both lines).
-            // Type name only: app-defined peers can put arbitrary (sensitive) text into
-            // exception messages, which must not cross the wire.
+            // ScrollViewerAutomationPeer throws this for a non-scrollable axis. Type name only:
+            // app-defined peers can put sensitive text in exception messages, which must not cross the wire.
             throw new InspectorRpcException(
                 InspectorErrorCode.CannotExecute,
                 $"scroll cannot execute on {control.GetType().Name}: {ex.GetType().Name}");
         }
 
-        return new ActionResult("scroll", null);
+        return new ActionResult(ActionPatterns.Scroll, null);
     }
 
     private static void ValidateScrollPercent(double? percent, string name)
@@ -173,7 +172,7 @@ public sealed class ActionService(NodeRegistry nodes)
                 $"pattern '{pattern}' is unsupported on {control.GetType().Name}");
 
     // Command-slot identity is Owner.Property, matching CommandSlotDto's wire shape and the
-    // AmbiguousCommand message contract (design §8.3).
+    // AmbiguousCommand message contract.
     private static ActionResult ExecuteCommand(Control control, ActionRequest request)
     {
         var slots = CommandSlots.Discover(control);
@@ -220,7 +219,7 @@ public sealed class ActionService(NodeRegistry nodes)
             : slot.Parameter is { } parameterProperty ? control.GetValue(parameterProperty) : null;
 
         // App-owned code: a throwing CanExecute must surface typed, not abort the RPC session
-        // with an internal error (the M2 SafeValueText principle applied to commands).
+        // with an internal error.
         bool canExecute;
         try
         {
@@ -241,6 +240,6 @@ public sealed class ActionService(NodeRegistry nodes)
         }
 
         command.Execute(parameter);
-        return new ActionResult("command", null);
+        return new ActionResult(ActionPatterns.Command, null);
     }
 }
