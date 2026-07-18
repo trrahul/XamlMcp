@@ -179,10 +179,16 @@ public sealed class AgentClient : IAsyncDisposable
         string method, object? parameters, CancellationToken deadlineToken, CancellationToken callerToken)
     {
         var id = Interlocked.Increment(ref _nextId);
+        // Set immediately before the first WriteFrameAsync: once true, request bytes may already
+        // be on the wire (or the response only partly read), so the stream can no longer be
+        // trusted for a later call even if THIS call's own cancellation is the caller's own.
+        var ioStarted = false;
         try
         {
             var bytes = JsonSerializer.SerializeToUtf8Bytes(
                 new WireRequest { Id = id, Method = method, Params = parameters }, InspectorJson.Options);
+
+            ioStarted = true;
             await _writer.WriteFrameAsync(bytes, deadlineToken).ConfigureAwait(false);
 
             var frame = await _reader.ReadFrameAsync(deadlineToken).ConfigureAwait(false)
@@ -198,10 +204,26 @@ public sealed class AgentClient : IAsyncDisposable
             _isDead = true;
             throw new AgentTimeoutException($"Agent call '{method}' timed out.");
         }
+        catch (OperationCanceledException) when (ioStarted)
+        {
+            // The caller cancelled its own token, but only after I/O had already started -
+            // the stream is left unsynchronized for the next call, so mark the client dead.
+            // The exception type stays OperationCanceledException: callers must still see their
+            // own cancellation, only the client's liveness state changes.
+            _isDead = true;
+            throw;
+        }
         catch (IOException ex)
         {
             // FramingException (malformed/oversized frame) is itself an IOException, so this
             // also covers the reader's own protocol failures, not just physical transport ones.
+            throw Fatal("The agent connection failed.", ex);
+        }
+        catch (ObjectDisposedException ex)
+        {
+            // DisposeAsync raced this call and tore down the pipe mid read/write. Same fatal/dead
+            // path as a physical transport failure - mirrors JsonRpcConnection.RunAsync, which
+            // catches this exact exception for the same reason on the server side.
             throw Fatal("The agent connection failed.", ex);
         }
         catch (JsonException ex)
@@ -246,7 +268,8 @@ public sealed class AgentClient : IAsyncDisposable
             if (errorElement.ValueKind != JsonValueKind.Object
                 || !errorElement.TryGetProperty("code", out var codeElement)
                 || !codeElement.TryGetInt32(out var code)
-                || !errorElement.TryGetProperty("message", out var messageElement))
+                || !errorElement.TryGetProperty("message", out var messageElement)
+                || messageElement.ValueKind != JsonValueKind.String)
             {
                 throw Fatal("The agent sent a malformed error envelope.", null);
             }
@@ -271,7 +294,13 @@ public sealed class AgentClient : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _isDead = true;
-        _gate.Dispose();
+
+        // _gate is deliberately NOT disposed here. A SemaphoreSlim holds no unmanaged resources
+        // unless something has read its AvailableWaitHandle (this class never does), so skipping
+        // Dispose costs nothing. Disposing it would race an in-flight CallAsync: its
+        // `finally { _gate.Release(); }` would throw ObjectDisposedException, masking the call's
+        // real outcome (the AgentDisconnectedException this very dispose race is supposed to
+        // produce via ExecuteAsync's ObjectDisposedException/IOException handling below).
         await _pipe.DisposeAsync().ConfigureAwait(false);
     }
 
