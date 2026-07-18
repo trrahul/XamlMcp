@@ -1,9 +1,9 @@
 # XamlMcp.Driver — native dialogs & window management (design)
 
-Status: approved in brainstorming 2026-07-17 (v2, post-Codex review). Timing: **spec now,
-milestone slot decided at M9 close** (recommendation: M11, after the WPF agent). No roadmap
-row yet — one is added at the decision checkpoint; adding it now would collide with the
-in-flight M5.5 roadmap edits.
+Status: **implemented as M11** (tag `m11`; pulled ahead of M10 by user decision 2026-07-18).
+Approved in brainstorming 2026-07-17 (v2, post-Codex review). Packaging amended at T1
+(Contracts seam + ALC-loaded payload — see §Packaging); the spike's selector table gained
+the folder-picker template (edit aid 1152) during the M11 verify.
 
 Names in this spec assume the M5.5 rename (`XamlMcp.*`) has landed.
 

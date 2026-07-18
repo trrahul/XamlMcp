@@ -19,7 +19,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M8 | MCP server | subagent | done (2026-07-18) |
 | M9 | SampleApp, end-to-end, packaging, docs | mixed | done (2026-07-18) — "e2e in CI" satisfied by the local both-leg matrix; CI lands with the future GitHub remote (see plan) |
 | M10 | WPF agent (XamlMcp.Wpf, net8.0-windows) | — | not started |
-| M11 | XamlMcp.Driver: native dialogs & window management | mixed | plan written — pulled ahead of M10 by user decision 2026-07-18 (protocol-neutral per design §Zero protocol changes; spike Win10/locale cells remain open validation items) |
+| M11 | XamlMcp.Driver: native dialogs & window management | mixed | done (2026-07-19) — pulled ahead of M10; verified live against DedupAI (folder picker → scan) and via opt-in desktop choreography tests; spike Win10/locale cells remain open validation items |
 
 Status values: `not started` → `plan written` → `in progress` → `gates` → `done (YYYY-MM-DD)`.
 

@@ -120,6 +120,10 @@ call **`list-apps`** → **`attach(pid)`** → any tool below.
 | `action` | Automation patterns (invoke/toggle/select/…) and bound `ICommand`s |
 | `assets` | Enumerate `avares://` assets |
 | `open-asset` | Read an asset (images as images, text as text) |
+| `dialog-wait` | Driver, opt-in: wait for a native dialog (file picker, message box) the app opened |
+| `dialog-act` | Driver, opt-in: act on it — `set-file-name`, `accept`, `cancel`, `select-button` |
+| `window-list` | Driver, opt-in: the app's top-level windows with state and bounds |
+| `window-act` | Driver, opt-in: `activate` / `move` / `resize` / `close` a window |
 
 Two things AI-client authors should know:
 
@@ -129,6 +133,30 @@ Two things AI-client authors should know:
 - **Snapshots:** node ids are valid for the snapshot that issued them. `tree`, `search`,
   and any call requesting a non-`"none"` snapshot mint a new one and invalidate all
   earlier ids — a `stale-snapshot` error means re-query, not retry.
+
+## Native dialogs & window management (Windows, opt-in)
+
+Native file pickers and message boxes are separate Win32 windows — invisible to `tree` and
+unreachable by `input`. The **driver** covers them, off by default and Windows-only:
+
+```
+claude mcp add xamlmcp -- xamlmcp --enable-driver
+```
+
+The choreography: click the button that opens the dialog (`input`/`action`), then
+`dialog-wait` returns a dialog ref plus its structure (button automation ids, whether a
+file-name edit exists — never control values), then `dialog-act` drives it semantically.
+`window-list`/`window-act` manage the app's own top-level windows (`close` requires
+`confirm: true`).
+
+Scope and safety:
+
+- Only dialogs **owned by the attached app's process** are ever matched, and only ones that
+  appeared after your last mutating call — pre-existing windows are never touched.
+- `set-file-name` paths are validated against `--driver-file-roots <p1;p2;…>` (default: your
+  user profile); anything outside is a typed `path-not-allowed` error.
+- Elevated (UAC) apps and non-interactive sessions are unsupported and report typed errors.
+- Dialog refs go stale on detach, dialog close, or app exit — re-run `dialog-wait`.
 
 ## Security model
 
