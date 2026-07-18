@@ -183,6 +183,8 @@ amendment is required before the Driver plan (F7: choreography wording).
 - Win10 and second-locale passes (USER ACTIONs in the coverage matrix) — the spec's
   matrix is not satisfied by this recording alone; they must land before the Driver
   *plan* is written.
-- Amend the driver design's "canonical choreography" section per F7 (dispatcher stays
-  live; `outcome-indeterminate` applies to the triggering call only).
+- ~~Amend the driver design's "canonical choreography" section per F7~~ — done
+  2026-07-18 (amendment note in
+  [2026-07-17-xamlmcp-driver-design.md](2026-07-17-xamlmcp-driver-design.md)
+  §Purpose and §canonical choreography).
 - WPF gets the same recording pass at its own milestone (M10), per the design.

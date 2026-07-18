@@ -10,8 +10,12 @@ Names in this spec assume the M5.5 rename (`XamlMcp.*`) has landed.
 ## Purpose
 
 The in-process agent goes blind the moment the app opens a **native dialog** (file picker,
-message box): the dialog is not in the visual tree, and if it is modal it blocks the UI
-thread — and with it the agent's dispatcher. `XamlMcp.Driver` is the out-of-process
+message box): the dialog is not in the visual tree, and the dispatcher job that opened it
+is parked inside the native modal loop until the dialog closes. (Amended 2026-07-18 per
+spike finding [F7](2026-07-18-driver-uia-spike-findings.md): the modal loop pumps the
+thread's message queue, so the dispatcher itself stays live for *other* jobs — the agent
+remains responsive; it just cannot see or finish what the dialog is blocking.)
+`XamlMcp.Driver` is the out-of-process
 complement that handles exactly that gap, plus basic window management, for **instrumented
 apps only**. It is a Windows-only library consumed by `XamlMcp.Server`; its tools appear in
 the same MCP toolbox as the pipe tools.
@@ -43,19 +47,39 @@ digests come only from agent tools.
 
 ## The canonical choreography (modal dialogs)
 
-When an M6 in-process click opens a modal dialog, `ShowDialog` blocks the UI thread, so
-the click RPC itself cannot complete — it returns `outcome-indeterminate` by the existing
-§4 dispatch rules. That is the designed handoff, not a failure:
+> **Amended 2026-07-18** after the feasibility spike
+> ([findings F7](2026-07-18-driver-uia-spike-findings.md)). Original wording claimed a
+> native modal "blocks the UI thread — and with it the agent's dispatcher". Recorded
+> reality (both Avalonia lines, heartbeat-verified): the native modal message loop pumps
+> the thread's queue, so the dispatcher keeps running other jobs — timers fired
+> throughout file pickers and even a synchronous `MessageBoxW`. Only the dispatcher job
+> that opened the dialog is parked until it closes.
+
+When an M6 in-process click opens a native modal dialog, the click RPC's outcome depends
+on how the handler opened it:
+
+- Handler blocks synchronously (`ShowDialog`, `MessageBoxW`): the click's dispatcher job
+  cannot complete → the RPC returns `outcome-indeterminate` by the existing §4 dispatch
+  rules.
+- Handler awaits an async picker (`StorageProvider.SaveFilePickerAsync` etc.): the job
+  yields at the first await, so the RPC may **complete normally** while the dialog is
+  up. (Design inference from awaited-handler semantics; the spike verified the live
+  dispatcher, not an RPC round-trip.)
+
+Either way the dialog is invisible to the visual tree, the agent stays responsive to
+subsequent calls, and `dialog-wait` is the discovery path. The designed handoff:
 
 1. AI calls the agent's `input`/`action` tool → app opens a modal dialog → tool returns
-   `outcome-indeterminate` (UI thread blocked).
-2. AI calls `dialog-wait` (driver, out-of-process — unaffected by the blocked UI thread)
-   → gets a dialog ref + structural description.
-3. AI calls `dialog-act` (e.g. `set-file-name` + `accept`) → dialog closes, UI thread
-   unblocks, the agent is responsive again.
+   `outcome-indeterminate` (sync-blocking handler) or completes normally (awaited
+   picker) with no dialog visible in the tree.
+2. AI calls `dialog-wait` (driver, out-of-process) → gets a dialog ref + structural
+   description.
+3. AI calls `dialog-act` (e.g. `set-file-name` + `accept`) → dialog closes, the parked
+   job (if any) resumes, and the app's flow continues.
 
 The MCP tool descriptions teach this sequence explicitly (the §8.4-style caveat pattern):
-`outcome-indeterminate` after a click that plausibly opened a dialog → try `dialog-wait`.
+`outcome-indeterminate` — or an in-app action that visibly did nothing — after a click
+that plausibly opened a dialog → try `dialog-wait`.
 
 ## Tool surface
 
@@ -149,6 +173,12 @@ truncated with a marker).
   and loaded via `AssemblyLoadContext` on Windows.
 
 ## Feasibility spike (gate between this spec and the implementation plan)
+
+> **Status 2026-07-18:** recorded — see
+> [2026-07-18-driver-uia-spike-findings.md](2026-07-18-driver-uia-spike-findings.md)
+> (verdict: trees usable; Win11/en-US cells on both Avalonia lines; Win10 and
+> second-locale passes outstanding as user actions; recipe in
+> [../plans/driver-uia-spike.md](../plans/driver-uia-spike.md)).
 
 A throwaway harness (not shipped) records, for Avalonia 11.3.x and 12.x on Windows 10 and
 11 in at least two locales (one non-English): the HWND ownership chain, UIA ProcessIds,
