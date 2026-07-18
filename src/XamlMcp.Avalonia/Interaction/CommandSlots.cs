@@ -1,5 +1,6 @@
 using System.Windows.Input;
 using Avalonia;
+using XamlMcp.Avalonia.Values;
 using XamlMcp.Protocol;
 
 namespace XamlMcp.Avalonia.Interaction;
@@ -11,20 +12,7 @@ public static class CommandSlots
     public static IReadOnlyList<(AvaloniaProperty Command, AvaloniaProperty? Parameter)> Discover(
         AvaloniaObject node)
     {
-        // GetRegistered/GetRegisteredAttached each already walk the full base-type chain and cache
-        // their result - call each exactly once, matching PropertyService.CollectProperties' convention.
-        var registered = AvaloniaPropertyRegistry.Instance.GetRegistered(node);
-        var attached = AvaloniaPropertyRegistry.Instance.GetRegisteredAttached(node.GetType());
-
-        var properties = new List<AvaloniaProperty>(registered.Count + attached.Count);
-        properties.AddRange(registered);
-        foreach (var property in attached)
-        {
-            if (!properties.Contains(property))
-            {
-                properties.Add(property);
-            }
-        }
+        var properties = AvaloniaPropertyCollection.CollectAll(node);
 
         var slots = new List<(AvaloniaProperty Command, AvaloniaProperty? Parameter)>();
         foreach (var property in properties)

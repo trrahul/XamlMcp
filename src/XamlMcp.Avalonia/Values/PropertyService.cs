@@ -19,7 +19,7 @@ public sealed class PropertyService(NodeRegistry nodes)
     public PropsResult GetProps(PropsRequest request)
     {
         var node = nodes.Resolve(request.Ref);
-        var properties = CollectProperties(node);
+        var properties = AvaloniaPropertyCollection.CollectAll(node);
 
         var rows = new List<PropertyInfoDto>(properties.Count);
         foreach (var property in properties)
@@ -118,7 +118,7 @@ public sealed class PropertyService(NodeRegistry nodes)
     // (different owners) via Owner - the same AvaloniaProperty surfacing once after dedupe (e.g. via AddOwner) is not ambiguity.
     private static AvaloniaProperty ResolveProperty(AvaloniaObject node, string? owner, string name)
     {
-        var candidates = CollectProperties(node)
+        var candidates = AvaloniaPropertyCollection.CollectAll(node)
             .Where(property => string.Equals(property.Name, name, StringComparison.Ordinal))
             .ToList();
 
@@ -146,26 +146,6 @@ public sealed class PropertyService(NodeRegistry nodes)
         }
 
         return candidates[0];
-    }
-
-    // GetRegistered/GetRegisteredAttached each already walk the full base-type chain and cache
-    // their result - call each exactly once and union + dedupe by reference rather than re-walking base types ourselves.
-    private static List<AvaloniaProperty> CollectProperties(AvaloniaObject node)
-    {
-        var registered = AvaloniaPropertyRegistry.Instance.GetRegistered(node);
-        var attached = AvaloniaPropertyRegistry.Instance.GetRegisteredAttached(node.GetType());
-
-        var properties = new List<AvaloniaProperty>(registered.Count + attached.Count);
-        properties.AddRange(registered);
-        foreach (var property in attached)
-        {
-            if (!properties.Contains(property))
-            {
-                properties.Add(property);
-            }
-        }
-
-        return properties;
     }
 
     private static PropertyInfoDto BuildRow(AvaloniaObject node, AvaloniaProperty property)
