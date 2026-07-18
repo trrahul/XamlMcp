@@ -168,6 +168,102 @@ public class InputServiceTests
     }
 
     [Fact]
+    public async Task Calling_Raw_Click_Should_Go_Through_The_Real_Input_Pipeline()
+    {
+        var (clicks, result) = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button { Content = "go" }; // fills the window content area
+            var seen = 0;
+            button.Click += (_, _) => seen++;
+            var window = new Window { Width = 200, Height = 100, Content = button };
+            window.Show();
+            RenderTick();
+
+            var (service, _) = CreateService(window);
+            var response = service.Input(new InputRequest
+            {
+                Kind = "click",
+                X = 100,
+                Y = 50,
+                Mechanism = "raw",
+            });
+
+            window.Close();
+            return (seen, response);
+        });
+
+        Assert.Equal(1, clicks);
+        Assert.Equal("raw", result.Mechanism);
+        Assert.Equal("Window", result.TargetType);
+    }
+
+    [Fact]
+    public async Task Calling_Raw_Type_Should_Insert_Text_Via_The_Real_Pipeline()
+    {
+        var text = await HeadlessFixture.Dispatch(() =>
+        {
+            var textBox = new TextBox { Width = 160 };
+            var window = new Window { Width = 200, Height = 100, Content = textBox };
+            window.Show();
+            RenderTick();
+            textBox.Focus();
+
+            var (service, registry) = CreateService(window);
+            service.Input(new InputRequest
+            {
+                Ref = Snapshot(registry, textBox),
+                Kind = "type",
+                Text = "raw!",
+                Mechanism = "raw",
+            });
+
+            var typed = textBox.Text;
+            window.Close();
+            return typed;
+        });
+
+        Assert.Equal("raw!", text);
+    }
+
+    [Fact]
+    public async Task Calling_Raw_Wheel_Should_Report_Unsupported_Capability()
+    {
+        var exception = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window { Width = 200, Height = 100 };
+            window.Show();
+
+            var (service, _) = CreateService(window);
+            var thrown = Record.Exception(() => service.Input(new InputRequest
+            {
+                Kind = "wheel",
+                X = 10,
+                Y = 10,
+                DeltaY = 1,
+                Mechanism = "raw",
+            }));
+
+            window.Close();
+            return thrown;
+        });
+
+        var rpcException = Assert.IsType<InspectorRpcException>(exception);
+        Assert.Equal(InspectorErrorCode.UnsupportedCapability, rpcException.Code);
+    }
+
+    [Fact]
+    public void Calling_Raw_Input_When_The_Shim_Is_Unresolved_Should_Report_Unsupported_Capability()
+    {
+        var unavailable = new CompatCapabilities(
+            AvaloniaVersion: "11.3.18.0", RawInput: false, StyleDiagnostics: true, Failures: []);
+
+        var exception = Record.Exception(() => InputService.EnsureRawInputAvailable(unavailable));
+
+        var rpcException = Assert.IsType<InspectorRpcException>(exception);
+        Assert.Equal(InspectorErrorCode.UnsupportedCapability, rpcException.Code);
+    }
+
+    [Fact]
     public async Task Calling_Input_By_Position_Without_Coordinates_Should_Report_Invalid_Query()
     {
         var exception = await HeadlessFixture.Dispatch(() =>

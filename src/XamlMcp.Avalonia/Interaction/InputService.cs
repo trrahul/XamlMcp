@@ -28,16 +28,111 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
                 $"Unknown input mechanism '{request.Mechanism}'; expected 'routed' or 'raw'."),
         };
 
-    private InputResult RawInput(InputRequest request)
+    /// <summary>The raw-mechanism gate, separated so the unavailable path is testable without
+    /// forcing shim resolution to fail (design §8.3: capability-flagged fallback).</summary>
+    public static void EnsureRawInputAvailable(CompatCapabilities capabilities)
     {
-        if (!compat.Capabilities.RawInput)
+        if (!capabilities.RawInput)
         {
             throw new InspectorRpcException(InspectorErrorCode.UnsupportedCapability,
                 "input-raw is unavailable: the compat shim could not resolve raw input on this Avalonia line.");
         }
+    }
 
-        throw new InspectorRpcException(InspectorErrorCode.UnsupportedCapability,
-            "input-raw dispatch is not implemented yet (M6 Task 4).");
+    /// <summary>Mechanism B: raw events through the real input pipeline via the M2 shim. Real
+    /// monotonic timestamps per event - the shim's caller contract (constant timestamps turn
+    /// independent clicks into double/triple-clicks via MouseDevice click accumulation).</summary>
+    private InputResult RawInput(InputRequest request)
+    {
+        EnsureRawInputAvailable(compat.Capabilities);
+        var modifiers = ToRawModifiers(ParseModifiers(request.Modifiers));
+        switch (request.Kind)
+        {
+            case "click":
+            {
+                var (root, point, _) = ResolvePointerTarget(request);
+                var inputRoot = compat.GetInputRoot.Require()(root);
+                var (down, up) = ParseButton(request.Button) switch
+                {
+                    MouseButton.Left => (RawPointerKind.LeftButtonDown, RawPointerKind.LeftButtonUp),
+                    MouseButton.Right => (RawPointerKind.RightButtonDown, RawPointerKind.RightButtonUp),
+                    _ => (RawPointerKind.MiddleButtonDown, RawPointerKind.MiddleButtonUp),
+                };
+                compat.SendRawInput.Require()(root, compat.CreatePointerEvent.Require()(
+                    inputRoot, down, point, modifiers, (ulong)Environment.TickCount64));
+                compat.SendRawInput.Require()(root, compat.CreatePointerEvent.Require()(
+                    inputRoot, up, point, modifiers, (ulong)Environment.TickCount64));
+                return Describe("raw", request.Kind, root);
+            }
+            case "move":
+            {
+                var (root, point, _) = ResolvePointerTarget(request);
+                var inputRoot = compat.GetInputRoot.Require()(root);
+                compat.SendRawInput.Require()(root, compat.CreatePointerEvent.Require()(
+                    inputRoot, RawPointerKind.Move, point, modifiers, (ulong)Environment.TickCount64));
+                return Describe("raw", request.Kind, root);
+            }
+            case "key":
+            {
+                var root = ResolveRawRoot(request);
+                var inputRoot = compat.GetInputRoot.Require()(root);
+                var key = ParseKey(request.Key);
+                // Best-effort physical key: Key and PhysicalKey enums share names for the common
+                // range; unmatched names degrade to None (the shim passes it through untouched).
+                Enum.TryParse<PhysicalKey>(request.Key, ignoreCase: true, out var physicalKey);
+                if (request.Direction is not ("down" or "up" or "press"))
+                {
+                    throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
+                        $"Unknown key direction '{request.Direction}'; expected 'down', 'up' or 'press'.");
+                }
+
+                if (request.Direction is "down" or "press")
+                {
+                    compat.SendRawInput.Require()(root, compat.CreateKeyEvent.Require()(
+                        inputRoot, RawKeyKind.KeyDown, key, modifiers, physicalKey, null,
+                        (ulong)Environment.TickCount64));
+                }
+
+                if (request.Direction is "up" or "press")
+                {
+                    compat.SendRawInput.Require()(root, compat.CreateKeyEvent.Require()(
+                        inputRoot, RawKeyKind.KeyUp, key, modifiers, physicalKey, null,
+                        (ulong)Environment.TickCount64));
+                }
+
+                return Describe("raw", request.Kind, root);
+            }
+            case "type":
+            {
+                var root = ResolveRawRoot(request);
+                var inputRoot = compat.GetInputRoot.Require()(root);
+                compat.SendRawInput.Require()(root, compat.CreateTextEvent.Require()(
+                    inputRoot, request.Text ?? "", (ulong)Environment.TickCount64));
+                return Describe("raw", request.Kind, root);
+            }
+            case "wheel":
+                throw new InspectorRpcException(InspectorErrorCode.UnsupportedCapability,
+                    "input-raw does not support wheel: the M2 shim has no raw-wheel constructor. Use mechanism 'routed'.");
+            default:
+                throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
+                    $"Unknown input kind '{request.Kind}'; expected click, move, wheel, key or type.");
+        }
+    }
+
+    /// <summary>Raw events route through the real pipeline of a TopLevel: the ref'd node's
+    /// TopLevel when a ref is given, else the primary root.</summary>
+    private TopLevel ResolveRawRoot(InputRequest request)
+    {
+        if (request.Ref is { } nodeRef)
+        {
+            return TopLevel.GetTopLevel(ResolveInteractive(nodeRef))
+                ?? throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
+                    "The target node is not attached to a TopLevel.");
+        }
+
+        return roots.GetRoots().FirstOrDefault()
+            ?? throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
+                "No roots available for input.");
     }
 
     private InputResult RoutedInput(InputRequest request)
