@@ -177,6 +177,99 @@ public sealed class DriverLiveTests : IDisposable
         }
     }
 
+    // Folder mode is a distinct dialog template (edit aid 1152, not 1001/1148) — the DedupAI
+    // verify caught the adapter rejecting it, so folder pickers get their own live choreography.
+    [DesktopFact]
+    public async Task The_Driver_Should_Complete_The_Folder_Picker_Choreography()
+    {
+        var repoRoot = LocateRepoRoot();
+        var testHostDll = BuildOutputPath(repoRoot, "tests", "TestHost", "TestHost.dll");
+        var serverDll = BuildOutputPath(repoRoot, "src", "XamlMcp.Server", "XamlMcp.Server.dll");
+        var pickedFolder = Path.Combine(_fileRoot, "picked");
+        Directory.CreateDirectory(pickedFolder);
+
+        var startInfo = new ProcessStartInfo("dotnet", $"\"{testHostDll}\"")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        startInfo.Environment["XAML_MCP"] = "1";
+        startInfo.Environment["XAML_MCP_DIR"] = _discovery.Path;
+
+        using var testHost = Process.Start(startInfo)
+            ?? throw new InvalidOperationException("Failed to start the TestHost process.");
+        try
+        {
+            var discoveryPath = Path.Combine(_discovery.Path, $"{testHost.Id}.json");
+            await PollForFileAsync(discoveryPath, TimeSpan.FromSeconds(15));
+
+            var transport = new StdioClientTransport(new StdioClientTransportOptions
+            {
+                Name = "xamlmcp-driver-live-folder",
+                Command = "dotnet",
+                Arguments = [serverDll, "--enable-driver", "--driver-file-roots", _fileRoot],
+                EnvironmentVariables = new Dictionary<string, string?>
+                {
+                    ["XAML_MCP_DIR"] = _discovery.Path,
+                },
+                StandardErrorLines = line => Console.Error.WriteLine("[server] " + line),
+            });
+
+            await using var client = await McpClient.CreateAsync(transport);
+            await CallText(client, "attach", new() { ["pid"] = testHost.Id });
+
+            var tree = JsonDocument.Parse(await CallText(client, "tree")).RootElement;
+            var snapshotId = tree.GetProperty("snapshotId").GetInt64();
+            var folderDialogButtonId = RequireNodeId(tree, "folderDialogButton");
+
+            await client.CallToolAsync("input", new Dictionary<string, object?>
+            {
+                ["kind"] = "click",
+                ["snapshotId"] = snapshotId,
+                ["nodeId"] = folderDialogButtonId,
+                ["settleMs"] = 0,
+            });
+
+            var wait = JsonDocument.Parse(
+                await CallText(client, "dialog-wait", new() { ["timeoutMs"] = 15000 })).RootElement;
+            var dialogRef = ReadRef(wait);
+            Assert.False(string.IsNullOrEmpty(dialogRef));
+
+            // The regression the DedupAI verify caught: the folder edit must be recognized.
+            Assert.True(
+                wait.GetProperty("description").GetProperty("hasFileNameEdit").GetBoolean(),
+                "The folder picker's edit (aid 1152) was not recognized as a file-name edit.");
+
+            await CallText(client, "dialog-act", new()
+            {
+                ["dialogRef"] = dialogRef,
+                ["action"] = "set-file-name",
+                ["path"] = pickedFolder,
+            });
+            await CallText(client, "dialog-act", new()
+            {
+                ["dialogRef"] = dialogRef,
+                ["action"] = "accept",
+            });
+
+            var markerPath = Path.Combine(pickedFolder, "folder-live.txt");
+            await PollForFileAsync(markerPath, TimeSpan.FromSeconds(10));
+            Assert.Equal("folder-live", await File.ReadAllTextAsync(markerPath));
+        }
+        finally
+        {
+            try
+            {
+                testHost.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException)
+            {
+                // Already exited.
+            }
+        }
+    }
+
     /// <summary>Calls a tool, asserts success, and returns the first text block's content.</summary>
     private static async Task<string> CallText(
         McpClient client, string tool, Dictionary<string, object?>? arguments = null)

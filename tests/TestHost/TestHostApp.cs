@@ -73,6 +73,21 @@ public sealed class TestHostApp : Application
             }
         };
 
+        // Opens a NATIVE folder picker (M11 folder-mode live test target): its edit is aid 1152,
+        // not the 1001/1148 the file dialogs use.
+        var folderDialogButton = new Button { Name = "folderDialogButton", Content = "Add Folder…" };
+        folderDialogButton.Click += async (_, _) =>
+        {
+            var top = TopLevel.GetTopLevel(folderDialogButton)!;
+            var folders = await top.StorageProvider.OpenFolderPickerAsync(
+                new Avalonia.Platform.Storage.FolderPickerOpenOptions());
+            if (folders.Count > 0)
+            {
+                await System.IO.File.WriteAllTextAsync(
+                    System.IO.Path.Combine(folders[0].Path.LocalPath, "folder-live.txt"), "folder-live");
+            }
+        };
+
         return new Window
         {
             Title = "TestHost",
@@ -85,6 +100,7 @@ public sealed class TestHostApp : Application
                 {
                     incrementButton, counterText, flyoutButton,
                     inputText, optionCheck, commandStatus, commandButton, saveDialogButton,
+                    folderDialogButton,
                 },
             },
         };
