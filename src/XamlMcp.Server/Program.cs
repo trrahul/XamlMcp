@@ -20,6 +20,7 @@ builder.Services
     .AddMcpServer(options => options.ServerInfo = new Implementation { Name = "XamlMcp", Version = serverVersion })
     .WithStdioServerTransport()
     .WithTools<AppTools>()
-    .WithTools<InspectionTools>();
+    .WithTools<InspectionTools>()
+    .WithTools<InteractionTools>();
 
 await builder.Build().RunAsync();

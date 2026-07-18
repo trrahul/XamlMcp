@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using XamlMcp.Protocol;
 
@@ -180,4 +181,55 @@ public sealed class InspectionTools
     [Description("Lists the assets discoverable via the attached app's avares: asset loader.")]
     public Task<string> Assets(CancellationToken cancellationToken = default)
         => ToolCall.CallAsync(_session, "getAssets", null, cancellationToken);
+
+    /// <summary>Renders a node (or the first app root) to PNG.</summary>
+    /// <returns>
+    /// An image content block (the PNG, <c>image/png</c>) followed by a text content block
+    /// carrying <c>{ format, pixelWidth, pixelHeight, scaling }</c>.
+    /// </returns>
+    /// <exception cref="McpException">
+    /// No app is attached; <paramref name="snapshotId"/>/<paramref name="nodeId"/> were supplied
+    /// one without the other; the render would exceed <paramref name="maxBytes"/>; or the agent
+    /// returned a malformed result (see <see cref="ToolCall"/>).
+    /// </exception>
+    [McpServerTool(Name = "screenshot")]
+    [Description(
+        "Renders a node (from tree/search) to PNG, or the first app root if no node is given. " +
+        "Renders through a software path (not the compositor), so GPU/native-interop content " +
+        "(OpenGL controls, native embeds) is not captured, and popups/overlays - separate " +
+        "TopLevels - do not appear in a window render (capture them separately by ref). The " +
+        "render is local-origin - a self-contained snapshot of the visual, not a screen-region " +
+        "crop. background fills a fully transparent capture (text renders poorly without one).")]
+    public Task<IEnumerable<ContentBlock>> Screenshot(
+        [Description("Snapshot id of the node to capture; omit with nodeId to capture the first app root.")] long? snapshotId = null,
+        [Description("Node id of the node to capture; omit with snapshotId to capture the first app root.")] int? nodeId = null,
+        [Description("Background fill, Color.Parse'able (e.g. \"#FFFF0000\"); omit for a transparent background.")] string? background = null,
+        [Description("Cap on the encoded PNG byte length; exceeding it reports too-large instead of an oversized response.")] int maxBytes = 2 * 1024 * 1024,
+        CancellationToken cancellationToken = default)
+        => throw new NotImplementedException();
+
+    /// <summary>Reads one asset by its <c>avares:</c> URI.</summary>
+    /// <returns>
+    /// An image content block for <c>image/*</c> content types, decoded UTF-8 text for
+    /// <c>text/*</c>/<c>application/json</c>/<c>application/xml</c>/any <c>+xml</c> or
+    /// <c>+json</c> suffix (including <c>application/xaml+xml</c>, what <c>.axaml</c>/<c>.xaml</c>
+    /// resolve to), or a base64-encoded text block for everything else - each followed by (or
+    /// carrying) <c>{ uri, contentType, length }</c> metadata.
+    /// </returns>
+    /// <exception cref="McpException">
+    /// No app is attached; the URI does not resolve; the asset would exceed
+    /// <paramref name="maxBytes"/>; or the agent returned a malformed result (see
+    /// <see cref="ToolCall"/>).
+    /// </exception>
+    [McpServerTool(Name = "open-asset")]
+    [Description(
+        "Reads one asset by its avares: URI (from assets). image/* content types return an " +
+        "image block; text/*, application/json, application/xml, and any +xml/+json suffix " +
+        "(including application/xaml+xml for .axaml/.xaml) return decoded UTF-8 text; anything " +
+        "else returns a base64-encoded text block.")]
+    public Task<IEnumerable<ContentBlock>> OpenAsset(
+        [Description("The avares: URI to read, from assets.")] string uri,
+        [Description("Client-requested cap on bytes read; the server ceiling still applies.")] int maxBytes = 2 * 1024 * 1024,
+        CancellationToken cancellationToken = default)
+        => throw new NotImplementedException();
 }

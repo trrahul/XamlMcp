@@ -99,7 +99,7 @@ public sealed class AgentClient : IAsyncDisposable
                     deadline.Token,
                     cancellationToken).ConfigureAwait(false);
                 authenticated = result.Deserialize<AuthenticateResult>(InspectorJson.Options)
-                    ?? throw new InvalidOperationException("Agent returned an empty authenticate result.");
+                    ?? throw new McpException("Agent returned an empty authenticate result.");
             }
             catch (AgentTimeoutException)
             {

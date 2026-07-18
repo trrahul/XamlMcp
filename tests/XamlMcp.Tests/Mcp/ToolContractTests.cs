@@ -1,5 +1,10 @@
+using System.ComponentModel;
+using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Server;
@@ -237,4 +242,284 @@ public class ToolContractTests
             Directory.Delete(directory, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task Ancestors_Should_Send_The_Bare_NodeRef_Not_Wrapped()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            await using var agent = new FakeAgent(SampleCapabilities());
+            agent.Handle("getAncestors", _ => new AncestorsResult(5, Array.Empty<TreeNodeDto>()));
+            agent.Start();
+            WriteDiscoveryFile(directory, agent.Instance);
+
+            await using var session = new AgentSession(directory);
+            await session.AttachAsync(agent.Instance.Pid);
+            var tools = new InspectionTools(session);
+
+            await tools.Ancestors(snapshotId: 5, nodeId: 9);
+
+            var lastParams = agent.LastParams("getAncestors")!.Value;
+            Assert.Equal(5, lastParams.GetProperty("snapshotId").GetInt64());
+            Assert.Equal(9, lastParams.GetProperty("nodeId").GetInt32());
+            Assert.False(lastParams.TryGetProperty("ref", out _));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Screenshot_Should_Return_An_Image_Content_Block_Not_Text()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            await using var agent = new FakeAgent(SampleCapabilities());
+            var pngBytes = new byte[] { 1, 2, 3, 4, 5 };
+            agent.Handle("screenshot", _ => new ScreenshotResult("png", 10, 20, 1.5, pngBytes));
+            agent.Start();
+            WriteDiscoveryFile(directory, agent.Instance);
+
+            await using var session = new AgentSession(directory);
+            await session.AttachAsync(agent.Instance.Pid);
+            var tools = new InspectionTools(session);
+
+            var blocks = (await tools.Screenshot()).ToArray();
+
+            var image = Assert.IsType<ImageContentBlock>(blocks[0]);
+            Assert.Equal("image/png", image.MimeType);
+            Assert.Equal(pngBytes, image.DecodedData.ToArray());
+
+            var metadata = Assert.IsType<TextContentBlock>(blocks[1]);
+            using var metadataJson = JsonDocument.Parse(metadata.Text);
+            Assert.Equal("png", metadataJson.RootElement.GetProperty("format").GetString());
+            Assert.Equal(10, metadataJson.RootElement.GetProperty("pixelWidth").GetInt32());
+            Assert.Equal(20, metadataJson.RootElement.GetProperty("pixelHeight").GetInt32());
+            Assert.Equal(1.5, metadataJson.RootElement.GetProperty("scaling").GetDouble());
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task OpenAsset_Should_Return_Image_Text_Or_Base64_By_Content_Type()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            await using var agent = new FakeAgent(SampleCapabilities());
+            agent.Start();
+            WriteDiscoveryFile(directory, agent.Instance);
+
+            await using var session = new AgentSession(directory);
+            await session.AttachAsync(agent.Instance.Pid);
+            var tools = new InspectionTools(session);
+
+            var pngBytes = new byte[] { 9, 9, 9 };
+            agent.Handle("openAsset", _ => new OpenAssetResult("avares://x/icon.png", "image/png", pngBytes.Length, pngBytes));
+            var imageBlocks = (await tools.OpenAsset("avares://x/icon.png")).ToArray();
+            var image = Assert.IsType<ImageContentBlock>(imageBlocks[0]);
+            Assert.Equal("image/png", image.MimeType);
+            Assert.Equal(pngBytes, image.DecodedData.ToArray());
+
+            var textBytes = Encoding.UTF8.GetBytes("hello world");
+            agent.Handle("openAsset", _ => new OpenAssetResult("avares://x/readme.txt", "text/plain; charset=utf-8", textBytes.Length, textBytes));
+            var textBlocks = (await tools.OpenAsset("avares://x/readme.txt")).ToArray();
+            var text = Assert.IsType<TextContentBlock>(textBlocks[0]);
+            Assert.Equal("hello world", text.Text);
+
+            var xamlBytes = Encoding.UTF8.GetBytes("<UserControl/>");
+            agent.Handle("openAsset", _ => new OpenAssetResult("avares://x/App.axaml", "application/xaml+xml", xamlBytes.Length, xamlBytes));
+            var xamlBlocks = (await tools.OpenAsset("avares://x/App.axaml")).ToArray();
+            var xaml = Assert.IsType<TextContentBlock>(xamlBlocks[0]);
+            Assert.Equal("<UserControl/>", xaml.Text);
+
+            var binBytes = new byte[] { 0xDE, 0xAD, 0xBE, 0xEF };
+            agent.Handle("openAsset", _ => new OpenAssetResult("avares://x/blob.bin", "application/octet-stream", binBytes.Length, binBytes));
+            var binBlocks = (await tools.OpenAsset("avares://x/blob.bin")).ToArray();
+            var fallback = Assert.IsType<TextContentBlock>(binBlocks[0]);
+            using var fallbackJson = JsonDocument.Parse(fallback.Text);
+            Assert.Equal("base64", fallbackJson.RootElement.GetProperty("encoding").GetString());
+            Assert.Equal(Convert.ToBase64String(binBytes), fallbackJson.RootElement.GetProperty("data").GetString());
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task SetProp_Should_Build_The_ValueDto_Wire_Shape()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            await using var agent = new FakeAgent(SampleCapabilities());
+            agent.Handle("setProp", _ => new SetPropResult(new ValueDto(ValueKind.String, "hello", null, null, false), "LocalValue"));
+            agent.Start();
+            WriteDiscoveryFile(directory, agent.Instance);
+
+            await using var session = new AgentSession(directory);
+            await session.AttachAsync(agent.Instance.Pid);
+            var tools = new InteractionTools(session);
+
+            await tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "hello");
+
+            var lastParams = agent.LastParams("setProp")!.Value;
+            var value = lastParams.GetProperty("value");
+            Assert.Equal("string", value.GetProperty("kind").GetString());
+            Assert.Equal("hello", value.GetProperty("text").GetString());
+
+            await tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "irrelevant", unset: true);
+            var unsetParams = agent.LastParams("setProp")!.Value;
+            Assert.Equal("unset", unsetParams.GetProperty("value").GetProperty("kind").GetString());
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Input_Should_Forward_Observe_Options()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            await using var agent = new FakeAgent(SampleCapabilities());
+            agent.Handle("input", _ => new InputResult("routed", "click", "Button", "Ok"));
+            agent.Start();
+            WriteDiscoveryFile(directory, agent.Instance);
+
+            await using var session = new AgentSession(directory);
+            await session.AttachAsync(agent.Instance.Pid);
+            var tools = new InteractionTools(session);
+
+            await tools.Input(
+                kind: "click", snapshotId: 1, nodeId: 2,
+                observe: false, settleMs: 0, snapshot: "window", pixelHash: true);
+
+            var lastParams = agent.LastParams("input")!.Value;
+            var observe = lastParams.GetProperty("observe");
+            Assert.False(observe.GetProperty("enabled").GetBoolean());
+            Assert.Equal(0, observe.GetProperty("settleMs").GetInt32());
+            Assert.Equal("window", observe.GetProperty("snapshot").GetString());
+            Assert.True(observe.GetProperty("pixelHash").GetBoolean());
+
+            await tools.Input(kind: "click", snapshotId: 1, nodeId: 2);
+            var defaultParams = agent.LastParams("input")!.Value;
+            Assert.False(defaultParams.TryGetProperty("observe", out _));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void The_Server_Should_Expose_Exactly_The_Design_Tool_Surface()
+    {
+        var expected = new[]
+        {
+            "list-apps", "attach", "tree", "search", "ancestors", "props", "set-prop", "styles",
+            "resources", "pseudo-class", "screenshot", "input", "action", "assets", "open-asset",
+        };
+
+        Assert.Equal(
+            expected.OrderBy(n => n, StringComparer.Ordinal),
+            ToolNames().OrderBy(n => n, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Every_Mutating_Tool_Description_Should_Carry_The_Section_Caveats()
+    {
+        var descriptions = ToolDescriptions();
+
+        foreach (var name in new[] { "set-prop", "pseudo-class", "input", "action" })
+        {
+            var description = descriptions[name];
+            Assert.Contains("settleMs", description);
+            Assert.Contains("outcome-indeterminate", description);
+            Assert.Contains("invalidates every previously issued nodeId", description);
+        }
+
+        Assert.Contains("TopLevel", descriptions["input"]);
+
+        var screenshot = descriptions["screenshot"];
+        Assert.Contains("GPU", screenshot);
+        Assert.Contains("popups", screenshot, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("local-origin", screenshot);
+    }
+
+    [Fact]
+    public async Task Screenshot_With_A_Partial_Ref_Should_Report_Invalid_Query()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            await using var agent = new FakeAgent(SampleCapabilities());
+            agent.Start();
+            WriteDiscoveryFile(directory, agent.Instance);
+
+            await using var session = new AgentSession(directory);
+            await session.AttachAsync(agent.Instance.Pid);
+            var tools = new InspectionTools(session);
+
+            var exception = await Assert.ThrowsAsync<McpException>(() => tools.Screenshot(snapshotId: 5));
+
+            Assert.StartsWith("invalid-query:", exception.Message);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_Typed_Agent_Error_On_A_Binary_Tool_Should_Surface_As_McpException()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            await using var agent = new FakeAgent(SampleCapabilities());
+            agent.Handle("screenshot", _ =>
+                throw new InspectorRpcException(InspectorErrorCode.TooLarge, "Encoded PNG exceeds maxBytes."));
+            agent.Start();
+            WriteDiscoveryFile(directory, agent.Instance);
+
+            await using var session = new AgentSession(directory);
+            await session.AttachAsync(agent.Instance.Pid);
+            var tools = new InspectionTools(session);
+
+            var typedError = await Assert.ThrowsAsync<McpException>(() => tools.Screenshot());
+            Assert.StartsWith("too-large:", typedError.Message);
+
+            agent.Handle("screenshot", _ => new { Format = "png", PixelWidth = 1, PixelHeight = 1, Scaling = 1.0, Data = 123 });
+            var malformed = await Assert.ThrowsAsync<McpException>(() => tools.Screenshot());
+            Assert.Contains("malformed agent result", malformed.Message);
+            Assert.Contains("ScreenshotResult", malformed.Message);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static IEnumerable<string> ToolNames()
+        => ToolMethods().Select(m => m.GetCustomAttribute<McpServerToolAttribute>()!.Name!);
+
+    private static Dictionary<string, string> ToolDescriptions()
+        => ToolMethods().ToDictionary(
+            m => m.GetCustomAttribute<McpServerToolAttribute>()!.Name!,
+            m => m.GetCustomAttribute<DescriptionAttribute>()!.Description);
+
+    private static IEnumerable<MethodInfo> ToolMethods()
+        => new[] { typeof(AppTools), typeof(InspectionTools), typeof(InteractionTools) }
+            .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Instance))
+            .Where(m => m.GetCustomAttribute<McpServerToolAttribute>() is not null);
 }
