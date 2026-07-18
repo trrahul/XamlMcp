@@ -9,7 +9,7 @@ internal static partial class NativeMethods
 
     internal delegate bool EnumWindowsProc(nint hwnd, nint lParam);
 
-    [LibraryImport("user32.dll")]
+    [LibraryImport("user32.dll", EntryPoint = "EnumWindows")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool EnumWindowsNative(nint lpEnumFunc, nint lParam);
 

@@ -24,7 +24,8 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool ProcessIdToSessionId(uint dwProcessId, out uint pSessionId);
 
-    [LibraryImport("user32.dll", EntryPoint = "OpenInputDesktopW", SetLastError = true)]
+    // OpenInputDesktop takes no strings, so it has no A/W variant - unlike most user32 exports.
+    [LibraryImport("user32.dll", EntryPoint = "OpenInputDesktop", SetLastError = true)]
     internal static partial nint OpenInputDesktop(
         uint dwFlags, [MarshalAs(UnmanagedType.Bool)] bool fInherit, uint dwDesiredAccess);
 

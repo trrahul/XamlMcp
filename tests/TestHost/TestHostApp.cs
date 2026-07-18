@@ -59,6 +59,20 @@ public sealed class TestHostApp : Application
             CommandParameter = "42",
         };
 
+        // Opens a NATIVE save dialog (M11 driver live test target): invisible to tree, only
+        // reachable via dialog-wait/dialog-act.
+        var saveDialogButton = new Button { Name = "saveDialogButton", Content = "Save As…" };
+        saveDialogButton.Click += async (_, _) =>
+        {
+            var top = TopLevel.GetTopLevel(saveDialogButton)!;
+            var file = await top.StorageProvider.SaveFilePickerAsync(
+                new Avalonia.Platform.Storage.FilePickerSaveOptions { SuggestedFileName = "xamlmcp-live.txt" });
+            if (file is not null)
+            {
+                await System.IO.File.WriteAllTextAsync(file.Path.LocalPath, "driver-live");
+            }
+        };
+
         return new Window
         {
             Title = "TestHost",
@@ -70,7 +84,7 @@ public sealed class TestHostApp : Application
                 Children =
                 {
                     incrementButton, counterText, flyoutButton,
-                    inputText, optionCheck, commandStatus, commandButton,
+                    inputText, optionCheck, commandStatus, commandButton, saveDialogButton,
                 },
             },
         };
