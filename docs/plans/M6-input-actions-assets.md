@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development
 > for `[subagent]` tasks and superpowers:executing-plans for `[inline]` tasks (mixed
-> execution per the roadmap status table). Steps use checkbox (`- [ ]`) syntax for tracking.
+> execution per the roadmap status table). Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Implement the design §8.3 interaction surface — `input` (mechanism A routed-event
 injection, mechanism B raw fallback behind the existing `RawInput` capability flag),
@@ -72,11 +72,11 @@ net10.0, Avalonia.Headless with real Skia.
 
 ### Task 0: Preflight `[inline]`
 
-- [ ] Confirm `git tag --list m5.5` shows the tag and `git status` is clean (only this plan
+- [x] Confirm `git tag --list m5.5` shows the tag and `git status` is clean (only this plan
   file new).
-- [ ] Run both legs; expected 227/227 each:
+- [x] Run both legs; expected 227/227 each:
   `dotnet test` and `dotnet test -p:AvaloniaTestVersion=12.1.0`.
-- [ ] Commit this plan: `git add docs/plans/M6-input-actions-assets.md docs/roadmap.md`
+- [x] Commit this plan: `git add docs/plans/M6-input-actions-assets.md docs/roadmap.md`
   (set the M6 row to `plan written`) →
   `git commit -m "docs(m6): input/actions/assets implementation plan"`.
 
@@ -152,7 +152,7 @@ public sealed record PropsResult(
 
 **Steps:**
 
-- [ ] **Step 1: Write failing serialization tests** in
+- [x] **Step 1: Write failing serialization tests** in
   `tests/XamlMcp.Tests/Protocol/InteractionDtoTests.cs` (namespace
   `XamlMcp.Tests.Protocol`). Round-trip each request/result through
   `InspectorJson.Options` and assert camelCase wire names and omission-defaults:
@@ -215,18 +215,18 @@ public class InteractionDtoTests
 }
 ```
 
-- [ ] **Step 2: Run to verify failure** —
+- [x] **Step 2: Run to verify failure** —
   `dotnet test --filter "FullyQualifiedName~InteractionDtoTests"` fails to compile
   (types missing). That is the expected RED.
-- [ ] **Step 3: Create the three DTO files** exactly as in Interfaces above, each type with
+- [x] **Step 3: Create the three DTO files** exactly as in Interfaces above, each type with
   a one-sentence XML doc referencing design §8.3 (input/action) or §7 (assets), matching
   the doc style of `PseudoClassDtos.cs`.
-- [ ] **Step 4: Update `PropsResult`** in `PropertyDtos.cs` and fix its single construction
+- [x] **Step 4: Update `PropsResult`** in `PropertyDtos.cs` and fix its single construction
   site — `src/XamlMcp.Avalonia/Values/PropertyService.cs` `GetProps` returns
   `new PropsResult(rows, [], [])` for now (Task 5 fills them). Fix any test compile
   breaks by adding the two `[], []` arguments.
-- [ ] **Step 5: Run both legs** — full suites green, new tests pass.
-- [ ] **Step 6: Commit** —
+- [x] **Step 5: Run both legs** — full suites green, new tests pass.
+- [x] **Step 6: Commit** —
   `git commit -m "feat(protocol): input, action, and asset DTOs; props patterns/command-slot fields"`.
 
 ---
@@ -243,7 +243,7 @@ public class InteractionDtoTests
 `"ran:" + parameter`, `CommandParameter` `"42"`); the assembly embeds
 `avares://TestHost/Assets/sample.txt`.
 
-- [ ] **Step 1: Add the controls** to the `StackPanel` in `CreateMainWindow()`
+- [x] **Step 1: Add the controls** to the `StackPanel` in `CreateMainWindow()`
   (`tests/TestHost/TestHostApp.cs`), after the existing three children:
 
 ```csharp
@@ -272,14 +272,14 @@ internal sealed class DelegateCommand(Action<object?> execute) : System.Windows.
 }
 ```
 
-- [ ] **Step 2: Embed the asset** — create `tests/TestHost/Assets/sample.txt` and add to
+- [x] **Step 2: Embed the asset** — create `tests/TestHost/Assets/sample.txt` and add to
   `TestHost.csproj`: `<ItemGroup><AvaloniaResource Include="Assets/**" /></ItemGroup>`.
-- [ ] **Step 3: Verify manually** — `dotnet build tests/TestHost` then run
+- [x] **Step 3: Verify manually** — `dotnet build tests/TestHost` then run
   `dotnet tests/TestHost/bin/Debug/net10.0/TestHost.dll --headless` with `XAML_MCP=1` and
   a scratch `XAML_MCP_DIR`; confirm it still starts and writes discovery (kill after).
-- [ ] **Step 4: Run both legs** (TestHost compiles under the pivot; LiveAttachTests must
+- [x] **Step 4: Run both legs** (TestHost compiles under the pivot; LiveAttachTests must
   stay green).
-- [ ] **Step 5: Commit** —
+- [x] **Step 5: Commit** —
   `git commit -m "test(testhost): interaction fixtures (command button, checkbox, textbox) and embedded asset"`.
 
 ---
@@ -313,7 +313,7 @@ internal sealed class DelegateCommand(Action<object?> execute) : System.Windows.
 - `Modifiers` parses case-insensitively into `KeyModifiers`; unknown token →
   `InvalidQuery`. Unknown `Kind`/`Button`/`Direction`/`Key` → `InvalidQuery`.
 
-- [ ] **Step 1: Write the failing tests** in
+- [x] **Step 1: Write the failing tests** in
   `tests/XamlMcp.Tests/Interaction/InputServiceTests.cs`. Pattern (headless, render tick
   before pointer work exactly as `InputCompatTests` does):
 
@@ -459,10 +459,10 @@ public class InputServiceTests
 
   (If `InspectorRpcException`'s code property is named differently, match the existing
   usage in `tests/XamlMcp.Tests` — e.g. `SetPropTests` asserts the same way.)
-- [ ] **Step 2: Run to verify RED** —
+- [x] **Step 2: Run to verify RED** —
   `dotnet test --filter "FullyQualifiedName~InputServiceTests"` (compile failure: no
   `InputService`).
-- [ ] **Step 3: Implement `InputService`** in
+- [x] **Step 3: Implement `InputService`** in
   `src/XamlMcp.Avalonia/Interaction/InputService.cs`. Core (complete except symmetrical
   branches; keep the fork comment verbatim):
 
@@ -565,8 +565,8 @@ internal sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Ava
   `"input" => RunOnUiThread<object?>(() => _input.Input(Params<InputRequest>(request)), cancellationToken),`
   construct `_input = new InputService(nodes, roots, compat)` in the ctor, and add
   `["input"] = true` to the `Tools` dictionary in `BuildCapabilities`.
-- [ ] **Step 4: Run to verify GREEN**, then run **both full legs**.
-- [ ] **Step 5: Commit** —
+- [x] **Step 4: Run to verify GREEN**, then run **both full legs**.
+- [x] **Step 5: Commit** —
   `git commit -m "feat(input): mechanism A routed-event injection (click/move/wheel/key/type)"`.
 
 ---
@@ -594,7 +594,7 @@ Timestamps: real `(ulong)Environment.TickCount64` per event — the shim's calle
 (constant timestamps turn independent clicks into double-clicks). `TargetType`/`TargetName`
 report the `TopLevel`, since raw events route through the real pipeline, not a chosen element.
 
-- [ ] **Step 1: Write the failing tests** (append to `InputServiceTests`):
+- [x] **Step 1: Write the failing tests** (append to `InputServiceTests`):
   `Calling_Raw_Click_Should_Go_Through_The_Real_Input_Pipeline` (button in window,
   `Mechanism="raw"`, `Kind="click"` at the button's center by position; assert `clicks == 1`
   and `result.Mechanism == "raw"` — requires the render tick first);
@@ -605,10 +605,10 @@ report the `TopLevel`, since raw events route through the real pipeline, not a c
   gate into a testable check `InputService` performs against `CompatCapabilities`, and
   test with `new CompatCapabilities(version, RawInput: false, ...)` — implementer picks
   the smallest honest seam, no public-surface changes).
-- [ ] **Step 2: RED run** of the new tests.
-- [ ] **Step 3: Implement `RawInput(request)`** per the contract; reuse `ResolveTarget`.
-- [ ] **Step 4: GREEN + both full legs.**
-- [ ] **Step 5: Commit** —
+- [x] **Step 2: RED run** of the new tests.
+- [x] **Step 3: Implement `RawInput(request)`** per the contract; reuse `ResolveTarget`.
+- [x] **Step 4: GREEN + both full legs.**
+- [x] **Step 5: Commit** —
   `git commit -m "feat(input): mechanism B raw injection behind the input-raw capability flag"`.
 
 ---
@@ -664,7 +664,7 @@ report the `TopLevel`, since raw events route through the real pipeline, not a c
   `CommandSlots` via `CommandSlots.Describe` (with live `CanExecute`); non-controls get
   empty lists.
 
-- [ ] **Step 1: Write the failing tests** in
+- [x] **Step 1: Write the failing tests** in
   `tests/XamlMcp.Tests/Interaction/ActionServiceTests.cs` (same headless pattern as
   `InputServiceTests`, service = `new ActionService(registry)`):
   - `Calling_Invoke_On_A_Button_Should_Raise_Click` (Button + Click handler;
@@ -693,12 +693,12 @@ report the `TopLevel`, since raw events route through the real pipeline, not a c
   - `Getting_Props_On_A_Command_Button_Should_List_The_Slot_And_Patterns` (via
     `PropertyService`; assert `Patterns` contains `"invoke"` and `"command"`, and one
     `CommandSlotDto("Button", "Command", "CommandParameter", true)`).
-- [ ] **Step 2: RED run.**
-- [ ] **Step 3: Implement** `CommandSlots` then `ActionService` per the contract; wire
+- [x] **Step 2: RED run.**
+- [x] **Step 3: Implement** `CommandSlots` then `ActionService` per the contract; wire
   `"invokeAction"` into the dispatch switch (UI-thread wrapped) and the two Tools keys;
   extend `PropertyService.GetProps`.
-- [ ] **Step 4: GREEN + both full legs.**
-- [ ] **Step 5: Commit** —
+- [x] **Step 4: GREEN + both full legs.**
+- [x] **Step 5: Commit** —
   `git commit -m "feat(action): automation-peer patterns and explicit command slots (mechanism C)"`.
 
 ---
@@ -731,7 +731,7 @@ report the `TopLevel`, since raw events route through the real pipeline, not a c
   `image/jpeg`, `.gif` → `image/gif`, `.bmp` → `image/bmp`, `.ico` → `image/x-icon`,
   `.svg` → `image/svg+xml`, `.axaml`/`.xaml` → `application/xaml+xml`, `.txt` →
   `text/plain`, else `application/octet-stream` (case-insensitive).
-- [ ] **Step 1: Write the failing tests** in `tests/XamlMcp.Tests/Assets/AssetServiceTests.cs`.
+- [x] **Step 1: Write the failing tests** in `tests/XamlMcp.Tests/Assets/AssetServiceTests.cs`.
   The test assembly itself needs an embedded asset: add
   `tests/XamlMcp.Tests/Assets/fixture.txt` (content `xamlmcp-tests-fixture`) and
   `<ItemGroup><AvaloniaResource Include="Assets/**" /></ItemGroup>` to
@@ -743,11 +743,11 @@ report the `TopLevel`, since raw events route through the real pipeline, not a c
   `xamlmcp-tests-fixture`, `ContentType == "text/plain"`, `Length` matches);
   `Calling_OpenAsset_Over_The_Cap_Should_Report_Too_Large` (`MaxBytes = 4`);
   `Calling_OpenAsset_With_An_Unknown_Uri_Should_Report_Invalid_Query`.
-- [ ] **Step 2: RED run.**
-- [ ] **Step 3: Implement + wire** (`"getAssets"`, `"openAsset"` direct
+- [x] **Step 2: RED run.**
+- [x] **Step 3: Implement + wire** (`"getAssets"`, `"openAsset"` direct
   `Task.FromResult<object?>(...)` cases; two Tools keys).
-- [ ] **Step 4: GREEN + both full legs.**
-- [ ] **Step 5: Commit** —
+- [x] **Step 4: GREEN + both full legs.**
+- [x] **Step 5: Commit** —
   `git commit -m "feat(assets): enumerate and read avares assets with size caps"`.
 
 ---
@@ -757,7 +757,7 @@ report the `TopLevel`, since raw events route through the real pipeline, not a c
 **Files:**
 - Modify: `tests/XamlMcp.Tests/EndToEnd/LiveAttachTests.cs`, `docs/roadmap.md`, this plan.
 
-- [ ] **Step 1: Extend the live test** (after the M5 screenshot block, ids 6+): `input`
+- [x] **Step 1: Extend the live test** (after the M5 screenshot block, ids 6+): `input`
   click on `incrementButton` by ref (find id via `FindNodeIdByName`) → re-`getProps`
   `counterText` `Text` and assert it changed to `"1"` (the click handler increments);
   `invokeAction` `{pattern:"command"}` on `commandButton` → `getProps` `commandStatus`
@@ -766,13 +766,13 @@ report the `TopLevel`, since raw events route through the real pipeline, not a c
   decodes to `xamlmcp-test-asset`. NOTE: the tree snapshot taken at step `getTree` is
   invalidated by any later `getTree`-style snapshot — reuse the ORIGINAL `snapshotId`
   refs throughout (no new snapshots are taken by input/action in M6).
-- [ ] **Step 2: Run the e2e** on both legs; then the full suites on both legs.
-- [ ] **Step 3: /verify gate** — manually launch TestHost with `XAML_MCP=1` and drive
+- [x] **Step 2: Run the e2e** on both legs; then the full suites on both legs.
+- [x] **Step 3: /verify gate** — manually launch TestHost with `XAML_MCP=1` and drive
   one `input` click + one `invokeAction` command + `openAsset` over a real pipe client.
-- [ ] **Step 4: Review gates** — `/code-review` and `/codex-review` on
+- [x] **Step 4: Review gates** — `/code-review` and `/codex-review` on
   `git diff m5.5..HEAD`; triage findings into fixes or explicit rejections recorded in
   this plan file under a `## Review triage (m5.5..HEAD)` section.
-- [ ] **Step 5: Closeout commit + tag** — set the M6 roadmap row to `done (YYYY-MM-DD)`,
+- [x] **Step 5: Closeout commit + tag** — set the M6 roadmap row to `done (YYYY-MM-DD)`,
   check off this plan's boxes, then:
 
 ```powershell
@@ -782,6 +782,62 @@ git tag m6
 ```
 
 ---
+
+## Review triage (m5.5..HEAD)
+
+Verify gate: PASS — live out-of-process drive over the real pipe (TestHost + scratchpad
+JSON-RPC client): routed click → counter "1", raw click through the real pipeline → "2",
+type → TextBox round-trip, command → "ran:42", toggle → On, assets byte-exact, and nine
+adversarial probes all returning typed errors with the session staying consistent. Recipe
+persisted as `.claude/skills/verify/SKILL.md`.
+
+Whole-branch (opus): NOT READY with one HIGH; codex: FAIL (1 HIGH / 6 MEDIUM, no blockers).
+All confirmed findings fixed across `b25f37c` (opus) and `e69ee78`+fix (codex; failing-test
+commit first per the repo pattern, `0e58b24` likewise for the negative-cap case):
+
+1. **Asset RPCs moved onto the UI dispatcher** (opus HIGH): `AssetLoader` funnels into
+   `AssemblyDescriptorResolver._assemblyNameCache` — a plain unsynchronized `Dictionary`
+   shared with the inspected app's own UI-thread asset loads (verified no lock on either
+   line: `_reference/*/src/Avalonia.Base/Platform/Internal/AssemblyDescriptorResolver.cs:19`).
+   Background-thread dispatch was a reachable data race inside the inspected app.
+2. **`openAsset` rejects non-avares schemes** (codex HIGH): the loader also serves legacy
+   `resm:` manifest resources; the red test proved a real `resm:` read-through. Scheme is
+   now validated before any loader call.
+3. **Negative `maxBytes` → typed `invalid-query`** (opus+codex MEDIUM): previously an
+   escaped `OverflowException`.
+4. **`rangeValue` honors `IsReadOnly`** (codex MEDIUM): `ProgressBarAutomationPeer`
+   advertises the provider but throws from `SetValue` (both lines) — now typed
+   `cannot-execute`.
+5. **Scroll percents validated (0–100 or omitted) before provider lookup; non-scrollable
+   axis → `cannot-execute`** (codex MEDIUM): the peer throws `ArgumentOutOfRangeException`/
+   `InvalidOperationException` otherwise (verified `ScrollViewerAutomationPeer.cs:134-154`).
+6. **Detached ref'd key/type targets → `invalid-query`** (codex MEDIUM): a directly-raised
+   event on a detached node previously reported success.
+7. **Numeric key strings rejected** (codex MEDIUM): `Enum.TryParse` accepts `"999"`;
+   `Enum.IsDefined` now guards both routed and raw key paths.
+8. **Throwing app `CanExecute` isolated** (codex MEDIUM): `props` reports the slot with
+   `canExecute: false`; `invokeAction` returns typed `cannot-execute` — the M2
+   `SafeValueText` principle applied to commands. (Test note: the fixture binds
+   `ExtraCommand`, because `Button` itself invokes `CanExecute` on `Command` assignment.)
+9. **Routed move/wheel execution coverage added** (opus MEDIUM).
+
+Accepted, not fixed (recorded reasons):
+- **Attribution premise under occlusion** (opus MINOR): a ref-based pointer input whose
+  center is occluded by an overlay attributes to the ref'd node even though the event
+  raised on the occluder. Accepted for M6: the honest fix is hit-chain reporting, which
+  belongs with M7's observation digest (`attribution` note); the current result is the
+  caller's requested target, and the contract text documents exactly this.
+- **Exhaustive branch coverage** (opus MINOR / codex NIT — raw key/move/buttons/modifiers,
+  expand/collapse, selection, valid scroll, `CommandOwner` filter, `Args`-override):
+  accepted as non-blocking; the invocation paths are thin wrappers over verified-public
+  providers, the error taxonomy is covered class-by-class, and M7's digest work revisits
+  every mutating path with observation assertions anyway.
+- **A throwing `Execute` escapes as an internal error** (implicit in codex #8's scope):
+  deliberate — `CanExecute` is an inspection-time probe and must be safe; `Execute` is the
+  requested mutation actually failing in app code, and masking that as `cannot-execute`
+  would misreport "nothing ran" when the handler may have partially run.
+
+Final state: 264/264 both legs; Release build clean; live e2e green.
 
 ## Self-review notes (author)
 

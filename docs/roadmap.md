@@ -14,7 +14,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M4 | Properties, styles, resources | subagent | done (2026-07-16) |
 | M5 | Screenshot, pseudo-classes | subagent | done (2026-07-17) |
 | M5.5 | Rename to XamlMcp, protocol neutrality, versioning | inline | done (2026-07-18) |
-| M6 | Input, actions, assets | mixed | plan written |
+| M6 | Input, actions, assets | mixed | done (2026-07-18) |
 | M7 | Interaction effect observation | inline | not started |
 | M8 | MCP server | subagent | not started |
 | M9 | SampleApp, end-to-end, packaging, docs | mixed | not started |
