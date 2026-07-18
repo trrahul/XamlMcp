@@ -51,12 +51,7 @@ public sealed class AgentSession : IAsyncDisposable
 
             // The agent's pipe serves one connection at a time: connecting the replacement
             // before releasing the old one would deadlock on a same-pid reattach.
-            if (_current is { } previous)
-            {
-                await previous.DisposeAsync().ConfigureAwait(false);
-                _current = null;
-                _driver.OnDetached();
-            }
+            await DetachCurrentLockedAsync().ConfigureAwait(false);
 
             var client = await AgentClient.ConnectAsync(instance, cancellationToken).ConfigureAwait(false);
 
@@ -93,9 +88,7 @@ public sealed class AgentSession : IAsyncDisposable
                 return;
             }
 
-            _current = null;
-            await client.DisposeAsync().ConfigureAwait(false);
-            _driver.OnDetached();
+            await DetachCurrentLockedAsync().ConfigureAwait(false);
         }
         finally
         {
@@ -109,16 +102,22 @@ public sealed class AgentSession : IAsyncDisposable
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            if (_current is { } previous)
-            {
-                _current = null;
-                await previous.DisposeAsync().ConfigureAwait(false);
-                _driver.OnDetached();
-            }
+            await DetachCurrentLockedAsync().ConfigureAwait(false);
         }
         finally
         {
             _gate.Release();
+        }
+    }
+
+    // Caller must hold _gate: clears the published client, disposes it, and notifies the driver.
+    private async ValueTask DetachCurrentLockedAsync()
+    {
+        if (_current is { } previous)
+        {
+            _current = null;
+            await previous.DisposeAsync().ConfigureAwait(false);
+            _driver.OnDetached();
         }
     }
 
@@ -134,13 +133,7 @@ public sealed class AgentSession : IAsyncDisposable
             }
 
             _disposed = true;
-
-            if (_current is { } previous)
-            {
-                _current = null;
-                await previous.DisposeAsync().ConfigureAwait(false);
-                _driver.OnDetached();
-            }
+            await DetachCurrentLockedAsync().ConfigureAwait(false);
         }
         finally
         {

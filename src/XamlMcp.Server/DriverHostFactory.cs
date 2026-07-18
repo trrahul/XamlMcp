@@ -10,6 +10,7 @@ namespace XamlMcp.Server;
 /// </summary>
 public static class DriverHostFactory
 {
+    /// <summary>The driver host, or a NullDriverHost naming why driver tools are unavailable.</summary>
     public static IDriverHost Create(bool enabled, IReadOnlyList<string> fileRoots)
     {
         if (!enabled)
@@ -54,21 +55,21 @@ public static class DriverHostFactory
         }
     }
 
+    /// <summary>Whether --enable-driver was passed.</summary>
     public static bool ParseEnableDriver(string[] args) => args.Contains("--enable-driver");
 
     /// <summary>Parses --driver-file-roots (';'-separated); missing/empty falls back to the user profile.</summary>
     public static IReadOnlyList<string> ParseFileRoots(string[] args)
     {
+        string[] defaultRoots = [Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)];
         var index = Array.IndexOf(args, "--driver-file-roots");
         if (index < 0 || index == args.Length - 1)
         {
-            return [Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)];
+            return defaultRoots;
         }
 
         var roots = args[index + 1].Split(
             ';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return roots.Length == 0
-            ? [Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)]
-            : roots;
+        return roots.Length == 0 ? defaultRoots : roots;
     }
 }

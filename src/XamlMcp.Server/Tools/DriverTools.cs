@@ -20,11 +20,13 @@ public sealed class DriverTools
 
     private readonly IDriverHost _driver;
 
+    /// <summary>Creates the tool surface over the loaded (or null) driver host.</summary>
     public DriverTools(IDriverHost driver)
     {
         _driver = driver ?? throw new ArgumentNullException(nameof(driver));
     }
 
+    /// <summary>Waits for a native dialog owned by the attached app.</summary>
     [McpServerTool(Name = "dialog-wait")]
     [Description(
         "Waits (default 5s, max 30s) for a NATIVE dialog (file picker, message box) owned by the " +
@@ -41,6 +43,7 @@ public sealed class DriverTools
         CancellationToken cancellationToken = default)
         => Call(() => _driver.DialogWait(timeoutMs, cancellationToken));
 
+    /// <summary>Acts semantically on a dialog ref from dialog-wait.</summary>
     [McpServerTool(Name = "dialog-act")]
     [Description(
         "Acts on a native dialog from dialog-wait, semantically - never free-form clicks: " +
@@ -57,6 +60,7 @@ public sealed class DriverTools
         string? automationId = null)
         => Call(() => _driver.DialogAct(dialogRef, action, path, automationId));
 
+    /// <summary>Lists the attached app's top-level windows.</summary>
     [McpServerTool(Name = "window-list")]
     [Description(
         "Lists the attached app's top-level windows: an opaque window ref, title, state " +
@@ -64,13 +68,14 @@ public sealed class DriverTools
         "supported." + DriverCaveats)]
     public string WindowList() => Call(_driver.WindowList);
 
+    /// <summary>Acts on a window ref from window-list.</summary>
     [McpServerTool(Name = "window-act")]
     [Description(
         "Acts on a window from window-list: \"activate\", \"move\" (x/y), \"resize\" " +
         "(width/height), or \"close\" (DESTRUCTIVE - requires confirm: true; the result may be " +
         "target-exited if the app quit, or confirmation-dialog-opened - handle that via " +
-        "dialog-wait). Results report the actual post-act bounds - the OS may clamp them." +
-        DriverCaveats)]
+        "dialog-wait). Move/resize requests are clamped to the desktop work area; results report " +
+        "the actual post-act bounds." + DriverCaveats)]
     public string WindowAct(
         [Description("The window ref from window-list.")] string windowRef,
         [Description("\"activate\" | \"move\" | \"resize\" | \"close\".")] string action,

@@ -62,9 +62,6 @@ public sealed class InteractionTools
         [Description(PixelHashDescription)] bool pixelHash = false,
         CancellationToken cancellationToken = default)
     {
-        // Baseline BEFORE forwarding: dialog-wait matches only dialogs that appear after this
-        // snapshot (design §dialog-wait, baseline-then-delta).
-        _driver.NoteBaseline();
         var request = new SetPropRequest
         {
             Ref = new NodeRef(snapshotId, nodeId),
@@ -73,7 +70,7 @@ public sealed class InteractionTools
             Value = BuildValue(value, valueKind, unset),
             Observe = ToolCall.BuildObserve(observe, settleMs, snapshot, pixelHash),
         };
-        return ToolCall.CallAsync(_session, "setProp", request, cancellationToken);
+        return Forward("setProp", request, cancellationToken);
     }
 
     /// <summary>Adds or removes a pseudo-class on a node.</summary>
@@ -94,7 +91,6 @@ public sealed class InteractionTools
         [Description(PixelHashDescription)] bool pixelHash = false,
         CancellationToken cancellationToken = default)
     {
-        _driver.NoteBaseline();
         var request = new PseudoClassRequest
         {
             Ref = new NodeRef(snapshotId, nodeId),
@@ -102,7 +98,7 @@ public sealed class InteractionTools
             On = on,
             Observe = ToolCall.BuildObserve(observe, settleMs, snapshot, pixelHash),
         };
-        return ToolCall.CallAsync(_session, "pseudoClass", request, cancellationToken);
+        return Forward("pseudoClass", request, cancellationToken);
     }
 
     /// <summary>Synthesizes one pointer/keyboard/text input.</summary>
@@ -136,7 +132,6 @@ public sealed class InteractionTools
         [Description(PixelHashDescription)] bool pixelHash = false,
         CancellationToken cancellationToken = default)
     {
-        _driver.NoteBaseline();
         var request = new InputRequest
         {
             Ref = ToolCall.OptionalRef(snapshotId, nodeId),
@@ -154,7 +149,7 @@ public sealed class InteractionTools
             Mechanism = mechanism,
             Observe = ToolCall.BuildObserve(observe, settleMs, snapshot, pixelHash),
         };
-        return ToolCall.CallAsync(_session, "input", request, cancellationToken);
+        return Forward("input", request, cancellationToken);
     }
 
     /// <summary>Invokes an automation pattern (or a command slot) on a node.</summary>
@@ -182,7 +177,6 @@ public sealed class InteractionTools
         [Description(PixelHashDescription)] bool pixelHash = false,
         CancellationToken cancellationToken = default)
     {
-        _driver.NoteBaseline();
         var request = new ActionRequest
         {
             Ref = new NodeRef(snapshotId, nodeId),
@@ -194,7 +188,16 @@ public sealed class InteractionTools
             ScrollVertical = scrollVertical,
             Observe = ToolCall.BuildObserve(observe, settleMs, snapshot, pixelHash),
         };
-        return ToolCall.CallAsync(_session, "invokeAction", request, cancellationToken);
+        return Forward("invokeAction", request, cancellationToken);
+    }
+
+    // The one chokepoint every mutating tool forwards through: the driver baseline must be
+    // snapshotted BEFORE the agent call so dialog-wait can match only dialogs that appear after
+    // it (design §dialog-wait, baseline-then-delta) - a tool bypassing this breaks that contract.
+    private Task<string> Forward(string method, object request, CancellationToken cancellationToken)
+    {
+        _driver.NoteBaseline();
+        return ToolCall.CallAsync(_session, method, request, cancellationToken);
     }
 
     /// <summary>Builds the wire ValueDto for set-prop/action; unset wins over kind/text.</summary>
