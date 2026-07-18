@@ -211,6 +211,28 @@ found, but test-only, not correctness-adjacent.
 - `DiscoveryCatalog.ReadEntries` deleting unreadable files is documented amendment A1
   behavior (method-level doc could restate it, but the class doc covers it).
 
+## Post-fix review residuals (2026-07-18 /code-review + codex passes)
+
+Accepted, not fixed — noted for future milestones:
+
+- **Server tool-description verb list** (`InteractionTools.cs:148,159`) hand-spells the 11
+  pattern verbs twice; `ActionPatterns` is internal to the Agent assembly and the Server only
+  references Protocol, so cross-assembly single-sourcing is structural. The round-trip
+  contract test (`Every_Advertised_Pattern_Should_Be_Accepted_By_InvokeAction`) guards the
+  wire contract; the prose can still drift.
+- **Temp-dir idiom** still hand-rolled in `Hosting/InspectorServerTests` and the three
+  `EndToEnd/Live*Tests` files — candidates for migrating onto `TempDiscoveryDirectory`.
+- **`ValueCodec.MaxTextLength`** (no-ellipsis, value-encoding cap) coincidentally equals
+  `NodeText.MaxDisplayLength`; different domains, left separate deliberately.
+- **`InspectorServer.RefreshMainWindowTitle`** still mutates `_instance` after disposal
+  (inert — no other reader); the file-level guard lives in `DiscoveryFile`.
+- **`NodeText.Truncate`** cuts at a raw UTF-16 index and can split a surrogate pair at the
+  cap boundary (pre-existing behavior, now centralized); System.Text.Json degrades it to a
+  replacement character, not an error.
+- **Race test for `DiscoveryFile`**: codex suggested an injectable file-op barrier to test
+  the rewrite/dispose interleaving deterministically; declined — the lock makes the race
+  structurally impossible and the seam would exist only for that test.
+
 ## Suggested order
 
 1. **F1** — failing-test commit, then fix (digest correctness).
