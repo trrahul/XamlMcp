@@ -79,7 +79,7 @@ the current record would *weaken* validation: its `"2.0"` default masks a missin
 member, and nullable `Result`/`Error` cannot distinguish absent from explicitly-null —
 `ParseResponse`'s presence/exclusivity/version/id checks must be retained whichever way.
 
-## F5 (M, SRP/OCP) — `InspectorService` concerns + double-maintained method catalog — **contract test added; SRP split deferred**
+## F5 (M, SRP/OCP) — `InspectorService` concerns + double-maintained method catalog — **fixed (method registry); SRP class-split deferred**
 
 `src/XamlMcp.Avalonia/InspectorService.cs` is composition root (ctor wires 10 services),
 14-arm wire-method router (`HandleAsync`), param binder (`Params<T>`), and observe
@@ -92,7 +92,7 @@ hand-maintained enumerations of the supported surface with no compile-time link.
 (method entries + independent feature flags) or — cheaper — keep both lists and add a
 contract test asserting every routed method has a capability entry.
 
-## F6 (M, SRP+DRY) — pixel-hash rendering shares an unfactored core with `ScreenshotService` — **ceilings unified (ResponseLimits); extraction deferred**
+## F6 (M, SRP+DRY) — pixel-hash rendering shares an unfactored core with `ScreenshotService` — **ceilings unified (ResponseLimits); extraction wontfix**
 
 `ObservationService.HashRoots` (`src/XamlMcp.Avalonia/Observation/ObservationService.cs:141-177`)
 repeats `ScreenshotService.Capture`'s rendering **core** — same ceilings (`8192`/side,
@@ -123,7 +123,7 @@ both implement "node → logical ancestors filtered to `StyledElement` → `Appl
 differing only in projection. A shared walk helper gives host-precedence changes one landing
 site.
 
-## F9 (M, DRY/type-safety) — stringly-typed input fields duplicate validation — **parser extracted; enums deferred (wire contract)**
+## F9 (M, DRY/type-safety) — stringly-typed input fields duplicate validation — **parser extracted; enums wontfix**
 
 `InputDtos` fields with closed value sets (`Kind`, `Button`, `Direction`, `Mechanism`) are
 bare strings, so `InputService` writes the same direction guard twice
@@ -211,6 +211,20 @@ found, but test-only, not correctness-adjacent.
 - `DiscoveryCatalog.ReadEntries` deleting unreadable files is documented amendment A1
   behavior (method-level doc could restate it, but the class doc covers it).
 
+## Closed decisions (2026-07-18)
+
+- **F9 enums: wontfix.** The duplicated validation is gone (shared parser). Migrating the
+  closed-set fields to enums is a broad wire-contract change whose default converter would
+  *weaken* validation (accepts integers/undefined values) — negative cost/benefit for zero
+  remaining duplication.
+- **F6 renderer extraction: wontfix.** The ceilings (the real drift risk) are shared via
+  `ResponseLimits`; the remaining ~6-line render sequence sits inside deliberately different
+  policies (typed errors + compositing vs. skip-on-failure), so extraction would hide the
+  policy split for no dedup gain.
+- **F14 search bounding: deferred with intent.** Bounding `CollectMatches` changes the exact
+  `TotalMatches` contract; if pursued, it needs a design-doc amendment defining
+  truncated-total semantics first.
+
 ## Post-fix review residuals (2026-07-18 /code-review + codex passes)
 
 Accepted, not fixed — noted for future milestones:
@@ -220,15 +234,14 @@ Accepted, not fixed — noted for future milestones:
   references Protocol, so cross-assembly single-sourcing is structural. The round-trip
   contract test (`Every_Advertised_Pattern_Should_Be_Accepted_By_InvokeAction`) guards the
   wire contract; the prose can still drift.
-- **Temp-dir idiom** still hand-rolled in `Hosting/InspectorServerTests` and the three
-  `EndToEnd/Live*Tests` files — candidates for migrating onto `TempDiscoveryDirectory`.
+- **Temp-dir idiom** in `Hosting/InspectorServerTests` and the three `EndToEnd/Live*Tests`
+  files — migrated onto `TempDiscoveryDirectory` (second pass).
 - **`ValueCodec.MaxTextLength`** (no-ellipsis, value-encoding cap) coincidentally equals
   `NodeText.MaxDisplayLength`; different domains, left separate deliberately.
 - **`InspectorServer.RefreshMainWindowTitle`** still mutates `_instance` after disposal
   (inert — no other reader); the file-level guard lives in `DiscoveryFile`.
-- **`NodeText.Truncate`** cuts at a raw UTF-16 index and can split a surrogate pair at the
-  cap boundary (pre-existing behavior, now centralized); System.Text.Json degrades it to a
-  replacement character, not an error.
+- **`NodeText.Truncate`** surrogate-pair split at the cap boundary — fixed (second pass):
+  the cut backs off one unit rather than stranding a high surrogate.
 - **Race test for `DiscoveryFile`**: codex suggested an injectable file-op barrier to test
   the rewrite/dispose interleaving deterministically; declined — the lock makes the race
   structurally impossible and the seam would exist only for that test.
