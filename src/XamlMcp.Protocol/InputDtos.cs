@@ -42,8 +42,12 @@ public sealed record InputRequest
 
     /// <summary><c>routed</c> | <c>raw</c> (raw is capability-gated).</summary>
     public string Mechanism { get; init; } = "routed";
+
+    /// <summary>§8.5 observation options; null means observe with defaults.</summary>
+    public ObserveOptionsDto? Observe { get; init; }
 }
 
 /// <summary>Result of the input RPC: which mechanism ran and the element that actually received
-/// the event (design §8.3).</summary>
-public sealed record InputResult(string Mechanism, string Kind, string? TargetType, string? TargetName);
+/// the event (design §8.3), plus the §8.5 observation payload when observe ran.</summary>
+public sealed record InputResult(string Mechanism, string Kind, string? TargetType,
+    string? TargetName, ChangeDigestDto? Digest = null, ObservedSnapshotDto? Snapshot = null);

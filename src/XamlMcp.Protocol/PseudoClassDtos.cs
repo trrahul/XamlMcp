@@ -13,8 +13,13 @@ public sealed record PseudoClassRequest
 
     /// <summary>True adds the pseudo-class, false removes it.</summary>
     public bool On { get; init; }
+
+    /// <summary>§8.5 observation options; null means observe with defaults.</summary>
+    public ObserveOptionsDto? Observe { get; init; }
 }
 
 /// <summary>Result of the pseudoClass RPC: the node's full <c>Classes</c> list after the toggle,
-/// including pseudo-classes (design §8.2 - they share the same underlying list).</summary>
-public sealed record PseudoClassResult(IReadOnlyList<string> Classes);
+/// including pseudo-classes (design §8.2 - they share the same underlying list), plus the §8.5
+/// observation payload when observe ran.</summary>
+public sealed record PseudoClassResult(IReadOnlyList<string> Classes,
+    ChangeDigestDto? Digest = null, ObservedSnapshotDto? Snapshot = null);

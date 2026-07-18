@@ -29,8 +29,10 @@ public sealed record PropsResult(
     IReadOnlyList<string> Patterns,
     IReadOnlyList<CommandSlotDto> CommandSlots);
 
-/// <summary>Result of set-prop: the effective value after the write and its new priority.</summary>
-public sealed record SetPropResult(ValueDto EffectiveValue, string NewPriority);
+/// <summary>Result of set-prop: the effective value after the write and its new priority,
+/// plus the §8.5 observation payload when observe ran.</summary>
+public sealed record SetPropResult(ValueDto EffectiveValue, string NewPriority,
+    ChangeDigestDto? Digest = null, ObservedSnapshotDto? Snapshot = null);
 
 /// <summary>Request for the set-prop RPC (design §7.1). Property-style with init defaults so wire
 /// params can omit everything except <see cref="Ref"/>, <see cref="Name"/> and
@@ -50,4 +52,7 @@ public sealed record SetPropRequest
     /// <summary>The value to write; <see cref="ValueKind.Unset"/> clears the local value instead
     /// of writing one (restores style/inherited precedence, design §7.1).</summary>
     public ValueDto Value { get; init; } = new(ValueKind.Null, null, null, null, false);
+
+    /// <summary>§8.5 observation options; null means observe with defaults.</summary>
+    public ObserveOptionsDto? Observe { get; init; }
 }

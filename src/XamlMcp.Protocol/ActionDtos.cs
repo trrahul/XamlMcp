@@ -27,11 +27,15 @@ public sealed record ActionRequest
 
     /// <summary>Scroll: percent 0..100; null = no scroll (-1).</summary>
     public double? ScrollVertical { get; init; }
+
+    /// <summary>§8.5 observation options; null means observe with defaults.</summary>
+    public ObserveOptionsDto? Observe { get; init; }
 }
 
 /// <summary>Result of the invokeAction RPC: the pattern executed and its resulting state, if
-/// any (design §8.3).</summary>
-public sealed record ActionResult(string Pattern, ValueDto? State);
+/// any (design §8.3), plus the §8.5 observation payload when observe ran.</summary>
+public sealed record ActionResult(string Pattern, ValueDto? State,
+    ChangeDigestDto? Digest = null, ObservedSnapshotDto? Snapshot = null);
 
 /// <summary>One discoverable command slot on a node: an <c>ICommand</c>-typed property plus its
 /// optional parameter property (design §8.3).</summary>
