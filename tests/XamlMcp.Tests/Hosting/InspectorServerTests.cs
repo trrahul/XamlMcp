@@ -133,6 +133,21 @@ public class InspectorServerTests : IDisposable
     }
 
     [Fact]
+    public async Task Calling_RefreshMainWindowTitle_After_Dispose_Should_Not_Recreate_The_Discovery_File()
+    {
+        var server = StartServer();
+        var path = Path.Combine(_discoveryDir, $"{Environment.ProcessId}.json");
+        await server.DisposeAsync();
+        Assert.False(File.Exists(path));
+
+        // The lazy title refresh is posted at Background priority and can fire after (or
+        // race) disposal - it must not resurrect the discovery file of a dead server.
+        server.RefreshMainWindowTitle("late title");
+
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
     public async Task A_Second_Client_Should_Wait_Until_The_First_Session_Ends()
     {
         await using var server = StartServer();
