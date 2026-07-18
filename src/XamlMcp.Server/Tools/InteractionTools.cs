@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
+using XamlMcp.Driver.Contracts;
 using XamlMcp.Protocol;
 
 namespace XamlMcp.Server.Tools;
@@ -31,11 +32,13 @@ public sealed class InteractionTools
         "Also compare a per-window pixel hash via the render path.";
 
     private readonly AgentSession _session;
+    private readonly IDriverHost _driver;
 
     /// <summary>Creates the tool, bound to the server's single <see cref="AgentSession"/>.</summary>
-    public InteractionTools(AgentSession session)
+    public InteractionTools(AgentSession session, IDriverHost? driver = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
+        _driver = driver ?? new NullDriverHost("no driver configured");
     }
 
     /// <summary>Writes one property on a node, optionally clearing it instead.</summary>
@@ -59,6 +62,9 @@ public sealed class InteractionTools
         [Description(PixelHashDescription)] bool pixelHash = false,
         CancellationToken cancellationToken = default)
     {
+        // Baseline BEFORE forwarding: dialog-wait matches only dialogs that appear after this
+        // snapshot (design §dialog-wait, baseline-then-delta).
+        _driver.NoteBaseline();
         var request = new SetPropRequest
         {
             Ref = new NodeRef(snapshotId, nodeId),
@@ -88,6 +94,7 @@ public sealed class InteractionTools
         [Description(PixelHashDescription)] bool pixelHash = false,
         CancellationToken cancellationToken = default)
     {
+        _driver.NoteBaseline();
         var request = new PseudoClassRequest
         {
             Ref = new NodeRef(snapshotId, nodeId),
@@ -129,6 +136,7 @@ public sealed class InteractionTools
         [Description(PixelHashDescription)] bool pixelHash = false,
         CancellationToken cancellationToken = default)
     {
+        _driver.NoteBaseline();
         var request = new InputRequest
         {
             Ref = ToolCall.OptionalRef(snapshotId, nodeId),
@@ -174,6 +182,7 @@ public sealed class InteractionTools
         [Description(PixelHashDescription)] bool pixelHash = false,
         CancellationToken cancellationToken = default)
     {
+        _driver.NoteBaseline();
         var request = new ActionRequest
         {
             Ref = new NodeRef(snapshotId, nodeId),

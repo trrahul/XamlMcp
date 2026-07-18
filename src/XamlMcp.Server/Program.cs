@@ -6,20 +6,33 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
+using XamlMcp.Driver.Contracts;
 using XamlMcp.Server;
 using XamlMcp.Server.Tools;
 
 var serverVersion = Assembly.GetExecutingAssembly()
     .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
 
+var driverHost = DriverHostFactory.Create(
+    DriverHostFactory.ParseEnableDriver(args),
+    DriverHostFactory.ParseFileRoots(args));
+
 var builder = Host.CreateApplicationBuilder(args);
 builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
+builder.Services.AddSingleton<IDriverHost>(driverHost);
 builder.Services.AddSingleton<AgentSession>();
-builder.Services
+var mcp = builder.Services
     .AddMcpServer(options => options.ServerInfo = new Implementation { Name = "XamlMcp", Version = serverVersion })
     .WithStdioServerTransport()
     .WithTools<AppTools>()
     .WithTools<InspectionTools>()
     .WithTools<InteractionTools>();
+
+// Driver tools are statically advertised only when --enable-driver produced a live driver;
+// per-call failures stay typed errors, never tool-list changes (design §Capabilities).
+if (driverHost.Enabled)
+{
+    mcp.WithTools<DriverTools>();
+}
 
 await builder.Build().RunAsync();

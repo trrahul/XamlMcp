@@ -16,5 +16,30 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\XamlMcp.Protocol\XamlMcp.Protocol.csproj" />
+    <ProjectReference Include="..\XamlMcp.Driver.Contracts\XamlMcp.Driver.Contracts.csproj" />
   </ItemGroup>
+  <!-- Driver payload (design §Packaging): the net10.0-windows driver cannot be referenced from
+       this single-TFM tool, so its build output is copied beside the server under driver/ and
+       packed under tools/net10.0/any/driver/; DriverHostFactory loads it from there at runtime.
+       Contracts is excluded - it ships beside the server itself via the project reference. -->
+  <PropertyGroup>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackDriverPayload</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+  <Target Name="BuildDriverPayload" AfterTargets="Build" Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <MSBuild Projects="..\XamlMcp.Driver\XamlMcp.Driver.csproj" Targets="Build" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="DriverTargetOutput" />
+    </MSBuild>
+    <PropertyGroup>
+      <DriverOutputDirectory>@(DriverTargetOutput->'%(RootDir)%(Directory)')</DriverOutputDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+      <DriverPayload Include="$(DriverOutputDirectory)*.dll" Exclude="$(DriverOutputDirectory)XamlMcp.Driver.Contracts.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(DriverPayload)" DestinationFolder="$(OutDir)driver" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="PackDriverPayload" DependsOnTargets="BuildDriverPayload" Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(OutDir)driver\*.dll" PackagePath="tools/$(TargetFramework)/any/driver/" />
+    </ItemGroup>
+  </Target>
 </Project>

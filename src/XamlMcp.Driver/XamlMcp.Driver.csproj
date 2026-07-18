@@ -5,6 +5,9 @@
     <!-- LibraryImportAttribute-generated marshalling requires unsafe code (SYSLIB1062); the
          plan's "false" was written before this was verified against the SDK. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The server packs this project's build output as its driver/ payload; FlaUI's assemblies
+         must land in bin for that copy (classlib bins omit package dlls by default). -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="FlaUI.UIA3" Version="5.0.0" />

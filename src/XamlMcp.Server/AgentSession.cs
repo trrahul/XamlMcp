@@ -1,4 +1,5 @@
 using ModelContextProtocol;
+using XamlMcp.Driver.Contracts;
 using XamlMcp.Protocol;
 
 namespace XamlMcp.Server;
@@ -7,6 +8,7 @@ namespace XamlMcp.Server;
 public sealed class AgentSession : IAsyncDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly IDriverHost _driver;
 
     // volatile: read lock-free here and in Require while writes happen only under _gate - do
     // not remove it just because writes are already gated, or reads can observe a stale value.
@@ -16,9 +18,10 @@ public sealed class AgentSession : IAsyncDisposable
     private bool _disposed;
 
     /// <summary>Creates a detached session; directoryOverride overrides the discovery directory used.</summary>
-    public AgentSession(string? directoryOverride = null)
+    public AgentSession(string? directoryOverride = null, IDriverHost? driver = null)
     {
         DirectoryOverride = directoryOverride;
+        _driver = driver ?? new NullDriverHost("no driver configured");
     }
 
     /// <summary>The discovery directory override passed to the constructor, if any.</summary>
@@ -52,6 +55,7 @@ public sealed class AgentSession : IAsyncDisposable
             {
                 await previous.DisposeAsync().ConfigureAwait(false);
                 _current = null;
+                _driver.OnDetached();
             }
 
             var client = await AgentClient.ConnectAsync(instance, cancellationToken).ConfigureAwait(false);
@@ -63,6 +67,7 @@ public sealed class AgentSession : IAsyncDisposable
             }
 
             _current = client;
+            _driver.OnAttached(instance.Pid, instance.ProcessStartedUtc);
             return client.Capabilities;
         }
         finally
@@ -90,6 +95,7 @@ public sealed class AgentSession : IAsyncDisposable
 
             _current = null;
             await client.DisposeAsync().ConfigureAwait(false);
+            _driver.OnDetached();
         }
         finally
         {
@@ -107,6 +113,7 @@ public sealed class AgentSession : IAsyncDisposable
             {
                 _current = null;
                 await previous.DisposeAsync().ConfigureAwait(false);
+                _driver.OnDetached();
             }
         }
         finally
@@ -132,6 +139,7 @@ public sealed class AgentSession : IAsyncDisposable
             {
                 _current = null;
                 await previous.DisposeAsync().ConfigureAwait(false);
+                _driver.OnDetached();
             }
         }
         finally
