@@ -304,4 +304,23 @@ README step in Task 5, the README (not the gate) is wrong. Commit
 
 ## Fresh-app gate
 
-(filled at the gate)
+Run 2026-07-18 on Windows, entirely from the packed `0.1.0-preview.2` packages (local
+feed), no repo project references anywhere:
+
+1. `dotnet new avalonia.app` (template: Avalonia 11.3.0, net9.0).
+2. `dotnet add package XamlMcp.Avalonia` — **friction #1:** NU1605 package downgrade
+   (template pins Avalonia 11.3.0 < the agent's 11.3.18 floor). Fixed by bumping the
+   app's `Avalonia.*` refs to 11.3.18 → README now documents the floor and the NU1605
+   symptom. **Friction #2:** the machine's NuGet package source mapping excluded both the
+   local feed and `--add-source` (also for `dotnet tool install`) → README notes the
+   `nuget.config` mapping workaround for preview feeds.
+3. Wired `.AttachXamlMcp()` exactly per the README's option-A snippet — compiled first try.
+4. `dotnet tool install --tool-path <scratch> XamlMcp.Server` from the feed (via
+   `--configfile` with the mapping) → command `xamlmcp` available.
+5. Launched the app WINDOWED with `XAML_MCP=1` + `XAML_MCP_DIR`; discovery file appeared.
+6. Drove through the tool-installed server with a real MCP client: 15 tools listed →
+   `attach` → `tree` (Window root) → `set-prop` window `Title` + props read-back →
+   `screenshot` returned a genuine image block (PNG magic verified). All clean.
+
+Verdict: PASS — a stranger following only the README gets a working setup; both friction
+points found are now README'd.

@@ -24,6 +24,10 @@ Add the agent to the app you want to inspect:
 dotnet add package XamlMcp.Avalonia
 ```
 
+The agent's floor is **Avalonia 11.3.18**. If your project pins older references (the
+current `avalonia.app` template pins 11.3.0) restore fails with a NU1605 package-downgrade
+error — bump your `Avalonia.*` package references to at least 11.3.18.
+
 Install the MCP server as a global tool:
 
 ```
@@ -31,7 +35,8 @@ dotnet tool install --global XamlMcp.Server
 ```
 
 (While the packages are in preview on a local feed, append `--add-source <path-to-feed>`
-and `--prerelease` as needed.)
+and `--prerelease` as needed. If your NuGet configuration uses package source mapping,
+`--add-source` is rejected — map `XamlMcp.*` to the feed in a `nuget.config` instead.)
 
 ## Attach the agent
 
