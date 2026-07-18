@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans — the roadmap
 > marks M7 **inline** (the dispatcher-async and settle-window semantics are the milestone's
-> real unknowns). Steps use checkbox (`- [ ]`) syntax for tracking.
+> real unknowns). Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Implement design §8.5 — every mutating tool (`setProp`, `pseudoClass`, `input`,
 `invokeAction`) executes as fingerprint → dispatch → settle → fingerprint → diff and returns
@@ -87,9 +87,9 @@ net10.0, Avalonia.Headless with real Skia.
 
 ### Task 0: Preflight `[inline]`
 
-- [ ] `git tag --list m6` shows the tag; `git status` clean except this plan.
-- [ ] Both legs green at 264/264 (`dotnet test`; `dotnet test -p:AvaloniaTestVersion=12.1.0`).
-- [ ] Commit plan + roadmap row `plan written`:
+- [x] `git tag --list m6` shows the tag; `git status` clean except this plan.
+- [x] Both legs green at 264/264 (`dotnet test`; `dotnet test -p:AvaloniaTestVersion=12.1.0`).
+- [x] Commit plan + roadmap row `plan written`:
   `git commit -m "docs(m7): interaction effect observation implementation plan"`.
 
 ---
@@ -171,7 +171,7 @@ Request-record additions (one per mutating request, `SetPropRequest`/`PseudoClas
 
 **Steps:**
 
-- [ ] **Step 1: Failing serialization tests** in
+- [x] **Step 1: Failing serialization tests** in
   `tests/XamlMcp.Tests/Protocol/ObservationDtoTests.cs`:
 
 ```csharp
@@ -225,14 +225,14 @@ public class ObservationDtoTests
 }
 ```
 
-- [ ] **Step 2: RED** — `dotnet test --filter "FullyQualifiedName~ObservationDtoTests"`
+- [x] **Step 2: RED** — `dotnet test --filter "FullyQualifiedName~ObservationDtoTests"`
   fails to compile (missing types).
-- [ ] **Step 3: Implement** the DTO file and the request/result additions exactly as above
+- [x] **Step 3: Implement** the DTO file and the request/result additions exactly as above
   (XML docs per existing DTO style, referencing design §8.5).
-- [ ] **Step 4: GREEN + both full legs** (existing tests must not break — the new result
+- [x] **Step 4: GREEN + both full legs** (existing tests must not break — the new result
   params have defaults, so no call-site edits are expected; fix any that construct results
   positionally with extra args).
-- [ ] **Step 5: Commit** — `git commit -m "feat(protocol): observe options, change digest, and scoped snapshot DTOs"`.
+- [x] **Step 5: Commit** — `git commit -m "feat(protocol): observe options, change digest, and scoped snapshot DTOs"`.
 
 ---
 
@@ -308,7 +308,7 @@ public class ObservationDtoTests
 
 **Steps:**
 
-- [ ] **Step 1: Failing tests** in `tests/XamlMcp.Tests/Dispatch/UiDispatcherAsyncTests.cs`
+- [x] **Step 1: Failing tests** in `tests/XamlMcp.Tests/Dispatch/UiDispatcherAsyncTests.cs`
   (conventions: `HeadlessFixture.Dispatch` pumps the dispatcher; these tests instead drive
   the dispatcher from the test thread the way existing UiDispatcher tests do — READ the
   existing UiDispatcher test file first and mirror its session/pumping approach exactly):
@@ -322,11 +322,11 @@ public class ObservationDtoTests
     `InspectorErrorCode.OutcomeIndeterminate`.
   - `An_Async_Operation_That_Throws_Should_Propagate_The_Exception` — operation throws
     `InvalidOperationException` after an await; assert it propagates unchanged.
-- [ ] **Step 2: RED** (`--filter "FullyQualifiedName~UiDispatcherAsyncTests"` — compile
+- [x] **Step 2: RED** (`--filter "FullyQualifiedName~UiDispatcherAsyncTests"` — compile
   failure: no such overload).
-- [ ] **Step 3: Implement** exactly as above.
-- [ ] **Step 4: GREEN + both full legs.**
-- [ ] **Step 5: Commit** — `git commit -m "feat(dispatch): async-operation UiDispatcher overload with the section-4 abort taxonomy"`.
+- [x] **Step 3: Implement** exactly as above.
+- [x] **Step 4: GREEN + both full legs.**
+- [x] **Step 5: Commit** — `git commit -m "feat(dispatch): async-operation UiDispatcher overload with the section-4 abort taxonomy"`.
 
 ---
 
@@ -361,7 +361,7 @@ public class ObservationDtoTests
 
 **Steps:**
 
-- [ ] **Step 1: Failing tests** in `tests/XamlMcp.Tests/Nodes/PopupJournalTests.cs`
+- [x] **Step 1: Failing tests** in `tests/XamlMcp.Tests/Nodes/PopupJournalTests.cs`
   (headless, `HeadlessFixture.Dispatch`):
   - `Opening_And_Closing_A_Popup_Should_Journal_Both_Entries` — window + `Popup { Child =
     new TextBlock() }` attached to the window's content panel; capture `v0 =
@@ -374,13 +374,13 @@ public class ObservationDtoTests
     capture v1, journal more; `JournalSince(v1)` excludes the first batch.
   - `The_Journal_Should_Cap_At_Capacity` — loop 300 popup open/close toggles; total
     retained ≤ 256 and `JournalVersion` reflects all 600 events.
-- [ ] **Step 2: RED.**
-- [ ] **Step 3: Implement** — entries appended under a small `lock` (class handlers run on
+- [x] **Step 2: RED.**
+- [x] **Step 3: Implement** — entries appended under a small `lock` (class handlers run on
   the UI thread, but the journal reader contract shouldn't silently rely on it), ring via
   `Queue<(long Version, TopLevelJournalEntry Entry)>` with dequeue-past-capacity; update the
   class doc comment (drop the "arrive with M7" note).
-- [ ] **Step 4: GREEN + both full legs.**
-- [ ] **Step 5: Commit** — `git commit -m "feat(nodes): popup/window lifecycle journal on the popup registry"`.
+- [x] **Step 4: GREEN + both full legs.**
+- [x] **Step 5: Commit** — `git commit -m "feat(nodes): popup/window lifecycle journal on the popup registry"`.
 
 ---
 
@@ -437,7 +437,7 @@ public class ObservationDtoTests
 
 **Steps:**
 
-- [ ] **Step 1: Failing tests** in
+- [x] **Step 1: Failing tests** in
   `tests/XamlMcp.Tests/Observation/FingerprintDiffTests.cs` (headless; build window,
   `RenderTick` helper pattern from `InputServiceTests` where bounds matter):
   - `Collapsing_A_Panel_Should_Report_The_Visibility_Change_And_Removed_Descendants` —
@@ -460,10 +460,10 @@ public class ObservationDtoTests
   - `Journal_Entries_Should_Map_Into_TopLevelChanges` — feed a fabricated journal list of
     2 entries into `Diff` with identical fingerprints; assert both mapped and
     `TopLevelChangesTotal == 2`.
-- [ ] **Step 2: RED.**
-- [ ] **Step 3: Implement** both files per the contract.
-- [ ] **Step 4: GREEN + both full legs.**
-- [ ] **Step 5: Commit** — `git commit -m "feat(observation): bounded tree fingerprint and capped change diff"`.
+- [x] **Step 2: RED.**
+- [x] **Step 3: Implement** both files per the contract.
+- [x] **Step 4: GREEN + both full legs.**
+- [x] **Step 5: Commit** — `git commit -m "feat(observation): bounded tree fingerprint and capped change diff"`.
 
 ---
 
@@ -567,7 +567,7 @@ public class ObservationDtoTests
 
 **Steps:**
 
-- [ ] **Step 1: Failing tests** in
+- [x] **Step 1: Failing tests** in
   `tests/XamlMcp.Tests/Observation/ObservationServiceTests.cs` — all via
   `HeadlessFixture.Dispatch(async () => ...)` (async overload; the dispatcher pumps
   `Task.Delay` inside the headless session), `settleMs: 25` throughout, plus the two §11
@@ -598,13 +598,13 @@ public class ObservationDtoTests
     mutate flips a Border's `Background` between captures (with `RenderTick` before each
     phase as needed); assert `RenderChanged` non-empty. (Real Skia rendering exists in the
     fixture — the M5 screenshot suite relies on it.)
-- [ ] **Step 2: RED.**
-- [ ] **Step 3: Implement** `ObservationService`, `TreeService.SnapshotSubtree`, and the
+- [x] **Step 2: RED.**
+- [x] **Step 3: Implement** `ObservationService`, `TreeService.SnapshotSubtree`, and the
   `InspectorService` wiring (helper + four cases + ctor threading of `PopupRegistry` +
   `["observe"] = true`). Update `AttachExtensions.AttachCore` and every test
   `CreateService` call site for the new ctor parameter.
-- [ ] **Step 4: GREEN + both full legs + `dotnet build -c Release src/XamlMcp.Avalonia`.**
-- [ ] **Step 5: Commit** — `git commit -m "feat(observation): section-8.5 observe cycle with change digest on all mutating tools"`.
+- [x] **Step 4: GREEN + both full legs + `dotnet build -c Release src/XamlMcp.Avalonia`.**
+- [x] **Step 5: Commit** — `git commit -m "feat(observation): section-8.5 observe cycle with change digest on all mutating tools"`.
 
 ---
 
@@ -613,7 +613,7 @@ public class ObservationDtoTests
 **Files:**
 - Modify: `tests/XamlMcp.Tests/EndToEnd/LiveAttachTests.cs`, `docs/roadmap.md`, this plan.
 
-- [ ] **Step 1: Extend the live test** (ids 12+): `input` click on `incrementButton` with
+- [x] **Step 1: Extend the live test** (ids 12+): `input` click on `incrementButton` with
   `observe: { settleMs: 100 }` → the result carries `digest` whose `propertyChanges`
   includes `counterText`'s `text` transition (`"2"` → `"3"` given the prior clicks); then
   `invokeAction` flyout... TestHost's `flyoutButton` has an attached flyout — drive
@@ -621,16 +621,80 @@ public class ObservationDtoTests
   TestHost wiring first; if the handler does not open the flyout, extend TestHostApp's
   existing click handler, not the fixture list) and assert the digest's
   `topLevelChanges` contains `popup-opened`.
-- [ ] **Step 2: Both full legs green; Release build clean.**
-- [ ] **Step 3: /verify gate** — live drive per `.claude/skills/verify/SKILL.md`: observed
+- [x] **Step 2: Both full legs green; Release build clean.**
+- [x] **Step 3: /verify gate** — live drive per `.claude/skills/verify/SKILL.md`: observed
   click over the real pipe returns a digest; `observe.enabled=false` returns none; probes
   (bad snapshot option, settleMs over cap clamps, not errors).
-- [ ] **Step 4: Review gates** — `/code-review` + `/codex-review` on `git diff m6..HEAD`;
+- [x] **Step 4: Review gates** — `/code-review` + `/codex-review` on `git diff m6..HEAD`;
   triage into fixes or recorded rejections in this plan.
-- [ ] **Step 5: Closeout** — roadmap row `done (YYYY-MM-DD)`, check boxes, commit
+- [x] **Step 5: Closeout** — roadmap row `done (YYYY-MM-DD)`, check boxes, commit
   `docs: M7 closeout - interaction effect observation done`, tag `m7`.
 
 ---
+
+## Review triage (m6..HEAD)
+
+Verify gate: PASS — live out-of-process drive over the real pipe: observed click returned a
+digest with the counter's text transition; a flyout-opening click reported `popup-opened`
+(FlyoutPresenter) from the journal; scoped snapshot minted a new snapshotId with
+`renderChanged: ["Window"]`; disabled observe omitted the digest; bad snapshot option →
+typed `invalid-query` BEFORE mutating; over-cap settle clamped to 5000. The first drive
+also demonstrated (the hard way) that a scoped snapshot invalidates all prior refs — §6
+working as designed; the verify skill now documents the ordering gotcha.
+
+Mid-execution discovery (before the review gates, fixed in `2c5e519`):
+`Dispatcher.AwaitWithPriority`'s `DispatcherPriorityAwaitable` is a **class on 11.x, struct
+on 12.x** → `TypeLoadException` at 12.x runtime from an 11-compiled await. Lesson recorded
+in the verified-facts section: signature-level `_reference` checks are insufficient for
+awaited/returned types — their ref-vs-value shape is compiled into the caller.
+
+Whole-branch (opus): READY, 5 MINOR; codex: FAIL (4 HIGH / 3 MEDIUM / 1 NIT, no blockers).
+Fixed in `e7cdb4f` (failing tests) + the fix commit:
+
+1. **Gate follows abandoned operations** (codex HIGH 1): on timeout/cancel where `Abort()`
+   failed, the serialization gate previously released while the zombie op was still
+   mid-settle on the UI thread — the next RPC could interleave with it. Now the gate is
+   released from the abandoned task's completion continuation (both overloads); pinned by
+   an interleaving test (`first-start,first-timeout,released,first-end,second`).
+2. **Pixel hash total-pixel ceiling + no buffer duplication** (codex HIGH 3): per-side cap
+   alone allowed a ~256 MB 8192² surface; the screenshot path's 16.7 Mpx total cap now also
+   applies, and hashing uses `GetBuffer()` instead of `ToArray()`.
+3. **Journal ring vs *Total contract* (codex MEDIUM 7): `TopLevelChangesTotal` is now the
+   journal-version delta, not the retained-entry count (ring caps at 256).
+4. **`renderChanged` reports removed top-levels** (codex MEDIUM 6): union of before/after
+   hash keys — a window closed during the mutation is a render change.
+5. **Digest `truncated` flag** (codex MEDIUM 5, additive DTO field): when either fingerprint
+   hits the 10k node ceiling, the digest says so instead of implying complete add/remove
+   totals; pinned by a >10k-node test.
+6. **Snapshot-option validation precedes the `enabled` check** (opus MINOR 1).
+7. **`SetPropResult.EffectiveValue` timing documented** (opus MINOR 3): read before the
+   settle; settle-window reactions belong to the digest.
+8. **Coverage pins added** (opus MINOR 5 / codex NIT 8): async `AppUnresponsive` branch,
+   `renderChanged` null-when-not-requested, observed `pseudoClass`/`invokeAction` +
+   disabled-observe through the real `HandleAsync` boundary.
+
+Rejected, with reasons:
+- **12.x multi-dispatcher apps** (codex HIGH 2): verified real on master (`AvaloniaObject`
+  captures `Dispatcher.CurrentDispatcher`; `VerifyAccess` enforces it) — but the entire
+  agent has assumed the single `Dispatcher.UIThread` since M3 (§4 design: every RPC
+  serializes onto it); a secondary-dispatcher top-level would break `getTree` and every
+  other tool identically, not just observation. Out of M7 scope; recorded as a design-level
+  consideration for the 12.x line (revisit if multi-dispatcher windows become a real usage
+  pattern).
+- **Public ctor break** (codex HIGH 4): `InspectorService`'s ctor gained the `PopupRegistry`
+  parameter without a compat overload. Accepted: the package is `0.1.0-preview` with the
+  wire protocol itself declared provisional until M10; consumers construct via
+  `AttachXamlMcp()`, not the ctor; a compat overload would create ambiguous registry
+  ownership (two registries observing one app). Pre-1.0 breaking changes are the documented
+  norm for this repo (M5.5 renamed every identifier; M6 reshaped `PropsResult`).
+- **Cap-boundary add/remove asymmetry beyond the flag** (codex MEDIUM 5's "stable sampling"
+  suggestion): the `truncated` flag is the honest fix; sampling would trade correctness
+  claims for different ones on trees that already exceed the §4 bounded-work envelope.
+- **Observe-by-default latency** (opus MINOR 4): §8.5 designed on-by-default; the M8 MCP
+  tool descriptions will carry the "pass observe.settleMs 0 / enabled false for rapid
+  sequences" guidance (noted for the M8 plan).
+
+Final state: 298/298 both legs; Release build clean; live e2e green.
 
 ## Self-review notes (author)
 
