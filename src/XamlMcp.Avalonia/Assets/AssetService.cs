@@ -6,8 +6,11 @@ namespace XamlMcp.Avalonia.Assets;
 
 /// <summary>
 /// Implements the getAssets/openAsset RPCs (design §7): embedded-resource enumeration and
-/// capped reads over <c>Avalonia.Platform.AssetLoader</c>. No Avalonia-object access, so the
-/// dispatch cases run directly - no UI thread hop is needed.
+/// capped reads over <c>Avalonia.Platform.AssetLoader</c>. Although no Avalonia *objects* are
+/// touched, the loader's assembly-name cache (<c>AssemblyDescriptorResolver._assemblyNameCache</c>,
+/// identical on 11.3.18 and master) is a plain unsynchronized Dictionary shared with the
+/// inspected app's own UI-thread asset loads - so the dispatch cases MUST run through the
+/// serialized UI dispatcher like every other tool (M6 review finding).
 /// </summary>
 public sealed class AssetService
 {
@@ -69,6 +72,13 @@ public sealed class AssetService
         {
             throw new InspectorRpcException(
                 InspectorErrorCode.InvalidQuery, $"Asset '{request.Uri}' does not exist.");
+        }
+
+        if (request.MaxBytes < 0)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery,
+                $"maxBytes must be non-negative (got {request.MaxBytes}).");
         }
 
         var cap = Math.Min(request.MaxBytes, ServerMaxBytes);

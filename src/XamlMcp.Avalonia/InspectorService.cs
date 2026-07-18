@@ -123,10 +123,12 @@ public sealed class InspectorService
                 () => _input.Input(Params<InputRequest>(request)), cancellationToken),
             "invokeAction" => RunOnUiThread<object?>(
                 () => _actions.InvokeAction(Params<ActionRequest>(request)), cancellationToken),
-            // Dispatched directly, not via RunOnUiThread: no Avalonia-object access - AssetLoader
-            // reads embedded resources thread-safely.
-            "getAssets" => Task.FromResult<object?>(_assets.GetAssets()),
-            "openAsset" => Task.FromResult<object?>(_assets.OpenAsset(Params<OpenAssetRequest>(request))),
+            // UI-thread dispatched like everything else: AssetLoader's assembly-name cache is an
+            // unsynchronized Dictionary shared with the app's own UI-thread asset loads (see
+            // AssetService class doc) - a background-thread call would race it.
+            "getAssets" => RunOnUiThread<object?>(() => _assets.GetAssets(), cancellationToken),
+            "openAsset" => RunOnUiThread<object?>(
+                () => _assets.OpenAsset(Params<OpenAssetRequest>(request)), cancellationToken),
             _ => throw new InspectorRpcException(
                 InspectorErrorCode.MethodNotFound, $"Unknown method '{request.Method}'."),
         };

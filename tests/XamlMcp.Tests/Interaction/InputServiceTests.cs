@@ -168,6 +168,60 @@ public class InputServiceTests
     }
 
     [Fact]
+    public async Task Calling_Input_Move_Should_Raise_PointerMoved_On_The_Hit_Element()
+    {
+        var moves = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button { Content = "go" }; // fills the window content area
+            var seen = 0;
+            button.PointerMoved += (_, _) => seen++;
+            var window = new Window { Width = 200, Height = 100, Content = button };
+            window.Show();
+            RenderTick();
+
+            var (service, registry) = CreateService(window);
+            var result = service.Input(new InputRequest
+            {
+                Ref = Snapshot(registry, button),
+                Kind = "move",
+            });
+            Assert.Equal("routed", result.Mechanism);
+
+            window.Close();
+            return seen;
+        });
+
+        Assert.Equal(1, moves);
+    }
+
+    [Fact]
+    public async Task Calling_Input_Wheel_Should_Raise_PointerWheelChanged_With_The_Delta()
+    {
+        var deltas = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button { Content = "go" };
+            var seen = new List<global::Avalonia.Vector>();
+            button.PointerWheelChanged += (_, e) => seen.Add(e.Delta);
+            var window = new Window { Width = 200, Height = 100, Content = button };
+            window.Show();
+            RenderTick();
+
+            var (service, registry) = CreateService(window);
+            service.Input(new InputRequest
+            {
+                Ref = Snapshot(registry, button),
+                Kind = "wheel",
+                DeltaY = -3,
+            });
+
+            window.Close();
+            return seen;
+        });
+
+        Assert.Equal([new global::Avalonia.Vector(0, -3)], deltas);
+    }
+
+    [Fact]
     public async Task Calling_Raw_Click_Should_Go_Through_The_Real_Input_Pipeline()
     {
         var (clicks, result) = await HeadlessFixture.Dispatch(() =>
