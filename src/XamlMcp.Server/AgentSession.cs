@@ -1,3 +1,4 @@
+using ModelContextProtocol;
 using XamlMcp.Protocol;
 
 namespace XamlMcp.Server;
@@ -38,10 +39,9 @@ public sealed class AgentSession : IAsyncDisposable
     /// version. A failed attach leaves the session detached; the next call reports not-attached
     /// (see <see cref="Require"/>).
     /// </summary>
-    /// <exception cref="InvalidOperationException">
+    /// <exception cref="McpException">
     /// <paramref name="pid"/> is not among the currently running/known apps, or the agent's
     /// protocol version does not match this server's.
-    /// M8 Task 3 will translate this to McpException at the tool layer.
     /// </exception>
     public async Task<CapabilitiesDto> AttachAsync(int pid, CancellationToken cancellationToken = default)
     {
@@ -51,8 +51,7 @@ public sealed class AgentSession : IAsyncDisposable
             var instance = AppCatalog.ListLive(DirectoryOverride).FirstOrDefault(i => i.Pid == pid);
             if (instance is null)
             {
-                // M8 Task 3 will translate this to McpException at the tool layer.
-                throw new InvalidOperationException(
+                throw new McpException(
                     $"No running app with pid {pid}. Call list-apps to see running apps.");
             }
 
@@ -67,8 +66,7 @@ public sealed class AgentSession : IAsyncDisposable
             if (ProtocolInfo.DescribeMismatch(client.Capabilities.ProtocolVersion) is { } mismatch)
             {
                 await client.DisposeAsync().ConfigureAwait(false);
-                // M8 Task 3 will translate this to McpException at the tool layer.
-                throw new InvalidOperationException(mismatch);
+                throw new McpException(mismatch);
             }
 
             _current = client;
@@ -81,12 +79,9 @@ public sealed class AgentSession : IAsyncDisposable
     }
 
     /// <summary>The currently attached client.</summary>
-    /// <exception cref="InvalidOperationException">
-    /// No app is currently attached.
-    /// M8 Task 3 will translate this to McpException at the tool layer.
-    /// </exception>
+    /// <exception cref="McpException">No app is currently attached.</exception>
     public AgentClient Require()
-        => _current ?? throw new InvalidOperationException(
+        => _current ?? throw new McpException(
             "not-attached: call attach first; list-apps shows running apps.");
 
     /// <summary>

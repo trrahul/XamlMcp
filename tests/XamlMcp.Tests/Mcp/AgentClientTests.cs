@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using ModelContextProtocol;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Server;
@@ -38,9 +39,7 @@ public class AgentClientTests
 
         var tampered = agent.Instance with { Token = agent.Instance.Token + "-wrong" };
 
-        // McpException does not exist in M8 Task 1's dependency set (added by M8 Task 3, which
-        // will translate this at the tool layer) - InvalidOperationException stands in for it.
-        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+        var exception = await Assert.ThrowsAsync<McpException>(
             () => AgentClient.ConnectAsync(tampered));
         Assert.Contains("Invalid token.", exception.Message);
     }
@@ -136,8 +135,7 @@ public class AgentClientTests
             FrameworkVersion: "11.3.18");
 
         var stopwatch = Stopwatch.StartNew();
-        // Same McpException substitution as the wrong-token test above.
-        await Assert.ThrowsAsync<InvalidOperationException>(() => AgentClient.ConnectAsync(instance));
+        await Assert.ThrowsAsync<McpException>(() => AgentClient.ConnectAsync(instance));
         stopwatch.Stop();
 
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(29));

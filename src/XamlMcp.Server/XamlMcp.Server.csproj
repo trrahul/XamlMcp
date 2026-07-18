@@ -11,6 +11,10 @@
     <ToolCommandName>xamlmcp</ToolCommandName>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" Version="1.4.1" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.10" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\XamlMcp.Protocol\XamlMcp.Protocol.csproj" />
   </ItemGroup>
 </Project>

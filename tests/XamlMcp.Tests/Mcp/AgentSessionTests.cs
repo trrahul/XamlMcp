@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ModelContextProtocol;
 using XamlMcp.Protocol;
 using XamlMcp.Server;
 using Xunit;
@@ -67,7 +68,7 @@ public class AgentSessionTests
         {
             await using var session = new AgentSession(directory);
 
-            var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            var exception = await Assert.ThrowsAsync<McpException>(
                 () => session.AttachAsync(999_999));
 
             Assert.Contains("list-apps", exception.Message);
@@ -91,7 +92,7 @@ public class AgentSessionTests
 
             await using var session = new AgentSession(directory);
 
-            var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            var exception = await Assert.ThrowsAsync<McpException>(
                 () => session.AttachAsync(agent.Instance.Pid));
 
             Assert.Equal(ProtocolInfo.DescribeMismatch(999), exception.Message);
@@ -170,7 +171,7 @@ public class AgentSessionTests
         {
             await using var session = new AgentSession(directory);
 
-            var exception = Assert.Throws<InvalidOperationException>(() => session.Require());
+            var exception = Assert.Throws<McpException>(() => session.Require());
 
             Assert.Contains("not-attached", exception.Message);
         }

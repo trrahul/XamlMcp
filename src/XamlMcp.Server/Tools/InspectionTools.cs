@@ -1,0 +1,151 @@
+using System.ComponentModel;
+using ModelContextProtocol;
+using ModelContextProtocol.Server;
+using XamlMcp.Protocol;
+
+namespace XamlMcp.Server.Tools;
+
+/// <summary>
+/// The read-only inspection surface (design §7/§8.1): thin passthroughs onto the attached
+/// agent's RPCs. Every tool mirrors its request DTO's wire shape 1:1 - same camelCase parameter
+/// names, same defaults - and node-scoped tools take <c>snapshotId</c>/<c>nodeId</c> instead of
+/// an opaque ref object, since MCP tool schemas are flat.
+/// </summary>
+/// <remarks>
+/// Node ids (from <see cref="Tree"/>/<see cref="Search"/>) are valid only for the
+/// <c>snapshotId</c> they were issued in. Any call that mints a new snapshot (<see cref="Tree"/>
+/// or <see cref="Search"/> again) invalidates every earlier ref; a node-scoped call against a
+/// stale ref fails with <c>stale-snapshot</c>/<c>stale-node</c> - re-query instead of retrying
+/// with the same numbers.
+/// </remarks>
+[McpServerToolType]
+public sealed class InspectionTools
+{
+    private readonly AgentSession _session;
+
+    /// <summary>Creates the tool, bound to the server's single <see cref="AgentSession"/>.</summary>
+    public InspectionTools(AgentSession session)
+    {
+        _session = session ?? throw new ArgumentNullException(nameof(session));
+    }
+
+    /// <summary>Walks the visual or logical tree, minting a new snapshot.</summary>
+    /// <returns><c>InspectorJson</c>-serialized <see cref="TreeResult"/>.</returns>
+    /// <exception cref="McpException">
+    /// No app is attached; <paramref name="snapshotId"/>/<paramref name="nodeId"/> were supplied
+    /// one without the other; or the agent rejected the request (see <see cref="ToolCall"/>).
+    /// </exception>
+    [McpServerTool(Name = "tree")]
+    [Description(
+        "Walks the visual or logical tree from the given root (or every app root if none is " +
+        "given), minting a new snapshot. Node ids from the result are valid only for the " +
+        "returned snapshotId - any later tree/search call invalidates them; re-query if a " +
+        "node-scoped tool reports stale-snapshot/stale-node.")]
+    public Task<string> Tree(
+        [Description("\"visual\" or \"logical\".")] string scope = "visual",
+        [Description("Snapshot id of the root to scope the walk to; omit with nodeId to walk every app root.")] long? snapshotId = null,
+        [Description("Node id of the root to scope the walk to; omit with snapshotId to walk every app root.")] int? nodeId = null,
+        [Description("Levels below each root to include; omit for unlimited.")] int? depth = null,
+        [Description("Cap on emitted nodes across the whole walk.")] int maxNodes = 500,
+        CancellationToken cancellationToken = default)
+        => throw new NotImplementedException(); // M8 Task 3 commit B implements this.
+
+    /// <summary>Searches the current tree by type/name/class/text, minting a new snapshot.</summary>
+    /// <returns><c>InspectorJson</c>-serialized <see cref="SearchResult"/>.</returns>
+    /// <exception cref="McpException">
+    /// No app is attached, or the agent rejected the request (see <see cref="ToolCall"/>).
+    /// </exception>
+    [McpServerTool(Name = "search")]
+    [Description(
+        "Searches the tree by type/name/style class/pseudo-class/text, minting a new snapshot. " +
+        "At least one criterion should be given; non-null criteria AND-combine. Node ids from " +
+        "the result are valid only for the returned snapshotId, same as tree.")]
+    public Task<string> Search(
+        [Description("Type name to match per typeMatch; case-insensitive either way.")] string? type = null,
+        [Description("\"exact\" or \"substring\" (default) matching for type.")] string typeMatch = "substring",
+        [Description("Name to match exactly (ordinal) against the node's Name.")] string? name = null,
+        [Description("A non-pseudo Classes entry (one not starting with ':'), matched exactly (ordinal).")] string? styleClass = null,
+        [Description("A pseudo-class Classes entry; a leading ':' is added if missing.")] string? pseudoClass = null,
+        [Description("Case-insensitive substring match against the node's extracted text.")] string? text = null,
+        [Description("Cap on returned matches (the page); does not limit the total match count.")] int maxResults = 50,
+        [Description("Number of matches to skip before the returned page.")] int offset = 0,
+        CancellationToken cancellationToken = default)
+        => throw new NotImplementedException(); // M8 Task 3 commit B implements this.
+
+    /// <summary>Returns the visual-parent chain of one node, nearest ancestor first.</summary>
+    /// <returns><c>InspectorJson</c>-serialized <see cref="AncestorsResult"/>.</returns>
+    /// <exception cref="McpException">
+    /// No app is attached, or the ref is stale (see <see cref="ToolCall"/>).
+    /// </exception>
+    [McpServerTool(Name = "ancestors")]
+    [Description(
+        "Returns the visual-parent chain of one node (from tree/search), nearest ancestor " +
+        "first, up to and including the root TopLevel. Fails with stale-snapshot/stale-node if " +
+        "a later tree/search call has invalidated the ref - re-query in that case.")]
+    public Task<string> Ancestors(
+        [Description("The node's snapshotId, from tree/search.")] long snapshotId,
+        [Description("The node's id, from tree/search.")] int nodeId,
+        CancellationToken cancellationToken = default)
+        => throw new NotImplementedException(); // M8 Task 3 commit B implements this.
+
+    /// <summary>Enumerates a node's properties, automation patterns, and command slots.</summary>
+    /// <returns><c>InspectorJson</c>-serialized <see cref="PropsResult"/>.</returns>
+    /// <exception cref="McpException">
+    /// No app is attached, or the ref is stale (see <see cref="ToolCall"/>).
+    /// </exception>
+    [McpServerTool(Name = "props")]
+    [Description(
+        "Enumerates a node's (from tree/search) properties - owner type, name, value, priority, " +
+        "read-only - plus its discoverable automation patterns and command slots. Fails with " +
+        "stale-snapshot/stale-node on an invalidated ref - re-query in that case.")]
+    public Task<string> Props(
+        [Description("The node's snapshotId, from tree/search.")] long snapshotId,
+        [Description("The node's id, from tree/search.")] int nodeId,
+        [Description("Case-insensitive substring match against each property's name; omit for every property.")] string? filter = null,
+        CancellationToken cancellationToken = default)
+        => throw new NotImplementedException(); // M8 Task 3 commit B implements this.
+
+    /// <summary>Returns the resolved style frames applied to a node.</summary>
+    /// <returns><c>InspectorJson</c>-serialized styles result.</returns>
+    /// <exception cref="McpException">
+    /// No app is attached; the ref is stale; or the attached app's capability flags report
+    /// <c>styles</c> unavailable for this framework/version (see <see cref="ToolCall"/>).
+    /// </exception>
+    [McpServerTool(Name = "styles")]
+    [Description(
+        "Returns the resolved style frames applied to a node (from tree/search). May be " +
+        "unavailable depending on the attached app's framework/version - check the styles flag " +
+        "in attach's capability output before relying on this tool. Fails with " +
+        "stale-snapshot/stale-node on an invalidated ref - re-query in that case.")]
+    public Task<string> Styles(
+        [Description("The node's snapshotId, from tree/search.")] long snapshotId,
+        [Description("The node's id, from tree/search.")] int nodeId,
+        CancellationToken cancellationToken = default)
+        => throw new NotImplementedException(); // M8 Task 3 commit B implements this.
+
+    /// <summary>Enumerates resources visible to a node (or the whole app if no node is given).</summary>
+    /// <returns><c>InspectorJson</c>-serialized <see cref="ResourcesResult"/>.</returns>
+    /// <exception cref="McpException">
+    /// No app is attached; <paramref name="snapshotId"/>/<paramref name="nodeId"/> were supplied
+    /// one without the other; or the ref is stale (see <see cref="ToolCall"/>).
+    /// </exception>
+    [McpServerTool(Name = "resources")]
+    [Description(
+        "Enumerates resources visible to a node (from tree/search; nearest first, then logical " +
+        "ancestors, then Application.Current) - or Application.Current only if no node is given. " +
+        "Fails with stale-snapshot/stale-node if a node ref was given and has been invalidated.")]
+    public Task<string> Resources(
+        [Description("Snapshot id of the node to scope enumeration to; omit with nodeId to scope to Application.Current only.")] long? snapshotId = null,
+        [Description("Node id of the node to scope enumeration to; omit with snapshotId to scope to Application.Current only.")] int? nodeId = null,
+        [Description("Cap on emitted resource rows.")] int maxResources = 500,
+        CancellationToken cancellationToken = default)
+        => throw new NotImplementedException(); // M8 Task 3 commit B implements this.
+
+    /// <summary>Lists the assets discoverable via the app's <c>avares:</c> asset loader.</summary>
+    /// <returns><c>InspectorJson</c>-serialized assets result.</returns>
+    /// <exception cref="McpException">No app is attached (see <see cref="ToolCall"/>).</exception>
+    [McpServerTool(Name = "assets")]
+    [Description("Lists the assets discoverable via the attached app's avares: asset loader.")]
+    public Task<string> Assets(CancellationToken cancellationToken = default)
+        => throw new NotImplementedException(); // M8 Task 3 commit B implements this.
+}

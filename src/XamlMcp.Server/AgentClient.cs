@@ -1,6 +1,7 @@
 using System.IO.Pipes;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ModelContextProtocol;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.Framing;
 using XamlMcp.Protocol.JsonRpc;
@@ -63,9 +64,8 @@ public sealed class AgentClient : IAsyncDisposable
     /// <see cref="NamedPipeClientStream.ConnectAsync(int)"/> would otherwise wait forever on a
     /// half-dead pipe. Every failed connect/auth path disposes the stream before throwing.
     /// </summary>
-    /// <exception cref="InvalidOperationException">
+    /// <exception cref="McpException">
     /// Connect timed out or the agent rejected the token.
-    /// M8 Task 3 will translate this to McpException at the tool layer.
     /// </exception>
     public static async Task<AgentClient> ConnectAsync(
         DiscoveryInstanceDto instance, CancellationToken cancellationToken = default)
@@ -85,8 +85,7 @@ public sealed class AgentClient : IAsyncDisposable
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                // M8 Task 3 will translate this to McpException at the tool layer.
-                throw new InvalidOperationException(
+                throw new McpException(
                     $"Timed out connecting to agent pipe '{instance.PipeName}'.");
             }
 
@@ -104,18 +103,15 @@ public sealed class AgentClient : IAsyncDisposable
             }
             catch (AgentTimeoutException)
             {
-                // M8 Task 3 will translate this to McpException at the tool layer.
-                throw new InvalidOperationException("Timed out authenticating with the agent.");
+                throw new McpException("Timed out authenticating with the agent.");
             }
             catch (InspectorRpcException ex)
             {
-                // M8 Task 3 will translate this to McpException at the tool layer.
-                throw new InvalidOperationException($"Agent authentication failed: {ex.Message}");
+                throw new McpException($"Agent authentication failed: {ex.Message}");
             }
             catch (AgentDisconnectedException ex)
             {
-                // M8 Task 3 will translate this to McpException at the tool layer.
-                throw new InvalidOperationException("Agent closed the connection during authentication.", ex);
+                throw new McpException("Agent closed the connection during authentication.", ex);
             }
 
             client.Capabilities = authenticated.Capabilities;
