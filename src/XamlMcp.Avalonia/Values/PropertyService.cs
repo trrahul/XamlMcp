@@ -39,7 +39,7 @@ public sealed class PropertyService(NodeRegistry nodes)
             return byOwner != 0 ? byOwner : string.CompareOrdinal(a.Name, b.Name);
         });
 
-        return new PropsResult(rows);
+        return new PropsResult(rows, [], []);
     }
 
     /// <summary>Executes one setProp write: resolve → identity → read-only guard → convert/clear

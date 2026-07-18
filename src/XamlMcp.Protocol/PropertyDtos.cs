@@ -22,8 +22,12 @@ public sealed record PropertyInfoDto(
     bool IsReadOnly);
 
 /// <summary>Result of the props RPC: rows sorted by <see cref="PropertyInfoDto.OwnerType"/> then
-/// <see cref="PropertyInfoDto.Name"/> (ordinal) for stable output.</summary>
-public sealed record PropsResult(IReadOnlyList<PropertyInfoDto> Properties);
+/// <see cref="PropertyInfoDto.Name"/> (ordinal) for stable output, plus the node's discoverable
+/// automation patterns and command slots (design §8.3).</summary>
+public sealed record PropsResult(
+    IReadOnlyList<PropertyInfoDto> Properties,
+    IReadOnlyList<string> Patterns,
+    IReadOnlyList<CommandSlotDto> CommandSlots);
 
 /// <summary>Result of set-prop: the effective value after the write and its new priority.</summary>
 public sealed record SetPropResult(ValueDto EffectiveValue, string NewPriority);
