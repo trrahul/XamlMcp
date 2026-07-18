@@ -369,3 +369,40 @@ public static class DriverHostFactory { public static IDriverHost Create(bool en
 - Spec coverage: tool surface (T5/T6), baseline-then-delta (T2/T5/T6 hook), adapters (T4), preflight + capabilities gating (T5/T6), concurrency mutex (T5), packaging seam + gate (T1/T6), testing incl. driver-off default and opt-in desktop (T6/T7), non-goals respected (no SendInput anywhere; no digests from driver tools; no protocol changes).
 - Deviation from design recorded in Global Constraints (Win10/locale spike cells open).
 - `window-list`/`window-act` kept in v1 per design; implemented in T5/T6 alongside dialogs.
+
+## T8 review disposition (2026-07-19)
+
+Reviews run on the cumulative milestone diff (`d17d34b^..HEAD`): /code-review (8 finder
+angles → 6 grouped adversarial verifiers) and /codex-review (10 findings). Every candidate
+was verified against the code before acting.
+
+**Fixed** (failing tests in `eabbdbf`, fixes in `0a40885`, cleanups in `e43c823`):
+
+- OnAttached discarding `TryOpen`'s result (A1/Codex H3) — failed pin now leaves the driver detached.
+- No HWND-ownership re-check before acts (Codex B2) — ResolveRef re-checks `GetWindowPid == pid`.
+- Ref validation before mutex left a detach/re-attach TOCTOU (Codex H4) — generation re-checked post-acquire.
+- Untyped `InvalidOperationException`/UIA faults crossing the MCP boundary (C2/Codex M8) — one `Act()` mapper; `act-failed` slug added.
+- Work-area validation promised by the design but unimplemented, window-act path untested (A3/Codex M10) — clamp implemented, unit tests added.
+- First-match-then-check file-name-edit selection (Codex M7/ALT1) — selects by allowed aid among all `Edit`/class-`Edit` matches; allow-list retained as the safety net.
+- Fake/production `FindDescendant` depth off-by-one (A5) — fake now shares the BFS semantics; boundary pinned by tests.
+- `Describe` re-enumerating children 3× cross-process (E2) — single read.
+- Lexical-only path validation escapable via junctions + untyped invalid configured roots (Codex H5) — final-path resolution on both sides; malformed roots skipped.
+- Preflight failing open when the server's own integrity RID is unreadable (A2) — fails closed.
+- EnumWindows callback delegate not kept alive (Codex H6) — `GC.KeepAlive` added.
+- `DriverService.Dispose` leaking the UIA surface (Codex M9) — disposed.
+- `DriverJson` diverging from the wire profile, enums as bare numbers (R2) — aligned.
+- Broken driver payload crashing the whole server (C1) — degrades to NullDriverHost.
+- `confirmation-required`/`act-failed` missing from the IDriverHost slug contract (C5) — documented.
+- Cleanups: shared detach helper (S3), baseline chokepoint (ALT2), default-roots hoist (S4), live-test helper dedup (R1), `ReadNativeString` (R3), `s_` naming + XML docs (conventions).
+
+**Rejected, with reasons:**
+
+- Codex B1 (`--enable-driver` breaks `Host.CreateApplicationBuilder` startup): refuted — driver args are parsed from the raw array before hosting; the config provider skips orphan tokens; empirically the server runs with exactly those args (live tests + this session).
+- A4 (integrity slug conflated with process exit): refuted — the stale-dialog and session checks fire first on every path; only a narrow TOCTOU remains.
+- S5 (preflight try/finally nesting leaks on early return): refuted — three levels, every return sits inside the owning finally.
+- E1 (NoteBaseline too eager): the baseline must precede the mutating call or dialog-wait's delta can never contain the dialog (design §dialog-wait); one EnumWindows pass per mutating call is the accepted cost.
+- E3 (200 ms poll loop): spike-approved bounded polling; `SetWinEventHook` needs a message-loop thread — disproportionate.
+- E4 (per-call named Mutex): per-call construction is correct for a thread-affine, cross-process named mutex; a lifetime field risks `ReleaseMutex` thread-affinity faults.
+- R4 (DriverTools.Call duplicates ToolCall's mapping): different error domains (driver vs agent-pipe); merging would couple them for one format string.
+- C4 (nested MSBuild vs solution build race): plausible but low-severity and empirically silent across the milestone; the ProjectReference hardening would reintroduce the T1 cross-TFM NETSDK1146 landmine, so deliberately not taken.
+- S2 (SnapshotAttached helper): marginal — the third site diverges (baseline capture), blunting the payoff.
