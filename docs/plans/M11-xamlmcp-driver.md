@@ -129,7 +129,7 @@ public static class DialogMatcher
 }
 ```
 
-- [ ] **Step 1: Write failing DialogMatcher tests** (pure logic, no Win32)
+- [x] **Step 1: Write failing DialogMatcher tests** (pure logic, no Win32)
 
 ```csharp
 public class DialogMatcherTests
@@ -183,14 +183,28 @@ public class DialogMatcherTests
 }
 ```
 
-- [ ] **Step 2: Run, verify FAIL** (`dotnet test --filter FullyQualifiedName~DialogMatcherTests`)
+- [x] **Step 2: Run, verify FAIL** (`dotnet test --filter FullyQualifiedName~DialogMatcherTests`)
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Driver csproj: `<TargetFramework>net10.0-windows</TargetFramework>`, `<AllowUnsafeBlocks>false`, PackageReference FlaUI.UIA3 5.0.0 (added here so Task 3 needs no csproj edit). `DialogMatcher.FindNewOwnedDialogs`: build `HashSet<nint>` of baseline hwnds; result = current windows not in baseline, `IsVisible`, whose owner chain (follow `Owner` through the `current` list, cycle-capped at 16 hops) reaches a baseline hwnd. `NativeMethods`: `[LibraryImport]` for EnumWindows, GetWindowThreadProcessId, GetWindow(GW_OWNER=4), IsWindowVisible, IsWindow, GetClassNameW. `WindowEnumerator` composes them.
 
-- [ ] **Step 4: Run tests → PASS; full build; commit**
+**Deviation found during implementation:** `<AllowUnsafeBlocks>false` does not compile —
+`[LibraryImport]`-generated marshalling requires unsafe code (`SYSLIB1062`), confirmed by
+building with the flag false first (5 `CS0227` errors from the generated
+`LibraryImports.g.cs`). Set to `true` instead; this is inherent to the source generator, not a
+signature choice, so there is no `false`-compatible alternative that still uses `[LibraryImport]`.
+
+Executed per the Task 1 verdict amendment: scaffold split across three new projects instead of
+the plan's original single-project/single-test-folder shape —
+`src/XamlMcp.Driver.Contracts` (net10.0, zero deps: `DriverException`, the `DriverResults.cs`
+record set, `IDriverHost`), `src/XamlMcp.Driver` (net10.0-windows: `TopLevelWindow`,
+`IWindowEnumerator`, `DialogMatcher`, `Win32/NativeMethods.cs`, `Win32/WindowEnumerator.cs`), and
+`tests/XamlMcp.Driver.Tests` (net10.0-windows, xunit only) holding `DialogMatcherTests`.
+
+- [x] **Step 4: Run tests → PASS; full build; commit**
 `git commit -m "feat(driver): scaffold, Win32 top-level enumeration, baseline-delta dialog matcher (M11 T2)"`
+Commit `c96b419`.
 
 ### Task 3 [inline]: IUiaSurface + FlaUI implementation
 
