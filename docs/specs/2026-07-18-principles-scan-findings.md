@@ -79,7 +79,7 @@ the current record would *weaken* validation: its `"2.0"` default masks a missin
 member, and nullable `Result`/`Error` cannot distinguish absent from explicitly-null —
 `ParseResponse`'s presence/exclusivity/version/id checks must be retained whichever way.
 
-## F5 (M, SRP/OCP) — `InspectorService` concerns + double-maintained method catalog
+## F5 (M, SRP/OCP) — `InspectorService` concerns + double-maintained method catalog — **contract test added; SRP split deferred**
 
 `src/XamlMcp.Avalonia/InspectorService.cs` is composition root (ctor wires 10 services),
 14-arm wire-method router (`HandleAsync`), param binder (`Params<T>`), and observe
@@ -92,7 +92,7 @@ hand-maintained enumerations of the supported surface with no compile-time link.
 (method entries + independent feature flags) or — cheaper — keep both lists and add a
 contract test asserting every routed method has a capability entry.
 
-## F6 (M, SRP+DRY) — pixel-hash rendering shares an unfactored core with `ScreenshotService`
+## F6 (M, SRP+DRY) — pixel-hash rendering shares an unfactored core with `ScreenshotService` — **ceilings unified (ResponseLimits); extraction deferred**
 
 `ObservationService.HashRoots` (`src/XamlMcp.Avalonia/Observation/ObservationService.cs:141-177`)
 repeats `ScreenshotService.Capture`'s rendering **core** — same ceilings (`8192`/side,
@@ -108,14 +108,14 @@ resolution (SRP).
 common render-to-bitmap helper only if both call sites' policies stay explicit at the call
 site.
 
-## F7 (M, DRY) — property-collection copy-paste
+## F7 (M, DRY) — property-collection copy-paste — **fixed**
 
 The "registered ∪ attached AvaloniaProperties, deduped" block is verbatim in
 `src/XamlMcp.Avalonia/Interaction/CommandSlots.cs:20-35` and
 `src/XamlMcp.Avalonia/Values/PropertyService.cs:199-215`; the CommandSlots comment
 acknowledges the twin instead of extracting it.
 
-## F8 (M, DRY) — logical-ancestor host walk duplicated
+## F8 (M, DRY) — logical-ancestor host walk duplicated — **fixed**
 
 `ResourceService.HostChain` (`src/XamlMcp.Avalonia/Values/ResourceService.cs:70-89`) and
 `StyleService.CollectStylesCollections` (`src/XamlMcp.Avalonia/Values/StyleService.cs:54-73`)
@@ -123,7 +123,7 @@ both implement "node → logical ancestors filtered to `StyledElement` → `Appl
 differing only in projection. A shared walk helper gives host-precedence changes one landing
 site.
 
-## F9 (M, DRY/type-safety) — stringly-typed input fields duplicate validation
+## F9 (M, DRY/type-safety) — stringly-typed input fields duplicate validation — **parser extracted; enums deferred (wire contract)**
 
 `InputDtos` fields with closed value sets (`Kind`, `Button`, `Direction`, `Mechanism`) are
 bare strings, so `InputService` writes the same direction guard twice
@@ -134,7 +134,7 @@ change). Enums are only an upgrade with a strict converter — the default
 `JsonStringEnumConverter` accepts integer/undefined values, which would *weaken* today's
 typed unknown-value errors — and are a **wire-contract change: design-doc amendment first.**
 
-## F10 (M, DRY) — scattered response ceilings
+## F10 (M, DRY) — scattered response ceilings — **fixed (ResponseLimits)**
 
 `ServerMaxBytes = 8 MiB` declared independently in
 `src/XamlMcp.Avalonia/Values/ScreenshotService.cs:25` and
@@ -152,7 +152,7 @@ shape-preserving fix exists today (flattening into an embedded DTO changes JSON 
 interface doesn't remove the declarations; no source generation is in place). Accept it, or
 propose a concrete generation design if the pair ever grows.
 
-## F12 (M, DRY) — mutation-tool description boilerplate ×4
+## F12 (M, DRY) — mutation-tool description boilerplate ×4 — **fixed**
 
 `src/XamlMcp.Server/Tools/InteractionTools.cs` repeats a ~90-word caveat tail and four
 identical observe-parameter `[Description]`s across `SetProp`/`PseudoClass`/`Input`/`Action`;
@@ -172,7 +172,7 @@ duplicated across `ToolContractTests`, `AgentSessionTests`, `AppCatalogTests`
 different concern — so this introduces the pattern.) Ranked M: largest mechanical cleanup
 found, but test-only, not correctness-adjacent.
 
-## F14 (L) — best-practice notes
+## F14 (L) — best-practice notes — **mostly fixed; search bounding and sync list-apps IO deferred**
 
 - **Unbounded search walk:** `TreeService.Search.cs:67-76` collects every match before paging,
   unlike `GetTree`'s early break. Caveat: exact `TotalMatches` requires the full walk —
