@@ -169,6 +169,9 @@ public class TreeServiceTests
         var textNode = FindNode(result.Roots[0], n => n.KeyProps is not null && n.KeyProps.ContainsKey("text"));
         var displayed = textNode!.KeyProps!["text"];
 
+        // Exactly one unit of back-off: the 255 chars before the pair survive, then the ellipsis.
+        Assert.Equal(new string('a', 255) + "…", displayed);
+
         for (var i = 0; i < displayed.Length; i++)
         {
             if (char.IsHighSurrogate(displayed[i]))

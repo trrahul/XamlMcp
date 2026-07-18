@@ -90,6 +90,46 @@ public class InspectorServiceTests
     }
 
     [Fact]
+    public async Task BuildCapabilities_Should_Report_The_Exact_Tool_Dictionary()
+    {
+        // Full wire-contract pin: a registry regression dropping, adding, or re-gating a
+        // capability entry must fail here, not surface as a silently changed advertisement.
+        var tools = await HeadlessFixture.Dispatch(
+            () => CreateService(new ListRootsProvider()).BuildCapabilities().Tools);
+
+        var expected = new Dictionary<string, bool>
+        {
+            ["tree"] = true,
+            ["search"] = true,
+            ["search.styleClass"] = true,
+            ["search.pseudoClass"] = true,
+            ["ancestors"] = true,
+            ["props"] = true,
+            ["set-prop"] = true,
+            ["styles"] = tools["styles"],
+            ["input"] = true,
+            ["input-raw"] = tools["input-raw"],
+            ["action"] = true,
+            ["action.command"] = true,
+            ["assets"] = true,
+            ["open-asset"] = true,
+            ["resources"] = true,
+            ["screenshot"] = true,
+            ["pseudo-class"] = true,
+            ["observe"] = true,
+        };
+
+        // styles/input-raw are shim-gated (environment-dependent); assert presence via the
+        // self-reference above and everything else exactly, with no extra keys.
+        Assert.Equal(expected.Count, tools.Count);
+        foreach (var (key, value) in expected)
+        {
+            Assert.True(tools.TryGetValue(key, out var actual), $"missing capability '{key}'");
+            Assert.Equal(value, actual);
+        }
+    }
+
+    [Fact]
     public async Task Asset_Methods_Should_Route_Through_The_Serialized_Ui_Dispatcher()
     {
         // Regression pin for the M6 review fix: AssetLoader's assembly-name cache is an
