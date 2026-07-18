@@ -76,6 +76,63 @@ public sealed class UiDispatcher
         }
     }
 
+    /// <summary>Runs an async <paramref name="operation"/> on the UI thread (it may await —
+    /// e.g. the §8.5 settle window — without blocking that thread) and returns its result.
+    /// Same serialization gate and error taxonomy as the sync overload: once the operation's
+    /// synchronous head has started, a timeout is <c>outcome-indeterminate</c> — the mutation
+    /// may already be applied.</summary>
+    /// <exception cref="InspectorRpcException">
+    /// <see cref="InspectorErrorCode.AppUnresponsive"/> when the operation never started within
+    /// the timeout; <see cref="InspectorErrorCode.OutcomeIndeterminate"/> when it started but
+    /// did not finish in time. Exceptions thrown by the operation itself propagate unchanged.
+    /// </exception>
+    public async Task<T> RunAsync<T>(
+        Func<Task<T>> operation, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        var effectiveTimeout = timeout ?? DefaultTimeout;
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            // Explicit type argument selects InvokeAsync<TResult>(Func<TResult>) with
+            // TResult = Task<T>: the returned DispatcherOperation is abortable while queued,
+            // which the Func<Task> overloads (plain Task, no Abort) are not.
+            var dispatched = Dispatcher.UIThread.InvokeAsync<Task<T>>(() => operation());
+            var task = dispatched.GetTask().Unwrap();
+
+            using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var completed = await Task.WhenAny(task, Task.Delay(effectiveTimeout, delayCts.Token))
+                .ConfigureAwait(false);
+            if (completed == task)
+            {
+                delayCts.Cancel();
+                return await task.ConfigureAwait(false);
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                dispatched.Abort();
+                Observe(task);
+                throw new OperationCanceledException(cancellationToken);
+            }
+
+            var aborted = dispatched.Abort();
+            Observe(task);
+            throw aborted
+                ? new InspectorRpcException(
+                    InspectorErrorCode.AppUnresponsive,
+                    $"The UI thread did not accept the operation within {effectiveTimeout.TotalMilliseconds:0} ms; nothing was mutated.")
+                : new InspectorRpcException(
+                    InspectorErrorCode.OutcomeIndeterminate,
+                    $"The operation started but did not finish within {effectiveTimeout.TotalMilliseconds:0} ms; it may still complete - re-query before trusting any state.");
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <summary>Observes an abandoned operation task so its cancellation/fault is never unobserved.</summary>
     private static void Observe(Task task)
         => _ = task.ContinueWith(

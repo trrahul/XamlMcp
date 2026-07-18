@@ -142,8 +142,10 @@ public class UiDispatcherTests
         {
             try
             {
-                await dispatcher.RunAsync<int>(
-                    () => throw new InspectorRpcException(InspectorErrorCode.StaleNode, "gone"));
+                // Explicitly typed: a throw-only lambda is convertible to both the sync and
+                // async overloads, so inference alone is ambiguous.
+                Func<int> operation = () => throw new InspectorRpcException(InspectorErrorCode.StaleNode, "gone");
+                await dispatcher.RunAsync(operation);
                 return (InspectorErrorCode?)null;
             }
             catch (InspectorRpcException ex)
