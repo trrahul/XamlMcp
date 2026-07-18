@@ -17,7 +17,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M6 | Input, actions, assets | mixed | done (2026-07-18) |
 | M7 | Interaction effect observation | inline | done (2026-07-18) |
 | M8 | MCP server | subagent | done (2026-07-18) |
-| M9 | SampleApp, end-to-end, packaging, docs | mixed | plan written |
+| M9 | SampleApp, end-to-end, packaging, docs | mixed | done (2026-07-18) — "e2e in CI" satisfied by the local both-leg matrix; CI lands with the future GitHub remote (see plan) |
 | M10 | WPF agent (XamlMcp.Wpf, net8.0-windows) | — | not started |
 
 Status values: `not started` → `plan written` → `in progress` → `gates` → `done (YYYY-MM-DD)`.

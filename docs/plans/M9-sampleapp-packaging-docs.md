@@ -273,10 +273,10 @@ README step in Task 5, the README (not the gate) is wrong. Commit
 
 ### Task 5: Packaging + fresh-app gate `[inline]`
 
-- [ ] `dotnet pack src/XamlMcp.Protocol -c Release -p:Version=0.1.0-preview.2` — repeat
+- [x] `dotnet pack src/XamlMcp.Protocol -c Release -p:Version=0.1.0-preview.2` — repeat
   for `src/XamlMcp.Avalonia` and `src/XamlMcp.Server` (one at a time; multi-project pack
   fails on this SDK). Collect the three `.nupkg` into a scratchpad local feed dir.
-- [ ] **Fresh-app gate (this is the milestone's verify gate):** in the scratchpad,
+- [x] **Fresh-app gate (this is the milestone's verify gate):** in the scratchpad,
   `dotnet new avalonia.app`, then follow ONLY the README: add the local feed
   (`nuget.config`), install `XamlMcp.Avalonia` (+ Protocol arrives transitively), wire
   `.AttachXamlMcp()` per the README's AppBuilder snippet, `dotnet tool install --tool-path
@@ -284,23 +284,64 @@ README step in Task 5, the README (not the gate) is wrong. Commit
   (windowed is fine), register/drive via an MCP client (the M8 scratchpad verify client or
   `claude mcp add`): `list-apps` → `attach` → `tree` → `screenshot` → `set-prop`.
   Every friction point found = a README fix in the same task.
-- [ ] Record the gate transcript summary in this file under "Fresh-app gate".
-- [ ] Commit any README/metadata fixes: `docs: fresh-app gate fixes`.
+- [x] Record the gate transcript summary in this file under "Fresh-app gate".
+- [x] Commit any README/metadata fixes: `docs: fresh-app gate fixes`.
 
 ---
 
 ### Task 6: Gates + closeout `[inline]`
 
-- [ ] Both legs green; `dotnet build -c Release` clean.
-- [ ] Review gates on `git diff m8..HEAD`: `/code-review` (opus adversarial) +
+- [x] Both legs green; `dotnet build -c Release` clean.
+- [x] Review gates on `git diff m8..HEAD`: `/code-review` (opus adversarial) +
   `/codex-review`; triage below (fixed, or rejected with reasons).
-- [ ] Closeout: roadmap row `done (date)` + note the CI adaptation; plan boxes checked;
+- [x] Closeout: roadmap row `done (date)` + note the CI adaptation; plan boxes checked;
   ledger updated; USER ACTION offered: push `0.1.0-preview.2` (all three packages incl.
   the Server tool's first publish) to nuget.org; tag `m9`.
 
 ## Review triage (m8..HEAD)
 
-(filled at the gate)
+Gates: opus whole-milestone review READY (1 Important, 3 Minor); codex FAIL (2 HIGH /
+3 MEDIUM / 1 NIT). Consolidated — 7 fixed (red test 0919357 + fix wave ab9d0ea),
+2 accepted-as-convention with reasons:
+
+**Fixed:**
+1. (codex HIGH + opus Important) Install commands lacked `--prerelease` — the only
+   published versions are previews, so a stranger copying the README post-push hits "no
+   stable version found" on step one. Also `--add-source` vs `--source` were conflated
+   (`dotnet add package` takes `--source`). Both commands and the local-feed parenthetical
+   corrected.
+2. (codex HIGH) "Both entry points prevent the inspector from running in your users'
+   builds" overclaimed: the AppBuilder overload ships in Release and enables under
+   `XAML_MCP=1`. README now states the difference plainly (option B's call is GONE from
+   Release; option A is present-but-inert, env-enableable) and suggests a consumer-owned
+   `#if DEBUG` for hard exclusion.
+3. (codex HIGH, second half) The `#if DEBUG` rationale's polarity was wrong everywhere it
+   appeared: a Release-packed internal guard would ship permanently DISABLED, not enabled.
+   The essential argument (it gates on the wrong party's configuration) survives; README,
+   `AttachExtensions` XML doc, and design §9 corrected (fact fix, recorded inline there).
+4. (codex MEDIUM) `Enum.TryParse<ValueKind>` accepts comma-separated member lists even
+   for non-[Flags] enums, summing values — `"Boolean, Number"` = 3 = the DEFINED String
+   member, slipping past `IsDefined`. Composite kinds now rejected (red test first).
+5. (codex MEDIUM) SampleApp e2e skipped the documented `list-apps` step — added, with the
+   credential pin (token + pipe-name values absent from the listing) against the sample's
+   own discovery file.
+6. (codex MEDIUM, cleanup half) e2e killed the child without waiting → `WaitForExit(5000)`
+   before the directory delete, and the Dispose catch broadened to IOException.
+7. (codex NIT + opus Minor) Relative sample link would 404 on nuget.org → absolute URL;
+   package-table "11.3+" tightened to "11.3.18+".
+
+**Accepted as convention (with reasons):**
+- (codex MEDIUM, drain half; opus Minor) Redirected child stdout/stderr are not drained in
+  the e2e files. Headless TestHost/SampleApp write ~nothing; this mirrors LiveAttachTests
+  and LiveMcpTests (pre-existing convention since M3). Revisit only if a child ever grows
+  chatty enough to fill a 64 KB pipe buffer.
+- (opus Minor) SampleApp ships Avalonia.Headless/Skia as unconditional deps for the
+  `--headless` e2e hook — documented in both the csproj and Program.cs as deletable; the
+  cost of a conditional package reference outweighs a sample's cleanliness.
+
+Final state: 353/353 both legs, Release clean, fresh-app gate PASS. NOTE for the push:
+the scratch-feed `0.1.0-preview.2` nupkgs predate this fix wave — re-pack from the `m9`
+tag before any nuget.org push.
 
 ## Fresh-app gate
 
@@ -324,3 +365,4 @@ feed), no repo project references anywhere:
 
 Verdict: PASS — a stranger following only the README gets a working setup; both friction
 points found are now README'd.
+
