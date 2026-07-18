@@ -16,7 +16,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M5.5 | Rename to XamlMcp, protocol neutrality, versioning | inline | done (2026-07-18) |
 | M6 | Input, actions, assets | mixed | done (2026-07-18) |
 | M7 | Interaction effect observation | inline | done (2026-07-18) |
-| M8 | MCP server | subagent | not started |
+| M8 | MCP server | subagent | plan written |
 | M9 | SampleApp, end-to-end, packaging, docs | mixed | not started |
 | M10 | WPF agent (XamlMcp.Wpf, net8.0-windows) | — | not started |
 
