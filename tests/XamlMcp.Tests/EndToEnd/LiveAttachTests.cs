@@ -96,6 +96,61 @@ public class LiveAttachTests : IDisposable
             var png = shotResult.GetProperty("data").GetBytesFromBase64();
             Assert.True(png.Length > 8);
             Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, png[..4]);
+
+            // M6 verify gate (1/3): a real mechanism-A click over the pipe - incrementButton's
+            // handler writes the incremented counter into counterText. The original snapshot
+            // stays valid: input/action take no new snapshots in M6.
+            var incrementButtonId = FindNodeIdByName(result, "incrementButton")
+                ?? throw new InvalidOperationException("incrementButton not found in the tree response.");
+            var click = await CallAsync(client, "input", new
+            {
+                @ref = new { snapshotId, nodeId = incrementButtonId },
+                kind = "click",
+            }, 6);
+            Assert.Equal("routed", click!.Value.GetProperty("result").GetProperty("mechanism").GetString());
+
+            var counterProps = await CallAsync(client, "getProps", new { @ref = nodeRef, filter = "Text" }, 7);
+            var counterRow = counterProps!.Value.GetProperty("result").GetProperty("properties").EnumerateArray()
+                .Single(row => row.GetProperty("name").GetString() == "Text"
+                               && row.GetProperty("ownerType").GetString() == "TextBlock");
+            Assert.Equal("1", counterRow.GetProperty("value").GetProperty("text").GetString());
+
+            // M6 verify gate (2/3): a real mechanism-C command invocation over the pipe -
+            // commandButton's bound command writes "ran:<parameter>" into commandStatus.
+            var commandButtonId = FindNodeIdByName(result, "commandButton")
+                ?? throw new InvalidOperationException("commandButton not found in the tree response.");
+            var action = await CallAsync(client, "invokeAction", new
+            {
+                @ref = new { snapshotId, nodeId = commandButtonId },
+                pattern = "command",
+            }, 8);
+            Assert.True(action!.Value.TryGetProperty("result", out _));
+
+            var commandStatusId = FindNodeIdByName(result, "commandStatus")
+                ?? throw new InvalidOperationException("commandStatus not found in the tree response.");
+            var statusProps = await CallAsync(client, "getProps", new
+            {
+                @ref = new { snapshotId, nodeId = commandStatusId },
+                filter = "Text",
+            }, 9);
+            var statusRow = statusProps!.Value.GetProperty("result").GetProperty("properties").EnumerateArray()
+                .Single(row => row.GetProperty("name").GetString() == "Text"
+                               && row.GetProperty("ownerType").GetString() == "TextBlock");
+            Assert.Equal("ran:42", statusRow.GetProperty("value").GetProperty("text").GetString());
+
+            // M6 verify gate (3/3): assets round-trip over the pipe - the embedded TestHost
+            // asset enumerates and reads back byte-exact.
+            const string assetUri = "avares://TestHost/Assets/sample.txt";
+            var assets = await CallAsync(client, "getAssets", new { }, 10);
+            Assert.Contains(assetUri, assets!.Value.GetProperty("result").GetProperty("assets")
+                .EnumerateArray().Select(entry => entry.GetString()));
+
+            var asset = await CallAsync(client, "openAsset", new { uri = assetUri }, 11);
+            var assetResult = asset!.Value.GetProperty("result");
+            Assert.Equal("text/plain", assetResult.GetProperty("contentType").GetString());
+            Assert.Equal(
+                "xamlmcp-test-asset",
+                System.Text.Encoding.UTF8.GetString(assetResult.GetProperty("data").GetBytesFromBase64()));
         }
         finally
         {
