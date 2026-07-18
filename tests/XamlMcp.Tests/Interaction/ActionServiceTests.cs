@@ -358,6 +358,44 @@ public class ActionServiceTests
     // Button.Command: Button itself invokes CanExecute the moment Command is assigned (to compute
     // its enabled state), so the throw would happen in the app's own code during arrange.
     [Fact]
+    public async Task Calling_Scroll_On_A_Non_Scrollable_Axis_Should_Report_Cannot_Execute_Without_The_Peer_Message()
+    {
+        // The peer throws InvalidOperationException for a non-scrollable axis; the typed error
+        // must name only the exception TYPE - app-defined peers can put arbitrary (sensitive)
+        // text into exception messages, which must not cross the wire.
+        var exception = await HeadlessFixture.Dispatch(() =>
+        {
+            var scrollViewer = new ScrollViewer
+            {
+                Width = 100,
+                Height = 100,
+                Content = new TextBlock { Text = "small" }, // fits: nothing to scroll
+            };
+            var window = new Window { Width = 200, Height = 200, Content = scrollViewer };
+            window.Show();
+            global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            global::Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+            var (service, registry) = CreateService();
+            var thrown = Record.Exception(() => service.InvokeAction(new ActionRequest
+            {
+                Ref = Snapshot(registry, scrollViewer),
+                Pattern = "scroll",
+                ScrollHorizontal = 50,
+            }));
+
+            window.Close();
+            return thrown;
+        });
+
+        var rpcException = Assert.IsType<InspectorRpcException>(exception);
+        Assert.Equal(InspectorErrorCode.CannotExecute, rpcException.Code);
+        Assert.Contains("InvalidOperationException", rpcException.Message);
+        Assert.DoesNotContain("Operation cannot be performed", rpcException.Message);
+    }
+
+    [Fact]
     public async Task Calling_Command_With_A_Throwing_CanExecute_Should_Report_Cannot_Execute()
     {
         var exception = await HeadlessFixture.Dispatch(() =>
