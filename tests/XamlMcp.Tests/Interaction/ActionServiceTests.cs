@@ -53,6 +53,74 @@ public class ActionServiceTests
     }
 
     [Fact]
+    public async Task Every_Advertised_Pattern_Should_Be_Accepted_By_InvokeAction()
+    {
+        // Guards the discovery/dispatch round trip (design A2): a verb added to the
+        // ActionPatterns table but not the InvokeAction switch is advertised yet rejected
+        // as unknown. Any typed outcome except "Unknown action pattern" is acceptable here.
+        var rejected = await HeadlessFixture.Dispatch(() =>
+        {
+            var controls = new Control[]
+            {
+                new Button { Content = "b" },
+                new CheckBox(),
+                new TextBox(),
+                new Slider { Minimum = 0, Maximum = 100 },
+                new Expander { Header = "h", Content = "c" },
+                new ListBoxItem { Content = "i" },
+                new ScrollViewer { Content = new TextBlock { Text = "s" } },
+            };
+            var window = new Window { Content = new StackPanel { Children = { } } };
+            foreach (var control in controls)
+            {
+                ((StackPanel)window.Content!).Children.Add(control);
+            }
+
+            window.Show();
+
+            var registry = new NodeRegistry();
+            var properties = new global::XamlMcp.Avalonia.Values.PropertyService(registry);
+            var actions = new ActionService(registry);
+            var unknown = new List<string>();
+
+            foreach (var control in controls)
+            {
+                var snapshotId = registry.BeginSnapshot();
+                var patterns = properties.GetProps(new XamlMcp.Protocol.PropsRequest
+                {
+                    Ref = new NodeRef(snapshotId, registry.Record(control)),
+                }).Patterns;
+
+                foreach (var pattern in patterns)
+                {
+                    try
+                    {
+                        actions.InvokeAction(new ActionRequest
+                        {
+                            Ref = new NodeRef(snapshotId, registry.Record(control)),
+                            Pattern = pattern,
+                            Args = new ValueDto(ValueKind.String, "1", null, null, false),
+                        });
+                    }
+                    catch (InspectorRpcException ex) when (!ex.Message.Contains("Unknown action pattern"))
+                    {
+                        // Typed but known: cannot-execute, read-only, missing command, etc.
+                    }
+                    catch (InspectorRpcException)
+                    {
+                        unknown.Add($"{control.GetType().Name}: {pattern}");
+                    }
+                }
+            }
+
+            window.Close();
+            return unknown;
+        });
+
+        Assert.Empty(rejected);
+    }
+
+    [Fact]
     public async Task Calling_Invoke_On_A_Button_Should_Raise_Click()
     {
         var (clicks, result) = await HeadlessFixture.Dispatch(() =>
