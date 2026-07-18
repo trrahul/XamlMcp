@@ -267,7 +267,14 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
     {
         if (request.Ref is { } nodeRef)
         {
-            return ResolveInteractive(nodeRef);
+            var target = ResolveInteractive(nodeRef);
+            if (TopLevel.GetTopLevel(target) is null)
+            {
+                throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
+                    "The target node is not attached to a TopLevel.");
+            }
+
+            return target;
         }
 
         return roots.GetRoots().FirstOrDefault()
@@ -302,7 +309,9 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
         };
 
     private static Key ParseKey(string? key)
-        => Enum.TryParse<Key>(key, ignoreCase: true, out var parsed)
+        // IsDefined guards the numeric-string hole in TryParse ("999" parses to an undefined
+        // enum value that must not reach the routed/raw pipelines).
+        => Enum.TryParse<Key>(key, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed)
             ? parsed
             : throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
                 $"Unknown key '{key}' (expected an Avalonia Key name, e.g. 'Enter').");

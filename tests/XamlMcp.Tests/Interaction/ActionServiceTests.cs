@@ -354,20 +354,25 @@ public class ActionServiceTests
         Assert.Equal(InspectorErrorCode.InvalidQuery, rpcException.Code);
     }
 
+    // Both throwing-CanExecute tests bind the command to TwoCommandControl.ExtraCommand, NOT
+    // Button.Command: Button itself invokes CanExecute the moment Command is assigned (to compute
+    // its enabled state), so the throw would happen in the app's own code during arrange.
     [Fact]
     public async Task Calling_Command_With_A_Throwing_CanExecute_Should_Report_Cannot_Execute()
     {
         var exception = await HeadlessFixture.Dispatch(() =>
         {
-            var button = new Button { Command = new ThrowingCommand() };
-            var window = new Window { Content = button };
+            var control = new TwoCommandControl();
+            control.SetValue(TwoCommandControl.ExtraCommandProperty, new ThrowingCommand());
+            var window = new Window { Content = control };
             window.Show();
 
             var (service, registry) = CreateService();
             var thrown = Record.Exception(() => service.InvokeAction(new ActionRequest
             {
-                Ref = Snapshot(registry, button),
+                Ref = Snapshot(registry, control),
                 Pattern = "command",
+                CommandProperty = "ExtraCommand",
             }));
 
             window.Close();
@@ -383,19 +388,20 @@ public class ActionServiceTests
     {
         var result = await HeadlessFixture.Dispatch(() =>
         {
-            var button = new Button { Command = new ThrowingCommand() };
-            var window = new Window { Content = button };
+            var control = new TwoCommandControl();
+            control.SetValue(TwoCommandControl.ExtraCommandProperty, new ThrowingCommand());
+            var window = new Window { Content = control };
             window.Show();
 
             var registry = new NodeRegistry();
             var propertyService = new PropertyService(registry);
-            var response = propertyService.GetProps(new PropsRequest { Ref = Snapshot(registry, button) });
+            var response = propertyService.GetProps(new PropsRequest { Ref = Snapshot(registry, control) });
 
             window.Close();
             return response;
         });
 
         Assert.Contains(result.CommandSlots,
-            slot => slot == new CommandSlotDto("Button", "Command", "CommandParameter", false));
+            slot => slot == new CommandSlotDto("TwoCommandControl", "ExtraCommand", null, false));
     }
 }

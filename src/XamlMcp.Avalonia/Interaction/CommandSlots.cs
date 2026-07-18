@@ -60,7 +60,19 @@ public static class CommandSlots
     {
         var command = (ICommand?)node.GetValue(slot.Command);
         var parameter = slot.Parameter is { } parameterProperty ? node.GetValue(parameterProperty) : null;
-        var canExecute = command?.CanExecute(parameter) ?? false;
+
+        // App-owned code: a throwing CanExecute must not abort props enumeration - report the
+        // slot as not currently executable (the M2 SafeValueText principle applied to commands).
+        bool canExecute;
+        try
+        {
+            canExecute = command?.CanExecute(parameter) ?? false;
+        }
+        catch (Exception)
+        {
+            canExecute = false;
+        }
+
         return new CommandSlotDto(
             slot.Command.OwnerType.Name, slot.Command.Name, slot.Parameter?.Name, canExecute);
     }

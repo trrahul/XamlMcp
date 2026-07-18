@@ -97,6 +97,14 @@ public sealed class ActionService(NodeRegistry nodes)
                 $"rangeValue requires a numeric Args.Text; got '{request.Args?.Text}'.");
         }
 
+        // A peer can advertise the provider yet be read-only (ProgressBarAutomationPeer, whose
+        // SetValue throws InvalidOperationException on both lines) - report typed, don't leak.
+        if (provider.IsReadOnly)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.CannotExecute, $"rangeValue is read-only on {control.GetType().Name}");
+        }
+
         provider.SetValue(value);
         return new ActionResult("rangeValue", ValueCodec.Encode(provider.Value));
     }
@@ -138,10 +146,36 @@ public sealed class ActionService(NodeRegistry nodes)
 
     private static ActionResult Scroll(AutomationPeer peer, Control control, ActionRequest request)
     {
+        // Validate before the provider lookup so a bad percent is deterministically InvalidQuery
+        // (the provider itself throws ArgumentOutOfRangeException - an untyped internal error).
+        ValidateScrollPercent(request.ScrollHorizontal, "scrollHorizontal");
+        ValidateScrollPercent(request.ScrollVertical, "scrollVertical");
+
         var provider = RequireProvider<IScrollProvider>(peer, control, "scroll");
-        // -1 is UIA's "no scroll" sentinel for the axis that should not move (design §8.3).
-        provider.SetScrollPercent(request.ScrollHorizontal ?? -1, request.ScrollVertical ?? -1);
+        try
+        {
+            // -1 is UIA's "no scroll" sentinel for the axis that should not move (design §8.3).
+            provider.SetScrollPercent(request.ScrollHorizontal ?? -1, request.ScrollVertical ?? -1);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // ScrollViewerAutomationPeer throws this for a non-scrollable axis (both lines).
+            throw new InspectorRpcException(
+                InspectorErrorCode.CannotExecute,
+                $"scroll cannot execute on {control.GetType().Name}: {ex.Message}");
+        }
+
         return new ActionResult("scroll", null);
+    }
+
+    private static void ValidateScrollPercent(double? percent, string name)
+    {
+        if (percent is { } value && value is not (>= 0 and <= 100))
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery,
+                $"{name} must be between 0 and 100 (or omitted for no scroll); got {value}.");
+        }
     }
 
     private static T RequireProvider<T>(AutomationPeer peer, Control control, string pattern)
@@ -198,7 +232,21 @@ public sealed class ActionService(NodeRegistry nodes)
             ? args.Text
             : slot.Parameter is { } parameterProperty ? control.GetValue(parameterProperty) : null;
 
-        if (!command.CanExecute(parameter))
+        // App-owned code: a throwing CanExecute must surface typed, not abort the RPC session
+        // with an internal error (the M2 SafeValueText principle applied to commands).
+        bool canExecute;
+        try
+        {
+            canExecute = command.CanExecute(parameter);
+        }
+        catch (Exception ex)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.CannotExecute,
+                $"CanExecute threw for {slot.Command.OwnerType.Name}.{slot.Command.Name}: {ex.GetType().Name}");
+        }
+
+        if (!canExecute)
         {
             throw new InspectorRpcException(
                 InspectorErrorCode.CannotExecute,

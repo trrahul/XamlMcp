@@ -68,6 +68,15 @@ public sealed class AssetService
                 InspectorErrorCode.InvalidQuery, $"'{request.Uri}' is not a valid absolute URI.");
         }
 
+        // The loader also serves legacy resm: manifest resources; the advertised surface is
+        // avares-only (design §7) - any other scheme would silently widen what a client can read.
+        if (!string.Equals(uri.Scheme, "avares", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery,
+                $"Only avares:// assets are served (got scheme '{uri.Scheme}').");
+        }
+
         if (!AssetLoader.Exists(uri, null))
         {
             throw new InspectorRpcException(
