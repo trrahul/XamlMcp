@@ -105,18 +105,30 @@ internal static class ToolCall
     /// <summary>
     /// Deserializes a binary tool's typed result (<c>ScreenshotResult</c>/<c>OpenAssetResult</c>),
     /// turning a malformed shape into an actionable <see cref="McpException"/> instead of letting a
-    /// raw <see cref="JsonException"/> escape the tool surface.
+    /// raw <see cref="JsonException"/> escape the tool surface. <paramref name="isValid"/> is a
+    /// second line of defense beyond the deserialize-succeeded/non-null check below: InspectorJson's
+    /// options let a required-looking positional-record constructor parameter (e.g.
+    /// <c>ScreenshotResult.Data</c>, <c>OpenAssetResult.ContentType</c>) come back null when the
+    /// agent's JSON simply omits that property - no <see cref="JsonException"/> is thrown for a
+    /// missing property, so callers that dereference those fields must say which ones matter.
     /// </summary>
     /// <exception cref="McpException">
-    /// <paramref name="element"/> does not deserialize as <typeparamref name="T"/>, or deserializes
-    /// to null.
+    /// <paramref name="element"/> does not deserialize as <typeparamref name="T"/>, deserializes to
+    /// null, or fails <paramref name="isValid"/> (when supplied).
     /// </exception>
-    public static T DeserializeResult<T>(JsonElement element, string typeName)
+    public static T DeserializeResult<T>(JsonElement element, string typeName, Func<T, bool>? isValid = null)
     {
         try
         {
-            return element.Deserialize<T>(InspectorJson.Options)
+            var result = element.Deserialize<T>(InspectorJson.Options)
                 ?? throw new McpException($"internal error: malformed agent result ({typeName})");
+
+            if (isValid is not null && !isValid(result))
+            {
+                throw new McpException($"internal error: malformed agent result ({typeName})");
+            }
+
+            return result;
         }
         catch (JsonException)
         {

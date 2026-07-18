@@ -217,7 +217,8 @@ public sealed class InspectionTools
         };
         var element = await ToolCall.CallElementAsync(_session, "screenshot", request, cancellationToken)
             .ConfigureAwait(false);
-        var result = ToolCall.DeserializeResult<ScreenshotResult>(element, nameof(ScreenshotResult));
+        var result = ToolCall.DeserializeResult<ScreenshotResult>(
+            element, nameof(ScreenshotResult), static r => r.Data is not null);
 
         return new ContentBlock[]
         {
@@ -258,7 +259,8 @@ public sealed class InspectionTools
         var request = new OpenAssetRequest { Uri = uri, MaxBytes = maxBytes };
         var element = await ToolCall.CallElementAsync(_session, "openAsset", request, cancellationToken)
             .ConfigureAwait(false);
-        var result = ToolCall.DeserializeResult<OpenAssetResult>(element, nameof(OpenAssetResult));
+        var result = ToolCall.DeserializeResult<OpenAssetResult>(
+            element, nameof(OpenAssetResult), static r => r.ContentType is not null && r.Data is not null);
 
         return BuildOpenAssetBlocks(result);
     }

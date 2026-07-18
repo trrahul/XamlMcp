@@ -72,8 +72,17 @@ public sealed class AgentClient : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(instance);
 
+        // CurrentUserOnly (design §9: "CurrentUserOnly is still always set, as best-effort
+        // hardening") is not optional here even though the server side already sets it: this
+        // client sends the discovery token as the very first frame on the wire (the authenticate
+        // call below), before it has any other way to know it dialed the real agent. Without
+        // CurrentUserOnly, a same-named pipe pre-created by a different, non-owning user (a
+        // squat race between the agent's `CreateNamedPipe` and this connect) would receive that
+        // token; CurrentUserOnly makes the OS verify same-user ownership as part of the connect
+        // itself, before any bytes - including the token - go out.
         var pipe = new NamedPipeClientStream(
-            ".", instance.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            ".", instance.PipeName, PipeDirection.InOut,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         try
         {
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -85,8 +94,8 @@ public sealed class AgentClient : IAsyncDisposable
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                throw new McpException(
-                    $"Timed out connecting to agent pipe '{instance.PipeName}'.");
+                // pid only - never PipeName/Token; those must never cross the MCP boundary.
+                throw new McpException($"Timed out connecting to the agent (pid {instance.Pid}).");
             }
 
             var client = new AgentClient(pipe);
@@ -98,8 +107,30 @@ public sealed class AgentClient : IAsyncDisposable
                     new AuthenticateRequest(instance.Token),
                     deadline.Token,
                     cancellationToken).ConfigureAwait(false);
-                authenticated = result.Deserialize<AuthenticateResult>(InspectorJson.Options)
-                    ?? throw new McpException("Agent returned an empty authenticate result.");
+
+                AuthenticateResult? parsed;
+                try
+                {
+                    parsed = result.Deserialize<AuthenticateResult>(InspectorJson.Options);
+                }
+                catch (JsonException)
+                {
+                    // Never let the raw JsonException (or its message, which may echo wire
+                    // content) escape - the SDK suppresses non-McpException messages anyway, so
+                    // surface a sanitized, actionable one instead.
+                    throw new McpException("Agent handshake returned a malformed result.");
+                }
+
+                if (parsed is null || parsed.Capabilities is null)
+                {
+                    // A null result is already McpException-worthy on its own account; a
+                    // non-null result with a null Capabilities is the same "malformed handshake"
+                    // shape from the caller's point of view, so both share one message and one
+                    // throw site instead of two subtly different ones.
+                    throw new McpException("Agent handshake returned a malformed result.");
+                }
+
+                authenticated = parsed;
             }
             catch (AgentTimeoutException)
             {

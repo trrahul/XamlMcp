@@ -13,7 +13,12 @@ public sealed class AgentSession : IAsyncDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private AgentClient? _current;
-    private int _disposed;
+
+    /// <summary>
+    /// Set only inside <see cref="DisposeAsync"/>, itself only ever read/written while holding
+    /// <see cref="_gate"/> - so it is safe as a plain <c>bool</c>, no <c>Interlocked</c> needed.
+    /// </summary>
+    private bool _disposed;
 
     /// <summary>
     /// Creates a detached session. <paramref name="directoryOverride"/> is forwarded to every
@@ -36,18 +41,32 @@ public sealed class AgentSession : IAsyncDisposable
     /// disposes the previously attached client (if any) BEFORE connecting - the agent's pipe
     /// serves one connection at a time, so connecting the replacement before releasing the old
     /// one would deadlock on a same-pid reattach - then connects and checks the protocol
-    /// version. A failed attach leaves the session detached; the next call reports not-attached
-    /// (see <see cref="Require"/>).
+    /// version.
     /// </summary>
+    /// <remarks>
+    /// Two-phase failure contract, deliberately asymmetric because the previous client is only
+    /// disposed partway through: a failed pid LOOKUP (<paramref name="pid"/> not among
+    /// <see cref="AppCatalog.ListLive"/>) happens before the previous client is touched, so it
+    /// preserves the current attachment untouched - a typo'd pid must not cost the session its
+    /// existing app. Any failure AFTER that point - the connect itself fails, or the agent's
+    /// protocol version does not match - happens only once the previous client has already been
+    /// disposed, so it leaves the session detached; the next call reports not-attached (see
+    /// <see cref="Require"/>).
+    /// </remarks>
     /// <exception cref="McpException">
-    /// <paramref name="pid"/> is not among the currently running/known apps, or the agent's
-    /// protocol version does not match this server's.
+    /// <paramref name="pid"/> is not among the currently running/known apps, the agent's protocol
+    /// version does not match this server's, or the session has been disposed.
     /// </exception>
     public async Task<CapabilitiesDto> AttachAsync(int pid, CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (_disposed)
+            {
+                throw new McpException("The server is shutting down.");
+            }
+
             var instance = AppCatalog.ListLive(DirectoryOverride).FirstOrDefault(i => i.Pid == pid);
             if (instance is null)
             {
@@ -126,15 +145,40 @@ public sealed class AgentSession : IAsyncDisposable
         }
     }
 
-    /// <summary>Detaches and releases the gate. Idempotent.</summary>
+    /// <summary>
+    /// Detaches and marks the session shut down so every later <see cref="AttachAsync"/> fails
+    /// fast with <c>"The server is shutting down."</c> instead of racing this dispose. Idempotent.
+    /// </summary>
     public async ValueTask DisposeAsync()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            return;
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+
+            if (_current is { } previous)
+            {
+                _current = null;
+                await previous.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            _gate.Release();
         }
 
-        await DetachAsync().ConfigureAwait(false);
-        _gate.Dispose();
+        // _gate is deliberately NOT disposed - same reasoning as AgentClient.DisposeAsync's
+        // comment: a SemaphoreSlim holds no unmanaged resources unless something reads its
+        // AvailableWaitHandle (this class never does), so skipping Dispose costs nothing. The
+        // bug this fixes: disposing the gate here could still race an AttachAsync/
+        // DetachIfCurrentAsync that was already queued behind it before this method ran - it
+        // would acquire the (about-to-be-disposed) gate, do its work, and then its own
+        // `finally { _gate.Release(); }` would throw ObjectDisposedException instead of the
+        // clean "The server is shutting down." the _disposed check above now guarantees.
     }
 }
