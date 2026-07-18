@@ -62,19 +62,7 @@ internal static partial class NativeMethods
     private static partial int GetWindowTextWNative(nint hWnd, nint lpString, int nMaxCount);
 
     internal static string GetWindowText(nint hWnd)
-    {
-        const int bufferChars = 512;
-        var buffer = Marshal.AllocHGlobal(bufferChars * sizeof(char));
-        try
-        {
-            var length = GetWindowTextWNative(hWnd, buffer, bufferChars);
-            return length > 0 ? Marshal.PtrToStringUni(buffer, length) : string.Empty;
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(buffer);
-        }
-    }
+        => ReadNativeString(512, (buffer, chars) => GetWindowTextWNative(hWnd, buffer, chars));
 
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

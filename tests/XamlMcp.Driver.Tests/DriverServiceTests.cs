@@ -160,4 +160,108 @@ public class DriverServiceTests
 
         Assert.Equal(1, uia.DisposeCalls);
     }
+
+    // Review finding (Codex B2): an HWND recycled by another process must not be actionable,
+    // even while the attached app itself is alive.
+    [Fact]
+    public void An_Act_On_A_Window_Recycled_By_Another_Process_Should_Report_Stale()
+    {
+        var (service, win, uia, _, _) = Build();
+        service.OnAttached(1234, DateTime.UtcNow);
+        win.Alive.Add(300);
+        win.WindowPids[300] = 9999; // alive handle, foreign owner
+        uia.Nodes[300] = new FakeUiaNode { ControlType = "Window" };
+
+        var ex = Assert.Throws<DriverException>(
+            () => service.WindowAct("d1-300", "close", null, null, null, null, confirm: true));
+        Assert.Equal("stale-dialog", ex.Slug);
+        Assert.Equal(0, ((FakeUiaNode)uia.Nodes[300]).CloseCount);
+    }
+
+    private (DriverService Service, FakeWindowEnumerator Win, FakeUiaNode Node) BuildWithWindow()
+    {
+        var (service, win, uia, _, _) = Build();
+        service.OnAttached(1234, DateTime.UtcNow);
+        win.Alive.Add(300);
+        var node = new FakeUiaNode { ControlType = "Window" };
+        uia.Nodes[300] = node;
+        return (service, win, node);
+    }
+
+    [Fact]
+    public void A_Window_Act_Activate_Should_Focus_The_Window()
+    {
+        var (service, _, node) = BuildWithWindow();
+
+        var json = service.WindowAct("d1-300", "activate", null, null, null, null, confirm: false);
+
+        Assert.Equal(1, node.FocusCount);
+        Assert.Contains("\"ok\"", json);
+    }
+
+    // Design §window-act: move/resize validate against the work area - a window must not be
+    // parked wholly off-screen or sized beyond the desktop.
+    [Fact]
+    public void A_Window_Act_Move_Should_Clamp_Into_The_Work_Area()
+    {
+        var (service, win, node) = BuildWithWindow();
+        win.WorkArea = (0, 0, 1920, 1080);
+
+        service.WindowAct("d1-300", "move", -5000, -5000, null, null, confirm: false);
+        service.WindowAct("d1-300", "move", 99999, 99999, null, null, confirm: false);
+
+        Assert.Equal((0, 0), node.Moves[0]);
+        Assert.Equal((1920 - 100, 1080 - 100), node.Moves[1]);
+    }
+
+    [Fact]
+    public void A_Window_Act_Resize_Should_Clamp_To_The_Work_Area_Size()
+    {
+        var (service, win, node) = BuildWithWindow();
+        win.WorkArea = (0, 0, 1920, 1080);
+
+        service.WindowAct("d1-300", "resize", null, null, 99999, 99999, confirm: false);
+
+        Assert.Equal((1920, 1080), Assert.Single(node.Resizes));
+    }
+
+    [Fact]
+    public void A_Window_Act_Close_Without_Confirm_Should_Report_Confirmation_Required()
+    {
+        var (service, _, node) = BuildWithWindow();
+
+        var ex = Assert.Throws<DriverException>(
+            () => service.WindowAct("d1-300", "close", null, null, null, null, confirm: false));
+
+        Assert.Equal("confirmation-required", ex.Slug);
+        Assert.Equal(0, node.CloseCount);
+    }
+
+    [Fact]
+    public void A_Confirmed_Close_That_Destroys_The_Window_Should_Report_Closed()
+    {
+        var (service, win, node) = BuildWithWindow();
+        win.Windows.Add(App(100));
+        node.OnClose = () => win.Alive.Remove(300); // the close destroys the window
+
+        var json = service.WindowAct("d1-300", "close", null, null, null, null, confirm: true);
+
+        Assert.Equal(1, node.CloseCount);
+        Assert.Contains("\"closed\"", json);
+    }
+
+    [Fact]
+    public void A_Confirmed_Close_That_Exits_The_Process_Should_Report_Target_Exited()
+    {
+        var (service, win, uia, _, mon) = Build();
+        service.OnAttached(1234, DateTime.UtcNow);
+        win.Alive.Add(300);
+        var node = new FakeUiaNode { ControlType = "Window" };
+        node.OnClose = () => mon.Alive = false; // the close takes the whole app down
+        uia.Nodes[300] = node;
+
+        var json = service.WindowAct("d1-300", "close", null, null, null, null, confirm: true);
+
+        Assert.Contains("target-exited", json);
+    }
 }

@@ -12,13 +12,16 @@ public static class DialogAdapters
     // spike F4: the item-dialog edit carries aid='1001', the classic-template edit carries
     // aid='1148'; the folder-picker edit carries aid='1152' (verified live on the Win11
     // IFileDialog folder mode, M11 T8) — no other aid is a valid file-name edit.
-    private static readonly string[] FileNameEditAutomationIds = ["1001", "1148", "1152"];
+    private static readonly string[] s_fileNameEditAutomationIds = ["1001", "1148", "1152"];
 
     /// Classifies the dialog and produces a bounded structure description — never control values.
     public static DialogDescription Describe(IUiaNode dialog)
     {
+        // One direct-children read for the whole description: every Children access is a fresh
+        // cross-process UIA enumeration on the real surface.
+        var children = dialog.Children;
         var hasFileNameEdit = FindFileNameEdit(dialog) is not null;
-        var hasDirectChildButton = dialog.Children.Any(c => c.ControlType == "Button");
+        var hasDirectChildButton = children.Any(c => c.ControlType == "Button");
         var kind = hasFileNameEdit
             ? DialogKind.FileDialog
             : hasDirectChildButton ? DialogKind.MessageBox : DialogKind.Unsupported;
@@ -26,7 +29,7 @@ public static class DialogAdapters
         var buttons = new List<DialogButton>();
         var described = 0;
         var truncated = false;
-        foreach (var child in dialog.Children)
+        foreach (var child in children)
         {
             // design §dialog-wait: password controls never appear in the structure, not even as a count.
             if (child.IsPassword) continue;
@@ -85,10 +88,10 @@ public static class DialogAdapters
     private static IUiaNode? FindFileNameEdit(IUiaNode dialog)
     {
         // spike F4: ControlType+ClassName narrows past decoys sharing the aid (e.g. a ToolBar
-        // aid='1001'), which aren't ControlType Edit; the aid check afterward is a safety net.
-        var edit = dialog.FindDescendant("Edit", className: "Edit", automationId: null, maxDepth: 4);
-        return edit is not null && edit.AutomationId is { } aid && FileNameEditAutomationIds.Contains(aid)
-            ? edit
-            : null;
+        // aid='1001'), which aren't ControlType Edit; the aid allow-list stays as the safety net
+        // (this method's caller WRITES a path into the winner) but must not be defeated by an
+        // unrelated Edit earlier in tree order (review finding Codex M7).
+        return dialog.FindDescendants("Edit", className: "Edit", maxDepth: 4)
+            .FirstOrDefault(e => e.AutomationId is { } aid && s_fileNameEditAutomationIds.Contains(aid));
     }
 }

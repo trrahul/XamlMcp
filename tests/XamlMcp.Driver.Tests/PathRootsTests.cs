@@ -89,6 +89,13 @@ public class PathRootsTests
         }
         finally
         {
+            // Recursive delete refuses to traverse the junction; remove the link itself first.
+            var link = Path.Combine(root, "j");
+            if (Directory.Exists(link))
+            {
+                Directory.Delete(link, recursive: false);
+            }
+
             Directory.Delete(temp, recursive: true);
         }
     }

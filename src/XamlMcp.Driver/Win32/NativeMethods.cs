@@ -18,7 +18,11 @@ internal static partial class NativeMethods
     internal static bool EnumWindows(EnumWindowsProc callback)
     {
         var functionPointer = Marshal.GetFunctionPointerForDelegate(callback);
-        return EnumWindowsNative(functionPointer, 0);
+        var result = EnumWindowsNative(functionPointer, 0);
+        // Manually-marshalled delegates get no lifetime protection from the runtime: without
+        // this, the GC may collect the delegate while the native enumeration is still calling it.
+        GC.KeepAlive(callback);
+        return result;
     }
 
     [LibraryImport("user32.dll", SetLastError = true)]
@@ -38,16 +42,21 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll", EntryPoint = "GetClassNameW", SetLastError = true)]
     private static partial int GetClassNameWNative(nint hWnd, nint lpClassName, int nMaxCount);
 
-    // Marshals via an unmanaged buffer instead of char[]/StringBuilder, which LibraryImport
-    // doesn't support the way DllImport did.
     internal static string GetClassName(nint hWnd)
+        => ReadNativeString(256, (buffer, chars) => GetClassNameWNative(hWnd, buffer, chars));
+
+    // Marshals via an unmanaged buffer instead of char[]/StringBuilder, which LibraryImport
+    // doesn't support the way DllImport did. A length beyond the buffer (an API reporting a
+    // required size) is treated as failure, never read.
+    internal static string ReadNativeString(int bufferChars, Func<nint, int, int> read)
     {
-        const int bufferChars = 256;
         var buffer = Marshal.AllocHGlobal(bufferChars * sizeof(char));
         try
         {
-            var length = GetClassNameWNative(hWnd, buffer, bufferChars);
-            return length > 0 ? Marshal.PtrToStringUni(buffer, length) : string.Empty;
+            var length = read(buffer, bufferChars);
+            return length > 0 && length < bufferChars
+                ? Marshal.PtrToStringUni(buffer, length)
+                : string.Empty;
         }
         finally
         {

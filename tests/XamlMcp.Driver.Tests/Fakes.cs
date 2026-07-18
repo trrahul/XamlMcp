@@ -12,6 +12,13 @@ internal sealed class FakeWindowEnumerator : IWindowEnumerator
     public HashSet<nint> Alive { get; } = [];
     public int EnumerateCalls { get; private set; }
 
+    /// Per-hwnd owner override; hwnds not listed report DefaultWindowPid (the tests' attach pid).
+    public Dictionary<nint, int> WindowPids { get; } = [];
+
+    public int DefaultWindowPid { get; set; } = 1234;
+
+    public (int Left, int Top, int Right, int Bottom) WorkArea { get; set; } = (0, 0, 1920, 1080);
+
     public IReadOnlyList<TopLevelWindow> EnumerateTopLevel(int pid)
     {
         EnumerateCalls++;
@@ -19,6 +26,10 @@ internal sealed class FakeWindowEnumerator : IWindowEnumerator
     }
 
     public bool IsWindowAlive(nint hwnd) => Alive.Contains(hwnd);
+
+    public int GetWindowPid(nint hwnd) => WindowPids.GetValueOrDefault(hwnd, DefaultWindowPid);
+
+    public (int Left, int Top, int Right, int Bottom) GetWorkArea() => WorkArea;
 }
 
 internal sealed class FakeUiaSurface : IUiaSurface

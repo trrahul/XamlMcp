@@ -12,7 +12,9 @@ public interface IUiaNode
     bool SupportsWindowPattern { get; }
 
     IReadOnlyList<IUiaNode> Children { get; }
-    IUiaNode? FindDescendant(string controlType, string? className, string? automationId, int maxDepth);
+
+    /// <summary>All descendants matching the selector, shallowest first, within maxDepth levels.</summary>
+    IReadOnlyList<IUiaNode> FindDescendants(string controlType, string? className, int maxDepth);
 
     void Invoke();
     void SetValue(string value);

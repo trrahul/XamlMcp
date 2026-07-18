@@ -25,8 +25,9 @@ public sealed class WindowsDriverPreflight : IDriverPreflight
 
         var mine = GetIntegrityRid(Environment.ProcessId);
         var target = GetIntegrityRid(targetPid);
-        // Unreadable target token almost always means a higher-integrity (elevated) process.
-        if (target is null || (mine is not null && target > mine))
+        // Unreadable target token almost always means a higher-integrity (elevated) process;
+        // an unreadable OWN token fails closed too - without a baseline no comparison can admit.
+        if (target is null || mine is null || target > mine)
         {
             return "integrity-level-blocked";
         }

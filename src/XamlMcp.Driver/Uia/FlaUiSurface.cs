@@ -58,11 +58,12 @@ public sealed class FlaUiSurface : IUiaSurface
             }
         }
 
-        public IUiaNode? FindDescendant(
-            string controlType, string? className, string? automationId, int maxDepth)
+        public IReadOnlyList<IUiaNode> FindDescendants(
+            string controlType, string? className, int maxDepth)
         {
             // Breadth-first over our own graceful reads rather than FlaUI conditions, so
             // matching semantics are identical to what the adapters and fakes see.
+            var matches = new List<IUiaNode>();
             var frontier = new Queue<(IUiaNode Node, int Depth)>();
             foreach (var child in Children)
             {
@@ -73,10 +74,9 @@ public sealed class FlaUiSurface : IUiaSurface
             {
                 var (node, depth) = frontier.Dequeue();
                 if (node.ControlType == controlType
-                    && (className is null || node.ClassName == className)
-                    && (automationId is null || node.AutomationId == automationId))
+                    && (className is null || node.ClassName == className))
                 {
-                    return node;
+                    matches.Add(node);
                 }
 
                 if (depth < maxDepth)
@@ -88,7 +88,7 @@ public sealed class FlaUiSurface : IUiaSurface
                 }
             }
 
-            return null;
+            return matches;
         }
 
         public void Invoke() => element.Patterns.Invoke.Pattern.Invoke();

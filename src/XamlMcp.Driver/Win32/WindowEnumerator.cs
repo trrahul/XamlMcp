@@ -28,4 +28,18 @@ public sealed class WindowEnumerator : IWindowEnumerator
     }
 
     public bool IsWindowAlive(nint hwnd) => NativeMethods.IsWindow(hwnd);
+
+    public int GetWindowPid(nint hwnd)
+    {
+        NativeMethods.GetWindowThreadProcessId(hwnd, out var pid);
+        return (int)pid;
+    }
+
+    public (int Left, int Top, int Right, int Bottom) GetWorkArea()
+    {
+        var rect = default(NativeMethods.Rect);
+        return NativeMethods.SystemParametersInfo(NativeMethods.SpiGetWorkArea, 0, ref rect, 0)
+            ? (rect.Left, rect.Top, rect.Right, rect.Bottom)
+            : (0, 0, int.MaxValue, int.MaxValue); // unbounded fallback rather than clamping to nothing
+    }
 }

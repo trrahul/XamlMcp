@@ -33,31 +33,36 @@ public sealed class FakeUiaNode : IUiaNode
         set => _className = value;
     }
 
-    public IUiaNode? FindDescendant(string controlType, string? className, string? automationId, int maxDepth)
-        => FindDescendantCore(this, controlType, className, automationId, maxDepth);
-
-    private static IUiaNode? FindDescendantCore(
-        FakeUiaNode node, string controlType, string? className, string? automationId, int depth)
+    public IReadOnlyList<IUiaNode> FindDescendants(string controlType, string? className, int maxDepth)
     {
-        if (depth < 0) return null;
-
-        foreach (var child in node.ChildNodes)
+        // Breadth-first with the SAME depth semantics as FlaUiSurface: direct children are level 1
+        // and always examined; children stop being enqueued at maxDepth (review finding A5).
+        var matches = new List<IUiaNode>();
+        var frontier = new Queue<(FakeUiaNode Node, int Depth)>();
+        foreach (var child in ChildNodes)
         {
-            if (child.ControlType == controlType
-                && (className is null || child.ClassName == className)
-                && (automationId is null || child.AutomationId == automationId))
+            frontier.Enqueue((child, 1));
+        }
+
+        while (frontier.Count > 0)
+        {
+            var (node, depth) = frontier.Dequeue();
+            if (node.ControlType == controlType
+                && (className is null || node.ClassName == className))
             {
-                return child;
+                matches.Add(node);
+            }
+
+            if (depth < maxDepth)
+            {
+                foreach (var child in node.ChildNodes)
+                {
+                    frontier.Enqueue((child, depth + 1));
+                }
             }
         }
 
-        foreach (var child in node.ChildNodes)
-        {
-            var found = FindDescendantCore(child, controlType, className, automationId, depth - 1);
-            if (found is not null) return found;
-        }
-
-        return null;
+        return matches;
     }
 
     public void Invoke() => InvokedCount++;
@@ -75,6 +80,9 @@ public sealed class FakeUiaNode : IUiaNode
     public List<(int X, int Y)> Moves { get; } = [];
     public List<(int Width, int Height)> Resizes { get; } = [];
     public int CloseCount { get; private set; }
+
+    /// Runs inside CloseWindow, letting a test model close side effects (e.g. app exit).
+    public Action? OnClose { get; set; }
 
     public void SetFocus()
     {
@@ -98,6 +106,7 @@ public sealed class FakeUiaNode : IUiaNode
     {
         RequireWindowOps();
         CloseCount++;
+        OnClose?.Invoke();
     }
 
     private void RequireWindowOps()

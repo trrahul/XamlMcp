@@ -37,12 +37,21 @@ public static class DriverHostFactory
             return File.Exists(candidate) ? context.LoadFromAssemblyPath(candidate) : null;
         };
 
-        var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(driverPath);
-        var entry = assembly.GetType("XamlMcp.Driver.DriverHostEntry")
-            ?? throw new InvalidOperationException("XamlMcp.Driver.dll exposes no DriverHostEntry type.");
-        var create = entry.GetMethod("Create", BindingFlags.Public | BindingFlags.Static)
-            ?? throw new InvalidOperationException("DriverHostEntry exposes no static Create method.");
-        return (IDriverHost)create.Invoke(null, [fileRoots])!;
+        // A present-but-broken payload (partial copy, quarantined dependency) degrades to the
+        // null host exactly like a missing one - it must never take the whole server down.
+        try
+        {
+            var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(driverPath);
+            var entry = assembly.GetType("XamlMcp.Driver.DriverHostEntry")
+                ?? throw new InvalidOperationException("XamlMcp.Driver.dll exposes no DriverHostEntry type.");
+            var create = entry.GetMethod("Create", BindingFlags.Public | BindingFlags.Static)
+                ?? throw new InvalidOperationException("DriverHostEntry exposes no static Create method.");
+            return (IDriverHost)create.Invoke(null, [fileRoots])!;
+        }
+        catch (Exception ex)
+        {
+            return new NullDriverHost($"the driver payload failed to load: {ex.GetBaseException().Message}");
+        }
     }
 
     public static bool ParseEnableDriver(string[] args) => args.Contains("--enable-driver");

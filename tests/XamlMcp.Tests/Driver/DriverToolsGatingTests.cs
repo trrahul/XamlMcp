@@ -53,6 +53,29 @@ public class DriverToolsGatingTests
         Assert.StartsWith("driver-unavailable:", exception.Message);
     }
 
+    // Review finding (C1): a present-but-broken payload must degrade to the null host like a
+    // missing one, never crash the whole server at startup.
+    [Fact]
+    public void Create_With_A_Broken_Payload_Should_Fall_Back_To_The_Null_Host()
+    {
+        var driverDirectory = Path.Combine(AppContext.BaseDirectory, "driver");
+        var driverPath = Path.Combine(driverDirectory, "XamlMcp.Driver.dll");
+        Directory.CreateDirectory(driverDirectory);
+        File.WriteAllText(driverPath, "not a PE image");
+        try
+        {
+            var host = DriverHostFactory.Create(enabled: true, [@"C:\Users\user"]);
+
+            Assert.False(host.Enabled);
+            var exception = Assert.Throws<McpException>(() => host.WindowList());
+            Assert.StartsWith("driver-unavailable:", exception.Message);
+        }
+        finally
+        {
+            Directory.Delete(driverDirectory, recursive: true);
+        }
+    }
+
     [Fact]
     public void ParseEnableDriver_Should_Detect_The_Flag()
     {
