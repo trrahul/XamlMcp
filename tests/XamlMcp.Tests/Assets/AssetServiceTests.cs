@@ -56,6 +56,23 @@ public class AssetServiceTests
     }
 
     [Fact]
+    public async Task Calling_OpenAsset_With_Negative_MaxBytes_Should_Report_Invalid_Query()
+    {
+        var exception = await HeadlessFixture.Dispatch(() =>
+        {
+            var service = new AssetService();
+            return Record.Exception(() => service.OpenAsset(new OpenAssetRequest
+            {
+                Uri = "avares://XamlMcp.Tests/Assets/fixture.txt",
+                MaxBytes = -5,
+            }));
+        });
+
+        var rpcException = Assert.IsType<InspectorRpcException>(exception);
+        Assert.Equal(InspectorErrorCode.InvalidQuery, rpcException.Code);
+    }
+
+    [Fact]
     public async Task Calling_OpenAsset_With_An_Unknown_Uri_Should_Report_Invalid_Query()
     {
         var exception = await HeadlessFixture.Dispatch(() =>
