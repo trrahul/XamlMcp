@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using XamlMcp.Protocol;
 
 namespace XamlMcp.Server;
@@ -13,6 +15,14 @@ namespace XamlMcp.Server;
 public static class AppCatalog
 {
     /// <summary>
+    /// Tolerance for comparing a live process's <see cref="Process.StartTime"/> against the
+    /// discovery file's recorded <c>ProcessStartedUtc</c>. The agent records its own start time,
+    /// so on Windows the two values match to serialization precision; this window exists only to
+    /// absorb procfs read jitter on Unix, not to allow genuine pid reuse to slip through.
+    /// </summary>
+    private static readonly TimeSpan s_startTimeTolerance = TimeSpan.FromSeconds(1);
+
+    /// <summary>
     /// All discovery entries in <paramref name="directoryOverride"/> (or the resolved default,
     /// see <see cref="DiscoveryPaths.ResolveDirectory"/>) whose pid is verifiably the same live
     /// process that wrote the file. Entries that fail that check are deleted (best-effort, same
@@ -20,10 +30,26 @@ public static class AppCatalog
     /// access-denied reading its process start time) is kept - never delete a live agent's
     /// credential file on an inconclusive check.
     /// </summary>
-    // TODO(M8 Task 2): implement liveness pruning - filename/pid mismatch, dead pid, pid reuse
-    // (start-time drift beyond a 1 s tolerance), keep on access-denied.
     public static IReadOnlyList<DiscoveryInstanceDto> ListLive(string? directoryOverride = null)
-        => throw new NotImplementedException();
+    {
+        var directory = DiscoveryPaths.ResolveDirectory(directoryOverride);
+        var entries = DiscoveryCatalog.ReadEntries(directory);
+        var live = new List<DiscoveryInstanceDto>(entries.Count);
+
+        foreach (var entry in entries)
+        {
+            if (IsLive(entry.Path, entry.Instance))
+            {
+                live.Add(entry.Instance);
+            }
+            else
+            {
+                DeleteIfUnchanged(entry.Path, entry.Instance.Pid, entry.Instance.Token);
+            }
+        }
+
+        return live;
+    }
 
     /// <summary>
     /// Deletes <paramref name="path"/> only if it still parses (via <see cref="DiscoveryReader"/>)
@@ -35,7 +61,75 @@ public static class AppCatalog
     /// directly unit-testable; delete failures are best-effort ignored, same as <see
     /// cref="DiscoveryCatalog"/>.
     /// </summary>
-    // TODO(M8 Task 2): implement the re-read-before-delete guard.
     public static void DeleteIfUnchanged(string path, int expectedPid, string expectedToken)
-        => throw new NotImplementedException();
+    {
+        string json;
+        try
+        {
+            json = File.ReadAllText(path);
+        }
+        catch (IOException)
+        {
+            return;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return;
+        }
+
+        if (DiscoveryReader.TryRead(json) is not { } current
+            || current.Pid != expectedPid
+            || current.Token != expectedToken)
+        {
+            return;
+        }
+
+        try
+        {
+            File.Delete(path);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// True if <paramref name="path"/>'s filename stem is <paramref name="instance"/>'s own pid
+    /// (DiscoveryFile always writes <c>&lt;pid&gt;.json</c> - a mismatch is a stale or foreign
+    /// file) and that pid is a currently running process whose start time matches within <see
+    /// cref="s_startTimeTolerance"/>.
+    /// </summary>
+    private static bool IsLive(string path, DiscoveryInstanceDto instance)
+    {
+        var stem = Path.GetFileNameWithoutExtension(path);
+        if (!int.TryParse(stem, out var stemPid) || stemPid != instance.Pid)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var process = Process.GetProcessById(instance.Pid);
+            var drift = (process.StartTime.ToUniversalTime() - instance.ProcessStartedUtc).Duration();
+            return drift <= s_startTimeTolerance;
+        }
+        catch (ArgumentException)
+        {
+            // No process with this pid - dead.
+            return false;
+        }
+        catch (InvalidOperationException)
+        {
+            // The process exited between GetProcessById and reading StartTime.
+            return false;
+        }
+        catch (Win32Exception)
+        {
+            // StartTime unreadable (e.g. access denied) - cannot disprove liveness.
+            return true;
+        }
+    }
 }

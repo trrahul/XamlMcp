@@ -9,13 +9,21 @@ public static class DiscoveryCatalog
 {
     /// <summary>All valid instances in <paramref name="directory"/>; invalid files are deleted.</summary>
     public static IReadOnlyList<DiscoveryInstanceDto> Read(string directory)
+        => ReadEntries(directory).Select(entry => entry.Instance).ToList();
+
+    /// <summary>
+    /// Same enumeration as <see cref="Read"/>, but pairs each instance with the exact file path
+    /// it was read from (M8): liveness pruning deletes stale entries, and it must delete the
+    /// actual source file it read - never a path reconstructed from the (untrusted) DTO content.
+    /// </summary>
+    public static IReadOnlyList<DiscoveryEntry> ReadEntries(string directory)
     {
         if (!Directory.Exists(directory))
         {
             return [];
         }
 
-        var instances = new List<DiscoveryInstanceDto>();
+        var entries = new List<DiscoveryEntry>();
         try
         {
             foreach (var path in Directory.EnumerateFiles(directory, "*.json"))
@@ -36,7 +44,7 @@ public static class DiscoveryCatalog
 
                 if (DiscoveryReader.TryRead(json) is { } instance)
                 {
-                    instances.Add(instance);
+                    entries.Add(new DiscoveryEntry(path, instance));
                     continue;
                 }
 
@@ -52,16 +60,8 @@ public static class DiscoveryCatalog
         {
         }
 
-        return instances;
+        return entries;
     }
-
-    /// <summary>
-    /// Same enumeration as <see cref="Read"/>, but pairs each instance with the exact file path
-    /// it was read from (M8): liveness pruning deletes stale entries, and it must delete the
-    /// actual source file it read - never a path reconstructed from the (untrusted) DTO content.
-    /// </summary>
-    public static IReadOnlyList<DiscoveryEntry> ReadEntries(string directory)
-        => throw new NotImplementedException();
 
     private static void TryDelete(string path)
     {
