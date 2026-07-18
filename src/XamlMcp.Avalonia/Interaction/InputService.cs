@@ -71,26 +71,13 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
                 // Best-effort physical key: Key and PhysicalKey enums share names for the common
                 // range; unmatched names degrade to None (the shim passes it through untouched).
                 Enum.TryParse<PhysicalKey>(request.Key, ignoreCase: true, out var physicalKey);
-                if (request.Direction is not ("down" or "up" or "press"))
-                {
-                    throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
-                        $"Unknown key direction '{request.Direction}'; expected 'down', 'up' or 'press'.");
-                }
-
-                if (request.Direction is "down" or "press")
-                {
-                    compat.SendRawInput.Require()(root, compat.CreateKeyEvent.Require()(
+                DispatchKeyDirection(request.Direction,
+                    down: () => compat.SendRawInput.Require()(root, compat.CreateKeyEvent.Require()(
                         inputRoot, RawKeyKind.KeyDown, key, modifiers, physicalKey, null,
-                        (ulong)Environment.TickCount64));
-                }
-
-                if (request.Direction is "up" or "press")
-                {
-                    compat.SendRawInput.Require()(root, compat.CreateKeyEvent.Require()(
+                        (ulong)Environment.TickCount64)),
+                    up: () => compat.SendRawInput.Require()(root, compat.CreateKeyEvent.Require()(
                         inputRoot, RawKeyKind.KeyUp, key, modifiers, physicalKey, null,
-                        (ulong)Environment.TickCount64));
-                }
-
+                        (ulong)Environment.TickCount64)));
                 return Describe("raw", request.Kind, root);
             }
             case "type":
@@ -107,6 +94,26 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
             default:
                 throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
                     $"Unknown input kind '{request.Kind}'; expected click, move, wheel, key or type.");
+        }
+    }
+
+    // Validates the direction, then fires the matching leg(s); "press" fires both.
+    private static void DispatchKeyDirection(string? direction, Action down, Action up)
+    {
+        if (direction is not ("down" or "up" or "press"))
+        {
+            throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
+                $"Unknown key direction '{direction}'; expected 'down', 'up' or 'press'.");
+        }
+
+        if (direction is "down" or "press")
+        {
+            down();
+        }
+
+        if (direction is "up" or "press")
+        {
+            up();
         }
     }
 
@@ -187,24 +194,11 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
             {
                 var receiver = ResolveDirectTarget(request);
                 var key = ParseKey(request.Key);
-                if (request.Direction is not ("down" or "up" or "press"))
-                {
-                    throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
-                        $"Unknown key direction '{request.Direction}'; expected 'down', 'up' or 'press'.");
-                }
-
-                if (request.Direction is "down" or "press")
-                {
-                    receiver.RaiseEvent(new KeyEventArgs
-                        { RoutedEvent = InputElement.KeyDownEvent, Key = key, KeyModifiers = modifiers });
-                }
-
-                if (request.Direction is "up" or "press")
-                {
-                    receiver.RaiseEvent(new KeyEventArgs
-                        { RoutedEvent = InputElement.KeyUpEvent, Key = key, KeyModifiers = modifiers });
-                }
-
+                DispatchKeyDirection(request.Direction,
+                    down: () => receiver.RaiseEvent(new KeyEventArgs
+                        { RoutedEvent = InputElement.KeyDownEvent, Key = key, KeyModifiers = modifiers }),
+                    up: () => receiver.RaiseEvent(new KeyEventArgs
+                        { RoutedEvent = InputElement.KeyUpEvent, Key = key, KeyModifiers = modifiers }));
                 return Describe("routed", request.Kind, receiver);
             }
             case "type":
