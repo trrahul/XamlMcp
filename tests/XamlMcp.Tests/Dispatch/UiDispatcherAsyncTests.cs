@@ -85,6 +85,81 @@ public class UiDispatcherAsyncTests
     }
 
     [Fact]
+    public async Task A_Timed_Out_Operation_Should_Keep_The_Gate_Until_It_Completes()
+    {
+        // §4 serialization must survive timeouts: an abandoned-but-running operation is still
+        // mid-settle on the UI thread - releasing the gate early would let the next RPC
+        // interleave with it and corrupt both observations.
+        var dispatcher = new UiDispatcher();
+
+        var log = await HeadlessFixture.Dispatch(async () =>
+        {
+            var entries = new List<string>();
+            var release = new TaskCompletionSource();
+            var first = dispatcher.RunAsync(async () =>
+            {
+                entries.Add("first-start");
+                await release.Task;
+                entries.Add("first-end");
+                return 1;
+            }, TimeSpan.FromMilliseconds(100));
+
+            try
+            {
+                await first;
+            }
+            catch (InspectorRpcException ex)
+            {
+                entries.Add(ex.Code == InspectorErrorCode.OutcomeIndeterminate
+                    ? "first-timeout" : $"unexpected:{ex.Code}");
+            }
+
+            var second = dispatcher.RunAsync(() =>
+            {
+                entries.Add("second");
+                return 2;
+            }, TimeSpan.FromSeconds(30));
+
+            // Give the second op every chance to sneak in while the first is still pending.
+            await Task.Delay(100);
+            entries.Add("released");
+            release.SetResult();
+            await second;
+
+            return string.Join(",", entries);
+        });
+
+        Assert.Equal("first-start,first-timeout,released,first-end,second", log);
+    }
+
+    [Fact]
+    public async Task A_Queued_Async_Operation_That_Never_Starts_Should_Error_App_Unresponsive()
+    {
+        var dispatcher = new UiDispatcher();
+
+        var code = await HeadlessFixture.Dispatch(async () =>
+        {
+            // Occupy the UI thread so the queued operation's synchronous head can never start.
+            global::Avalonia.Threading.Dispatcher.UIThread.Post(() => Thread.Sleep(1000));
+            try
+            {
+                await dispatcher.RunAsync(async () =>
+                {
+                    await Task.Yield();
+                    return 1;
+                }, TimeSpan.FromMilliseconds(100));
+                return (InspectorErrorCode?)null;
+            }
+            catch (InspectorRpcException ex)
+            {
+                return ex.Code;
+            }
+        });
+
+        Assert.Equal(InspectorErrorCode.AppUnresponsive, code);
+    }
+
+    [Fact]
     public async Task An_Async_Operation_That_Throws_Should_Propagate_The_Exception()
     {
         var dispatcher = new UiDispatcher();

@@ -160,7 +160,7 @@ public class FingerprintDiffTests
             };
 
             window.Close();
-            return ChangeDiff.Diff(fingerprint, fingerprint, journal, null, 42);
+            return ChangeDiff.Diff(fingerprint, fingerprint, journal, journalTotal: 2, null, 42);
         });
 
         Assert.Equal(2, digest.TopLevelChanges.Count);
@@ -168,5 +168,56 @@ public class FingerprintDiffTests
         Assert.Equal("popup-opened", digest.TopLevelChanges[0].Kind);
         Assert.Equal(42, digest.SettleMs);
         Assert.Equal(ChangeDiff.AttributionNote, digest.Attribution);
+        Assert.False(digest.Truncated);
+    }
+
+    [Fact]
+    public async Task A_Ring_Capped_Journal_Should_Still_Report_The_True_Total()
+    {
+        // The registry's ring keeps 256 entries; the digest's *Total contract is the REAL
+        // magnitude - the version delta, not the retained count.
+        var digest = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window { Width = 100, Height = 100 };
+            window.Show();
+            var fingerprint = TreeFingerprint.Capture(new[] { (TopLevel)window });
+            var journal = Enumerable.Range(0, 256)
+                .Select(_ => new TopLevelJournalEntry("popup-opened", "TextBlock", null))
+                .ToArray();
+
+            window.Close();
+            return ChangeDiff.Diff(fingerprint, fingerprint, journal, journalTotal: 600, null, 0);
+        });
+
+        Assert.Equal(ChangeDiff.MaxEntriesPerCategory, digest.TopLevelChanges.Count);
+        Assert.Equal(600, digest.TopLevelChangesTotal);
+    }
+
+    [Fact]
+    public async Task An_Over_Cap_Tree_Should_Mark_The_Digest_Truncated()
+    {
+        var digest = await HeadlessFixture.Dispatch(() =>
+        {
+            var stack = new StackPanel();
+            // Enough children to blow past the 10k fingerprint ceiling (window chrome adds more).
+            for (var i = 0; i < TreeFingerprint.MaxNodes + 100; i++)
+            {
+                stack.Children.Add(new TextBlock());
+            }
+
+            var window = new Window { Width = 200, Height = 200, Content = stack };
+            window.Show();
+
+            var roots = new[] { (TopLevel)window };
+            var before = TreeFingerprint.Capture(roots);
+            stack.Children.Add(new TextBlock());
+            var after = TreeFingerprint.Capture(roots);
+
+            window.Close();
+            return ChangeDiff.Diff(before, after, [], journalTotal: 0, null, 0);
+        });
+
+        // Capped captures cannot promise complete add/remove totals - the digest must say so.
+        Assert.True(digest.Truncated);
     }
 }

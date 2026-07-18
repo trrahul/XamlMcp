@@ -67,6 +67,8 @@ public class ObservationServiceTests
         Assert.Equal("true", change.OldValue);
         Assert.Equal("false", change.NewValue);
         Assert.Equal(25, digest.SettleMs);
+        // PixelHash was not requested: renderChanged must be absent (null), never [].
+        Assert.Null(digest.RenderChanged);
     }
 
     [Fact]
@@ -215,6 +217,69 @@ public class ObservationServiceTests
     }
 
     [Fact]
+    public async Task An_Unknown_Snapshot_Option_Should_Be_Rejected_Even_When_Observation_Is_Disabled()
+    {
+        // Garbage in the request is garbage regardless of the enabled flag - fail fast,
+        // consistent with every other option validation.
+        var (code, mutated) = await HeadlessFixture.Dispatch(async () =>
+        {
+            var window = new Window { Width = 200, Height = 100 };
+            window.Show();
+
+            var harness = CreateHarness(window);
+            var ran = false;
+            InspectorErrorCode? thrownCode = null;
+            try
+            {
+                await harness.Service.RunObservedAsync(
+                    new ObserveOptionsDto { Enabled = false, Snapshot = "garbage" }, null,
+                    () => { ran = true; return 1; });
+            }
+            catch (InspectorRpcException ex)
+            {
+                thrownCode = ex.Code;
+            }
+
+            window.Close();
+            harness.Popups.Dispose();
+            return (thrownCode, ran);
+        });
+
+        Assert.Equal(InspectorErrorCode.InvalidQuery, code);
+        Assert.False(mutated);
+    }
+
+    [Fact]
+    public async Task A_Window_Closed_During_The_Mutation_Should_Report_RenderChanged()
+    {
+        var digest = await HeadlessFixture.Dispatch(async () =>
+        {
+            var mainWindow = new Window { Width = 100, Height = 100 };
+            mainWindow.Show();
+            var secondWindow = new Window { Width = 100, Height = 100, Content = new TextBlock { Text = "bye" } };
+            secondWindow.Show();
+
+            var registry = new NodeRegistry();
+            var popups = new PopupRegistry();
+            var roots = new ListRootsProvider(mainWindow, secondWindow);
+            var service = new ObservationService(
+                registry, roots, popups, new TreeService(registry, roots));
+
+            var observed = await service.RunObservedAsync(
+                new ObserveOptionsDto { SettleMs = 25, PixelHash = true }, null,
+                () => { secondWindow.Close(); return 1; });
+
+            mainWindow.Close();
+            popups.Dispose();
+            return observed.Digest;
+        });
+
+        Assert.NotNull(digest);
+        Assert.NotNull(digest.RenderChanged);
+        Assert.Contains(digest.RenderChanged, name => name.Contains("Window"));
+    }
+
+    [Fact]
     public async Task Calling_SetProp_Via_HandleAsync_Should_Attach_A_Digest()
     {
         var result = await HeadlessFixture.Dispatch(async () =>
@@ -251,6 +316,60 @@ public class ObservationServiceTests
         Assert.NotNull(result.Digest);
         Assert.Contains(result.Digest.PropertyChanges,
             c => c.Node.Name == "panel" && c.Property == "isVisible" && c.NewValue == "false");
+    }
+
+    [Fact]
+    public async Task All_Mutating_Methods_Should_Attach_And_Omit_Digests_Over_The_Rpc_Boundary()
+    {
+        var (pseudoDigest, actionDigest, disabledDigest) = await HeadlessFixture.Dispatch(async () =>
+        {
+            var checkBox = new CheckBox { Name = "check", Content = "Option" };
+            var window = new Window { Width = 200, Height = 100, Content = checkBox };
+            window.Show();
+
+            var popups = new PopupRegistry();
+            var service = new InspectorService(
+                AvaloniaCompat.Create(), new NodeRegistry(), new ListRootsProvider(window),
+                popups, new UiDispatcher());
+
+            var tree = Assert.IsType<TreeResult>(await service.HandleAsync(
+                Request("getTree", new { }), CancellationToken.None));
+            var checkId = FindNodeId(tree.Roots, "check")
+                ?? throw new InvalidOperationException("check not found");
+            var target = new { snapshotId = tree.SnapshotId, nodeId = checkId };
+
+            var pseudo = Assert.IsType<PseudoClassResult>(await service.HandleAsync(
+                Request("pseudoClass", new
+                {
+                    @ref = target, name = "custom", on = true, observe = new { settleMs = 25 },
+                }),
+                CancellationToken.None));
+
+            var action = Assert.IsType<ActionResult>(await service.HandleAsync(
+                Request("invokeAction", new
+                {
+                    @ref = target, pattern = "toggle", observe = new { settleMs = 25 },
+                }),
+                CancellationToken.None));
+
+            var disabled = Assert.IsType<PseudoClassResult>(await service.HandleAsync(
+                Request("pseudoClass", new
+                {
+                    @ref = target, name = "custom", on = false, observe = new { enabled = false },
+                }),
+                CancellationToken.None));
+
+            window.Close();
+            popups.Dispose();
+            return (pseudo.Digest, action.Digest, disabled.Digest);
+        });
+
+        Assert.NotNull(pseudoDigest);
+        Assert.Contains(pseudoDigest.PropertyChanges,
+            c => c.Property == "classes" && c.NewValue!.Contains(":custom"));
+        Assert.NotNull(actionDigest);
+        Assert.Contains(actionDigest.PropertyChanges, c => c.Property == "classes");
+        Assert.Null(disabledDigest);
     }
 
     [Fact]
