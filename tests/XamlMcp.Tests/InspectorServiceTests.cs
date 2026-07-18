@@ -35,11 +35,10 @@ public class InspectorServiceTests
     [Fact]
     public async Task Every_Routed_Method_Should_Have_A_Capability_Entry()
     {
-        // Guards the double-maintained surface (scan F5): the HandleAsync switch and the
-        // capability dictionary have no compile-time link. Each routed wire method must be
-        // dispatchable (anything but MethodNotFound) and advertised under its capability key.
-        // Known limit: this map is itself hand-maintained - a new method skipped here goes
-        // unchecked; only a production method registry (deferred F5 refactor) closes that.
+        // The routing registry now carries each method's capability key (scan F5), so routing
+        // and advertisement cannot drift; this pins the wire-name -> capability-key naming
+        // itself. Known limit: the map is hand-maintained - a new method skipped here is not
+        // name-checked (its registry entry still guarantees routing + a capability entry).
         var methodCapabilities = new Dictionary<string, string>
         {
             ["getTree"] = "tree",

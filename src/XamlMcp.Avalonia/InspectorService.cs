@@ -27,6 +27,13 @@ public sealed class InspectorService
     private readonly AssetService _assets;
     private readonly ObservationService _observation;
     private readonly UiDispatcher _dispatcher;
+    private readonly IReadOnlyDictionary<string, MethodEntry> _methods;
+
+    // One entry per wire method: routing and capability advertisement cannot drift apart.
+    private sealed record MethodEntry(
+        string CapabilityKey,
+        bool Enabled,
+        Func<JsonRpcRequest, CancellationToken, Task<object?>> Handler);
 
     /// <summary>Creates the service, composing the sub-services over one shared nodes registry.</summary>
     public InspectorService(
@@ -49,6 +56,57 @@ public sealed class InspectorService
         _actions = new ActionService(nodes);
         _assets = new AssetService();
         _observation = new ObservationService(nodes, roots, popups, _tree);
+
+        var compatCapabilities = _compat.Capabilities;
+        _methods = new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
+        {
+            ["getTree"] = new("tree", true, (request, ct) => RunOnUiThread<object?>(
+                () => _tree.GetTree(Params<TreeRequest>(request)), ct)),
+            ["search"] = new("search", true, (request, ct) => RunOnUiThread<object?>(
+                () => _tree.Search(Params<SearchRequest>(request)), ct)),
+            ["getAncestors"] = new("ancestors", true, (request, ct) => RunOnUiThread<object?>(
+                () => _tree.GetAncestors(Params<NodeRef>(request)), ct)),
+            ["getProps"] = new("props", true, (request, ct) => RunOnUiThread<object?>(
+                () => _properties.GetProps(Params<PropsRequest>(request)), ct)),
+            ["setProp"] = new("set-prop", true, (request, ct) =>
+                RunObserved<SetPropRequest, SetPropResult>(
+                    request, r => r.Observe, r => r.Ref,
+                    r => _properties.SetProp(r),
+                    (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
+                    ct)),
+            ["getStyles"] = new("styles", compatCapabilities.StyleDiagnostics,
+                (request, ct) => RunOnUiThread<object?>(
+                    () => _styles.GetStyles(Params<NodeRef>(request)), ct)),
+            ["getResources"] = new("resources", true, (request, ct) => RunOnUiThread<object?>(
+                () => _resources.GetResources(Params<ResourcesRequest>(request)), ct)),
+            ["screenshot"] = new("screenshot", true, (request, ct) => RunOnUiThread<object?>(
+                () => _screenshots.Capture(Params<ScreenshotRequest>(request)), ct)),
+            ["pseudoClass"] = new("pseudo-class", true, (request, ct) =>
+                RunObserved<PseudoClassRequest, PseudoClassResult>(
+                    request, r => r.Observe, r => r.Ref,
+                    r => _pseudoClasses.Set(r),
+                    (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
+                    ct)),
+            ["input"] = new("input", true, (request, ct) =>
+                RunObserved<InputRequest, InputResult>(
+                    request, r => r.Observe, r => r.Ref,
+                    r => _input.Input(r),
+                    (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
+                    ct)),
+            ["invokeAction"] = new("action", true, (request, ct) =>
+                RunObserved<ActionRequest, ActionResult>(
+                    request, r => r.Observe, r => r.Ref,
+                    r => _actions.InvokeAction(r),
+                    (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
+                    ct)),
+            // UI-thread dispatched like everything else: AssetLoader's assembly-name cache is an
+            // unsynchronized Dictionary shared with the app's own UI-thread asset loads - a
+            // background-thread call would race it.
+            ["getAssets"] = new("assets", true, (request, ct) => RunOnUiThread<object?>(
+                () => _assets.GetAssets(), ct)),
+            ["openAsset"] = new("open-asset", true, (request, ct) => RunOnUiThread<object?>(
+                () => _assets.OpenAsset(Params<OpenAssetRequest>(request)), ct)),
+        };
     }
 
     /// <summary>Agent self-description for authenticate/getCapabilities.</summary>
@@ -62,78 +120,44 @@ public sealed class InspectorService
             ProtocolVersion: ProtocolInfo.ProtocolVersion,
             FrameworkId: "avalonia",
             FrameworkVersion: compatCapabilities.AvaloniaVersion,
-            Tools: new Dictionary<string, bool>
-            {
-                // Shim-gated flags forwarded from the compat layer; framework-extension predicates
-                // report explicitly. Unimplemented tools are omitted until their milestone lands.
-                ["tree"] = true,
-                ["search"] = true,
-                ["search.styleClass"] = true,
-                ["search.pseudoClass"] = true,
-                ["ancestors"] = true,
-                ["props"] = true,
-                ["set-prop"] = true,
-                ["styles"] = compatCapabilities.StyleDiagnostics,
-                ["input"] = true,
-                ["input-raw"] = compatCapabilities.RawInput,
-                ["action"] = true,
-                ["action.command"] = true,
-                ["assets"] = true,
-                ["open-asset"] = true,
-                ["resources"] = true,
-                ["screenshot"] = true,
-                ["pseudo-class"] = true,
-                ["observe"] = true,
-            });
+            Tools: BuildTools(compatCapabilities));
+    }
+
+    // Method-backed entries come from the routing registry; the rest are feature flags
+    // refining a method's behavior (framework predicates, shim-gated mechanisms), not
+    // methods themselves.
+    private Dictionary<string, bool> BuildTools(CompatCapabilities compatCapabilities)
+    {
+        var tools = new Dictionary<string, bool>();
+        foreach (var entry in _methods.Values)
+        {
+            tools[entry.CapabilityKey] = entry.Enabled;
+        }
+
+        tools["search.styleClass"] = true;
+        tools["search.pseudoClass"] = true;
+        tools["input-raw"] = compatCapabilities.RawInput;
+        tools["action.command"] = true;
+        tools["observe"] = true;
+        return tools;
     }
 
     /// <summary>The post-auth JSON-RPC handler (the pipe host handles authenticate itself).</summary>
     public Task<object?> HandleAsync(JsonRpcRequest request, CancellationToken cancellationToken)
-        => request.Method switch
+    {
+        if (request.Method == "getCapabilities")
         {
-            "getCapabilities" => Task.FromResult<object?>(BuildCapabilities()),
-            "getTree" => RunOnUiThread<object?>(
-                () => _tree.GetTree(Params<TreeRequest>(request)), cancellationToken),
-            "search" => RunOnUiThread<object?>(
-                () => _tree.Search(Params<SearchRequest>(request)), cancellationToken),
-            "getAncestors" => RunOnUiThread<object?>(
-                () => _tree.GetAncestors(Params<NodeRef>(request)), cancellationToken),
-            "getProps" => RunOnUiThread<object?>(
-                () => _properties.GetProps(Params<PropsRequest>(request)), cancellationToken),
-            "setProp" => RunObserved<SetPropRequest, SetPropResult>(
-                request, r => r.Observe, r => r.Ref,
-                r => _properties.SetProp(r),
-                (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
-                cancellationToken),
-            "getStyles" => RunOnUiThread<object?>(
-                () => _styles.GetStyles(Params<NodeRef>(request)), cancellationToken),
-            "getResources" => RunOnUiThread<object?>(
-                () => _resources.GetResources(Params<ResourcesRequest>(request)), cancellationToken),
-            "screenshot" => RunOnUiThread<object?>(
-                () => _screenshots.Capture(Params<ScreenshotRequest>(request)), cancellationToken),
-            "pseudoClass" => RunObserved<PseudoClassRequest, PseudoClassResult>(
-                request, r => r.Observe, r => r.Ref,
-                r => _pseudoClasses.Set(r),
-                (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
-                cancellationToken),
-            "input" => RunObserved<InputRequest, InputResult>(
-                request, r => r.Observe, r => r.Ref,
-                r => _input.Input(r),
-                (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
-                cancellationToken),
-            "invokeAction" => RunObserved<ActionRequest, ActionResult>(
-                request, r => r.Observe, r => r.Ref,
-                r => _actions.InvokeAction(r),
-                (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
-                cancellationToken),
-            // UI-thread dispatched like everything else: AssetLoader's assembly-name cache is an
-            // unsynchronized Dictionary shared with the app's own UI-thread asset loads - a background-thread call would race it.
-            "getAssets" => RunOnUiThread<object?>(() => _assets.GetAssets(), cancellationToken),
-            "openAsset" => RunOnUiThread<object?>(
-                () => _assets.OpenAsset(Params<OpenAssetRequest>(request)), cancellationToken),
-            _ => throw new InspectorRpcException(
-                InspectorErrorCode.MethodNotFound, $"Unknown method '{request.Method}'."),
-        };
+            return Task.FromResult<object?>(BuildCapabilities());
+        }
+
+        if (_methods.TryGetValue(request.Method, out var entry))
+        {
+            return entry.Handler(request, cancellationToken);
+        }
+
+        throw new InspectorRpcException(
+            InspectorErrorCode.MethodNotFound, $"Unknown method '{request.Method}'.");
+    }
 
     private Task<T> RunOnUiThread<T>(Func<T> operation, CancellationToken cancellationToken)
         => _dispatcher.RunAsync(operation, timeout: null, cancellationToken);
