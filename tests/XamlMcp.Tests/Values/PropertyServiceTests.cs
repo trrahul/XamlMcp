@@ -50,6 +50,40 @@ public class PropertyServiceTests
     }
 
     [Fact]
+    public async Task GetProps_Should_Advertise_Patterns_As_The_Verbs_InvokeAction_Accepts()
+    {
+        var registry = new NodeRegistry();
+        var service = new PropertyService(registry);
+
+        var (expanderPatterns, itemPatterns) = await HeadlessFixture.Dispatch(() =>
+        {
+            var expander = new Expander { Header = "h", Content = "c" };
+            var item = new ListBoxItem { Content = "a" };
+            var window = new Window { Content = new StackPanel { Children = { expander, item } } };
+            window.Show();
+
+            var snapshotId = registry.BeginSnapshot();
+            var forExpander = service.GetProps(
+                new PropsRequest { Ref = new NodeRef(snapshotId, registry.Record(expander)) }).Patterns;
+            var forItem = service.GetProps(
+                new PropsRequest { Ref = new NodeRef(snapshotId, registry.Record(item)) }).Patterns;
+
+            window.Close();
+            return (forExpander, forItem);
+        });
+
+        // Amendment A2: discovery must round-trip into invokeAction - verbs, not UIA family names.
+        Assert.Contains("expand", expanderPatterns);
+        Assert.Contains("collapse", expanderPatterns);
+        Assert.DoesNotContain("expandCollapse", expanderPatterns);
+
+        Assert.Contains("select", itemPatterns);
+        Assert.Contains("addToSelection", itemPatterns);
+        Assert.Contains("removeFromSelection", itemPatterns);
+        Assert.DoesNotContain("selectionItem", itemPatterns);
+    }
+
+    [Fact]
     public async Task GetProps_On_A_Button_Should_Report_Content_And_The_Attached_Grid_Row()
     {
         var registry = new NodeRegistry();
