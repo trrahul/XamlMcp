@@ -45,6 +45,17 @@ public sealed class TestHostApp : Application
             flyoutButton,
             new Flyout { Content = new TextBlock { Text = "flyout content" } });
 
+        var inputText = new TextBox { Name = "inputText", Width = 200 };
+        var optionCheck = new CheckBox { Name = "optionCheck", Content = "Option" };
+        var commandStatus = new TextBlock { Name = "commandStatus", Text = "idle" };
+        var commandButton = new Button
+        {
+            Name = "commandButton",
+            Content = "Run command",
+            Command = new DelegateCommand(parameter => commandStatus.Text = $"ran:{parameter}"),
+            CommandParameter = "42",
+        };
+
         return new Window
         {
             Title = "TestHost",
@@ -53,8 +64,20 @@ public sealed class TestHostApp : Application
             Content = new StackPanel
             {
                 Orientation = Orientation.Vertical,
-                Children = { incrementButton, counterText, flyoutButton },
+                Children =
+                {
+                    incrementButton, counterText, flyoutButton,
+                    inputText, optionCheck, commandStatus, commandButton,
+                },
             },
         };
     }
+}
+
+/// <summary>Minimal ICommand for automation/command-slot tests; always executable.</summary>
+internal sealed class DelegateCommand(Action<object?> execute) : System.Windows.Input.ICommand
+{
+    public event EventHandler? CanExecuteChanged { add { } remove { } }
+    public bool CanExecute(object? parameter) => true;
+    public void Execute(object? parameter) => execute(parameter);
 }
