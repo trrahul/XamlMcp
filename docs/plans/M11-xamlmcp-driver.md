@@ -262,10 +262,17 @@ public static class DialogAdapters
 }
 ```
 
-- [ ] **Step 1: Failing tests with a `FakeUiaNode`** (settable ControlType/ClassName/AutomationId/children; records `Invoked`/`SetValues`). Cover: (a) item-dialog shape — edit `aid='1001'` inside `FileNameControlHost` found by ControlType=Edit+ClassName=Edit, not by aid alone (a decoy ToolBar with `aid='1001'` present, per spike F4 caveat, must not be picked); (b) classic shape `aid='1148'`; (c) accept/cancel = *direct child* Buttons aid 1/2 (a nested ListItem with aid '1' must not match, F4 caveat); (d) msgbox Yes=6/No=7/Cancel=2 via `InvokeButton`; (e) no file-name edit → `DialogKind.MessageBox` when direct-child buttons exist, else `Unsupported`; (f) `Describe` never includes a password control and never reads `Name` off list items (FakeUiaNode throws on Name access to prove it isn't called); (g) two direct-child buttons with the same aid → `DriverException("ambiguous-target")`; (h) structure list capped at 40 with `Truncated=true`.
-- [ ] **Step 2: Run → FAIL.**
-- [ ] **Step 3: Implement** per the spike's Draft v1 selector table (findings §Draft v1 adapter selectors) — file-name edit: `FindDescendant("Edit", className: "Edit", automationId: null, maxDepth: 4)` then filter by aid ∈ {"1001","1148"}; buttons: `Children.Where(c => c.ControlType == "Button")`.
-- [ ] **Step 4: Run → PASS; commit** — `git commit -m "feat(driver): file-dialog and message-box adapters with bounded structure description (M11 T4)"`
+- [x] **Step 1: Failing tests with a `FakeUiaNode`** (settable ControlType/ClassName/AutomationId/children; records `Invoked`/`SetValues`). Cover: (a) item-dialog shape — edit `aid='1001'` inside `FileNameControlHost` found by ControlType=Edit+ClassName=Edit, not by aid alone (a decoy ToolBar with `aid='1001'` present, per spike F4 caveat, must not be picked); (b) classic shape `aid='1148'`; (c) accept/cancel = *direct child* Buttons aid 1/2 (a nested ListItem with aid '1' must not match, F4 caveat); (d) msgbox Yes=6/No=7/Cancel=2 via `InvokeButton`; (e) no file-name edit → `DialogKind.MessageBox` when direct-child buttons exist, else `Unsupported`; (f) `Describe` never includes a password control and never reads `Name` off list items (FakeUiaNode throws on Name access to prove it isn't called); (g) two direct-child buttons with the same aid → `DriverException("ambiguous-target")`; (h) structure list capped at 40 with `Truncated=true`.
+
+**Deviation:** `IUiaNode` has no `Name` property at all (see Task 3), so (f) is satisfied instead
+by proving `Describe` never reads `ClassName` off arbitrary siblings — `FakeUiaNode` throws on
+`ClassName` access when `ThrowOnClassNameAccess=true`, set on a `ListItem` sibling of the password
+control. Tests live in `tests/XamlMcp.Driver.Tests/DialogAdapterTests.cs` (not
+`tests/XamlMcp.Tests/Driver/`) with `FakeUiaNode` in its own file, per the amended T2/T3 project
+split (Task 1 Step 3 verdict).
+- [x] **Step 2: Run → FAIL.** (compile error: `DialogAdapters` did not exist)
+- [x] **Step 3: Implement** per the spike's Draft v1 selector table (findings §Draft v1 adapter selectors) — file-name edit: `FindDescendant("Edit", className: "Edit", automationId: null, maxDepth: 4)` then filter by aid ∈ {"1001","1148"}; buttons: `Children.Where(c => c.ControlType == "Button")`. Implemented as a single `DialogAdapters` static class in `src/XamlMcp.Driver/Adapters/DialogAdapters.cs` (the plan's `DialogAdapter.cs`/`FileDialogAdapter.cs`/`MessageBoxAdapter.cs` split collapsed to one file matching the Interfaces block).
+- [x] **Step 4: Run → PASS; commit** — `git commit -m "feat(driver): file-dialog and message-box adapters with bounded structure description (M11 T4)"`
 
 ### Task 5 [inline]: DriverService — refs, waits, acts, preflight, path roots, windows
 
