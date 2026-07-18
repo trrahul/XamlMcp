@@ -24,12 +24,11 @@ internal sealed class FakeWindowEnumerator : IWindowEnumerator
 internal sealed class FakeUiaSurface : IUiaSurface
 {
     public Dictionary<nint, IUiaNode> Nodes { get; } = [];
+    public int DisposeCalls { get; private set; }
 
     public IUiaNode? FromHwnd(nint hwnd) => Nodes.GetValueOrDefault(hwnd);
 
-    public void Dispose()
-    {
-    }
+    public void Dispose() => DisposeCalls++;
 }
 
 internal sealed class FakePreflight(string? result = null) : IDriverPreflight
@@ -47,11 +46,12 @@ internal sealed class FakeProcessMonitor : IProcessMonitor
 {
     public bool Alive { get; set; } = true;
     public bool Opened { get; private set; }
+    public bool OpenResult { get; set; } = true;
 
     public bool TryOpen(int pid, DateTime processStartedUtc)
     {
-        Opened = true;
-        return true;
+        Opened = OpenResult;
+        return OpenResult;
     }
 
     public bool IsAlive() => Alive;

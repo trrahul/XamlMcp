@@ -71,6 +71,66 @@ public class DialogAdapterTests
         Assert.True(result.HasFileNameEdit);
     }
 
+    // Review finding (Codex M7): the file-name edit must be found even when a decoy Edit with
+    // class 'Edit' but a foreign aid precedes it in tree order.
+    [Fact]
+    public void SetFileName_Should_Skip_A_Decoy_Edit_That_Precedes_The_File_Name_Edit()
+    {
+        var decoy = new FakeUiaNode { ControlType = "Edit", ClassName = "Edit", AutomationId = "999" };
+        var edit = new FakeUiaNode { ControlType = "Edit", ClassName = "Edit", AutomationId = "1001" };
+        var dialog = new FakeUiaNode { ControlType = "Window" };
+        dialog.ChildNodes.Add(decoy);
+        dialog.ChildNodes.Add(edit);
+
+        DialogAdapters.SetFileName(dialog, "C:\\temp\\real.txt");
+
+        Assert.Equal("C:\\temp\\real.txt", Assert.Single(edit.SetValues));
+        Assert.Empty(decoy.SetValues);
+    }
+
+    // Review finding (A5): the fake explored one level deeper than the production BFS; the
+    // depth-4 boundary must behave identically in both.
+    [Fact]
+    public void SetFileName_Should_Not_Find_An_Edit_Beyond_Depth_Four()
+    {
+        var edit = new FakeUiaNode { ControlType = "Edit", ClassName = "Edit", AutomationId = "1001" };
+        var dialog = new FakeUiaNode { ControlType = "Window" };
+        var current = dialog;
+        for (var i = 0; i < 4; i++)
+        {
+            var pane = new FakeUiaNode { ControlType = "Pane" };
+            current.ChildNodes.Add(pane);
+            current = pane;
+        }
+
+        current.ChildNodes.Add(edit); // level 5 - one past the adapter's maxDepth of 4
+
+        var ex = Assert.Throws<DriverException>(() => DialogAdapters.SetFileName(dialog, "C:\\temp\\x.txt"));
+
+        Assert.Equal("unsupported-dialog", ex.Slug);
+        Assert.Empty(edit.SetValues);
+    }
+
+    [Fact]
+    public void SetFileName_Should_Find_An_Edit_At_Depth_Four()
+    {
+        var edit = new FakeUiaNode { ControlType = "Edit", ClassName = "Edit", AutomationId = "1001" };
+        var dialog = new FakeUiaNode { ControlType = "Window" };
+        var current = dialog;
+        for (var i = 0; i < 3; i++)
+        {
+            var pane = new FakeUiaNode { ControlType = "Pane" };
+            current.ChildNodes.Add(pane);
+            current = pane;
+        }
+
+        current.ChildNodes.Add(edit); // level 4 - the deepest level the adapter searches
+
+        DialogAdapters.SetFileName(dialog, "C:\\temp\\deep.txt");
+
+        Assert.Equal("C:\\temp\\deep.txt", Assert.Single(edit.SetValues));
+    }
+
     // spike F4/F5: accept/cancel are direct-child Buttons aid 1/2; a nested ListItem aid='1' must not match.
     [Fact]
     public void Accept_And_Cancel_Should_Invoke_Only_Direct_Child_Buttons_Not_Nested_ListItems()

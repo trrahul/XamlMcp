@@ -64,11 +64,47 @@ public sealed class FakeUiaNode : IUiaNode
 
     public void SetValue(string value) => SetValues.Add(value);
 
-    public string WindowState => "normal";
-    public bool CanMove => false;
-    public bool CanResize => false;
-    public void SetFocus() => throw new InvalidOperationException();
-    public void Move(int x, int y) => throw new InvalidOperationException();
-    public void Resize(int width, int height) => throw new InvalidOperationException();
-    public void CloseWindow() => throw new InvalidOperationException();
+    public string WindowState { get; set; } = "normal";
+    public bool CanMove { get; set; }
+    public bool CanResize { get; set; }
+
+    /// When true, window mutations throw like a pattern-unsupported UIA element does.
+    public bool ThrowOnWindowOps { get; set; }
+
+    public int FocusCount { get; private set; }
+    public List<(int X, int Y)> Moves { get; } = [];
+    public List<(int Width, int Height)> Resizes { get; } = [];
+    public int CloseCount { get; private set; }
+
+    public void SetFocus()
+    {
+        RequireWindowOps();
+        FocusCount++;
+    }
+
+    public void Move(int x, int y)
+    {
+        RequireWindowOps();
+        Moves.Add((x, y));
+    }
+
+    public void Resize(int width, int height)
+    {
+        RequireWindowOps();
+        Resizes.Add((width, height));
+    }
+
+    public void CloseWindow()
+    {
+        RequireWindowOps();
+        CloseCount++;
+    }
+
+    private void RequireWindowOps()
+    {
+        if (ThrowOnWindowOps)
+        {
+            throw new InvalidOperationException("window pattern unsupported");
+        }
+    }
 }
