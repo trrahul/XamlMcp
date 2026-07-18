@@ -232,6 +232,15 @@ Accepted, not fixed — noted for future milestones:
 - **Race test for `DiscoveryFile`**: codex suggested an injectable file-op barrier to test
   the rewrite/dispose interleaving deterministically; declined — the lock makes the race
   structurally impossible and the seam would exist only for that test.
+- **`TreeService.GetChildren` returns the live `VisualChildren` list** (no per-node copy,
+  F14): two review angles flagged pathological mid-walk mutation
+  (`InvalidOperationException`), a third refuted it mechanistically — the walk is synchronous
+  on the UI thread, never pumps the dispatcher, and reads only framework `GetValue` paths
+  that execute no user code. Kept (matches `TreeFingerprint.Walk`'s existing live iteration);
+  revisit if an app-defined control ever proves able to mutate the tree during a walk.
+- **Capability contract test is itself a hand-maintained catalog** (codex): a routed method
+  omitted from the test's map goes unchecked. Documented in the test; the deferred F5
+  method-registry refactor is the structural fix.
 
 ## Suggested order
 
