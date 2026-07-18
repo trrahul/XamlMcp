@@ -11,18 +11,10 @@ namespace XamlMcp.Tests.Mcp;
 
 public class AgentClientTests
 {
-    private static CapabilitiesDto SampleCapabilities() => new(
-        Product: "XamlMcp.Avalonia",
-        ProductVersion: "0.1.0",
-        ProtocolVersion: ProtocolInfo.ProtocolVersion,
-        FrameworkId: "avalonia",
-        FrameworkVersion: "11.3.18",
-        Tools: new Dictionary<string, bool> { ["tree"] = true });
-
     [Fact]
     public async Task Connecting_With_The_Discovery_Token_Should_Yield_Capabilities()
     {
-        await using var agent = new FakeAgent(SampleCapabilities());
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
         agent.Start();
 
         await using var client = await AgentClient.ConnectAsync(agent.Instance);
@@ -34,7 +26,7 @@ public class AgentClientTests
     [Fact]
     public async Task Connecting_With_A_Wrong_Token_Should_Throw_McpException()
     {
-        await using var agent = new FakeAgent(SampleCapabilities());
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
         agent.Start();
 
         var tampered = agent.Instance with { Token = agent.Instance.Token + "-wrong" };
@@ -47,7 +39,7 @@ public class AgentClientTests
     [Fact]
     public async Task Calling_A_Method_Should_Round_Trip_Params_And_Result()
     {
-        await using var agent = new FakeAgent(SampleCapabilities());
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
         agent.Handle("echo", p => new { Echoed = p });
         agent.Start();
 
@@ -67,7 +59,7 @@ public class AgentClientTests
     [Fact]
     public async Task A_Typed_Agent_Error_Should_Throw_InspectorRpcException_With_Code_And_Message()
     {
-        await using var agent = new FakeAgent(SampleCapabilities());
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
         agent.Handle("stale-snapshot", _ =>
             throw new InspectorRpcException(InspectorErrorCode.StaleSnapshot, "Snapshot is stale; re-query."));
         agent.Start();
@@ -84,7 +76,7 @@ public class AgentClientTests
     [Fact]
     public async Task Concurrent_Calls_Should_Serialize_Not_Interleave()
     {
-        await using var agent = new FakeAgent(SampleCapabilities());
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
         agent.Handle("slow-echo", p =>
         {
             Thread.Sleep(150);
@@ -106,7 +98,7 @@ public class AgentClientTests
     [Fact]
     public async Task A_Dead_Pipe_Should_Throw_AgentDisconnectedException_On_The_Next_Call()
     {
-        await using var agent = new FakeAgent(SampleCapabilities());
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
         agent.Handle("ping", _ => new { Ok = true });
         agent.Start();
 
@@ -144,7 +136,7 @@ public class AgentClientTests
     [Fact]
     public async Task A_Response_Larger_Than_The_Request_Cap_Should_Still_Be_Read()
     {
-        await using var agent = new FakeAgent(SampleCapabilities());
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
         // Above JsonRpcConnection.MaxFrameBytes (1 MiB, the AGENT's request cap - irrelevant to
         // a response the client reads), below AgentClient.MaxResponseFrameBytes (16 MiB).
         var payload = new string('a', 2 * 1024 * 1024);
@@ -161,7 +153,7 @@ public class AgentClientTests
     [Fact]
     public async Task Cancelling_While_Queued_Behind_Another_Call_Should_Not_Kill_The_Client()
     {
-        await using var agent = new FakeAgent(SampleCapabilities());
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
         agent.Handle("slow", _ =>
         {
             Thread.Sleep(300);
@@ -189,7 +181,7 @@ public class AgentClientTests
     [Fact]
     public async Task A_Timed_Out_Call_Should_Mark_The_Client_Dead()
     {
-        await using var agent = new FakeAgent(SampleCapabilities());
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
         // Waits on the connection's own cancellation token instead of Thread.Sleep(Timeout.
         // Infinite) - the client-side timeout below never reaches the server, so this handler
         // would otherwise block a thread pool thread forever; agent.DisposeAsync() (below, via
@@ -213,7 +205,7 @@ public class AgentClientTests
     [Fact]
     public async Task Disposing_During_An_InFlight_Call_Should_Surface_AgentDisconnectedException()
     {
-        await using var agent = new FakeAgent(SampleCapabilities());
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
         agent.Handle("slow", _ =>
         {
             Thread.Sleep(2000);
@@ -238,7 +230,7 @@ public class AgentClientTests
     [Fact]
     public async Task Cancelling_MidFlight_Should_Mark_The_Client_Dead()
     {
-        await using var agent = new FakeAgent(SampleCapabilities());
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
         agent.Handle("slow", _ =>
         {
             Thread.Sleep(2000);
@@ -292,7 +284,7 @@ public class AgentClientTests
     [Fact]
     public async Task A_Malformed_Handshake_Result_Should_Throw_A_Sanitized_McpException()
     {
-        await using var agent = new FakeAgent(SampleCapabilities());
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
         agent.HandleRaw(JsonRpcConnection.AuthenticateMethod, request =>
         {
             var id = request.Id!.Value.GetInt32();
@@ -314,7 +306,7 @@ public class AgentClientTests
     [Fact]
     public async Task A_Null_Capabilities_Handshake_Should_Throw_A_Sanitized_McpException()
     {
-        await using var agent = new FakeAgent(SampleCapabilities());
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
         agent.HandleRaw(JsonRpcConnection.AuthenticateMethod, request =>
         {
             var id = request.Id!.Value.GetInt32();
@@ -332,7 +324,7 @@ public class AgentClientTests
     [Fact]
     public async Task A_NonString_Error_Message_Should_Be_Treated_As_A_Malformed_Envelope()
     {
-        await using var agent = new FakeAgent(SampleCapabilities());
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
         agent.HandleRaw("bad-error", request =>
         {
             var id = request.Id!.Value.GetInt32();

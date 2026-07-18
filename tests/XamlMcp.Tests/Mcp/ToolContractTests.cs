@@ -21,558 +21,436 @@ namespace XamlMcp.Tests.Mcp;
 /// </summary>
 public class ToolContractTests
 {
-    private static CapabilitiesDto SampleCapabilities() => new(
-        Product: "XamlMcp.Avalonia",
-        ProductVersion: "0.1.0",
-        ProtocolVersion: ProtocolInfo.ProtocolVersion,
-        FrameworkId: "avalonia",
-        FrameworkVersion: "11.3.18",
-        Tools: new Dictionary<string, bool> { ["tree"] = true, ["styles"] = false });
-
-    private static string CreateTempDirectory()
-    {
-        var directory = Path.Combine(Path.GetTempPath(), "xamlmcp-tests", Path.GetRandomFileName());
-        Directory.CreateDirectory(directory);
-        return directory;
-    }
-
-    private static void WriteDiscoveryFile(string directory, DiscoveryInstanceDto instance)
-        => File.WriteAllText(
-            Path.Combine(directory, $"{instance.Pid}.json"),
-            JsonSerializer.Serialize(instance, InspectorJson.Options));
-
     [Fact]
     public async Task ListApps_Should_Report_Exactly_The_Sanitized_Property_Set()
     {
-        var directory = CreateTempDirectory();
-        try
-        {
-            // Not Start()'d - list-apps only reads the discovery file and checks pid liveness
-            // (this test process's own pid), it never dials the pipe. MainWindowTitle is
-            // overridden to non-null so InspectorJson's WhenWritingNull policy does not hide it
-            // from the property-name assertion below - it's still the DiscoveryInstanceDto the
-            // AppCatalog match (pid) and secret-value assertions (token/pipe name) care about.
-            await using var agent = new FakeAgent(SampleCapabilities());
-            WriteDiscoveryFile(directory, agent.Instance with { MainWindowTitle = "Test App" });
+        using var temp = new TempDiscoveryDirectory();
 
-            await using var session = new AgentSession(directory);
-            var tools = new AppTools(session);
+        // Not Start()'d - list-apps only reads the discovery file and checks pid liveness
+        // (this test process's own pid), it never dials the pipe. MainWindowTitle is
+        // overridden to non-null so InspectorJson's WhenWritingNull policy does not hide it
+        // from the property-name assertion below - it's still the DiscoveryInstanceDto the
+        // AppCatalog match (pid) and secret-value assertions (token/pipe name) care about.
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance with { MainWindowTitle = "Test App" });
 
-            var json = tools.ListApps();
+        await using var session = new AgentSession(temp.Path);
+        var tools = new AppTools(session);
 
-            using var document = JsonDocument.Parse(json);
-            var apps = document.RootElement.GetProperty("apps");
-            Assert.Equal(1, apps.GetArrayLength());
+        var json = tools.ListApps();
 
-            var app = apps[0];
-            var propertyNames = app.EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray();
-            var expected = new[] { "frameworkId", "frameworkVersion", "mainWindowTitle", "pid", "processName", "startedUtc" }
-                .OrderBy(n => n, StringComparer.Ordinal).ToArray();
-            Assert.Equal(expected, propertyNames);
+        using var document = JsonDocument.Parse(json);
+        var apps = document.RootElement.GetProperty("apps");
+        Assert.Equal(1, apps.GetArrayLength());
 
-            // Substring checks on key names alone prove nothing - assert the actual secret
-            // VALUES from the discovery file appear nowhere in the serialized output.
-            Assert.DoesNotContain(agent.Instance.Token, json);
-            Assert.DoesNotContain(agent.Instance.PipeName, json);
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        var app = apps[0];
+        var propertyNames = app.EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        var expected = new[] { "frameworkId", "frameworkVersion", "mainWindowTitle", "pid", "processName", "startedUtc" }
+            .OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        Assert.Equal(expected, propertyNames);
+
+        // Substring checks on key names alone prove nothing - assert the actual secret
+        // VALUES from the discovery file appear nowhere in the serialized output.
+        Assert.DoesNotContain(agent.Instance.Token, json);
+        Assert.DoesNotContain(agent.Instance.PipeName, json);
     }
 
     [Fact]
     public async Task Attach_Should_Return_The_Capability_Flags()
     {
-        var directory = CreateTempDirectory();
-        try
-        {
-            await using var agent = new FakeAgent(SampleCapabilities());
-            agent.Start();
-            WriteDiscoveryFile(directory, agent.Instance);
+        using var temp = new TempDiscoveryDirectory();
 
-            await using var session = new AgentSession(directory);
-            var tools = new AppTools(session);
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
 
-            var json = await tools.Attach(agent.Instance.Pid, CancellationToken.None);
+        await using var session = new AgentSession(temp.Path);
+        var tools = new AppTools(session);
 
-            using var document = JsonDocument.Parse(json);
-            var root = document.RootElement;
-            Assert.Equal("XamlMcp.Avalonia", root.GetProperty("product").GetString());
-            var tools_ = root.GetProperty("tools");
-            Assert.True(tools_.GetProperty("tree").GetBoolean());
-            Assert.False(tools_.GetProperty("styles").GetBoolean());
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        var json = await tools.Attach(agent.Instance.Pid, CancellationToken.None);
+
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        Assert.Equal("XamlMcp.Avalonia", root.GetProperty("product").GetString());
+        var tools_ = root.GetProperty("tools");
+        Assert.True(tools_.GetProperty("tree").GetBoolean());
+        Assert.False(tools_.GetProperty("styles").GetBoolean());
     }
 
     [Fact]
     public async Task Tree_Should_Send_The_Wire_Request_And_Return_The_Result_Verbatim()
     {
-        var directory = CreateTempDirectory();
-        try
-        {
-            await using var agent = new FakeAgent(SampleCapabilities());
-            var scripted = new { SnapshotId = 7L, Roots = Array.Empty<object>(), Truncated = false, TotalNodes = 0 };
-            agent.Handle("getTree", _ => scripted);
-            agent.Start();
-            WriteDiscoveryFile(directory, agent.Instance);
+        using var temp = new TempDiscoveryDirectory();
 
-            await using var session = new AgentSession(directory);
-            await session.AttachAsync(agent.Instance.Pid);
-            var tools = new InspectionTools(session);
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        var scripted = new { SnapshotId = 7L, Roots = Array.Empty<object>(), Truncated = false, TotalNodes = 0 };
+        agent.Handle("getTree", _ => scripted);
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
 
-            var json = await tools.Tree(scope: "logical", maxNodes: 250);
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InspectionTools(session);
 
-            var lastParams = agent.LastParams("getTree")!.Value;
-            Assert.Equal("logical", lastParams.GetProperty("scope").GetString());
-            Assert.Equal(250, lastParams.GetProperty("maxNodes").GetInt32());
-            Assert.False(lastParams.TryGetProperty("root", out _));
+        var json = await tools.Tree(scope: "logical", maxNodes: 250);
 
-            Assert.Equal(
-                JsonSerializer.Serialize(scripted, InspectorJson.Options),
-                json);
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        var lastParams = agent.LastParams("getTree")!.Value;
+        Assert.Equal("logical", lastParams.GetProperty("scope").GetString());
+        Assert.Equal(250, lastParams.GetProperty("maxNodes").GetInt32());
+        Assert.False(lastParams.TryGetProperty("root", out _));
+
+        Assert.Equal(
+            JsonSerializer.Serialize(scripted, InspectorJson.Options),
+            json);
     }
 
     [Fact]
     public async Task A_Node_Scoped_Tool_Should_Build_The_Ref_From_SnapshotId_And_NodeId()
     {
-        var directory = CreateTempDirectory();
-        try
-        {
-            await using var agent = new FakeAgent(SampleCapabilities());
-            agent.Handle("getProps", _ => new { Properties = Array.Empty<object>(), Patterns = Array.Empty<object>(), CommandSlots = Array.Empty<object>() });
-            agent.Start();
-            WriteDiscoveryFile(directory, agent.Instance);
+        using var temp = new TempDiscoveryDirectory();
 
-            await using var session = new AgentSession(directory);
-            await session.AttachAsync(agent.Instance.Pid);
-            var tools = new InspectionTools(session);
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Handle("getProps", _ => new { Properties = Array.Empty<object>(), Patterns = Array.Empty<object>(), CommandSlots = Array.Empty<object>() });
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
 
-            await tools.Props(snapshotId: 42, nodeId: 9);
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InspectionTools(session);
 
-            var lastParams = agent.LastParams("getProps")!.Value;
-            var reference = lastParams.GetProperty("ref");
-            Assert.Equal(42, reference.GetProperty("snapshotId").GetInt64());
-            Assert.Equal(9, reference.GetProperty("nodeId").GetInt32());
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        await tools.Props(snapshotId: 42, nodeId: 9);
+
+        var lastParams = agent.LastParams("getProps")!.Value;
+        var reference = lastParams.GetProperty("ref");
+        Assert.Equal(42, reference.GetProperty("snapshotId").GetInt64());
+        Assert.Equal(9, reference.GetProperty("nodeId").GetInt32());
     }
 
     [Fact]
     public async Task A_Typed_Agent_Error_Should_Surface_As_McpException_With_The_Code_Name()
     {
-        var directory = CreateTempDirectory();
-        try
-        {
-            await using var agent = new FakeAgent(SampleCapabilities());
-            agent.Handle("getProps", _ =>
-                throw new InspectorRpcException(InspectorErrorCode.StaleSnapshot, "Snapshot is stale; re-query."));
-            agent.Start();
-            WriteDiscoveryFile(directory, agent.Instance);
+        using var temp = new TempDiscoveryDirectory();
 
-            await using var session = new AgentSession(directory);
-            await session.AttachAsync(agent.Instance.Pid);
-            var tools = new InspectionTools(session);
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Handle("getProps", _ =>
+            throw new InspectorRpcException(InspectorErrorCode.StaleSnapshot, "Snapshot is stale; re-query."));
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
 
-            var exception = await Assert.ThrowsAsync<McpException>(() => tools.Props(1, 1));
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InspectionTools(session);
 
-            Assert.StartsWith("stale-snapshot:", exception.Message);
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        var exception = await Assert.ThrowsAsync<McpException>(() => tools.Props(1, 1));
+
+        Assert.StartsWith("stale-snapshot:", exception.Message);
     }
 
     [Fact]
     public async Task A_Dead_Agent_Should_Detach_And_Report_Agent_Disconnected()
     {
-        var directory = CreateTempDirectory();
-        try
-        {
-            var agent = new FakeAgent(SampleCapabilities());
-            agent.Handle("getAssets", _ => new { Assets = Array.Empty<object>() });
-            agent.Start();
-            WriteDiscoveryFile(directory, agent.Instance);
+        using var temp = new TempDiscoveryDirectory();
 
-            await using var session = new AgentSession(directory);
-            await session.AttachAsync(agent.Instance.Pid);
-            var tools = new InspectionTools(session);
+        var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Handle("getAssets", _ => new { Assets = Array.Empty<object>() });
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
 
-            await agent.DisposeAsync();
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InspectionTools(session);
 
-            var exception = await Assert.ThrowsAsync<McpException>(() => tools.Assets());
+        await agent.DisposeAsync();
 
-            Assert.StartsWith("agent-disconnected:", exception.Message);
-            Assert.Null(session.Current);
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        var exception = await Assert.ThrowsAsync<McpException>(() => tools.Assets());
+
+        Assert.StartsWith("agent-disconnected:", exception.Message);
+        Assert.Null(session.Current);
     }
 
     [Fact]
     public async Task Calling_Before_Attach_Should_Report_Not_Attached()
     {
-        var directory = CreateTempDirectory();
-        try
-        {
-            await using var session = new AgentSession(directory);
-            var tools = new InspectionTools(session);
+        using var temp = new TempDiscoveryDirectory();
 
-            var exception = await Assert.ThrowsAsync<McpException>(() => tools.Assets());
+        await using var session = new AgentSession(temp.Path);
+        var tools = new InspectionTools(session);
 
-            Assert.Contains("not-attached", exception.Message);
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        var exception = await Assert.ThrowsAsync<McpException>(() => tools.Assets());
+
+        Assert.Contains("not-attached", exception.Message);
     }
 
     [Fact]
     public async Task Ancestors_Should_Send_The_Bare_NodeRef_Not_Wrapped()
     {
-        var directory = CreateTempDirectory();
-        try
-        {
-            await using var agent = new FakeAgent(SampleCapabilities());
-            agent.Handle("getAncestors", _ => new AncestorsResult(5, Array.Empty<TreeNodeDto>()));
-            agent.Start();
-            WriteDiscoveryFile(directory, agent.Instance);
+        using var temp = new TempDiscoveryDirectory();
 
-            await using var session = new AgentSession(directory);
-            await session.AttachAsync(agent.Instance.Pid);
-            var tools = new InspectionTools(session);
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Handle("getAncestors", _ => new AncestorsResult(5, Array.Empty<TreeNodeDto>()));
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
 
-            await tools.Ancestors(snapshotId: 5, nodeId: 9);
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InspectionTools(session);
 
-            var lastParams = agent.LastParams("getAncestors")!.Value;
-            Assert.Equal(5, lastParams.GetProperty("snapshotId").GetInt64());
-            Assert.Equal(9, lastParams.GetProperty("nodeId").GetInt32());
-            Assert.False(lastParams.TryGetProperty("ref", out _));
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        await tools.Ancestors(snapshotId: 5, nodeId: 9);
+
+        var lastParams = agent.LastParams("getAncestors")!.Value;
+        Assert.Equal(5, lastParams.GetProperty("snapshotId").GetInt64());
+        Assert.Equal(9, lastParams.GetProperty("nodeId").GetInt32());
+        Assert.False(lastParams.TryGetProperty("ref", out _));
     }
 
     [Fact]
     public async Task Screenshot_Should_Return_An_Image_Content_Block_Not_Text()
     {
-        var directory = CreateTempDirectory();
-        try
-        {
-            await using var agent = new FakeAgent(SampleCapabilities());
-            var pngBytes = new byte[] { 1, 2, 3, 4, 5 };
-            agent.Handle("screenshot", _ => new ScreenshotResult("png", 10, 20, 1.5, pngBytes));
-            agent.Start();
-            WriteDiscoveryFile(directory, agent.Instance);
+        using var temp = new TempDiscoveryDirectory();
 
-            await using var session = new AgentSession(directory);
-            await session.AttachAsync(agent.Instance.Pid);
-            var tools = new InspectionTools(session);
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        var pngBytes = new byte[] { 1, 2, 3, 4, 5 };
+        agent.Handle("screenshot", _ => new ScreenshotResult("png", 10, 20, 1.5, pngBytes));
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
 
-            var blocks = (await tools.Screenshot()).ToArray();
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InspectionTools(session);
 
-            var image = Assert.IsType<ImageContentBlock>(blocks[0]);
-            Assert.Equal("image/png", image.MimeType);
-            Assert.Equal(pngBytes, image.DecodedData.ToArray());
+        var blocks = (await tools.Screenshot()).ToArray();
 
-            var metadata = Assert.IsType<TextContentBlock>(blocks[1]);
-            using var metadataJson = JsonDocument.Parse(metadata.Text);
-            Assert.Equal("png", metadataJson.RootElement.GetProperty("format").GetString());
-            Assert.Equal(10, metadataJson.RootElement.GetProperty("pixelWidth").GetInt32());
-            Assert.Equal(20, metadataJson.RootElement.GetProperty("pixelHeight").GetInt32());
-            Assert.Equal(1.5, metadataJson.RootElement.GetProperty("scaling").GetDouble());
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        var image = Assert.IsType<ImageContentBlock>(blocks[0]);
+        Assert.Equal("image/png", image.MimeType);
+        Assert.Equal(pngBytes, image.DecodedData.ToArray());
+
+        var metadata = Assert.IsType<TextContentBlock>(blocks[1]);
+        using var metadataJson = JsonDocument.Parse(metadata.Text);
+        Assert.Equal("png", metadataJson.RootElement.GetProperty("format").GetString());
+        Assert.Equal(10, metadataJson.RootElement.GetProperty("pixelWidth").GetInt32());
+        Assert.Equal(20, metadataJson.RootElement.GetProperty("pixelHeight").GetInt32());
+        Assert.Equal(1.5, metadataJson.RootElement.GetProperty("scaling").GetDouble());
     }
 
     [Fact]
     public async Task OpenAsset_Should_Return_Image_Text_Or_Base64_By_Content_Type()
     {
-        var directory = CreateTempDirectory();
-        try
-        {
-            await using var agent = new FakeAgent(SampleCapabilities());
-            agent.Start();
-            WriteDiscoveryFile(directory, agent.Instance);
+        using var temp = new TempDiscoveryDirectory();
 
-            await using var session = new AgentSession(directory);
-            await session.AttachAsync(agent.Instance.Pid);
-            var tools = new InspectionTools(session);
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
 
-            var pngBytes = new byte[] { 9, 9, 9 };
-            agent.Handle("openAsset", _ => new OpenAssetResult("avares://x/icon.png", "image/png", pngBytes.Length, pngBytes));
-            var imageBlocks = (await tools.OpenAsset("avares://x/icon.png")).ToArray();
-            var image = Assert.IsType<ImageContentBlock>(imageBlocks[0]);
-            Assert.Equal("image/png", image.MimeType);
-            Assert.Equal(pngBytes, image.DecodedData.ToArray());
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InspectionTools(session);
 
-            var textBytes = Encoding.UTF8.GetBytes("hello world");
-            agent.Handle("openAsset", _ => new OpenAssetResult("avares://x/readme.txt", "text/plain; charset=utf-8", textBytes.Length, textBytes));
-            var textBlocks = (await tools.OpenAsset("avares://x/readme.txt")).ToArray();
-            var text = Assert.IsType<TextContentBlock>(textBlocks[0]);
-            Assert.Equal("hello world", text.Text);
+        var pngBytes = new byte[] { 9, 9, 9 };
+        agent.Handle("openAsset", _ => new OpenAssetResult("avares://x/icon.png", "image/png", pngBytes.Length, pngBytes));
+        var imageBlocks = (await tools.OpenAsset("avares://x/icon.png")).ToArray();
+        var image = Assert.IsType<ImageContentBlock>(imageBlocks[0]);
+        Assert.Equal("image/png", image.MimeType);
+        Assert.Equal(pngBytes, image.DecodedData.ToArray());
 
-            var xamlBytes = Encoding.UTF8.GetBytes("<UserControl/>");
-            agent.Handle("openAsset", _ => new OpenAssetResult("avares://x/App.axaml", "application/xaml+xml", xamlBytes.Length, xamlBytes));
-            var xamlBlocks = (await tools.OpenAsset("avares://x/App.axaml")).ToArray();
-            var xaml = Assert.IsType<TextContentBlock>(xamlBlocks[0]);
-            Assert.Equal("<UserControl/>", xaml.Text);
+        var textBytes = Encoding.UTF8.GetBytes("hello world");
+        agent.Handle("openAsset", _ => new OpenAssetResult("avares://x/readme.txt", "text/plain; charset=utf-8", textBytes.Length, textBytes));
+        var textBlocks = (await tools.OpenAsset("avares://x/readme.txt")).ToArray();
+        var text = Assert.IsType<TextContentBlock>(textBlocks[0]);
+        Assert.Equal("hello world", text.Text);
 
-            var binBytes = new byte[] { 0xDE, 0xAD, 0xBE, 0xEF };
-            agent.Handle("openAsset", _ => new OpenAssetResult("avares://x/blob.bin", "application/octet-stream", binBytes.Length, binBytes));
-            var binBlocks = (await tools.OpenAsset("avares://x/blob.bin")).ToArray();
-            var fallback = Assert.IsType<TextContentBlock>(binBlocks[0]);
-            using var fallbackJson = JsonDocument.Parse(fallback.Text);
-            Assert.Equal("base64", fallbackJson.RootElement.GetProperty("encoding").GetString());
-            Assert.Equal(Convert.ToBase64String(binBytes), fallbackJson.RootElement.GetProperty("data").GetString());
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        var xamlBytes = Encoding.UTF8.GetBytes("<UserControl/>");
+        agent.Handle("openAsset", _ => new OpenAssetResult("avares://x/App.axaml", "application/xaml+xml", xamlBytes.Length, xamlBytes));
+        var xamlBlocks = (await tools.OpenAsset("avares://x/App.axaml")).ToArray();
+        var xaml = Assert.IsType<TextContentBlock>(xamlBlocks[0]);
+        Assert.Equal("<UserControl/>", xaml.Text);
+
+        var binBytes = new byte[] { 0xDE, 0xAD, 0xBE, 0xEF };
+        agent.Handle("openAsset", _ => new OpenAssetResult("avares://x/blob.bin", "application/octet-stream", binBytes.Length, binBytes));
+        var binBlocks = (await tools.OpenAsset("avares://x/blob.bin")).ToArray();
+        var fallback = Assert.IsType<TextContentBlock>(binBlocks[0]);
+        using var fallbackJson = JsonDocument.Parse(fallback.Text);
+        Assert.Equal("base64", fallbackJson.RootElement.GetProperty("encoding").GetString());
+        Assert.Equal(Convert.ToBase64String(binBytes), fallbackJson.RootElement.GetProperty("data").GetString());
     }
 
     [Fact]
     public async Task SetProp_Should_Build_The_ValueDto_Wire_Shape()
     {
-        var directory = CreateTempDirectory();
-        try
-        {
-            await using var agent = new FakeAgent(SampleCapabilities());
-            agent.Handle("setProp", _ => new SetPropResult(new ValueDto(ValueKind.String, "hello", null, null, false), "LocalValue"));
-            agent.Start();
-            WriteDiscoveryFile(directory, agent.Instance);
+        using var temp = new TempDiscoveryDirectory();
 
-            await using var session = new AgentSession(directory);
-            await session.AttachAsync(agent.Instance.Pid);
-            var tools = new InteractionTools(session);
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Handle("setProp", _ => new SetPropResult(new ValueDto(ValueKind.String, "hello", null, null, false), "LocalValue"));
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
 
-            await tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "hello");
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InteractionTools(session);
 
-            var lastParams = agent.LastParams("setProp")!.Value;
-            var value = lastParams.GetProperty("value");
-            Assert.Equal("string", value.GetProperty("kind").GetString());
-            Assert.Equal("hello", value.GetProperty("text").GetString());
+        await tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "hello");
 
-            await tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "irrelevant", unset: true);
-            var unsetParams = agent.LastParams("setProp")!.Value;
-            Assert.Equal("unset", unsetParams.GetProperty("value").GetProperty("kind").GetString());
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        var lastParams = agent.LastParams("setProp")!.Value;
+        var value = lastParams.GetProperty("value");
+        Assert.Equal("string", value.GetProperty("kind").GetString());
+        Assert.Equal("hello", value.GetProperty("text").GetString());
+
+        await tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "irrelevant", unset: true);
+        var unsetParams = agent.LastParams("setProp")!.Value;
+        Assert.Equal("unset", unsetParams.GetProperty("value").GetProperty("kind").GetString());
     }
 
     [Fact]
     public async Task SetProp_With_A_Numeric_ValueKind_Should_Report_Invalid_Query()
     {
-        var directory = CreateTempDirectory();
-        try
-        {
-            await using var agent = new FakeAgent(SampleCapabilities());
-            agent.Handle("setProp", _ => new SetPropResult(new ValueDto(ValueKind.String, "hello", null, null, false), "LocalValue"));
-            agent.Start();
-            WriteDiscoveryFile(directory, agent.Instance);
+        using var temp = new TempDiscoveryDirectory();
 
-            await using var session = new AgentSession(directory);
-            await session.AttachAsync(agent.Instance.Pid);
-            var tools = new InteractionTools(session);
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Handle("setProp", _ => new SetPropResult(new ValueDto(ValueKind.String, "hello", null, null, false), "LocalValue"));
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
 
-            // "20" parses cleanly via Enum.TryParse (there is no 20th member, but the numeric
-            // overload never checks that) into an undefined ValueKind - a caller typo must not
-            // silently become an arbitrary undefined member on the wire.
-            var exception = await Assert.ThrowsAsync<McpException>(
-                () => tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "x", valueKind: "20"));
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InteractionTools(session);
 
-            Assert.StartsWith("invalid-query: unknown valueKind", exception.Message);
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        // "20" parses cleanly via Enum.TryParse (there is no 20th member, but the numeric
+        // overload never checks that) into an undefined ValueKind - a caller typo must not
+        // silently become an arbitrary undefined member on the wire.
+        var exception = await Assert.ThrowsAsync<McpException>(
+            () => tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "x", valueKind: "20"));
+
+        Assert.StartsWith("invalid-query: unknown valueKind", exception.Message);
     }
 
     [Fact]
     public async Task SetProp_With_A_Composite_ValueKind_Should_Report_Invalid_Query()
     {
-        var directory = CreateTempDirectory();
-        try
-        {
-            await using var agent = new FakeAgent(SampleCapabilities());
-            agent.Handle("setProp", _ => new SetPropResult(new ValueDto(ValueKind.String, "hello", null, null, false), "LocalValue"));
-            agent.Start();
-            WriteDiscoveryFile(directory, agent.Instance);
+        using var temp = new TempDiscoveryDirectory();
 
-            await using var session = new AgentSession(directory);
-            await session.AttachAsync(agent.Instance.Pid);
-            var tools = new InteractionTools(session);
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Handle("setProp", _ => new SetPropResult(new ValueDto(ValueKind.String, "hello", null, null, false), "LocalValue"));
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
 
-            // Enum.TryParse accepts comma-separated member lists even for non-[Flags] enums,
-            // summing the values - "Boolean, Number" combines to a DEFINED member, so the
-            // IsDefined guard alone waves it through. A composite kind is never a valid input.
-            var exception = await Assert.ThrowsAsync<McpException>(
-                () => tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "x", valueKind: "Boolean, Number"));
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InteractionTools(session);
 
-            Assert.StartsWith("invalid-query: unknown valueKind", exception.Message);
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        // Enum.TryParse accepts comma-separated member lists even for non-[Flags] enums,
+        // summing the values - "Boolean, Number" combines to a DEFINED member, so the
+        // IsDefined guard alone waves it through. A composite kind is never a valid input.
+        var exception = await Assert.ThrowsAsync<McpException>(
+            () => tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "x", valueKind: "Boolean, Number"));
+
+        Assert.StartsWith("invalid-query: unknown valueKind", exception.Message);
     }
 
     [Fact]
     public async Task SetProp_With_ValueKind_Unset_Should_Report_Invalid_Query_Pointing_To_The_Unset_Parameter()
     {
-        var directory = CreateTempDirectory();
-        try
-        {
-            await using var agent = new FakeAgent(SampleCapabilities());
-            agent.Handle("setProp", _ => new SetPropResult(new ValueDto(ValueKind.String, "hello", null, null, false), "LocalValue"));
-            agent.Start();
-            WriteDiscoveryFile(directory, agent.Instance);
+        using var temp = new TempDiscoveryDirectory();
 
-            await using var session = new AgentSession(directory);
-            await session.AttachAsync(agent.Instance.Pid);
-            var tools = new InteractionTools(session);
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Handle("setProp", _ => new SetPropResult(new ValueDto(ValueKind.String, "hello", null, null, false), "LocalValue"));
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
 
-            // valueKind: "unset" is a defined ValueKind member (the wire marker ClearValue
-            // writes), so Enum.TryParse/IsDefined alone would wave it through - the caller meant
-            // the unset parameter, not this kind, and must be told so explicitly.
-            var exception = await Assert.ThrowsAsync<McpException>(
-                () => tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "x", valueKind: "unset"));
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InteractionTools(session);
 
-            Assert.StartsWith("invalid-query:", exception.Message);
-            Assert.Contains("unset", exception.Message, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("unset: true", exception.Message, StringComparison.OrdinalIgnoreCase);
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        // valueKind: "unset" is a defined ValueKind member (the wire marker ClearValue
+        // writes), so Enum.TryParse/IsDefined alone would wave it through - the caller meant
+        // the unset parameter, not this kind, and must be told so explicitly.
+        var exception = await Assert.ThrowsAsync<McpException>(
+            () => tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "x", valueKind: "unset"));
+
+        Assert.StartsWith("invalid-query:", exception.Message);
+        Assert.Contains("unset", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("unset: true", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
     public async Task SetProp_With_A_Differently_Cased_ValueKind_Should_Still_Be_Accepted()
     {
-        var directory = CreateTempDirectory();
-        try
-        {
-            await using var agent = new FakeAgent(SampleCapabilities());
-            agent.Handle("setProp", _ => new SetPropResult(new ValueDto(ValueKind.String, "hello", null, null, false), "LocalValue"));
-            agent.Start();
-            WriteDiscoveryFile(directory, agent.Instance);
+        using var temp = new TempDiscoveryDirectory();
 
-            await using var session = new AgentSession(directory);
-            await session.AttachAsync(agent.Instance.Pid);
-            var tools = new InteractionTools(session);
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Handle("setProp", _ => new SetPropResult(new ValueDto(ValueKind.String, "hello", null, null, false), "LocalValue"));
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
 
-            await tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "hello", valueKind: "String");
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InteractionTools(session);
 
-            var lastParams = agent.LastParams("setProp")!.Value;
-            Assert.Equal("string", lastParams.GetProperty("value").GetProperty("kind").GetString());
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        await tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "hello", valueKind: "String");
+
+        var lastParams = agent.LastParams("setProp")!.Value;
+        Assert.Equal("string", lastParams.GetProperty("value").GetProperty("kind").GetString());
     }
 
     [Fact]
     public async Task OpenAsset_With_A_Null_ContentType_Should_Fall_Back_To_Base64()
     {
-        var directory = CreateTempDirectory();
-        try
+        using var temp = new TempDiscoveryDirectory();
+
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
+
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InspectionTools(session);
+
+        var bytes = new byte[] { 1, 2, 3 };
+        // InspectorJson.Options ignores null when writing (WhenWritingNull), so an explicit
+        // null and an omitted contentType property both put nothing on the wire - either way
+        // OpenAssetResult.ContentType deserializes to null here.
+        agent.Handle("openAsset", _ => new
         {
-            await using var agent = new FakeAgent(SampleCapabilities());
-            agent.Start();
-            WriteDiscoveryFile(directory, agent.Instance);
+            Uri = "avares://x/blob",
+            ContentType = (string?)null,
+            Length = bytes.Length,
+            Data = bytes,
+        });
 
-            await using var session = new AgentSession(directory);
-            await session.AttachAsync(agent.Instance.Pid);
-            var tools = new InspectionTools(session);
+        var blocks = (await tools.OpenAsset("avares://x/blob")).ToArray();
 
-            var bytes = new byte[] { 1, 2, 3 };
-            // InspectorJson.Options ignores null when writing (WhenWritingNull), so an explicit
-            // null and an omitted contentType property both put nothing on the wire - either way
-            // OpenAssetResult.ContentType deserializes to null here.
-            agent.Handle("openAsset", _ => new
-            {
-                Uri = "avares://x/blob",
-                ContentType = (string?)null,
-                Length = bytes.Length,
-                Data = bytes,
-            });
-
-            var blocks = (await tools.OpenAsset("avares://x/blob")).ToArray();
-
-            var fallback = Assert.IsType<TextContentBlock>(blocks[0]);
-            using var fallbackJson = JsonDocument.Parse(fallback.Text);
-            Assert.Equal("base64", fallbackJson.RootElement.GetProperty("encoding").GetString());
-            Assert.Equal(Convert.ToBase64String(bytes), fallbackJson.RootElement.GetProperty("data").GetString());
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        var fallback = Assert.IsType<TextContentBlock>(blocks[0]);
+        using var fallbackJson = JsonDocument.Parse(fallback.Text);
+        Assert.Equal("base64", fallbackJson.RootElement.GetProperty("encoding").GetString());
+        Assert.Equal(Convert.ToBase64String(bytes), fallbackJson.RootElement.GetProperty("data").GetString());
     }
 
     [Fact]
     public async Task Input_Should_Forward_Observe_Options()
     {
-        var directory = CreateTempDirectory();
-        try
-        {
-            await using var agent = new FakeAgent(SampleCapabilities());
-            agent.Handle("input", _ => new InputResult("routed", "click", "Button", "Ok"));
-            agent.Start();
-            WriteDiscoveryFile(directory, agent.Instance);
+        using var temp = new TempDiscoveryDirectory();
 
-            await using var session = new AgentSession(directory);
-            await session.AttachAsync(agent.Instance.Pid);
-            var tools = new InteractionTools(session);
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Handle("input", _ => new InputResult("routed", "click", "Button", "Ok"));
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
 
-            await tools.Input(
-                kind: "click", snapshotId: 1, nodeId: 2,
-                observe: false, settleMs: 0, snapshot: "window", pixelHash: true);
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InteractionTools(session);
 
-            var lastParams = agent.LastParams("input")!.Value;
-            var observe = lastParams.GetProperty("observe");
-            Assert.False(observe.GetProperty("enabled").GetBoolean());
-            Assert.Equal(0, observe.GetProperty("settleMs").GetInt32());
-            Assert.Equal("window", observe.GetProperty("snapshot").GetString());
-            Assert.True(observe.GetProperty("pixelHash").GetBoolean());
+        await tools.Input(
+            kind: "click", snapshotId: 1, nodeId: 2,
+            observe: false, settleMs: 0, snapshot: "window", pixelHash: true);
 
-            await tools.Input(kind: "click", snapshotId: 1, nodeId: 2);
-            var defaultParams = agent.LastParams("input")!.Value;
-            Assert.False(defaultParams.TryGetProperty("observe", out _));
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        var lastParams = agent.LastParams("input")!.Value;
+        var observe = lastParams.GetProperty("observe");
+        Assert.False(observe.GetProperty("enabled").GetBoolean());
+        Assert.Equal(0, observe.GetProperty("settleMs").GetInt32());
+        Assert.Equal("window", observe.GetProperty("snapshot").GetString());
+        Assert.True(observe.GetProperty("pixelHash").GetBoolean());
+
+        await tools.Input(kind: "click", snapshotId: 1, nodeId: 2);
+        var defaultParams = agent.LastParams("input")!.Value;
+        Assert.False(defaultParams.TryGetProperty("observe", out _));
     }
 
     [Fact]
@@ -613,114 +491,90 @@ public class ToolContractTests
     [Fact]
     public async Task Screenshot_With_A_Partial_Ref_Should_Report_Invalid_Query()
     {
-        var directory = CreateTempDirectory();
-        try
-        {
-            await using var agent = new FakeAgent(SampleCapabilities());
-            agent.Start();
-            WriteDiscoveryFile(directory, agent.Instance);
+        using var temp = new TempDiscoveryDirectory();
 
-            await using var session = new AgentSession(directory);
-            await session.AttachAsync(agent.Instance.Pid);
-            var tools = new InspectionTools(session);
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
 
-            var exception = await Assert.ThrowsAsync<McpException>(() => tools.Screenshot(snapshotId: 5));
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InspectionTools(session);
 
-            Assert.StartsWith("invalid-query:", exception.Message);
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        var exception = await Assert.ThrowsAsync<McpException>(() => tools.Screenshot(snapshotId: 5));
+
+        Assert.StartsWith("invalid-query:", exception.Message);
     }
 
     [Fact]
     public async Task A_Typed_Agent_Error_On_A_Binary_Tool_Should_Surface_As_McpException()
     {
-        var directory = CreateTempDirectory();
-        try
-        {
-            await using var agent = new FakeAgent(SampleCapabilities());
-            agent.Handle("screenshot", _ =>
-                throw new InspectorRpcException(InspectorErrorCode.TooLarge, "Encoded PNG exceeds maxBytes."));
-            agent.Start();
-            WriteDiscoveryFile(directory, agent.Instance);
+        using var temp = new TempDiscoveryDirectory();
 
-            await using var session = new AgentSession(directory);
-            await session.AttachAsync(agent.Instance.Pid);
-            var tools = new InspectionTools(session);
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Handle("screenshot", _ =>
+            throw new InspectorRpcException(InspectorErrorCode.TooLarge, "Encoded PNG exceeds maxBytes."));
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
 
-            var typedError = await Assert.ThrowsAsync<McpException>(() => tools.Screenshot());
-            Assert.StartsWith("too-large:", typedError.Message);
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InspectionTools(session);
 
-            agent.Handle("screenshot", _ => new { Format = "png", PixelWidth = 1, PixelHeight = 1, Scaling = 1.0, Data = 123 });
-            var malformed = await Assert.ThrowsAsync<McpException>(() => tools.Screenshot());
-            Assert.Contains("malformed agent result", malformed.Message);
-            Assert.Contains("ScreenshotResult", malformed.Message);
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        var typedError = await Assert.ThrowsAsync<McpException>(() => tools.Screenshot());
+        Assert.StartsWith("too-large:", typedError.Message);
+
+        agent.Handle("screenshot", _ => new { Format = "png", PixelWidth = 1, PixelHeight = 1, Scaling = 1.0, Data = 123 });
+        var malformed = await Assert.ThrowsAsync<McpException>(() => tools.Screenshot());
+        Assert.Contains("malformed agent result", malformed.Message);
+        Assert.Contains("ScreenshotResult", malformed.Message);
     }
 
     [Fact]
     public async Task A_Screenshot_Result_Missing_Data_Should_Report_Malformed_Result()
     {
-        var directory = CreateTempDirectory();
-        try
-        {
-            await using var agent = new FakeAgent(SampleCapabilities());
-            // No "data" property at all - InspectorJson's options let the positional record
-            // constructor silently bind ScreenshotResult.Data to null instead of throwing, so
-            // the malformed-shape guard must be an explicit non-null check, not just a
-            // catch(JsonException).
-            agent.Handle("screenshot", _ => new { Format = "png", PixelWidth = 1, PixelHeight = 1, Scaling = 1.0 });
-            agent.Start();
-            WriteDiscoveryFile(directory, agent.Instance);
+        using var temp = new TempDiscoveryDirectory();
 
-            await using var session = new AgentSession(directory);
-            await session.AttachAsync(agent.Instance.Pid);
-            var tools = new InspectionTools(session);
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        // No "data" property at all - InspectorJson's options let the positional record
+        // constructor silently bind ScreenshotResult.Data to null instead of throwing, so
+        // the malformed-shape guard must be an explicit non-null check, not just a
+        // catch(JsonException).
+        agent.Handle("screenshot", _ => new { Format = "png", PixelWidth = 1, PixelHeight = 1, Scaling = 1.0 });
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
 
-            var exception = await Assert.ThrowsAsync<McpException>(() => tools.Screenshot());
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InspectionTools(session);
 
-            Assert.Equal("internal error: malformed agent result (ScreenshotResult)", exception.Message);
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        var exception = await Assert.ThrowsAsync<McpException>(() => tools.Screenshot());
+
+        Assert.Equal("internal error: malformed agent result (ScreenshotResult)", exception.Message);
     }
 
     [Fact]
     public async Task An_OpenAsset_Result_Missing_Data_Should_Report_Malformed_Result()
     {
-        var directory = CreateTempDirectory();
-        try
-        {
-            await using var agent = new FakeAgent(SampleCapabilities());
-            // No "data" property - same silent-null shape as the screenshot case above, this
-            // time on OpenAssetResult. The malformed guard is Data-only now: a missing/null
-            // "contentType" alone is NOT malformed - it takes the base64-fallback path covered by
-            // OpenAsset_With_A_Null_ContentType_Should_Fall_Back_To_Base64.
-            agent.Handle("openAsset", _ => new { Uri = "avares://x/icon.png", Length = 0 });
-            agent.Start();
-            WriteDiscoveryFile(directory, agent.Instance);
+        using var temp = new TempDiscoveryDirectory();
 
-            await using var session = new AgentSession(directory);
-            await session.AttachAsync(agent.Instance.Pid);
-            var tools = new InspectionTools(session);
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        // No "data" property - same silent-null shape as the screenshot case above, this
+        // time on OpenAssetResult. The malformed guard is Data-only now: a missing/null
+        // "contentType" alone is NOT malformed - it takes the base64-fallback path covered by
+        // OpenAsset_With_A_Null_ContentType_Should_Fall_Back_To_Base64.
+        agent.Handle("openAsset", _ => new { Uri = "avares://x/icon.png", Length = 0 });
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
 
-            var exception = await Assert.ThrowsAsync<McpException>(
-                () => tools.OpenAsset("avares://x/icon.png"));
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InspectionTools(session);
 
-            Assert.Equal("internal error: malformed agent result (OpenAssetResult)", exception.Message);
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        var exception = await Assert.ThrowsAsync<McpException>(
+            () => tools.OpenAsset("avares://x/icon.png"));
+
+        Assert.Equal("internal error: malformed agent result (OpenAssetResult)", exception.Message);
     }
 
     private static IEnumerable<string> ToolNames()
