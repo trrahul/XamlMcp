@@ -36,7 +36,19 @@ public sealed class AppTools
         "Lists running apps with an attached XamlMcp agent. Run this first; attach requires a " +
         "pid from here.")]
     public string ListApps()
-        => throw new NotImplementedException(); // M8 Task 3 commit B implements this.
+    {
+        var apps = AppCatalog.ListLive(_session.DirectoryOverride)
+            .Select(instance => new SanitizedAppInfo(
+                instance.Pid,
+                instance.ProcessName,
+                instance.MainWindowTitle,
+                instance.FrameworkId,
+                instance.FrameworkVersion,
+                instance.StartedUtc))
+            .ToList();
+
+        return JsonSerializer.Serialize(new AppListResult(apps), InspectorJson.Options);
+    }
 
     /// <summary>
     /// Attaches to the app with <paramref name="pid"/> (from <see cref="ListApps"/>), replacing
@@ -53,8 +65,22 @@ public sealed class AppTools
         "Attaches to the app with the given pid (from list-apps), replacing any previously " +
         "attached app. Returns per-tool capability flags - some tools (e.g. styles) may be " +
         "unavailable depending on the app's framework/version.")]
-    public Task<string> Attach(
+    public async Task<string> Attach(
         [Description("The pid of the app to attach to, as reported by list-apps.")] int pid,
         CancellationToken cancellationToken)
-        => throw new NotImplementedException(); // M8 Task 3 commit B implements this.
+    {
+        var capabilities = await _session.AttachAsync(pid, cancellationToken).ConfigureAwait(false);
+        return JsonSerializer.Serialize(capabilities, InspectorJson.Options);
+    }
+
+    /// <summary>The sanitized fields of a running app - never <c>PipeName</c> or <c>Token</c>.</summary>
+    private sealed record SanitizedAppInfo(
+        int Pid,
+        string ProcessName,
+        string? MainWindowTitle,
+        string FrameworkId,
+        string FrameworkVersion,
+        DateTime StartedUtc);
+
+    private sealed record AppListResult(IReadOnlyList<SanitizedAppInfo> Apps);
 }

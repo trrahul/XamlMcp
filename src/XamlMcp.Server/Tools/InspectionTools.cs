@@ -48,7 +48,16 @@ public sealed class InspectionTools
         [Description("Levels below each root to include; omit for unlimited.")] int? depth = null,
         [Description("Cap on emitted nodes across the whole walk.")] int maxNodes = 500,
         CancellationToken cancellationToken = default)
-        => throw new NotImplementedException(); // M8 Task 3 commit B implements this.
+    {
+        var request = new TreeRequest
+        {
+            Scope = scope,
+            Root = ToolCall.OptionalRef(snapshotId, nodeId),
+            Depth = depth,
+            MaxNodes = maxNodes,
+        };
+        return ToolCall.CallAsync(_session, "getTree", request, cancellationToken);
+    }
 
     /// <summary>Searches the current tree by type/name/class/text, minting a new snapshot.</summary>
     /// <returns><c>InspectorJson</c>-serialized <see cref="SearchResult"/>.</returns>
@@ -70,7 +79,20 @@ public sealed class InspectionTools
         [Description("Cap on returned matches (the page); does not limit the total match count.")] int maxResults = 50,
         [Description("Number of matches to skip before the returned page.")] int offset = 0,
         CancellationToken cancellationToken = default)
-        => throw new NotImplementedException(); // M8 Task 3 commit B implements this.
+    {
+        var request = new SearchRequest
+        {
+            Type = type,
+            TypeMatch = typeMatch,
+            Name = name,
+            StyleClass = styleClass,
+            PseudoClass = pseudoClass,
+            Text = text,
+            MaxResults = maxResults,
+            Offset = offset,
+        };
+        return ToolCall.CallAsync(_session, "search", request, cancellationToken);
+    }
 
     /// <summary>Returns the visual-parent chain of one node, nearest ancestor first.</summary>
     /// <returns><c>InspectorJson</c>-serialized <see cref="AncestorsResult"/>.</returns>
@@ -86,7 +108,7 @@ public sealed class InspectionTools
         [Description("The node's snapshotId, from tree/search.")] long snapshotId,
         [Description("The node's id, from tree/search.")] int nodeId,
         CancellationToken cancellationToken = default)
-        => throw new NotImplementedException(); // M8 Task 3 commit B implements this.
+        => ToolCall.CallAsync(_session, "getAncestors", new NodeRef(snapshotId, nodeId), cancellationToken);
 
     /// <summary>Enumerates a node's properties, automation patterns, and command slots.</summary>
     /// <returns><c>InspectorJson</c>-serialized <see cref="PropsResult"/>.</returns>
@@ -103,7 +125,10 @@ public sealed class InspectionTools
         [Description("The node's id, from tree/search.")] int nodeId,
         [Description("Case-insensitive substring match against each property's name; omit for every property.")] string? filter = null,
         CancellationToken cancellationToken = default)
-        => throw new NotImplementedException(); // M8 Task 3 commit B implements this.
+    {
+        var request = new PropsRequest { Ref = new NodeRef(snapshotId, nodeId), Filter = filter };
+        return ToolCall.CallAsync(_session, "getProps", request, cancellationToken);
+    }
 
     /// <summary>Returns the resolved style frames applied to a node.</summary>
     /// <returns><c>InspectorJson</c>-serialized styles result.</returns>
@@ -121,7 +146,7 @@ public sealed class InspectionTools
         [Description("The node's snapshotId, from tree/search.")] long snapshotId,
         [Description("The node's id, from tree/search.")] int nodeId,
         CancellationToken cancellationToken = default)
-        => throw new NotImplementedException(); // M8 Task 3 commit B implements this.
+        => ToolCall.CallAsync(_session, "getStyles", new NodeRef(snapshotId, nodeId), cancellationToken);
 
     /// <summary>Enumerates resources visible to a node (or the whole app if no node is given).</summary>
     /// <returns><c>InspectorJson</c>-serialized <see cref="ResourcesResult"/>.</returns>
@@ -139,7 +164,14 @@ public sealed class InspectionTools
         [Description("Node id of the node to scope enumeration to; omit with snapshotId to scope to Application.Current only.")] int? nodeId = null,
         [Description("Cap on emitted resource rows.")] int maxResources = 500,
         CancellationToken cancellationToken = default)
-        => throw new NotImplementedException(); // M8 Task 3 commit B implements this.
+    {
+        var request = new ResourcesRequest
+        {
+            Ref = ToolCall.OptionalRef(snapshotId, nodeId),
+            MaxResources = maxResources,
+        };
+        return ToolCall.CallAsync(_session, "getResources", request, cancellationToken);
+    }
 
     /// <summary>Lists the assets discoverable via the app's <c>avares:</c> asset loader.</summary>
     /// <returns><c>InspectorJson</c>-serialized assets result.</returns>
@@ -147,5 +179,5 @@ public sealed class InspectionTools
     [McpServerTool(Name = "assets")]
     [Description("Lists the assets discoverable via the attached app's avares: asset loader.")]
     public Task<string> Assets(CancellationToken cancellationToken = default)
-        => throw new NotImplementedException(); // M8 Task 3 commit B implements this.
+        => ToolCall.CallAsync(_session, "getAssets", null, cancellationToken);
 }
