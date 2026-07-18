@@ -415,6 +415,35 @@ public class ToolContractTests
     }
 
     [Fact]
+    public async Task SetProp_With_A_Composite_ValueKind_Should_Report_Invalid_Query()
+    {
+        var directory = CreateTempDirectory();
+        try
+        {
+            await using var agent = new FakeAgent(SampleCapabilities());
+            agent.Handle("setProp", _ => new SetPropResult(new ValueDto(ValueKind.String, "hello", null, null, false), "LocalValue"));
+            agent.Start();
+            WriteDiscoveryFile(directory, agent.Instance);
+
+            await using var session = new AgentSession(directory);
+            await session.AttachAsync(agent.Instance.Pid);
+            var tools = new InteractionTools(session);
+
+            // Enum.TryParse accepts comma-separated member lists even for non-[Flags] enums,
+            // summing the values - "Boolean, Number" combines to a DEFINED member, so the
+            // IsDefined guard alone waves it through. A composite kind is never a valid input.
+            var exception = await Assert.ThrowsAsync<McpException>(
+                () => tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "x", valueKind: "Boolean, Number"));
+
+            Assert.StartsWith("invalid-query: unknown valueKind", exception.Message);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task SetProp_With_ValueKind_Unset_Should_Report_Invalid_Query_Pointing_To_The_Unset_Parameter()
     {
         var directory = CreateTempDirectory();
