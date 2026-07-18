@@ -55,6 +55,14 @@ public static class DiscoveryCatalog
         return instances;
     }
 
+    /// <summary>
+    /// Same enumeration as <see cref="Read"/>, but pairs each instance with the exact file path
+    /// it was read from (M8): liveness pruning deletes stale entries, and it must delete the
+    /// actual source file it read - never a path reconstructed from the (untrusted) DTO content.
+    /// </summary>
+    public static IReadOnlyList<DiscoveryEntry> ReadEntries(string directory)
+        => throw new NotImplementedException();
+
     private static void TryDelete(string path)
     {
         try
@@ -69,3 +77,6 @@ public static class DiscoveryCatalog
         }
     }
 }
+
+/// <summary>One discovery entry: the parsed DTO paired with the exact file path it was read from.</summary>
+public readonly record struct DiscoveryEntry(string Path, DiscoveryInstanceDto Instance);
