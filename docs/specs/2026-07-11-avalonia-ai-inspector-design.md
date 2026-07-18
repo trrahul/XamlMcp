@@ -499,3 +499,14 @@ WPF mapping: [2026-07-17-wpf-contract-spike.md](2026-07-17-wpf-contract-spike.md
 - §12 scope: Avalonia is the reference implementation; WPF (modern .NET only,
   net8.0-windows+) follows as M10 per the spike doc. WinUI/MAUI are non-goals.
 - `XamlMcp.Server` ships as a .NET global tool, command `xamlmcp` (M8/M9).
+
+## Amendment A2 (2026-07-18): props advertises invokable action verbs
+
+- §8.3 mechanism C: the `props` `patterns` list is defined as **exactly the strings `action`
+  accepts** — discovery must round-trip into dispatch. The UIA family names `expandCollapse`
+  and `selectionItem` (M6 plan) are replaced by their verbs: an `IExpandCollapseProvider` peer
+  advertises `expand` and `collapse`; an `ISelectionItemProvider` peer advertises `select`,
+  `addToSelection`, `removeFromSelection`. All other patterns were already verb-named.
+- The provider→verb mapping is single-sourced in the Agent (`ActionPatterns`), and dispatch
+  uses the same constants. Rationale: the 2026-07-18 principles-scan (F3) found two hand-synced
+  string vocabularies with 2 of 8 families not invokable as advertised.
