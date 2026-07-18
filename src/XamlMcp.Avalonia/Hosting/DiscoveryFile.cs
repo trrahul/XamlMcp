@@ -6,6 +6,12 @@ namespace XamlMcp.Avalonia.Hosting;
 /// <summary>The agent's discovery file, written on attach and deleted on shutdown; the token is the credential.</summary>
 public sealed class DiscoveryFile : IDisposable
 {
+    // Serializes Rewrite against Dispose: the lazy title refresh is posted at Background
+    // priority and can fire after (or race) disposal - a disposed-flag check alone would
+    // still let a rewrite recreate the file between the check and the delete.
+    private readonly object _gate = new();
+    private bool _disposed;
+
     private DiscoveryFile(string path)
     {
         Path = path;
@@ -44,9 +50,19 @@ public sealed class DiscoveryFile : IDisposable
         return new DiscoveryFile(path);
     }
 
-    /// <summary>Rewrites the same discovery file with an updated DTO (e.g. lazy <c>MainWindowTitle</c>).</summary>
+    /// <summary>Rewrites the same discovery file with an updated DTO (e.g. lazy <c>MainWindowTitle</c>); no-op once disposed.</summary>
     public void Rewrite(DiscoveryInstanceDto instance)
-        => WriteInstanceFile(Path, instance);
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            WriteInstanceFile(Path, instance);
+        }
+    }
 
     /// <summary>Writes the instance JSON atomically via a temp file, then moves it into place.</summary>
     private static void WriteInstanceFile(string path, DiscoveryInstanceDto instance)
@@ -78,15 +94,19 @@ public sealed class DiscoveryFile : IDisposable
     /// <summary>Best-effort delete; missing file or IO failure at shutdown is not an error.</summary>
     public void Dispose()
     {
-        try
+        lock (_gate)
         {
-            File.Delete(Path);
-        }
-        catch (IOException)
-        {
-        }
-        catch (UnauthorizedAccessException)
-        {
+            _disposed = true;
+            try
+            {
+                File.Delete(Path);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
         }
     }
 }
