@@ -40,8 +40,8 @@ public sealed class AssetService
             {
                 // Assemblies without embedded Avalonia resources (no generated AvaloniaResources
                 // manifest) throw from GetAssets - skip them, they simply contribute nothing.
-                // Traced so a genuinely corrupt manifest stays diagnosable.
-                Debug.WriteLine($"getAssets: skipping '{name}': {ex.GetType().Name}");
+                // Trace (not Debug - stripped in Release) so a corrupt manifest stays diagnosable.
+                Trace.WriteLine($"getAssets: skipping '{name}': {ex.GetType().Name}");
             }
         }
 

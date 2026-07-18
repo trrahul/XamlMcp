@@ -38,6 +38,8 @@ public class InspectorServiceTests
         // Guards the double-maintained surface (scan F5): the HandleAsync switch and the
         // capability dictionary have no compile-time link. Each routed wire method must be
         // dispatchable (anything but MethodNotFound) and advertised under its capability key.
+        // Known limit: this map is itself hand-maintained - a new method skipped here goes
+        // unchecked; only a production method registry (deferred F5 refactor) closes that.
         var methodCapabilities = new Dictionary<string, string>
         {
             ["getTree"] = "tree",

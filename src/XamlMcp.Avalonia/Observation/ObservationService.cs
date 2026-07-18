@@ -149,8 +149,8 @@ public sealed class ObservationService(
             {
                 // A root that cannot render (zero-size, disposed surface, platform quirk) simply
                 // contributes no hash - observation must never fail the mutation it wraps.
-                // Traced so a genuine render-path bug stays diagnosable.
-                Debug.WriteLine($"pixelHash: skipping {Describe(topLevel)}: {ex.GetType().Name}");
+                // Trace (not Debug - stripped in Release) so a render-path bug stays diagnosable.
+                Trace.WriteLine($"pixelHash: skipping {Describe(topLevel)}: {ex.GetType().Name}");
             }
         }
 

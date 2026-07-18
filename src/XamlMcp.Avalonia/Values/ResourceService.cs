@@ -1,6 +1,5 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.LogicalTree;
 using Avalonia.Styling;
 using XamlMcp.Avalonia.Nodes;
 using XamlMcp.Protocol;

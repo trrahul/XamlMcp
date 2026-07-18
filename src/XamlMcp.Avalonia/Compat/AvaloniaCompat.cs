@@ -27,10 +27,13 @@ public sealed class AvaloniaCompat
             AvaloniaVersion.ToString(),
             RawInput: inputMembers.All(m => m.IsResolved),
             StyleDiagnostics: GetAppliedStyleFrames.IsResolved,
+            // Read-only wrapped: the snapshot is cached for the process lifetime, so a caller
+            // down-casting IReadOnlyList must not be able to corrupt it.
             Failures: allMembers
                 .Where(m => !m.IsResolved)
                 .Select(m => $"{m.Name}: {m.FailureReason}")
-                .ToList());
+                .ToList()
+                .AsReadOnly());
     }
 
     /// <summary>Assembly version of the Avalonia.Base actually loaded in this process.</summary>
