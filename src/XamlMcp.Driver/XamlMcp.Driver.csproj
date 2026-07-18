@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <!-- LibraryImportAttribute-generated marshalling requires unsafe code (SYSLIB1062); the
+         plan's "false" was written before this was verified against the SDK. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="FlaUI.UIA3" Version="5.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\XamlMcp.Driver.Contracts\XamlMcp.Driver.Contracts.csproj" />
+  </ItemGroup>
+</Project>
