@@ -288,4 +288,114 @@ public class ActionServiceTests
         Assert.Contains(result.CommandSlots,
             slot => slot == new CommandSlotDto("Button", "Command", "CommandParameter", true));
     }
+
+    /// <summary>App-defined command whose CanExecute throws - inspection must survive it
+    /// (the M2 SafeValueText principle applied to command slots).</summary>
+    private sealed class ThrowingCommand : ICommand
+    {
+        public event EventHandler? CanExecuteChanged { add { } remove { } }
+        public bool CanExecute(object? parameter) => throw new InvalidOperationException("app bug");
+        public void Execute(object? parameter) => throw new InvalidOperationException("app bug");
+    }
+
+    [Fact]
+    public async Task Calling_RangeValue_On_A_ProgressBar_Should_Report_Cannot_Execute()
+    {
+        // ProgressBarAutomationPeer advertises IRangeValueProvider but IsReadOnly=true and its
+        // SetValue throws InvalidOperationException (verified on both lines) - the typed error
+        // is CannotExecute, never an escaped internal error.
+        var exception = await HeadlessFixture.Dispatch(() =>
+        {
+            var progressBar = new ProgressBar { Minimum = 0, Maximum = 100, Value = 10 };
+            var window = new Window { Content = progressBar };
+            window.Show();
+
+            var (service, registry) = CreateService();
+            var thrown = Record.Exception(() => service.InvokeAction(new ActionRequest
+            {
+                Ref = Snapshot(registry, progressBar),
+                Pattern = "rangeValue",
+                Args = new ValueDto(ValueKind.Number, "50", null, null, false),
+            }));
+
+            window.Close();
+            return thrown;
+        });
+
+        var rpcException = Assert.IsType<InspectorRpcException>(exception);
+        Assert.Equal(InspectorErrorCode.CannotExecute, rpcException.Code);
+    }
+
+    [Fact]
+    public async Task Calling_Scroll_With_An_Out_Of_Range_Percent_Should_Report_Invalid_Query()
+    {
+        // Percent validation happens before provider lookup, so the typed error is deterministic
+        // regardless of the node's scroll support (the provider itself would throw
+        // ArgumentOutOfRangeException as an untyped internal error).
+        var exception = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button { Content = "go" };
+            var window = new Window { Content = button };
+            window.Show();
+
+            var (service, registry) = CreateService();
+            var thrown = Record.Exception(() => service.InvokeAction(new ActionRequest
+            {
+                Ref = Snapshot(registry, button),
+                Pattern = "scroll",
+                ScrollHorizontal = 150,
+            }));
+
+            window.Close();
+            return thrown;
+        });
+
+        var rpcException = Assert.IsType<InspectorRpcException>(exception);
+        Assert.Equal(InspectorErrorCode.InvalidQuery, rpcException.Code);
+    }
+
+    [Fact]
+    public async Task Calling_Command_With_A_Throwing_CanExecute_Should_Report_Cannot_Execute()
+    {
+        var exception = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button { Command = new ThrowingCommand() };
+            var window = new Window { Content = button };
+            window.Show();
+
+            var (service, registry) = CreateService();
+            var thrown = Record.Exception(() => service.InvokeAction(new ActionRequest
+            {
+                Ref = Snapshot(registry, button),
+                Pattern = "command",
+            }));
+
+            window.Close();
+            return thrown;
+        });
+
+        var rpcException = Assert.IsType<InspectorRpcException>(exception);
+        Assert.Equal(InspectorErrorCode.CannotExecute, rpcException.Code);
+    }
+
+    [Fact]
+    public async Task Getting_Props_With_A_Throwing_CanExecute_Should_Still_List_The_Slot()
+    {
+        var result = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button { Command = new ThrowingCommand() };
+            var window = new Window { Content = button };
+            window.Show();
+
+            var registry = new NodeRegistry();
+            var propertyService = new PropertyService(registry);
+            var response = propertyService.GetProps(new PropsRequest { Ref = Snapshot(registry, button) });
+
+            window.Close();
+            return response;
+        });
+
+        Assert.Contains(result.CommandSlots,
+            slot => slot == new CommandSlotDto("Button", "Command", "CommandParameter", false));
+    }
 }

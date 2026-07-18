@@ -56,6 +56,25 @@ public class AssetServiceTests
     }
 
     [Fact]
+    public async Task Calling_OpenAsset_With_A_Resm_Uri_Should_Report_Invalid_Query()
+    {
+        // The loader also serves legacy resm: manifest resources; the advertised surface is
+        // avares-only (design §7), so any other scheme must be rejected up front.
+        var exception = await HeadlessFixture.Dispatch(() =>
+        {
+            var service = new AssetService();
+            return Record.Exception(() => service.OpenAsset(new OpenAssetRequest
+            {
+                Uri = "resm:XamlMcp.Tests.Assets.embedded.txt?assembly=XamlMcp.Tests",
+            }));
+        });
+
+        var rpcException = Assert.IsType<InspectorRpcException>(exception);
+        Assert.Equal(InspectorErrorCode.InvalidQuery, rpcException.Code);
+        Assert.Contains("avares", rpcException.Message);
+    }
+
+    [Fact]
     public async Task Calling_OpenAsset_With_Negative_MaxBytes_Should_Report_Invalid_Query()
     {
         var exception = await HeadlessFixture.Dispatch(() =>

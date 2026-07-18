@@ -148,6 +148,58 @@ public class InputServiceTests
     }
 
     [Fact]
+    public async Task Calling_Input_Key_On_A_Detached_Node_Should_Report_Invalid_Query()
+    {
+        var exception = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window { Width = 200, Height = 100 };
+            window.Show();
+            var detached = new TextBox(); // never attached to any TopLevel
+
+            var (service, registry) = CreateService(window);
+            var thrown = Record.Exception(() => service.Input(new InputRequest
+            {
+                Ref = Snapshot(registry, detached),
+                Kind = "key",
+                Key = "A",
+            }));
+
+            window.Close();
+            return thrown;
+        });
+
+        var rpcException = Assert.IsType<InspectorRpcException>(exception);
+        Assert.Equal(InspectorErrorCode.InvalidQuery, rpcException.Code);
+    }
+
+    [Fact]
+    public async Task Calling_Input_With_A_Numeric_Key_Should_Report_Invalid_Query()
+    {
+        // Enum.TryParse accepts any numeric string ("999") even when no such Key exists -
+        // undefined values must not reach the routed/raw pipelines.
+        var exception = await HeadlessFixture.Dispatch(() =>
+        {
+            var textBox = new TextBox { Width = 160 };
+            var window = new Window { Width = 200, Height = 100, Content = textBox };
+            window.Show();
+
+            var (service, registry) = CreateService(window);
+            var thrown = Record.Exception(() => service.Input(new InputRequest
+            {
+                Ref = Snapshot(registry, textBox),
+                Kind = "key",
+                Key = "999",
+            }));
+
+            window.Close();
+            return thrown;
+        });
+
+        var rpcException = Assert.IsType<InspectorRpcException>(exception);
+        Assert.Equal(InspectorErrorCode.InvalidQuery, rpcException.Code);
+    }
+
+    [Fact]
     public async Task Calling_Input_With_An_Unknown_Kind_Should_Report_Invalid_Query()
     {
         var exception = await HeadlessFixture.Dispatch(() =>

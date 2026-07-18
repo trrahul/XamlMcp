@@ -18,7 +18,10 @@
     <PackageReference Include="Avalonia.Themes.Simple" Version="$(AvaloniaTestVersion)" />
   </ItemGroup>
   <ItemGroup>
-    <AvaloniaResource Include="Assets/**" />
+    <AvaloniaResource Include="Assets/**" Exclude="Assets/embedded.txt" />
+    <!-- A plain manifest resource (resm: addressable, NOT avares:) - proves openAsset rejects
+         the legacy resm scheme instead of serving it. -->
+    <EmbeddedResource Include="Assets/embedded.txt" LogicalName="XamlMcp.Tests.Assets.embedded.txt" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\XamlMcp.Protocol\XamlMcp.Protocol.csproj" />
