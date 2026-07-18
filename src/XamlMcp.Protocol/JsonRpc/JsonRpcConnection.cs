@@ -3,18 +3,13 @@ using XamlMcp.Protocol.Framing;
 
 namespace XamlMcp.Protocol.JsonRpc;
 
-/// <summary>
-/// One JSON-RPC 2.0 session over a duplex stream, with the pre-authentication gates from
-/// design §4/§9: a small frame cap, a read deadline, and an "authenticate"-only method
-/// allowlist until the host flips <see cref="IsAuthenticated"/>. Requests are handled strictly
-/// one at a time.
-/// </summary>
+/// <summary>One JSON-RPC 2.0 session over a stream, one request at a time; only authenticate runs pre-auth.</summary>
 public sealed class JsonRpcConnection
 {
-    /// <summary>Frame cap before authentication (design §4).</summary>
+    /// <summary>Frame cap before authentication.</summary>
     public const int PreAuthMaxFrameBytes = 8192;
 
-    /// <summary>Frame cap after authentication (design §4).</summary>
+    /// <summary>Frame cap after authentication.</summary>
     public const int MaxFrameBytes = 1024 * 1024;
 
     /// <summary>The only method dispatched before authentication.</summary>
@@ -27,13 +22,7 @@ public sealed class JsonRpcConnection
     private readonly FrameWriter _writer;
     private volatile bool _isAuthenticated;
 
-    /// <summary>Creates a connection over <paramref name="stream"/> dispatching to <paramref name="handler"/>.</summary>
-    /// <param name="stream">Duplex transport stream.</param>
-    /// <param name="handler">Invoked per request; throw <see cref="InspectorRpcException"/> for typed errors.</param>
-    /// <param name="leaveOpen">
-    /// When true the stream is not disposed when the session ends — for hosts that own and
-    /// reuse the transport (e.g. a pipe server that disconnects and waits for the next client).
-    /// </param>
+    /// <summary>Creates a connection over the stream; dispatches requests to the handler.</summary>
     public JsonRpcConnection(
         Stream stream,
         Func<JsonRpcRequest, CancellationToken, Task<object?>> handler,
@@ -46,27 +35,17 @@ public sealed class JsonRpcConnection
         _writer = new FrameWriter(stream);
     }
 
-    /// <summary>
-    /// Set by the host once the token handshake succeeds; widens the frame cap, lifts the method
-    /// allowlist, and stops the pre-auth read deadline. Safe to set from any thread.
-    /// </summary>
+    /// <summary>Set once the handshake succeeds; widens the frame cap and lifts the method allowlist.</summary>
     public bool IsAuthenticated
     {
         get => _isAuthenticated;
         set => _isAuthenticated = value;
     }
 
-    /// <summary>
-    /// How long an unauthenticated connection may sit between frames before it is closed
-    /// (the "short read deadline" of design §4). <see cref="Timeout.InfiniteTimeSpan"/> disables it.
-    /// </summary>
+    /// <summary>How long an idle connection may sit pre-auth before closing; InfiniteTimeSpan disables it.</summary>
     public TimeSpan PreAuthReadTimeout { get; set; } = TimeSpan.FromSeconds(10);
 
-    /// <summary>
-    /// Serves the connection until the peer disconnects, a fatal protocol error occurs, the
-    /// pre-auth deadline expires, or the token cancels. Never throws for peer or handler
-    /// misbehavior — it answers with an error frame where possible and closes otherwise.
-    /// </summary>
+    /// <summary>Serves the connection until disconnect, deadline, or cancellation; never throws.</summary>
     public async Task RunAsync(CancellationToken cancellationToken = default)
     {
         try

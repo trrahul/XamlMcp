@@ -1,7 +1,6 @@
 namespace XamlMcp.Protocol;
 
-/// <summary>Request for the input RPC (design §8.3): mechanism A routed-event injection by
-/// default, or mechanism B raw injection when <see cref="Mechanism"/> is <c>"raw"</c>.</summary>
+/// <summary>Request for the input RPC: routed-event injection by default, or raw when Mechanism is "raw".</summary>
 public sealed record InputRequest
 {
     /// <summary>Target node; null means position on the primary root.</summary>
@@ -43,11 +42,10 @@ public sealed record InputRequest
     /// <summary><c>routed</c> | <c>raw</c> (raw is capability-gated).</summary>
     public string Mechanism { get; init; } = "routed";
 
-    /// <summary>§8.5 observation options; null means observe with defaults.</summary>
+    /// <summary>Observation options; null means observe with defaults.</summary>
     public ObserveOptionsDto? Observe { get; init; }
 }
 
-/// <summary>Result of the input RPC: which mechanism ran and the element that actually received
-/// the event (design §8.3), plus the §8.5 observation payload when observe ran.</summary>
+/// <summary>Result of the input RPC: which mechanism ran, the receiving element, and the observation payload.</summary>
 public sealed record InputResult(string Mechanism, string Kind, string? TargetType,
     string? TargetName, ChangeDigestDto? Digest = null, ObservedSnapshotDto? Snapshot = null);

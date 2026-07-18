@@ -1,9 +1,6 @@
 namespace XamlMcp.Protocol;
 
-/// <summary>
-/// Application-level JSON-RPC error codes (design §4/§6/§7.1).
-/// Values are wire contract - never renumber.
-/// </summary>
+/// <summary>Application-level JSON-RPC error codes; values are wire contract, never renumber.</summary>
 public enum InspectorErrorCode
 {
     /// <summary>Request's snapshotId is not the current snapshot - re-query.</summary>

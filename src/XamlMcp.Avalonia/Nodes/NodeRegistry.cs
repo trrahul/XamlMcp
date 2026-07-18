@@ -5,8 +5,7 @@ using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Avalonia.Nodes;
 
-/// <summary>§6: stable per-object ids + per-snapshot weak resolution. Not thread-safe by
-/// design — every caller runs inside the serialized UI dispatch (§4).</summary>
+/// <summary>Stable per-object ids with per-snapshot weak resolution; not thread-safe (UI-dispatch only).</summary>
 public sealed class NodeRegistry
 {
     private readonly ConditionalWeakTable<AvaloniaObject, NodeIdBox> _ids = new();
@@ -18,11 +17,7 @@ public sealed class NodeRegistry
     /// <summary>The current snapshot id; 0 until the first <see cref="BeginSnapshot"/> call.</summary>
     public long CurrentSnapshotId { get; private set; }
 
-    /// <summary>
-    /// Starts a new snapshot: increments <see cref="CurrentSnapshotId"/> and clears the
-    /// id→object resolution table. Per-object ids handed out by <see cref="Record"/> remain
-    /// stable across snapshots; only their resolvability under the new snapshot id is reset.
-    /// </summary>
+    /// <summary>Starts a new snapshot; ids assigned by Record stay stable across snapshots.</summary>
     public long BeginSnapshot()
     {
         CurrentSnapshotId++;
@@ -31,13 +26,8 @@ public sealed class NodeRegistry
         return CurrentSnapshotId;
     }
 
-    /// <summary>
-    /// Assigns a stable id to <paramref name="node"/> (or reuses its existing one) and adds it
-    /// to the current snapshot's resolution table.
-    /// </summary>
-    /// <exception cref="InvalidOperationException">
-    /// Called before the first <see cref="BeginSnapshot"/> - a programming error, not a wire error.
-    /// </exception>
+    /// <summary>Assigns node a stable id (or reuses one) and records it in the current snapshot.</summary>
+    /// <exception cref="InvalidOperationException">Called before the first BeginSnapshot.</exception>
     public int Record(AvaloniaObject node)
     {
         if (!_hasSnapshot)
@@ -56,14 +46,8 @@ public sealed class NodeRegistry
         return box.Id;
     }
 
-    /// <summary>
-    /// Resolves a <see cref="NodeRef"/> against the current snapshot.
-    /// </summary>
-    /// <exception cref="InspectorRpcException">
-    /// <see cref="InspectorErrorCode.StaleSnapshot"/> if <paramref name="nodeRef"/> targets a
-    /// snapshot other than <see cref="CurrentSnapshotId"/>; <see cref="InspectorErrorCode.StaleNode"/>
-    /// if the id is unknown or its node has been garbage collected.
-    /// </exception>
+    /// <summary>Resolves a <see cref="NodeRef"/> against the current snapshot.</summary>
+    /// <exception cref="InspectorRpcException">Stale snapshot or unresolvable node.</exception>
     public AvaloniaObject Resolve(NodeRef nodeRef)
     {
         if (nodeRef.SnapshotId != CurrentSnapshotId)

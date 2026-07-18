@@ -3,11 +3,7 @@ using XamlMcp.Protocol;
 
 namespace XamlMcp.Avalonia.Hosting;
 
-/// <summary>
-/// The agent's discovery file (design §4/§9): written on attach, deleted on graceful shutdown.
-/// On Unix the directory is created owner-only (0700) and the file chmodded 0600 — the token
-/// inside is the connection credential.
-/// </summary>
+/// <summary>The agent's discovery file, written on attach and deleted on shutdown; the token is the credential.</summary>
 public sealed class DiscoveryFile : IDisposable
 {
     private DiscoveryFile(string path)
@@ -18,11 +14,7 @@ public sealed class DiscoveryFile : IDisposable
     /// <summary>Full path of the written instance file.</summary>
     public string Path { get; }
 
-    /// <summary>
-    /// Resolves the instances directory: explicit override, then the
-    /// <c>XAML_MCP_DIR</c> environment variable, then the default under
-    /// LocalApplicationData.
-    /// </summary>
+    /// <summary>Resolves the instances directory from an override, XAML_MCP_DIR, or LocalApplicationData.</summary>
     public static string ResolveDirectory(string? directoryOverride = null)
         => DiscoveryPaths.ResolveDirectory(directoryOverride);
 
@@ -56,15 +48,7 @@ public sealed class DiscoveryFile : IDisposable
     public void Rewrite(DiscoveryInstanceDto instance)
         => WriteInstanceFile(Path, instance);
 
-    /// <summary>
-    /// Writes the instance JSON to <paramref name="path"/> atomically: the content lands in a
-    /// same-directory temp file first, then moves over the published path — a concurrent
-    /// <c>DiscoveryCatalog.Read</c> can never observe partial JSON (whose skip-and-prune would
-    /// delete a live agent's file mid-rewrite). On Unix the temp file is born 0600 via
-    /// <see cref="FileStreamOptions.UnixCreateMode"/> - creating with <c>File.WriteAllText</c>
-    /// then chmodding afterward leaves a window where the file exists at the umask's (wider)
-    /// permissions before the token inside it is actually protected.
-    /// </summary>
+    /// <summary>Writes the instance JSON atomically via a temp file, then moves it into place.</summary>
     private static void WriteInstanceFile(string path, DiscoveryInstanceDto instance)
     {
         var json = JsonSerializer.Serialize(instance, InspectorJson.Options);
@@ -76,6 +60,8 @@ public sealed class DiscoveryFile : IDisposable
         }
         else
         {
+            // Must create the temp file already 0600 via UnixCreateMode - WriteAllText then
+            // chmod would leave a window where the token is world-readable at the umask default.
             using var stream = new FileStream(temporary, new FileStreamOptions
             {
                 Mode = FileMode.Create,

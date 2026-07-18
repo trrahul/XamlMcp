@@ -7,8 +7,7 @@ using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Avalonia.Nodes;
 
-/// <summary>§7/§8.1: depth-first visual or logical tree walk from the app roots (or a scoped
-/// subtree), recording every emitted node into <see cref="NodeRegistry"/>.</summary>
+/// <summary>Depth-first visual or logical tree walk from the app roots, or a scoped subtree.</summary>
 public sealed partial class TreeService(
     NodeRegistry nodes, IRootsProvider roots, SearchCapabilities? searchCapabilities = null)
 {
@@ -23,12 +22,7 @@ public sealed partial class TreeService(
     private const int MaxTextLength = 256;
 
     /// <summary>Executes one tree walk. UI thread only.</summary>
-    /// <exception cref="InspectorRpcException">
-    /// <see cref="InspectorErrorCode.InvalidQuery"/> if <c>request.Scope</c> is neither "visual"
-    /// nor "logical", <c>request.MaxNodes</c> is not positive, or <c>request.Depth</c> is
-    /// negative; staleness codes from <see cref="NodeRegistry.Resolve"/> if <c>request.Root</c>
-    /// targets a snapshot/node that is no longer current.
-    /// </exception>
+    /// <exception cref="InspectorRpcException">Invalid Scope, MaxNodes, Depth, or a stale Root.</exception>
     public TreeResult GetTree(TreeRequest request)
     {
         var isLogical = request.Scope switch
@@ -67,9 +61,7 @@ public sealed partial class TreeService(
         return new TreeResult(snapshotId, resultRoots, truncated, emitted);
     }
 
-    /// <summary>§8.5 scoped snapshot: a fresh snapshot (NEW snapshotId, invalidating all prior
-    /// refs per §6) walked from an already-resolved <paramref name="root"/> object — the
-    /// observation engine resolves the scope BEFORE the mutation, so no ref survives to here.</summary>
+    /// <summary>A fresh snapshot walked from an already-resolved root; invalidates prior node refs.</summary>
     public TreeResult SnapshotSubtree(AvaloniaObject root, int maxNodes = 500)
     {
         var snapshotId = nodes.BeginSnapshot();
@@ -188,13 +180,11 @@ public sealed partial class TreeService(
         return props;
     }
 
-    /// <summary>Bounds the displayed "text" KeyProps value; full-text search matching happens
-    /// against the untruncated <see cref="ExtractText"/> result, never against this.</summary>
+    /// <summary>Bounds the displayed text value; search matches the untruncated string, not this.</summary>
     private static string TruncateText(string text)
         => text.Length <= MaxTextLength ? text : string.Concat(text.AsSpan(0, MaxTextLength), "…");
 
-    /// <summary>The text-ish content of a node, for the "text" key prop and search's
-    /// <see cref="SearchRequest.Text"/> matching alike.</summary>
+    /// <summary>The text-ish content of a node, used for the "text" key prop and search matching.</summary>
     private static string? ExtractText(AvaloniaObject node)
         => node switch
         {

@@ -2,15 +2,10 @@ using System.Text;
 
 namespace XamlMcp.Protocol.Framing;
 
-/// <summary>
-/// Reads LSP-style frames: <c>Content-Length: N\r\n\r\n</c> followed by exactly N body bytes.
-/// The frame-size limit is re-evaluated per frame so a host can widen it after authentication
-/// (design §4). Not thread-safe: at most one <see cref="ReadFrameAsync"/> may be in flight per
-/// instance — the scratch buffers are reused across calls.
-/// </summary>
+/// <summary>Reads LSP-style frames: a Content-Length header followed by N body bytes; not thread-safe.</summary>
 public sealed class FrameReader
 {
-    /// <summary>Hard cap on the header section, terminator included (design §4).</summary>
+    /// <summary>Hard cap on the header section, terminator included.</summary>
     public const int MaxHeaderBytes = 1024;
 
     private const string ContentLengthName = "content-length";
@@ -21,17 +16,13 @@ public sealed class FrameReader
     private readonly byte[] _headerBuffer = new byte[MaxHeaderBytes];
 
     /// <summary>Creates a reader over <paramref name="stream"/>; the stream is not owned.</summary>
-    /// <param name="stream">Source stream.</param>
-    /// <param name="maxFrameBytes">Evaluated once per frame, before the body is read.</param>
     public FrameReader(Stream stream, Func<int> maxFrameBytes)
     {
         _stream = stream ?? throw new ArgumentNullException(nameof(stream));
         _maxFrameBytes = maxFrameBytes ?? throw new ArgumentNullException(nameof(maxFrameBytes));
     }
 
-    /// <summary>
-    /// Reads the next frame's body, or null when the stream ends cleanly at a frame boundary.
-    /// </summary>
+    /// <summary>Reads the next frame's body, or null when the stream ends cleanly at a frame boundary.</summary>
     /// <exception cref="MalformedFrameException">Bad or missing header, or a truncated frame.</exception>
     /// <exception cref="FrameTooLargeException">Declared length exceeds the current limit.</exception>
     public async Task<byte[]?> ReadFrameAsync(CancellationToken cancellationToken = default)

@@ -6,18 +6,11 @@ using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Avalonia.Values;
 
-/// <summary>§8.2: pseudo-class toggling for one node via the public, guard-free
-/// <c>IPseudoClasses</c> route (the same one F12 uses).</summary>
+/// <summary>Pseudo-class toggling for one node via the public, guard-free IPseudoClasses route.</summary>
 public sealed class PseudoClassService(NodeRegistry nodes)
 {
-    /// <summary>Executes one pseudoClass toggle. UI thread only. Not sticky: a pseudo-class the
-    /// control also manages internally (e.g. <c>:pointerover</c> from real pointer movement) can
-    /// be overwritten by subsequent input — last write wins, matching F12's behavior.</summary>
-    /// <exception cref="InspectorRpcException">
-    /// Staleness codes from <see cref="NodeRegistry.Resolve"/> if <c>request.Ref</c> targets a
-    /// snapshot/node that is no longer current; <see cref="InspectorErrorCode.InvalidQuery"/> if
-    /// the resolved node is not a <see cref="StyledElement"/>, or <c>request.Name</c> is empty.
-    /// </exception>
+    /// <summary>Executes one pseudoClass toggle. UI thread only; not sticky against later input.</summary>
+    /// <exception cref="InspectorRpcException">Stale Ref, non-StyledElement node, or empty Name.</exception>
     public PseudoClassResult Set(PseudoClassRequest request)
     {
         var node = nodes.Resolve(request.Ref);

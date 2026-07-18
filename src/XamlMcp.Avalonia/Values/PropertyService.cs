@@ -12,14 +12,11 @@ using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Avalonia.Values;
 
-/// <summary>§7.1: property enumeration + set-prop mutation for one node.</summary>
+/// <summary>Property enumeration and set-prop mutation for one node.</summary>
 public sealed class PropertyService(NodeRegistry nodes)
 {
     /// <summary>Executes one getProps read. UI thread only.</summary>
-    /// <exception cref="InspectorRpcException">
-    /// Staleness codes from <see cref="NodeRegistry.Resolve"/> if <c>request.Ref</c> targets a
-    /// snapshot/node that is no longer current.
-    /// </exception>
+    /// <exception cref="InspectorRpcException">Stale snapshot or unresolvable node.</exception>
     public PropsResult GetProps(PropsRequest request)
     {
         var node = nodes.Resolve(request.Ref);
@@ -103,15 +100,8 @@ public sealed class PropertyService(NodeRegistry nodes)
         return (patterns, slotDtos);
     }
 
-    /// <summary>Executes one setProp write: resolve → identity → read-only guard → convert/clear
-    /// → report. UI thread only.</summary>
-    /// <exception cref="InspectorRpcException">
-    /// Staleness codes from <see cref="NodeRegistry.Resolve"/>; <see cref="InspectorErrorCode.InvalidQuery"/>
-    /// if no property (or several distinct properties without a disambiguating <c>Owner</c>)
-    /// matches <c>request.Name</c>, or if the value's text fails to convert;
-    /// <see cref="InspectorErrorCode.NotSettable"/> if the property is read-only or its value kind
-    /// has no mutation codec (see <see cref="ValueCodec.ConvertForSet"/>).
-    /// </exception>
+    /// <summary>Executes one setProp write. UI thread only.</summary>
+    /// <exception cref="InspectorRpcException">Stale Ref, no/ambiguous property match, unconvertible value, or read-only.</exception>
     public SetPropResult SetProp(SetPropRequest request)
     {
         var node = nodes.Resolve(request.Ref);

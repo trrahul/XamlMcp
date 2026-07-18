@@ -9,30 +9,20 @@ using XamlMcp.Avalonia.Nodes;
 
 namespace XamlMcp.Avalonia;
 
-/// <summary>
-/// Dev-gated attach entry points (design §5.2/§9). The <see cref="Application"/> overload is
-/// compiled out of the consumer's Release builds; the <see cref="AppBuilder"/> overload is
-/// inert unless <c>XAML_MCP=1</c> is set at launch. A plain <c>#if DEBUG</c>
-/// inside this package would gate on our pack-time configuration and could never see the
-/// consumer's build configuration at all.
-/// </summary>
+/// <summary>Dev-gated attach entry points for Application (Release-excluded) and AppBuilder (needs XAML_MCP=1).</summary>
 public static class AttachExtensions
 {
     private static readonly object s_gate = new();
     private static InspectorServer? s_server;
 
-    /// <summary>
-    /// Attaches the inspector. <c>[Conditional("DEBUG")]</c>: the call disappears from the
-    /// consumer's Release builds at their call site (which is why this overload returns void).
-    /// </summary>
+    /// <summary>Attaches the inspector; disappears from the consumer's Release builds at the call site.</summary>
+    // [Conditional("DEBUG")], not #if DEBUG - a preprocessor check here would gate on this
+    // package's own pack-time configuration, not the consumer's build configuration.
     [Conditional("DEBUG")]
     public static void AttachXamlMcp(this Application application)
         => AttachCore();
 
-    /// <summary>
-    /// Fluent attach for AppBuilder chains. Cannot be [Conditional], so it no-ops unless the
-    /// <c>XAML_MCP=1</c> environment variable is set at launch.
-    /// </summary>
+    /// <summary>Fluent attach for AppBuilder chains; no-ops unless XAML_MCP=1 is set at launch.</summary>
     public static AppBuilder AttachXamlMcp(this AppBuilder builder)
     {
         if (Environment.GetEnvironmentVariable("XAML_MCP") != "1")

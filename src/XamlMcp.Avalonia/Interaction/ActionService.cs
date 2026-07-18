@@ -10,26 +10,11 @@ using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Avalonia.Interaction;
 
-/// <summary>
-/// Implements the invokeAction RPC (design §8.3): mechanism C automation-pattern invocation via
-/// <c>ControlAutomationPeer.CreatePeerForElement</c> + <c>peer.GetProvider&lt;T&gt;()</c>, plus
-/// the explicit <c>command</c> pattern for command-slot execution (e.g. a bare
-/// <c>Button.Command</c>, which has no automation-pattern equivalent).
-/// </summary>
+/// <summary>Implements the invokeAction RPC via automation-pattern invocation, plus the command pattern.</summary>
 public sealed class ActionService(NodeRegistry nodes)
 {
-    /// <summary>Executes one action per <paramref name="request"/> and reports the pattern's
-    /// resulting state, if any. UI thread only.</summary>
-    /// <exception cref="InspectorRpcException">
-    /// Staleness codes from <see cref="NodeRegistry.Resolve"/>; <see cref="InspectorErrorCode.InvalidQuery"/>
-    /// if the resolved node is not a <see cref="Control"/>, the pattern name is unknown, or (for
-    /// <c>rangeValue</c>) <c>Args.Text</c> does not parse as a double;
-    /// <see cref="InspectorErrorCode.CannotExecute"/> if the node has no peer provider for the
-    /// pattern (or no usable command slot, or a false <c>CanExecute</c>);
-    /// <see cref="InspectorErrorCode.AmbiguousCommand"/> if several command slots match a
-    /// <c>command</c> request without enough of <c>CommandOwner</c>/<c>CommandProperty</c> to
-    /// disambiguate.
-    /// </exception>
+    /// <summary>Executes one action and reports its resulting state, if any. UI thread only.</summary>
+    /// <exception cref="InspectorRpcException">Stale Ref, non-Control node, unknown/unsupported pattern, or an ambiguous command.</exception>
     public ActionResult InvokeAction(ActionRequest request)
     {
         var node = nodes.Resolve(request.Ref);

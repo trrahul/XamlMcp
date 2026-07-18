@@ -1,7 +1,6 @@
 namespace XamlMcp.Protocol;
 
-/// <summary>Request for the tree RPC (design §7/§8.1). Property-style with init defaults so
-/// wire params can omit everything; <see cref="Root"/> null means "all app roots".</summary>
+/// <summary>Request for the tree RPC; <see cref="Root"/> null means "all app roots".</summary>
 public sealed record TreeRequest
 {
     /// <summary>"visual" or "logical".</summary>
@@ -17,7 +16,7 @@ public sealed record TreeRequest
     public int MaxNodes { get; init; } = 500;
 }
 
-/// <summary>One node in a tree or search response (design §7/§8.1).</summary>
+/// <summary>One node in a tree or search response.</summary>
 public sealed record TreeNodeDto(
     int NodeId,
     string Type,
@@ -33,8 +32,7 @@ public sealed record TreeResult(
     bool Truncated,
     int TotalNodes);
 
-/// <summary>Request for the search RPC (design §8.1). Non-null criteria AND-combine; at least
-/// one must be present. Property-style with init defaults so wire params can omit everything.</summary>
+/// <summary>Request for the search RPC; non-null criteria AND-combine and at least one must be present.</summary>
 public sealed record SearchRequest
 {
     /// <summary>Type name to match per <see cref="TypeMatch"/>; case-insensitive either way.</summary>
@@ -49,8 +47,7 @@ public sealed record SearchRequest
     /// <summary>A non-pseudo <c>Classes</c> entry (one not starting with ':'), matched exactly (ordinal).</summary>
     public string? StyleClass { get; init; }
 
-    /// <summary>A pseudo-class <c>Classes</c> entry; a leading ':' is added if missing, then matched
-    /// exactly (ordinal) against entries starting with ':'.</summary>
+    /// <summary>A pseudo-class <c>Classes</c> entry; ':' is added if missing, then matched exactly.</summary>
     public string? PseudoClass { get; init; }
 
     /// <summary>Case-insensitive substring match against the same text extraction the tree RPC uses.</summary>
@@ -63,7 +60,7 @@ public sealed record SearchRequest
     public int Offset { get; init; }
 }
 
-/// <summary>Result of the search RPC with paging metadata (design §8.1).</summary>
+/// <summary>Result of the search RPC with paging metadata.</summary>
 public sealed record SearchResult(
     long SnapshotId,
     IReadOnlyList<TreeNodeDto> Matches,
@@ -71,9 +68,7 @@ public sealed record SearchResult(
     int Offset,
     bool Truncated);
 
-/// <summary>Result of the ancestors RPC (design §7): the visual-parent chain of one node,
-/// nearest ancestor first, up to and including the root <c>TopLevel</c>. <see cref="SnapshotId"/>
-/// echoes the snapshot the query ran against - ancestors are recorded into it, not a new one.</summary>
+/// <summary>Result of the ancestors RPC: the visual-parent chain, nearest first; SnapshotId is unchanged.</summary>
 public sealed record AncestorsResult(
     long SnapshotId,
     IReadOnlyList<TreeNodeDto> Ancestors);

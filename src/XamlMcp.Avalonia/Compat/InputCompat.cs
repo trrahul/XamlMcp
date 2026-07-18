@@ -35,14 +35,7 @@ public enum RawKeyKind
     KeyUp,
 }
 
-/// <summary>
-/// Resolves the raw-input Tier-S surface (design §8.3 mechanism B). Everything here is public
-/// in Avalonia's lib/ assemblies but hidden in ref/ ([PrivateApi] types, *Impl interfaces), so
-/// access goes through reflection resolved once at probe time; version forks are noted per
-/// member. Callers own timestamp semantics: pass real, monotonic timestamps — MouseDevice
-/// accumulates click counts from device-local position/time state, so constant timestamps turn
-/// independent clicks into double/triple-clicks.
-/// </summary>
+/// <summary>Resolves the raw-input surface via reflection; callers must pass real, monotonic timestamps.</summary>
 internal static class InputCompat
 {
     public static CompatMember<Func<TopLevel, IInputRoot>> ResolveInputRoot()
@@ -147,21 +140,15 @@ internal static class InputCompat
             };
         });
 
-    /// <summary>
-    /// Builds an accessor for the app's registered <see cref="IKeyboardDevice"/>. Raw key/text
-    /// events are routed by InputManager to <c>e.Device.ProcessRawEvent</c>, and KeyboardDevice
-    /// targets its own FocusedElement - so events must carry the shared registered device; a
-    /// fresh KeyboardDevice would never see focus changes and its events would be dropped.
-    /// AvaloniaLocator members are [PrivateApi] (ref-internal, lib-public) on both 11.x and
-    /// 12.x, hence reflection; the lookup is deferred to call time because the compat layer
-    /// may be created before the Avalonia app has registered its services.
-    /// </summary>
+    /// <summary>Builds an accessor for the app's registered <see cref="IKeyboardDevice"/>.</summary>
     private static Func<IKeyboardDevice> ResolveKeyboardDeviceAccessor()
     {
         var currentProperty = CompatReflection.RequireProperty(typeof(AvaloniaLocator), "Current");
         var getService = currentProperty.PropertyType.GetMethod("GetService", new[] { typeof(Type) })
             ?? throw new MissingMemberException($"{currentProperty.PropertyType.Name}.GetService not found.");
 
+        // Must return the shared registered device, not a fresh KeyboardDevice - a fresh
+        // device never sees focus changes, so its events would be silently dropped.
         return () =>
         {
             var locator = currentProperty.GetValue(null)
@@ -172,11 +159,7 @@ internal static class InputCompat
         };
     }
 
-    /// <summary>
-    /// Maps every <typeparamref name="TKind"/> member to the same-named member of
-    /// <paramref name="avaloniaEnum"/>, all at resolution time - a renamed member in a future
-    /// Avalonia line fails the probe (flag + reason) instead of throwing on first dispatch.
-    /// </summary>
+    /// <summary>Maps every TKind member to the same-named Avalonia enum member, resolved once.</summary>
     private static Dictionary<TKind, object> MapKinds<TKind>(Type avaloniaEnum)
         where TKind : struct, Enum
     {

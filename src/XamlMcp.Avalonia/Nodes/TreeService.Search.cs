@@ -5,15 +5,11 @@ using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Avalonia.Nodes;
 
-/// <summary>§8.1: query-subset search over the visual tree of every app root, recording only the
-/// matched nodes into <see cref="NodeRegistry"/>.</summary>
+/// <summary>Searches the visual tree of every app root, recording only matched nodes.</summary>
 public sealed partial class TreeService
 {
     /// <summary>Executes one search. UI thread only.</summary>
-    /// <exception cref="InspectorRpcException">
-    /// <see cref="InspectorErrorCode.InvalidQuery"/> if no criterion is present, <c>TypeMatch</c>
-    /// is neither "exact" nor "substring", or <c>MaxResults</c>/<c>Offset</c> is negative.
-    /// </exception>
+    /// <exception cref="InspectorRpcException">No criterion, invalid TypeMatch, or negative MaxResults/Offset.</exception>
     public SearchResult Search(SearchRequest request)
     {
         if (request.Type is null && request.Name is null && request.StyleClass is null

@@ -4,27 +4,16 @@ using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Avalonia.Dispatch;
 
-/// <summary>
-/// Serialized UI-thread dispatch (design §4): one UI-touching operation in flight at a time;
-/// later requests queue behind it. On timeout the queued operation is aborted —
-/// <c>app-unresponsive</c> when the abort succeeded (nothing ran, nothing mutated),
-/// <c>outcome-indeterminate</c> when the operation had already started (the mutation may still
-/// apply; the caller must re-query before trusting any state). No fire-and-forget: abandoned
-/// operation tasks are always observed.
-/// </summary>
+/// <summary>Serialized UI-thread dispatch, one operation in flight at a time, later requests queue behind it.</summary>
 public sealed class UiDispatcher
 {
-    /// <summary>Default per-call timeout (design §4).</summary>
+    /// <summary>Default per-call timeout.</summary>
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(5);
 
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     /// <summary>Runs <paramref name="operation"/> on the UI thread and returns its result.</summary>
-    /// <exception cref="InspectorRpcException">
-    /// <see cref="InspectorErrorCode.AppUnresponsive"/> when the operation never started within
-    /// the timeout; <see cref="InspectorErrorCode.OutcomeIndeterminate"/> when it started but
-    /// did not finish in time. Exceptions thrown by the operation itself propagate unchanged.
-    /// </exception>
+    /// <exception cref="InspectorRpcException">AppUnresponsive if the operation never started; OutcomeIndeterminate if it timed out mid-run.</exception>
     public async Task<T> RunAsync<T>(
         Func<T> operation, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
@@ -84,16 +73,8 @@ public sealed class UiDispatcher
         }
     }
 
-    /// <summary>Runs an async <paramref name="operation"/> on the UI thread (it may await —
-    /// e.g. the §8.5 settle window — without blocking that thread) and returns its result.
-    /// Same serialization gate and error taxonomy as the sync overload: once the operation's
-    /// synchronous head has started, a timeout is <c>outcome-indeterminate</c> — the mutation
-    /// may already be applied.</summary>
-    /// <exception cref="InspectorRpcException">
-    /// <see cref="InspectorErrorCode.AppUnresponsive"/> when the operation never started within
-    /// the timeout; <see cref="InspectorErrorCode.OutcomeIndeterminate"/> when it started but
-    /// did not finish in time. Exceptions thrown by the operation itself propagate unchanged.
-    /// </exception>
+    /// <summary>Runs an async operation on the UI thread without blocking it, same as the sync overload.</summary>
+    /// <exception cref="InspectorRpcException">AppUnresponsive if the operation never started; OutcomeIndeterminate if it timed out mid-run.</exception>
     public async Task<T> RunAsync<T>(
         Func<Task<T>> operation, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
@@ -149,9 +130,7 @@ public sealed class UiDispatcher
         }
     }
 
-    /// <summary>Observes an abandoned operation task (its cancellation/fault must never go
-    /// unobserved) and, when the caller deferred it, releases the serialization gate once the
-    /// abandoned operation actually finishes.</summary>
+    /// <summary>Observes an abandoned task and releases the gate once it finishes, if deferred.</summary>
     private void ObserveAndRelease(Task task, bool releaseGate)
         => _ = task.ContinueWith(
             t =>

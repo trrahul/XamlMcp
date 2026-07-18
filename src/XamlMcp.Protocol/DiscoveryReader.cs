@@ -2,15 +2,10 @@ using System.Text.Json;
 
 namespace XamlMcp.Protocol;
 
-/// <summary>
-/// Version-guarded discovery-file parsing (amendment A1). A version field inside a DTO cannot
-/// guard that DTO's own deserialization, so the schema version is probed on a JsonDocument
-/// first; unknown-version, malformed, or incomplete content yields null (callers skip/prune).
-/// </summary>
+/// <summary>Version-guarded discovery-file parsing; unknown-version or malformed content yields null.</summary>
 public static class DiscoveryReader
 {
-    /// <summary>The parsed instance, or null if the JSON is malformed, not the current schema,
-    /// or missing required fields.</summary>
+    /// <summary>The parsed instance, or null if malformed, wrong schema version, or missing required fields.</summary>
     public static DiscoveryInstanceDto? TryRead(string json)
     {
         try

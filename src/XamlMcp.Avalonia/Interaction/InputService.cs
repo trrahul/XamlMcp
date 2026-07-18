@@ -9,16 +9,10 @@ using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Avalonia.Interaction;
 
-/// <summary>
-/// Implements the input RPC (design §8.3): mechanism A routed-event injection as the primary
-/// path — hit-test the point, construct public event args, <c>RaiseEvent</c> on the hit element.
-/// Mechanism B (raw injection via the M2 shim, behind the <c>input-raw</c> capability flag) is
-/// selected with <c>mechanism: "raw"</c>.
-/// </summary>
+/// <summary>Implements the input RPC via routed injection (default) or raw injection through the compat shim.</summary>
 public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, AvaloniaCompat compat)
 {
-    /// <summary>Executes one synthesized input per <paramref name="request"/> and reports which
-    /// mechanism ran and which element the input was attributed to (design §8.3).</summary>
+    /// <summary>Executes one synthesized input and reports the mechanism and element used.</summary>
     public InputResult Input(InputRequest request)
         => request.Mechanism switch
         {
@@ -28,8 +22,7 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
                 $"Unknown input mechanism '{request.Mechanism}'; expected 'routed' or 'raw'."),
         };
 
-    /// <summary>The raw-mechanism gate, separated so the unavailable path is testable without
-    /// forcing shim resolution to fail (design §8.3: capability-flagged fallback).</summary>
+    /// <summary>Throws when raw input is unavailable on this Avalonia line's compat shim.</summary>
     public static void EnsureRawInputAvailable(CompatCapabilities capabilities)
     {
         if (!capabilities.RawInput)
@@ -39,9 +32,7 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
         }
     }
 
-    /// <summary>Mechanism B: raw events through the real input pipeline via the M2 shim. Real
-    /// monotonic timestamps per event - the shim's caller contract (constant timestamps turn
-    /// independent clicks into double/triple-clicks via MouseDevice click accumulation).</summary>
+    /// <summary>Raw events through the compat shim's real input pipeline (mechanism B), using real monotonic timestamps.</summary>
     private InputResult RawInput(InputRequest request)
     {
         EnsureRawInputAvailable(compat.Capabilities);
@@ -119,8 +110,7 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
         }
     }
 
-    /// <summary>Raw events route through the real pipeline of a TopLevel: the ref'd node's
-    /// TopLevel when a ref is given, else the primary root.</summary>
+    /// <summary>The TopLevel to route raw events through - the ref'd node's TopLevel, or the primary root.</summary>
     private TopLevel ResolveRawRoot(InputRequest request)
     {
         if (request.Ref is { } nodeRef)
@@ -232,8 +222,7 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
         }
     }
 
-    /// <summary>Pointer kinds aim at a point in root coordinates: the node's center when a ref is
-    /// given, else the explicit x/y on the primary root.</summary>
+    /// <summary>Pointer input aims at a point in root coordinates - node center, or explicit x/y on the primary root.</summary>
     private (TopLevel Root, Point Point, Interactive? Target) ResolvePointerTarget(InputRequest request)
     {
         if (request.Ref is { } nodeRef)
@@ -261,8 +250,7 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
         return (primary, new Point(x, y), null);
     }
 
-    /// <summary>Key/type raise directly on the resolved node, or on the primary root when no ref
-    /// is given (design §8.3 - no hit-testing for non-pointer input).</summary>
+    /// <summary>Key/type raise directly on the resolved node, or the primary root when no ref is given.</summary>
     private Interactive ResolveDirectTarget(InputRequest request)
     {
         if (request.Ref is { } nodeRef)
@@ -292,9 +280,7 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
             ?? throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
                 $"Nothing hit-testable at ({point.X}, {point.Y}).");
 
-    /// <summary>Attribution: the ref'd node when one was given (that is what the caller asked to
-    /// interact with; events raise on the innermost hit and bubble through it), otherwise the
-    /// innermost hit element - the truthful answer to "what sits at this position".</summary>
+    /// <summary>Attribution: the ref'd node when one was given, otherwise the innermost hit element.</summary>
     private static InputResult Describe(string mechanism, string kind, Interactive element)
         => new(mechanism, kind, element.GetType().Name, (element as StyledElement)?.Name);
 

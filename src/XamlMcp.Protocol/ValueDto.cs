@@ -1,6 +1,6 @@
 namespace XamlMcp.Protocol;
 
-/// <summary>Kind discriminator for <see cref="ValueDto"/> (design §7.1).</summary>
+/// <summary>Kind discriminator for <see cref="ValueDto"/>.</summary>
 public enum ValueKind
 {
     /// <summary>The value is null.</summary>
@@ -37,10 +37,7 @@ public enum ValueKind
     Unset,
 }
 
-/// <summary>
-/// Bounded, depth-1 wire representation of an Avalonia value (design §7.1).
-/// Nested objects become summaries, never graphs.
-/// </summary>
+/// <summary>Bounded, depth-1 wire view of an Avalonia value; nested objects become summaries, never graphs.</summary>
 public sealed record ValueDto(
     ValueKind Kind,
     string? Text,

@@ -5,13 +5,7 @@ using Avalonia.Input.Raw;
 
 namespace XamlMcp.Avalonia.Compat;
 
-/// <summary>
-/// The Compat shim layer (design §5.3): resolves every Tier-S member once against the
-/// <b>loaded</b> Avalonia version and exposes the outcome as delegates + capability flags.
-/// Created once per attach. Every resolved delegate touches live UI state and must be
-/// invoked on the Avalonia UI thread (M3's serialized dispatcher owns that guarantee);
-/// resolution itself is thread-agnostic.
-/// </summary>
+/// <summary>Resolves Tier-S members against the loaded Avalonia version; delegates must run on the UI thread.</summary>
 public sealed class AvaloniaCompat
 {
     private readonly ICompatMember[] _inputMembers;
@@ -44,13 +38,13 @@ public sealed class AvaloniaCompat
     /// <summary>Live input root of a shown TopLevel (11.x: the TopLevel itself; 12.x: reflection).</summary>
     public CompatMember<Func<TopLevel, IInputRoot>> GetInputRoot { get; }
 
-    /// <summary>Factory for raw pointer events (mechanism B, design §8.3).</summary>
+    /// <summary>Factory for raw pointer events (mechanism B).</summary>
     public CompatMember<Func<IInputRoot, RawPointerKind, Point, RawInputModifiers, ulong, RawInputEventArgs>> CreatePointerEvent { get; }
 
-    /// <summary>Factory for raw key events (mechanism B, design §8.3).</summary>
+    /// <summary>Factory for raw key events (mechanism B).</summary>
     public CompatMember<Func<IInputRoot, RawKeyKind, Key, RawInputModifiers, PhysicalKey, string?, ulong, RawInputEventArgs>> CreateKeyEvent { get; }
 
-    /// <summary>Factory for raw text-input events (mechanism B, design §8.3).</summary>
+    /// <summary>Factory for raw text-input events (mechanism B).</summary>
     public CompatMember<Func<IInputRoot, string, ulong, RawInputEventArgs>> CreateTextEvent { get; }
 
     /// <summary>Dispatches a raw event into a TopLevel's real input pipeline.</summary>
@@ -59,7 +53,7 @@ public sealed class AvaloniaCompat
     /// <summary>Applied value frames (styles, themes, local values) of an AvaloniaObject.</summary>
     public CompatMember<Func<AvaloniaObject, IReadOnlyList<StyleFrameInfo>>> GetAppliedStyleFrames { get; }
 
-    /// <summary>Flag snapshot for the GetCapabilities RPC (M3).</summary>
+    /// <summary>Flag snapshot for the GetCapabilities RPC.</summary>
     public CompatCapabilities Capabilities => new(
         AvaloniaVersion.ToString(),
         RawInput: _inputMembers.All(m => m.IsResolved),

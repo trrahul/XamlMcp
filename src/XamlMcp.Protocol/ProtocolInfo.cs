@@ -1,9 +1,6 @@
 namespace XamlMcp.Protocol;
 
-/// <summary>
-/// Wire-contract versions (amendment A1). Exact-match lockstep: agents and the MCP server
-/// ship from one repo; there is no cross-version compatibility window.
-/// </summary>
+/// <summary>Wire-contract versions; exact-match lockstep since agents and the server ship from one repo.</summary>
 public static class ProtocolInfo
 {
     /// <summary>Pipe JSON-RPC contract version; bumped only on breaking contract changes.</summary>
@@ -12,10 +9,7 @@ public static class ProtocolInfo
     /// <summary>Discovery-file schema version.</summary>
     public const int DiscoverySchemaVersion = 1;
 
-    /// <summary>
-    /// Null when compatible; otherwise the actionable mismatch message (names both versions
-    /// and which side to update) for the server's typed rejection error.
-    /// </summary>
+    /// <summary>Null when compatible; otherwise a message naming both versions and which side to update.</summary>
     public static string? DescribeMismatch(int agentProtocolVersion)
         => agentProtocolVersion == ProtocolVersion
             ? null

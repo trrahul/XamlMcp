@@ -4,17 +4,10 @@ using XamlMcp.Protocol;
 
 namespace XamlMcp.Avalonia.Interaction;
 
-/// <summary>§8.3: command-slot discovery shared between <c>invokeAction</c>'s <c>command</c>
-/// pattern and <c>props</c>' <c>CommandSlots</c> listing — every <c>ICommand</c>-typed
-/// registered property on a node, each paired with its optional same-owner
-/// <c>&lt;Name&gt;Parameter</c> sibling (e.g. <c>Command</c> pairs with <c>CommandParameter</c>).</summary>
+/// <summary>Command-slot discovery shared by invokeAction's command pattern and the props listing.</summary>
 public static class CommandSlots
 {
-    /// <summary>
-    /// Enumerates every ICommand-typed property registered on <paramref name="node"/> (own +
-    /// attached, deduplicated by reference), each paired with the property of the same owner
-    /// named <c>&lt;Name&gt;Parameter</c> when one is registered.
-    /// </summary>
+    /// <summary>Enumerates the node's ICommand properties, each paired with its NameParameter property if any.</summary>
     public static IReadOnlyList<(AvaloniaProperty Command, AvaloniaProperty? Parameter)> Discover(
         AvaloniaObject node)
     {
@@ -52,9 +45,7 @@ public static class CommandSlots
         return slots;
     }
 
-    /// <summary>Describes one command slot for the wire, including its live <c>CanExecute</c>
-    /// against the node's current bound parameter value (or null when there is no parameter
-    /// slot).</summary>
+    /// <summary>Describes one command slot for the wire, including its live CanExecute result.</summary>
     public static CommandSlotDto Describe(
         AvaloniaObject node, (AvaloniaProperty Command, AvaloniaProperty? Parameter) slot)
     {

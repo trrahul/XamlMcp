@@ -8,20 +8,10 @@ using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Server;
 
-/// <summary>
-/// One authenticated named-pipe JSON-RPC session to one agent (design §4/§9): connects,
-/// authenticates with the discovery instance's token, and serializes every subsequent
-/// <see cref="CallAsync"/> over the single duplex stream. A transport failure or a timed-out
-/// call marks the client dead (<see cref="IsDead"/>); every call after that fails immediately
-/// without touching the stream.
-/// </summary>
+/// <summary>One authenticated named-pipe JSON-RPC session to an agent; failure or timeout marks it dead.</summary>
 public sealed class AgentClient : IAsyncDisposable
 {
-    /// <summary>
-    /// Cap on a response frame's body. NOT <see cref="JsonRpcConnection.MaxFrameBytes"/> - that
-    /// is the agent's 1 MiB REQUEST cap. Derived from open-asset's 8 MiB raw server ceiling:
-    /// base64 inflates that by 4/3 (~10.7 MiB) plus JSON envelope overhead, rounded up.
-    /// </summary>
+    /// <summary>Cap on a response frame's body: 16 MiB.</summary>
     public const int MaxResponseFrameBytes = 16 * 1024 * 1024;
 
     private static readonly TimeSpan s_connectDeadline = TimeSpan.FromSeconds(5);
@@ -43,30 +33,14 @@ public sealed class AgentClient : IAsyncDisposable
     /// <summary>The agent's self-description, captured from the authenticate response.</summary>
     public CapabilitiesDto Capabilities { get; private set; } = null!;
 
-    /// <summary>
-    /// True once a transport failure or timed-out call has made this session unusable; every
-    /// subsequent <see cref="CallAsync"/> throws <see cref="AgentDisconnectedException"/>
-    /// immediately without touching the stream.
-    /// </summary>
+    /// <summary>True once a transport failure or timeout has made this session unusable.</summary>
     public bool IsDead => _isDead;
 
-    /// <summary>
-    /// How long a single <see cref="CallAsync"/> may run before it fails with
-    /// <see cref="AgentTimeoutException"/>. Defaults to 30 s (the agent has its own 5 s +
-    /// settle budget; this is the outer guard so a hung agent cannot hang the MCP session
-    /// forever). Settable for tests.
-    /// </summary>
+    /// <summary>How long a single call may run before timing out; defaults to 30 s.</summary>
     public TimeSpan CallTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
-    /// <summary>
-    /// Connects to <paramref name="instance"/>'s pipe and authenticates with its token. An
-    /// internal 5 s deadline covers both the pipe connect and the authenticate round-trip -
-    /// <see cref="NamedPipeClientStream.ConnectAsync(int)"/> would otherwise wait forever on a
-    /// half-dead pipe. Every failed connect/auth path disposes the stream before throwing.
-    /// </summary>
-    /// <exception cref="McpException">
-    /// Connect timed out or the agent rejected the token.
-    /// </exception>
+    /// <summary>Connects to the instance's pipe and authenticates with its token, under a 5 s deadline.</summary>
+    /// <exception cref="McpException">Connect timed out or the agent rejected the token.</exception>
     public static async Task<AgentClient> ConnectAsync(
         DiscoveryInstanceDto instance, CancellationToken cancellationToken = default)
     {
@@ -85,6 +59,7 @@ public sealed class AgentClient : IAsyncDisposable
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         try
         {
+            // Without this deadline, ConnectAsync(int) could hang forever on a half-dead pipe.
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(s_connectDeadline);
 
@@ -155,12 +130,7 @@ public sealed class AgentClient : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// Sends one JSON-RPC request and returns a clone of its result element. Single-flight:
-    /// concurrent callers serialize behind a semaphore rather than interleaving on the wire.
-    /// Cancelling <paramref name="cancellationToken"/> while still queued behind another call
-    /// is safe - no I/O has happened yet, so the client is not marked dead.
-    /// </summary>
+    /// <summary>Sends one JSON-RPC request and returns the result; calls serialize behind a semaphore.</summary>
     /// <exception cref="InspectorRpcException">The agent answered with a typed error.</exception>
     /// <exception cref="AgentDisconnectedException">The transport failed or the peer closed.</exception>
     /// <exception cref="AgentTimeoutException">The call exceeded <see cref="CallTimeout"/>.</exception>
@@ -195,13 +165,7 @@ public sealed class AgentClient : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// The shared write-request/read-response cycle behind both <see cref="ConnectAsync"/>'s
-    /// authenticate call and <see cref="CallAsync"/>. <paramref name="deadlineToken"/> is the
-    /// linked token that also carries the internal timeout; <paramref name="callerToken"/> is
-    /// the original caller token, consulted only to tell "the caller cancelled" apart from
-    /// "the internal deadline fired" when <paramref name="deadlineToken"/> cancels.
-    /// </summary>
+    /// <summary>The shared write-request/read-response cycle behind ConnectAsync and CallAsync.</summary>
     private async Task<JsonElement> ExecuteAsync(
         string method, object? parameters, CancellationToken deadlineToken, CancellationToken callerToken)
     {
@@ -259,13 +223,7 @@ public sealed class AgentClient : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// Validates the response envelope (<c>jsonrpc == "2.0"</c>, id echoes <paramref
-    /// name="expectedId"/>, exactly one of <c>result</c>/<c>error</c>) and returns a clone of
-    /// the result element, or throws the typed agent error. Any envelope shape violation is
-    /// treated as a fatal transport failure - a peer that cannot speak the protocol correctly
-    /// cannot be trusted for the next call either.
-    /// </summary>
+    /// <summary>Validates the response envelope and returns the result, or throws the typed agent error.</summary>
     private JsonElement ParseResponse(byte[] frame, int expectedId)
     {
         using var document = JsonDocument.Parse(frame);
@@ -331,11 +289,7 @@ public sealed class AgentClient : IAsyncDisposable
         await _pipe.DisposeAsync().ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Write-side request shape: unlike <see cref="JsonRpcRequest"/> (read-side, <c>Id</c> is a
-    /// raw <see cref="JsonElement"/> for arbitrary echoing), this client always sends a
-    /// monotonically increasing integer id it can match against the response.
-    /// </summary>
+    /// <summary>Write-side request shape: Id is always a monotonically increasing integer.</summary>
     private sealed record WireRequest
     {
         [JsonPropertyName("jsonrpc")]
@@ -349,11 +303,7 @@ public sealed class AgentClient : IAsyncDisposable
     }
 }
 
-/// <summary>
-/// Thrown when the agent connection is no longer usable: the peer closed it, sent a malformed
-/// or invalid response envelope, or a read/write failed. The client that threw this is marked
-/// dead (<see cref="AgentClient.IsDead"/>) - every later call fails the same way immediately.
-/// </summary>
+/// <summary>Thrown when the agent connection is no longer usable; the throwing client is marked dead.</summary>
 public sealed class AgentDisconnectedException : Exception
 {
     /// <summary>Creates the exception with an actionable message.</summary>
@@ -369,11 +319,7 @@ public sealed class AgentDisconnectedException : Exception
     }
 }
 
-/// <summary>
-/// Thrown when a call does not complete within <see cref="AgentClient.CallTimeout"/>. The
-/// client is marked dead afterwards - a hung agent leaves the stream mid read/write with no
-/// safe way to resynchronize for the next call.
-/// </summary>
+/// <summary>Thrown when a call does not complete within CallTimeout; the client is marked dead afterwards.</summary>
 public sealed class AgentTimeoutException : Exception
 {
     /// <summary>Creates the exception with an actionable message.</summary>

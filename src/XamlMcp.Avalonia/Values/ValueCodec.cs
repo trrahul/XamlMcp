@@ -10,7 +10,7 @@ using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Avalonia.Values;
 
-/// <summary>§7.1: bounded depth-1 encoding + the set-prop mutation codec.</summary>
+/// <summary>Bounded depth-1 encoding, plus the set-prop mutation codec.</summary>
 public static class ValueCodec
 {
     /// <summary>Cap on <see cref="ValueDto.Text"/>; longer text is prefixed and flagged.</summary>
@@ -59,13 +59,7 @@ public static class ValueCodec
             _ => EncodeComplex(value),
         };
 
-    /// <summary>
-    /// Converts the wire text to an instance of <paramref name="targetType"/> for set-prop.
-    /// Throws NotSettable for codec-less kinds (binding/template/control-ref/complex);
-    /// InvalidQuery when the text cannot convert. <see cref="ValueKind.Unset"/> is the caller's
-    /// job (ClearValue) and must never reach this method - that is a programming error, asserted
-    /// with InvalidOperationException rather than a wire error.
-    /// </summary>
+    /// <summary>Converts the wire value to targetType for set-prop; throws NotSettable or InvalidQuery on failure.</summary>
     public static object? ConvertForSet(ValueDto value, Type targetType)
     {
         if (value.Kind is ValueKind.Binding or ValueKind.Template or ValueKind.ControlRef or ValueKind.Complex)

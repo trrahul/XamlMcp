@@ -5,14 +5,7 @@ using XamlMcp.Protocol;
 
 namespace XamlMcp.Server.Tools;
 
-/// <summary>
-/// The four mutating tools (design §8.2/§8.3): toggling a pseudo-class, writing a property,
-/// synthesizing input, and invoking an automation pattern. Each accepts the §8.5 observe
-/// quartet (<c>observe</c>/<c>settleMs</c>/<c>snapshot</c>/<c>pixelHash</c>), mapped to an
-/// <see cref="ObserveOptionsDto"/> that is omitted entirely from the wire request when every
-/// quartet value is the default - the agent's dispatch treats a null <c>observe</c> as "observe
-/// with defaults", so a null-vs-default distinction on the wire would be meaningless noise.
-/// </summary>
+/// <summary>Four mutating tools: pseudo-class toggle, property write, input synthesis, automation invoke.</summary>
 [McpServerToolType]
 public sealed class InteractionTools
 {
@@ -26,9 +19,7 @@ public sealed class InteractionTools
 
     /// <summary>Writes one property on a node, optionally clearing it instead.</summary>
     /// <returns><c>InspectorJson</c>-serialized <see cref="SetPropResult"/>.</returns>
-    /// <exception cref="McpException">
-    /// No app is attached; the ref is stale; or the agent rejected the request (see <see cref="ToolCall"/>).
-    /// </exception>
+    /// <exception cref="McpException">No app attached, stale ref, or the agent rejected the request.</exception>
     [McpServerTool(Name = "set-prop")]
     [Description(
         "Writes one property on a node (from tree/search); unset clears the local value instead " +
@@ -64,9 +55,7 @@ public sealed class InteractionTools
 
     /// <summary>Adds or removes a pseudo-class on a node.</summary>
     /// <returns><c>InspectorJson</c>-serialized <see cref="PseudoClassResult"/>.</returns>
-    /// <exception cref="McpException">
-    /// No app is attached; the ref is stale; or the agent rejected the request (see <see cref="ToolCall"/>).
-    /// </exception>
+    /// <exception cref="McpException">No app attached, stale ref, or the agent rejected the request.</exception>
     [McpServerTool(Name = "pseudo-class")]
     [Description(
         "Adds or removes a pseudo-class (e.g. \":pressed\") on a node (from tree/search); a " +
@@ -98,10 +87,7 @@ public sealed class InteractionTools
 
     /// <summary>Synthesizes one pointer/keyboard/text input.</summary>
     /// <returns><c>InspectorJson</c>-serialized <see cref="InputResult"/>.</returns>
-    /// <exception cref="McpException">
-    /// No app is attached; <paramref name="snapshotId"/>/<paramref name="nodeId"/> were supplied
-    /// one without the other; or the agent rejected the request (see <see cref="ToolCall"/>).
-    /// </exception>
+    /// <exception cref="McpException">No app attached, bad ref pair, or the request was rejected.</exception>
     [McpServerTool(Name = "input")]
     [Description(
         "Synthesizes one pointer/keyboard/text input: click/move/wheel need a ref or root x/y; " +
@@ -156,9 +142,7 @@ public sealed class InteractionTools
 
     /// <summary>Invokes an automation pattern (or a command slot) on a node.</summary>
     /// <returns><c>InspectorJson</c>-serialized <see cref="ActionResult"/>.</returns>
-    /// <exception cref="McpException">
-    /// No app is attached; the ref is stale; or the agent rejected the request (see <see cref="ToolCall"/>).
-    /// </exception>
+    /// <exception cref="McpException">No app attached, stale ref, or the agent rejected the request.</exception>
     [McpServerTool(Name = "action")]
     [Description(
         "Invokes an automation pattern - invoke | toggle | value | rangeValue | expand | " +
@@ -199,16 +183,8 @@ public sealed class InteractionTools
         return ToolCall.CallAsync(_session, "invokeAction", request, cancellationToken);
     }
 
-    /// <summary>
-    /// Builds the wire <see cref="ValueDto"/> for <c>set-prop</c>/<c>action</c>: <paramref
-    /// name="unset"/> wins over everything else (design §7.1 - clearing a local value never
-    /// needs a payload), otherwise <paramref name="kind"/> selects the <see cref="ValueKind"/>
-    /// and <paramref name="text"/> becomes its text form.
-    /// </summary>
-    /// <exception cref="McpException">
-    /// <paramref name="kind"/> parses as a number, names <see cref="ValueKind.Unset"/>, or does
-    /// not otherwise name a defined <see cref="ValueKind"/> member.
-    /// </exception>
+    /// <summary>Builds the wire ValueDto for set-prop/action; unset wins over kind/text.</summary>
+    /// <exception cref="McpException">kind is numeric, names Unset, or isn't a defined ValueKind member.</exception>
     private static ValueDto BuildValue(string? text, string kind, bool unset)
     {
         if (unset)

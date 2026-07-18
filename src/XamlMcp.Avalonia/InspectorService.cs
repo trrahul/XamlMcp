@@ -12,17 +12,7 @@ using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Avalonia;
 
-/// <summary>
-/// Maps wire methods onto the agent services. Wire names: <c>authenticate</c> (handled by the
-/// host), <c>getCapabilities</c>, <c>getTree</c>, <c>search</c>, <c>getAncestors</c>,
-/// <c>getProps</c>, <c>setProp</c>, <c>getStyles</c>, <c>getResources</c>, <c>screenshot</c>,
-/// <c>pseudoClass</c>, <c>input</c>, <c>invokeAction</c>, <c>getAssets</c>, <c>openAsset</c> —
-/// the design §7/§8.3 RPC column, camelCased. Every method runs through the serialized
-/// <see cref="UiDispatcher"/> (§4) — including <c>getAssets</c>/<c>openAsset</c>, whose
-/// AssetLoader path shares an unsynchronized cache with the app's UI thread.
-/// <c>setProp</c>/<c>pseudoClass</c>/<c>input</c>/<c>invokeAction</c> additionally mutate the
-/// target.
-/// </summary>
+/// <summary>Maps wire methods onto the agent services, camelCased, through the serialized dispatcher.</summary>
 public sealed class InspectorService
 {
     private readonly AvaloniaCompat _compat;
@@ -38,13 +28,7 @@ public sealed class InspectorService
     private readonly ObservationService _observation;
     private readonly UiDispatcher _dispatcher;
 
-    /// <summary>
-    /// Creates the service over the resolved compat layer, composing <see cref="TreeService"/>,
-    /// <see cref="PropertyService"/>, <see cref="StyleService"/> and <see cref="ResourceService"/>
-    /// internally over one shared <paramref name="nodes"/> registry (§6: node ids/snapshots are
-    /// shared identity across every node-scoped RPC). The <paramref name="popups"/> registry
-    /// feeds the §8.5 observation journal.
-    /// </summary>
+    /// <summary>Creates the service, composing the sub-services over one shared nodes registry.</summary>
     public InspectorService(
         AvaloniaCompat compat, NodeRegistry nodes, IRootsProvider roots,
         PopupRegistry popups, UiDispatcher dispatcher)
@@ -67,7 +51,7 @@ public sealed class InspectorService
         _observation = new ObservationService(nodes, roots, popups, _tree);
     }
 
-    /// <summary>Agent self-description for authenticate/getCapabilities (design §5.3).</summary>
+    /// <summary>Agent self-description for authenticate/getCapabilities.</summary>
     public CapabilitiesDto BuildCapabilities()
     {
         var compatCapabilities = _compat.Capabilities;
@@ -156,9 +140,9 @@ public sealed class InspectorService
     private Task<T> RunOnUiThread<T>(Func<T> operation, CancellationToken cancellationToken)
         => _dispatcher.RunAsync(operation, timeout: null, cancellationToken);
 
-    /// <summary>Dispatches one mutating method under the §8.5 observe cycle. The settle window
-    /// rides ON TOP of the normal §4 timeout budget — otherwise a long settle would eat the
-    /// whole budget and misreport <c>outcome-indeterminate</c>.</summary>
+    /// <summary>Dispatches one mutating method under the observe cycle; settle time adds to the timeout budget.</summary>
+    // Settle rides on top of, not within, the budget: otherwise a long settle would eat the
+    // whole budget and misreport outcome-indeterminate.
     private Task<object?> RunObserved<TRequest, TResult>(
         JsonRpcRequest request,
         Func<TRequest, ObserveOptionsDto?> observe,
@@ -182,16 +166,8 @@ public sealed class InspectorService
         }, timeout, cancellationToken);
     }
 
-    /// <summary>
-    /// Deserializes params, defaulting when omitted. A missing node ref degrades to
-    /// <c>default(NodeRef)</c> = snapshot 0, which the registry reports as stale-snapshot —
-    /// the accurate instruction (re-query) for a client that sent no usable ref.
-    /// </summary>
-    /// <exception cref="InspectorRpcException">
-    /// <see cref="InspectorErrorCode.InvalidQuery"/> if <c>request.Params</c> does not deserialize
-    /// as <typeparamref name="T"/> (wrong JSON shape or types) - otherwise a raw
-    /// <see cref="JsonException"/> would escape as a generic internal error instead of a typed one.
-    /// </exception>
+    /// <summary>Deserializes params, defaulting when omitted; a missing ref reports as stale-snapshot.</summary>
+    /// <exception cref="InspectorRpcException">Params does not deserialize as T.</exception>
     private static T Params<T>(JsonRpcRequest request) where T : new()
     {
         if (request.Params is not { } element)

@@ -5,18 +5,14 @@ using Avalonia.VisualTree;
 
 namespace XamlMcp.Avalonia.Observation;
 
-/// <summary>The effect-relevant facts captured per node by a §8.5 fingerprint: identity is
-/// structural (path + type + name); the remaining fields are the fixed property set whose
-/// transitions the change digest reports.</summary>
+/// <summary>Per-node fingerprint facts - structural identity plus the properties the digest tracks.</summary>
 public sealed record NodeFacts(string Path, string Type, string? Name,
     bool IsVisible, bool IsEnabled, string Bounds, string Classes, string? Text);
 
-/// <summary>One §8.5 fingerprint: a bounded visual-tree walk over the app's top-levels,
-/// keyed by object reference so the diff can tell "same node changed" from
-/// "node replaced". Captured on the UI thread.</summary>
+/// <summary>A bounded visual-tree walk over the app's top-levels, keyed by reference. UI thread only.</summary>
 public sealed class TreeFingerprint
 {
-    /// <summary>Hard ceiling on captured nodes per fingerprint (§4 bounded-work rule).</summary>
+    /// <summary>Hard ceiling on captured nodes per fingerprint.</summary>
     public const int MaxNodes = 10_000;
 
     private const int MaxTextLength = 256;
@@ -30,9 +26,7 @@ public sealed class TreeFingerprint
     /// <summary>Every captured node's facts, keyed by reference.</summary>
     public IReadOnlyDictionary<AvaloniaObject, NodeFacts> Nodes { get; }
 
-    /// <summary>True when the walk hit <see cref="MaxNodes"/> - the capture is incomplete, so
-    /// a diff against it cannot promise complete added/removed reporting (the digest carries
-    /// this flag; §8.5 bounded-work rule).</summary>
+    /// <summary>True when the walk hit MaxNodes; added/removed reporting may then be incomplete.</summary>
     public bool Truncated { get; }
 
     /// <summary>Walks the visual tree of every root, depth-first, up to <see cref="MaxNodes"/>.</summary>
@@ -86,8 +80,7 @@ public sealed class TreeFingerprint
         }
     }
 
-    /// <summary>The same text-ish extraction rule as the tree walk (design §8.5's "text-ish
-    /// content"), truncated at the tree walk's display cap.</summary>
+    /// <summary>The same text-ish extraction rule as the tree walk, truncated at the tree walk's display cap.</summary>
     private static string? ExtractText(AvaloniaObject node)
     {
         var text = node switch

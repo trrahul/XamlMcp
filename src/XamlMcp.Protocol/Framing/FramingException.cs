@@ -19,10 +19,7 @@ public sealed class MalformedFrameException : FramingException
     }
 }
 
-/// <summary>
-/// The frame's declared Content-Length exceeds the current limit. Thrown from the declared
-/// length alone, before any body byte is read or allocated (design §4).
-/// </summary>
+/// <summary>The frame's declared Content-Length exceeds the current limit, thrown before the body is read.</summary>
 public sealed class FrameTooLargeException : FramingException
 {
     /// <summary>Creates the exception from the declared length and the limit it exceeded.</summary>

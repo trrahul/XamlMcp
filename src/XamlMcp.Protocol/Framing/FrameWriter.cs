@@ -3,7 +3,7 @@ using System.Text;
 
 namespace XamlMcp.Protocol.Framing;
 
-/// <summary>Writes LSP-style frames: <c>Content-Length: N\r\n\r\n</c> followed by the body (design §4).</summary>
+/// <summary>Writes LSP-style frames: <c>Content-Length: N\r\n\r\n</c> followed by the body.</summary>
 public sealed class FrameWriter
 {
     private readonly Stream _stream;

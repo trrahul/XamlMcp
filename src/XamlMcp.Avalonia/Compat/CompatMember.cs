@@ -13,12 +13,7 @@ public interface ICompatMember
     string? FailureReason { get; }
 }
 
-/// <summary>
-/// One Tier-S shim member (design §3.1/§5.3): either a resolved delegate or a failure reason.
-/// Resolution never throws — failures become capability flags; only calling an unresolved
-/// member's <see cref="Require"/> throws.
-/// </summary>
-/// <typeparam name="T">The delegate type of the shim member.</typeparam>
+/// <summary>One Tier-S shim member: a resolved delegate or a failure reason; only Require() throws.</summary>
 public sealed class CompatMember<T> : ICompatMember where T : class
 {
     private readonly T? _value;

@@ -10,12 +10,7 @@ internal static class CompatReflection
            ?? throw new MissingMemberException($"{type.Name}.{name} not found.");
 }
 
-/// <summary>
-/// A constructor invocation resolved once at probe time: which constructor to call and which
-/// parameter slot each canonical argument feeds, with remaining slots taking parameter
-/// defaults. By-type matching absorbs 11&lt;-&gt;12 signature drift (added optional params,
-/// reordering) and surfaces incompatibilities at resolution time, per the shim contract.
-/// </summary>
+/// <summary>A constructor invocation resolved once at probe time, mapping argument types to parameter slots.</summary>
 internal sealed class ConstructorPlan
 {
     private readonly ConstructorInfo _constructor;
@@ -41,10 +36,7 @@ internal sealed class ConstructorPlan
         return _constructor.Invoke(slots);
     }
 
-    /// <summary>
-    /// Picks the smallest public constructor of <paramref name="type"/> that consumes every
-    /// canonical argument type; throws (probe-time) when none matches.
-    /// </summary>
+    /// <summary>Picks the smallest constructor that accepts every canonical argument type; throws when none matches.</summary>
     public static ConstructorPlan Resolve(Type type, params Type[] canonicalArgTypes)
     {
         var rejected = new List<string>();

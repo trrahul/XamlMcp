@@ -1,7 +1,4 @@
 namespace XamlMcp.Protocol;
 
-/// <summary>
-/// Reference to a tree node: the snapshot it was issued in plus its id.
-/// Every node-scoped RPC takes one; a mismatched snapshot is rejected as stale (design §6).
-/// </summary>
+/// <summary>Reference to a tree node: snapshot id plus node id; a mismatched snapshot is rejected as stale.</summary>
 public readonly record struct NodeRef(long SnapshotId, int NodeId);

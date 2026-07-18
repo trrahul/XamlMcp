@@ -6,11 +6,7 @@ using XamlMcp.Protocol;
 
 namespace XamlMcp.Server.Tools;
 
-/// <summary>
-/// Discovery/attach surface (design §5.4, amendment A1): find running apps and pick one to talk
-/// to. Every other tool in <see cref="InspectionTools"/> requires <see cref="AgentSession"/> to
-/// be attached first via <see cref="Attach"/>.
-/// </summary>
+/// <summary>Discovery/attach surface: find running apps and pick one; every other tool requires attach first.</summary>
 [McpServerToolType]
 public sealed class AppTools
 {
@@ -22,15 +18,8 @@ public sealed class AppTools
         _session = session ?? throw new ArgumentNullException(nameof(session));
     }
 
-    /// <summary>
-    /// Lists the currently running apps with an attached XamlMcp agent. Only an explicit
-    /// allowlist of fields is serialized - the discovery file's pipe name and auth token never
-    /// leave this process.
-    /// </summary>
-    /// <returns>
-    /// <c>InspectorJson</c>-serialized <c>{ apps: [{pid, processName, mainWindowTitle,
-    /// frameworkId, frameworkVersion, startedUtc}] }</c>.
-    /// </returns>
+    /// <summary>Lists the currently running apps; the discovery pipe name and token never leave this process.</summary>
+    /// <returns>InspectorJson-serialized list of running apps.</returns>
     [McpServerTool(Name = "list-apps")]
     [Description(
         "Lists running apps with an attached XamlMcp agent. Run this first; attach requires a " +
@@ -50,16 +39,9 @@ public sealed class AppTools
         return JsonSerializer.Serialize(new AppListResult(apps), InspectorJson.Options);
     }
 
-    /// <summary>
-    /// Attaches to the app with <paramref name="pid"/> (from <see cref="ListApps"/>), replacing
-    /// any previously attached app, and returns the agent's capability flags - the model should
-    /// check these before calling a tool that may be gated off (e.g. <c>styles</c>).
-    /// </summary>
+    /// <summary>Attaches to the app with pid (from list-apps), replacing any previously attached app.</summary>
     /// <returns><c>InspectorJson</c>-serialized <see cref="CapabilitiesDto"/>.</returns>
-    /// <exception cref="McpException">
-    /// <paramref name="pid"/> is not among the currently running apps, or the agent speaks an
-    /// incompatible protocol version.
-    /// </exception>
+    /// <exception cref="McpException">Unknown pid, or the agent speaks an incompatible protocol version.</exception>
     [McpServerTool(Name = "attach")]
     [Description(
         "Attaches to the app with the given pid (from list-apps), replacing any previously " +

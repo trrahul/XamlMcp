@@ -9,8 +9,7 @@ using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Avalonia.Values;
 
-/// <summary>§8.4: renders one node (or the first app root) to a PNG via
-/// <see cref="RenderTargetBitmap"/>, with an optional background fill and a byte-size cap.</summary>
+/// <summary>Renders one node, or the app root, to a PNG with an optional background fill and byte cap.</summary>
 public sealed class ScreenshotService(NodeRegistry nodes, IRootsProvider roots)
 {
     // Server-side resource ceilings, enforced before any RenderTargetBitmap allocation
@@ -23,15 +22,7 @@ public sealed class ScreenshotService(NodeRegistry nodes, IRootsProvider roots)
     private const int ServerMaxBytes = 8 * 1024 * 1024;
 
     /// <summary>Executes one screenshot capture. UI thread only.</summary>
-    /// <exception cref="InspectorRpcException">
-    /// Staleness codes from <see cref="NodeRegistry.Resolve"/> when <c>request.Ref</c> is given;
-    /// <see cref="InspectorErrorCode.InvalidQuery"/> if the resolved node is not a <see cref="Visual"/>,
-    /// there is no root to fall back to when <c>request.Ref</c> is null, the target has empty
-    /// bounds, <c>request.Background</c> does not parse, or <c>request.MaxBytes</c> is
-    /// non-positive; <see cref="InspectorErrorCode.TooLarge"/> if the target's pixel dimensions
-    /// exceed the server ceiling or the encoded PNG exceeds the effective byte cap (the lesser of
-    /// <c>request.MaxBytes</c> and the server ceiling).
-    /// </exception>
+    /// <exception cref="InspectorRpcException">Invalid Ref/background/MaxBytes, or size exceeding the server cap.</exception>
     public ScreenshotResult Capture(ScreenshotRequest request)
     {
         var visual = ResolveVisual(request);

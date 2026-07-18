@@ -18,12 +18,7 @@ public sealed record InspectorServerOptions
     public Func<JsonRpcRequest, CancellationToken, Task<object?>>? Handler { get; init; }
 }
 
-/// <summary>
-/// The named-pipe JSON-RPC host (design §4/§9): pipe name <c>xamlmcp.&lt;pid&gt;</c>,
-/// per-launch random token, mandatory authenticate-first handshake, one authenticated session at
-/// a time (a single pipe instance — later clients wait at the OS until the current session
-/// ends), discovery-file lifecycle tied to the server's lifetime.
-/// </summary>
+/// <summary>The named-pipe JSON-RPC host, with per-launch token auth and one session at a time.</summary>
 public sealed class InspectorServer : IAsyncDisposable
 {
     private readonly InspectorService _service;
@@ -51,7 +46,7 @@ public sealed class InspectorServer : IAsyncDisposable
         _acceptLoop = Task.Run(() => AcceptLoopAsync(_stopping.Token));
     }
 
-    /// <summary>Pipe name encoding the pid (design §4).</summary>
+    /// <summary>Pipe name encoding the pid.</summary>
     public string PipeName { get; }
 
     /// <summary>Per-launch token; the discovery file is the only place it is published.</summary>
@@ -84,11 +79,7 @@ public sealed class InspectorServer : IAsyncDisposable
             service, options?.Handler ?? service.HandleAsync, discovery, instance, pipeName, token);
     }
 
-    /// <summary>
-    /// Rewrites the discovery file with the resolved main-window title (design §4: the field is
-    /// lazy because attach runs in AfterSetup, before the classic desktop lifetime has created
-    /// its MainWindow; M8's list-apps RPC is the consumer).
-    /// </summary>
+    /// <summary>Rewrites the discovery file with the resolved main-window title; call once MainWindow exists.</summary>
     public void RefreshMainWindowTitle(string? title)
     {
         _instance = _instance with { MainWindowTitle = title };

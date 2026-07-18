@@ -9,18 +9,11 @@ using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Avalonia.Observation;
 
-/// <summary>
-/// The §8.5 observe cycle: fingerprint → mutate → settle → fingerprint → diff, plus the
-/// popup/window journal merge, optional per-window pixel hash and the opt-in scoped snapshot.
-/// Runs entirely ON the UI thread (dispatched via
-/// <c>UiDispatcher.RunAsync(Func&lt;Task&lt;T&gt;&gt;)</c>): the settle wait awaits — it never
-/// sleeps or spins the thread, so the app keeps processing, which is exactly what is being
-/// observed.
-/// </summary>
+/// <summary>Diffs the UI tree around a mutation (the observe cycle).</summary>
 public sealed class ObservationService(
     NodeRegistry nodes, IRootsProvider roots, PopupRegistry popups, TreeService tree)
 {
-    /// <summary>Ceiling on the per-call settle window (§4 bounded-work rule).</summary>
+    /// <summary>Ceiling on the per-call settle window.</summary>
     public const int MaxSettleMs = 5000;
 
     // Same grid ceilings as the screenshot path (§4): a pixel hash must never smuggle an
@@ -29,14 +22,8 @@ public sealed class ObservationService(
     private const int MaxHashSidePixels = 8192;
     private const int MaxHashTotalPixels = 16_777_216;
 
-    /// <summary>Runs <paramref name="mutate"/> under the observe cycle and returns its result
-    /// plus the digest/snapshot payloads (null when <see cref="ObserveOptionsDto.Enabled"/> is
-    /// false).</summary>
-    /// <exception cref="InspectorRpcException">
-    /// <see cref="InspectorErrorCode.InvalidQuery"/> for an unknown snapshot option — thrown
-    /// BEFORE the mutation runs; staleness codes if <paramref name="scope"/> no longer
-    /// resolves. Exceptions from the mutation itself propagate unchanged.
-    /// </exception>
+    /// <summary>Runs <paramref name="mutate"/> under the observe cycle; digest/snapshot are null when observation is off.</summary>
+    /// <exception cref="InspectorRpcException">Unknown snapshot option, or a stale scope.</exception>
     public async Task<(T Result, ChangeDigestDto? Digest, ObservedSnapshotDto? Snapshot)>
         RunObservedAsync<T>(ObserveOptionsDto? options, NodeRef? scope, Func<T> mutate)
     {
@@ -139,8 +126,7 @@ public sealed class ObservationService(
         return (result, digest, snapshot);
     }
 
-    /// <summary>SHA-256 of each root's rendered PNG (the §8.4 render path), reference-keyed.
-    /// Rendering must never fail the mutation - unrenderable roots are skipped.</summary>
+    /// <summary>SHA-256 of each root's rendered PNG, reference-keyed; skips unrenderable roots.</summary>
     private static Dictionary<TopLevel, string> HashRoots(IReadOnlyList<TopLevel> topLevels)
     {
         var hashes = new Dictionary<TopLevel, string>(ReferenceEqualityComparer.Instance);

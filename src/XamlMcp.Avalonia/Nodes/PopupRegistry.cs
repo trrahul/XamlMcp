@@ -5,10 +5,7 @@ using Avalonia.VisualTree;
 
 namespace XamlMcp.Avalonia.Nodes;
 
-/// <summary>§8.5 popup registry: open popups as extra tree roots (M3) plus the top-level
-/// lifecycle journal (M7) — popup open/close and window show/hide events, so a transient
-/// popup that opens and closes inside one settle window still reports both transitions.
-/// The observation engine only READS the journal; subscription ownership stays here.</summary>
+/// <summary>Tracks open popups as extra tree roots and journals top-level lifecycle events.</summary>
 public sealed class PopupRegistry : IDisposable
 {
     private const int JournalCapacity = 256;
@@ -20,11 +17,7 @@ public sealed class PopupRegistry : IDisposable
     private readonly Queue<(long Version, TopLevelJournalEntry Entry)> _journal = new();
     private long _journalVersion;
 
-    /// <summary>Subscribes class-wide to <see cref="Popup.IsOpenProperty"/> (every popup that
-    /// opens while this registry is alive) and to window visibility (design §8.5:
-    /// <c>WindowBase.IsVisibleProperty.Changed</c> covers windows shown/hidden without
-    /// lifetime changes — the property IS <see cref="Visual.IsVisibleProperty"/>; WindowBase
-    /// only overrides its default).</summary>
+    /// <summary>Subscribes class-wide to popup-open and window-visibility changes.</summary>
     public PopupRegistry()
     {
         // Class-level subscription rather than per-instance: catches every Popup that ever
@@ -35,8 +28,7 @@ public sealed class PopupRegistry : IDisposable
             (window, _) => OnWindowVisibilityChanged(window));
     }
 
-    /// <summary>Monotonic journal position; capture before a mutation, pass to
-    /// <see cref="JournalSince"/> after the settle window.</summary>
+    /// <summary>Monotonic journal position; capture before mutation, pass to JournalSince after settling.</summary>
     public long JournalVersion
     {
         get
@@ -48,8 +40,7 @@ public sealed class PopupRegistry : IDisposable
         }
     }
 
-    /// <summary>Entries recorded after <paramref name="version"/> that are still inside the
-    /// bounded ring (older ones fell off — digest category caps make that acceptable).</summary>
+    /// <summary>Entries recorded after <paramref name="version"/> that are still inside the bounded ring.</summary>
     public IReadOnlyList<TopLevelJournalEntry> JournalSince(long version)
     {
         lock (_journalLock)
@@ -67,8 +58,7 @@ public sealed class PopupRegistry : IDisposable
         }
     }
 
-    /// <summary>Walks the given roots' visual trees for popups already open before this
-    /// registry existed (e.g. a snapshot taken mid-session).</summary>
+    /// <summary>Walks the given roots for popups already open before this registry existed.</summary>
     public void Seed(IEnumerable<Visual> roots)
     {
         foreach (var root in roots)
@@ -77,10 +67,7 @@ public sealed class PopupRegistry : IDisposable
         }
     }
 
-    /// <summary>Live view of the top-levels hosting currently-open popups; distinct, and pruned
-    /// of dead/closed entries in the same pass. Does not capture top-levels at open time: the
-    /// class handler can run before the popup's own open logic materializes its host, so state
-    /// is re-read live here instead.</summary>
+    /// <summary>Live view of distinct top-levels hosting open popups; dead popups are pruned.</summary>
     public IReadOnlyList<TopLevel> OpenPopupTopLevels()
     {
         var live = new List<WeakReference<Popup>>(_popups.Count);

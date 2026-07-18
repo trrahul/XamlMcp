@@ -3,23 +3,18 @@ using XamlMcp.Protocol;
 
 namespace XamlMcp.Avalonia.Observation;
 
-/// <summary>The §8.5 diff: two fingerprints plus the settle-window journal in, one
-/// size-capped <see cref="ChangeDigestDto"/> out. Pure — no Avalonia access, so it is
-/// trivially unit-testable and thread-agnostic.</summary>
+/// <summary>Diffs two fingerprints and the journal into one size-capped digest; pure and thread-agnostic.</summary>
 public static class ChangeDiff
 {
-    /// <summary>First-N cap per digest category; the *Total counts carry the real magnitude
-    /// (§8.5: virtualized-list churn must not flood the response).</summary>
+    /// <summary>First-N cap per digest category; the *Total counts carry the real magnitude.</summary>
     public const int MaxEntriesPerCategory = 20;
 
-    /// <summary>The §8.5 attribution reminder carried on every digest.</summary>
+    /// <summary>The attribution reminder carried on every digest.</summary>
     public const string AttributionNote =
         "Changes are correlated by settle window, not proven causality: unrelated app "
         + "activity (timers, async work) inside the window is reported too.";
 
-    /// <summary>Diffs two fingerprints into a capped digest. <paramref name="journalTotal"/> is
-    /// the REAL number of journal events in the window (version delta) - the retained
-    /// <paramref name="journal"/> list may be shorter when the registry's ring overflowed.</summary>
+    /// <summary>Diffs two fingerprints into a capped digest; journalTotal is the real count, journal may be truncated.</summary>
     public static ChangeDigestDto Diff(
         TreeFingerprint before, TreeFingerprint after,
         IReadOnlyList<TopLevelJournalEntry> journal, int journalTotal,

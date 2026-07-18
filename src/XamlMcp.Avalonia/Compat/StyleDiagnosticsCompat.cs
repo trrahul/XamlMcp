@@ -15,14 +15,7 @@ public sealed record StyleFrameInfo(
 /// <summary>One property assignment carried by a frame.</summary>
 public sealed record StyleSetterInfo(string Property, string? ValueText);
 
-/// <summary>
-/// Resolves the style-diagnostics Tier-S surface (design §5.3). The entire chain -
-/// AvaloniaObjectExtensions.GetValueStoreDiagnostic, ValueStoreDiagnostic.AppliedFrames,
-/// IValueFrameDiagnostic, ValueEntryDiagnostic - is [PrivateApi]: members are ref-internal
-/// but lib-public, and the shape is identical on 11.x and 12.x
-/// (_reference/Avalonia*/src/Avalonia.Base/Diagnostics/*.cs), so one reflection path serves
-/// both lines. Normalization happens here so nothing reflection-shaped leaks out.
-/// </summary>
+/// <summary>Resolves the style-diagnostics surface via reflection so nothing reflection-shaped leaks out.</summary>
 internal static class StyleDiagnosticsCompat
 {
     public static CompatMember<Func<AvaloniaObject, IReadOnlyList<StyleFrameInfo>>> ResolveGetAppliedStyleFrames()

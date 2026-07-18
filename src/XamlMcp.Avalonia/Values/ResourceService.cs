@@ -8,7 +8,7 @@ using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Avalonia.Values;
 
-/// <summary>M4 Task 5: node/app-scoped resource enumeration with nearest-wins shadowing.</summary>
+/// <summary>Node/app-scoped resource enumeration with nearest-wins shadowing.</summary>
 public sealed class ResourceService(NodeRegistry nodes)
 {
     // Cap on MergedDictionaries recursion depth (Controller resolutions, Task 5 brief) - guards
@@ -16,11 +16,7 @@ public sealed class ResourceService(NodeRegistry nodes)
     private const int MergedDictionaryDepthCap = 8;
 
     /// <summary>Executes one getResources read. UI thread only.</summary>
-    /// <exception cref="InspectorRpcException">
-    /// <see cref="InspectorErrorCode.InvalidQuery"/> if <c>request.MaxResources</c> is not
-    /// positive; staleness codes from <see cref="NodeRegistry.Resolve"/> if <c>request.Ref</c>
-    /// targets a snapshot/node that is no longer current.
-    /// </exception>
+    /// <exception cref="InspectorRpcException">Non-positive MaxResources, or a stale Ref.</exception>
     public ResourcesResult GetResources(ResourcesRequest request)
     {
         if (request.Ref is { } nodeRef)

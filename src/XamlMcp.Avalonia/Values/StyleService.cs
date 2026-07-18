@@ -8,20 +8,13 @@ using XamlMcp.Protocol;
 
 namespace XamlMcp.Avalonia.Values;
 
-/// <summary>§8.2: applied-style enumeration for one node, with an explicit degradation path.
-/// Takes the shim <em>member</em> (not the whole <see cref="AvaloniaCompat"/>) so tests can
-/// force it off with <see cref="CompatMember{T}.Failed"/> and exercise the fallback in
-/// isolation.</summary>
+/// <summary>Applied-style enumeration for one node, with a fallback when the shim is unavailable.</summary>
 public sealed class StyleService(
     NodeRegistry nodes,
     CompatMember<Func<AvaloniaObject, IReadOnlyList<StyleFrameInfo>>> appliedStyleFrames)
 {
     /// <summary>Executes one getStyles read. UI thread only.</summary>
-    /// <exception cref="XamlMcp.Protocol.JsonRpc.InspectorRpcException">
-    /// Staleness codes from <see cref="NodeRegistry.Resolve"/> if <paramref name="nodeRef"/>
-    /// targets a snapshot/node that is no longer current. Checked before the shim/fallback
-    /// branch so a stale ref is always reported, regardless of shim availability.
-    /// </exception>
+    /// <exception cref="XamlMcp.Protocol.JsonRpc.InspectorRpcException">Stale snapshot or unresolvable node.</exception>
     public StylesResult GetStyles(NodeRef nodeRef)
     {
         var node = nodes.Resolve(nodeRef);

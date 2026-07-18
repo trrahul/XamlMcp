@@ -4,18 +4,10 @@ using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Avalonia.Assets;
 
-/// <summary>
-/// Implements the getAssets/openAsset RPCs (design §7): embedded-resource enumeration and
-/// capped reads over <c>Avalonia.Platform.AssetLoader</c>. Although no Avalonia *objects* are
-/// touched, the loader's assembly-name cache (<c>AssemblyDescriptorResolver._assemblyNameCache</c>,
-/// identical on 11.3.18 and master) is a plain unsynchronized Dictionary shared with the
-/// inspected app's own UI-thread asset loads - so the dispatch cases MUST run through the
-/// serialized UI dispatcher like every other tool (M6 review finding).
-/// </summary>
+/// <summary>Implements the getAssets/openAsset RPCs over Avalonia.Platform.AssetLoader.</summary>
 public sealed class AssetService
 {
-    /// <summary>Server-side ceiling on bytes read per <see cref="OpenAsset"/> call, regardless of
-    /// what the caller requests via <see cref="OpenAssetRequest.MaxBytes"/> (design §7).</summary>
+    /// <summary>Server-side ceiling on bytes read per call, regardless of the caller's requested MaxBytes.</summary>
     internal const int ServerMaxBytes = 8 * 1024 * 1024;
 
     /// <summary>Enumerates every <c>avares://</c> asset embedded across loaded assemblies.</summary>
@@ -55,11 +47,7 @@ public sealed class AssetService
     }
 
     /// <summary>Reads one asset's bytes, capped at <c>Math.Min(request.MaxBytes, ServerMaxBytes)</c>.</summary>
-    /// <exception cref="InspectorRpcException">
-    /// <see cref="InspectorErrorCode.InvalidQuery"/> if <c>request.Uri</c> does not parse as a URI
-    /// or the asset does not exist; <see cref="InspectorErrorCode.TooLarge"/> if the asset exceeds
-    /// the effective cap.
-    /// </exception>
+    /// <exception cref="InspectorRpcException">Invalid/missing URI, non-avares scheme, or size over the cap.</exception>
     public OpenAssetResult OpenAsset(OpenAssetRequest request)
     {
         if (!Uri.TryCreate(request.Uri, UriKind.Absolute, out var uri))

@@ -1,9 +1,6 @@
 namespace XamlMcp.Protocol.JsonRpc;
 
-/// <summary>
-/// Thrown by RPC handlers to produce a typed JSON-RPC error response
-/// (<see cref="InspectorErrorCode"/> + kebab-case name in error.data.code).
-/// </summary>
+/// <summary>Thrown by RPC handlers to produce a typed JSON-RPC error with a kebab-case wire code.</summary>
 public sealed class InspectorRpcException : Exception
 {
     /// <summary>Creates the exception with its wire code and human-readable message.</summary>

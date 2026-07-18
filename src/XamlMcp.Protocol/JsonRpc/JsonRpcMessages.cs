@@ -20,11 +20,7 @@ public sealed record JsonRpcRequest
     public JsonElement? Params { get; init; }
 }
 
-/// <summary>
-/// Read-side JSON-RPC 2.0 response envelope, for clients parsing responses. Do not serialize it
-/// with <see cref="InspectorJson.Options"/> — global null-omission would drop a required
-/// <c>result: null</c> or <c>id: null</c>; the connection writes through dedicated envelopes.
-/// </summary>
+/// <summary>Read-side JSON-RPC 2.0 response envelope; do not serialize with InspectorJson.Options.</summary>
 public sealed record JsonRpcResponse
 {
     /// <summary>Protocol version marker; always "2.0".</summary>
@@ -44,10 +40,7 @@ public sealed record JsonRpcResponse
 /// <summary>JSON-RPC 2.0 error object; application codes come from <see cref="InspectorErrorCode"/>.</summary>
 public sealed record JsonRpcError(int Code, string Message, JsonElement? Data = null);
 
-/// <summary>
-/// Write-side success envelope. JSON-RPC 2.0 requires <c>result</c> (even when null) and
-/// <c>id</c> (even when null) to be present, so both override the profile's null-omission.
-/// </summary>
+/// <summary>Write-side success envelope; result and id are always present, even when null.</summary>
 internal sealed record JsonRpcSuccessEnvelope
 {
     [JsonPropertyName("jsonrpc")]

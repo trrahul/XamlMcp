@@ -1,10 +1,9 @@
 namespace XamlMcp.Protocol;
 
-/// <summary>Result of the getAssets RPC: every discovered <c>avares://</c> URI, sorted ordinal
-/// (design §7).</summary>
+/// <summary>Result of the getAssets RPC: every discovered <c>avares://</c> URI, sorted ordinal.</summary>
 public sealed record AssetsResult(IReadOnlyList<string> Assets);
 
-/// <summary>Request for the openAsset RPC (design §7).</summary>
+/// <summary>Request for the openAsset RPC.</summary>
 public sealed record OpenAssetRequest
 {
     /// <summary>The <c>avares://</c> URI to read.</summary>
@@ -14,6 +13,5 @@ public sealed record OpenAssetRequest
     public int MaxBytes { get; init; } = 2 * 1024 * 1024;
 }
 
-/// <summary>Result of the openAsset RPC: the asset's content, inferred content type, and
-/// length (design §7).</summary>
+/// <summary>Result of the openAsset RPC: the asset's content, inferred content type, and length.</summary>
 public sealed record OpenAssetResult(string Uri, string ContentType, long Length, byte[] Data);
