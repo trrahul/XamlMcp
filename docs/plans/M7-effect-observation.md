@@ -40,9 +40,16 @@ net10.0, Avalonia.Headless with real Skia.
     abortable) — so the async UiDispatcher overload must call
     `InvokeAsync<Task<T>>(...)` (explicit type argument selects the `Func<TResult>` overload)
     and `Unwrap()` (`Dispatcher.Invoke.cs:336-383` both lines).
-  - `public DispatcherPriorityAwaitable AwaitWithPriority(Task task, DispatcherPriority
-    priority)` — public instance method on `Dispatcher`, both lines (11 `:667`, master
-    `:672`).
+  - ~~`AwaitWithPriority(Task, DispatcherPriority)`~~ **DISCOVERED CROSS-LINE HAZARD
+    (Task 5 execution):** the method exists on both lines, but its return type
+    `DispatcherPriorityAwaitable` is a **class on 11.x and a struct on master**
+    (`_reference/*/src/Avalonia.Base/Threading/DispatcherPriorityAwaitable.cs:7` vs `:16`) —
+    an 11.3.18-compiled await throws `TypeLoadException` ("value type mismatch") at 12.x
+    runtime. The settle instead uses `await Task.Delay(quiet)` (sync-context resume) +
+    `await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Loaded).GetTask()`
+    — the same Tier-P members `UiDispatcher` already proves on both legs. Signature-level
+    verification is NOT enough for awaited types: the awaitable's ref-vs-value shape is
+    baked into the compiled state machine.
   - `DispatcherPriority.Loaded` is public on both lines and documented "processed after
     layout and render but before input" (`DispatcherPriority.cs:77-80`, byte-identical);
     the layout pass itself executes inside the `Render`-priority dispatcher job scheduled

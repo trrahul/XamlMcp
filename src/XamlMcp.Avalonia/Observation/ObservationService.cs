@@ -69,12 +69,18 @@ public sealed class ObservationService(
 
         var result = mutate();
 
-        // The settle window (§8.5): a quiet period, resumed at Loaded priority - documented
-        // "processed after layout and render but before input" on both lines, and layout runs
-        // inside the Render-priority dispatcher job, so this IS the completed-layout-pass
-        // guarantee. The await keeps the UI thread free the whole time.
-        await Dispatcher.UIThread.AwaitWithPriority(
-            Task.Delay(settleMs), DispatcherPriority.Loaded);
+        // The settle window (§8.5): a quiet period followed by a Loaded-priority hop - Loaded
+        // is documented "processed after layout and render but before input" on both lines,
+        // and layout runs inside the Render-priority dispatcher job, so the hop IS the
+        // completed-layout-pass guarantee. Both awaits keep the UI thread free.
+        // Cross-line hazard (do NOT "simplify" to Dispatcher.AwaitWithPriority): that helper's
+        // DispatcherPriorityAwaitable is a CLASS on the 11.x line but a STRUCT on 12.x
+        // (_reference/*/src/Avalonia.Base/Threading/DispatcherPriorityAwaitable.cs:7 vs :16) -
+        // an 11.3.18-compiled await of it throws TypeLoadException ("value type mismatch")
+        // at 12.x runtime. Task.Delay resumes via the dispatcher's SynchronizationContext;
+        // InvokeAsync/GetTask are the same Tier-P members UiDispatcher already uses.
+        await Task.Delay(settleMs);
+        await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded).GetTask();
 
         var rootsAfter = roots.GetRoots();
         var after = TreeFingerprint.Capture(rootsAfter);
