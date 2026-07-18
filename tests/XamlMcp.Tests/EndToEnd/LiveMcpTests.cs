@@ -4,6 +4,7 @@ using System.Text.Json;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using XamlMcp.Protocol;
+using XamlMcp.Tests.Mcp;
 using Xunit;
 
 namespace XamlMcp.Tests.EndToEnd;
@@ -24,24 +25,13 @@ public class LiveMcpTests : IDisposable
         "assets", "open-asset",
     ];
 
-    private readonly string _discoveryDir =
-        Path.Combine(Path.GetTempPath(), "xamlmcp-mcp-e2e", Path.GetRandomFileName());
+    private readonly TempDiscoveryDirectory _discovery = new();
 
-    public void Dispose()
-    {
-        try
-        {
-            Directory.Delete(_discoveryDir, recursive: true);
-        }
-        catch (DirectoryNotFoundException)
-        {
-        }
-    }
+    public void Dispose() => _discovery.Dispose();
 
     [Fact]
     public async Task A_Real_Mcp_Client_Should_Drive_TestHost_Through_The_Server()
     {
-        Directory.CreateDirectory(_discoveryDir);
         var repoRoot = LocateRepoRoot();
         var testHostDll = BuildOutputPath(repoRoot, "tests", "TestHost", "TestHost.dll");
         var serverDll = BuildOutputPath(repoRoot, "src", "XamlMcp.Server", "XamlMcp.Server.dll");
@@ -53,14 +43,14 @@ public class LiveMcpTests : IDisposable
             RedirectStandardError = true,
         };
         startInfo.Environment["XAML_MCP"] = "1";
-        startInfo.Environment["XAML_MCP_DIR"] = _discoveryDir;
+        startInfo.Environment["XAML_MCP_DIR"] = _discovery.Path;
 
         using var testHost = Process.Start(startInfo)
             ?? throw new InvalidOperationException("Failed to start the TestHost process.");
         try
         {
             // The agent's discovery file is the precondition for list-apps seeing the app.
-            var discoveryPath = Path.Combine(_discoveryDir, $"{testHost.Id}.json");
+            var discoveryPath = Path.Combine(_discovery.Path, $"{testHost.Id}.json");
             await PollForFileAsync(discoveryPath, TimeSpan.FromSeconds(15));
             var discoveryJson = await File.ReadAllTextAsync(discoveryPath);
             var instance = DiscoveryReader.TryRead(discoveryJson)
@@ -73,7 +63,7 @@ public class LiveMcpTests : IDisposable
                 Arguments = [serverDll],
                 EnvironmentVariables = new Dictionary<string, string?>
                 {
-                    ["XAML_MCP_DIR"] = _discoveryDir,
+                    ["XAML_MCP_DIR"] = _discovery.Path,
                 },
             });
 

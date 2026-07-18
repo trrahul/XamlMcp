@@ -3,6 +3,7 @@ using System.IO.Pipes;
 using System.Text.Json;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.Framing;
+using XamlMcp.Tests.Mcp;
 using Xunit;
 
 namespace XamlMcp.Tests.EndToEnd;
@@ -14,24 +15,13 @@ namespace XamlMcp.Tests.EndToEnd;
 /// </summary>
 public class LiveAttachTests : IDisposable
 {
-    private readonly string _discoveryDir =
-        Path.Combine(Path.GetTempPath(), "aai-live-tests", Path.GetRandomFileName());
+    private readonly TempDiscoveryDirectory _discovery = new();
 
-    public void Dispose()
-    {
-        try
-        {
-            Directory.Delete(_discoveryDir, recursive: true);
-        }
-        catch (DirectoryNotFoundException)
-        {
-        }
-    }
+    public void Dispose() => _discovery.Dispose();
 
     [Fact]
     public async Task A_Real_Client_Should_Attach_To_TestHost_And_Walk_The_Tree()
     {
-        Directory.CreateDirectory(_discoveryDir);
         var testHostDll = LocateTestHostDll();
 
         var startInfo = new ProcessStartInfo("dotnet", $"\"{testHostDll}\" --headless")
@@ -41,13 +31,13 @@ public class LiveAttachTests : IDisposable
             RedirectStandardError = true,
         };
         startInfo.Environment["XAML_MCP"] = "1";
-        startInfo.Environment["XAML_MCP_DIR"] = _discoveryDir;
+        startInfo.Environment["XAML_MCP_DIR"] = _discovery.Path;
 
         using var process = Process.Start(startInfo)
             ?? throw new InvalidOperationException("Failed to start the TestHost process.");
         try
         {
-            var instance = await PollForDiscoveryAsync(_discoveryDir, process.Id, TimeSpan.FromSeconds(15));
+            var instance = await PollForDiscoveryAsync(_discovery.Path, process.Id, TimeSpan.FromSeconds(15));
 
             using var client = new NamedPipeClientStream(
                 ".", instance.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);

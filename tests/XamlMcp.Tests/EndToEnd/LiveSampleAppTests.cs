@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
+using XamlMcp.Tests.Mcp;
 using Xunit;
 
 namespace XamlMcp.Tests.EndToEnd;
@@ -14,17 +15,13 @@ namespace XamlMcp.Tests.EndToEnd;
 /// </summary>
 public class LiveSampleAppTests : IDisposable
 {
-    private readonly string _discoveryDir =
-        Path.Combine(Path.GetTempPath(), "xamlmcp-sample-e2e", Path.GetRandomFileName());
+    private readonly TempDiscoveryDirectory _discovery = new();
 
     public void Dispose()
     {
         try
         {
-            Directory.Delete(_discoveryDir, recursive: true);
-        }
-        catch (DirectoryNotFoundException)
-        {
+            _discovery.Dispose();
         }
         catch (IOException)
         {
@@ -35,7 +32,6 @@ public class LiveSampleAppTests : IDisposable
     [Fact]
     public async Task A_Real_Mcp_Client_Should_Run_The_Full_Loop_Against_SampleApp()
     {
-        Directory.CreateDirectory(_discoveryDir);
         var repoRoot = LocateRepoRoot();
         var sampleDll = Path.Combine(repoRoot, "samples", "SampleApp", "bin", Configuration, "net10.0", "SampleApp.dll");
         var serverDll = Path.Combine(repoRoot, "src", "XamlMcp.Server", "bin", Configuration, "net10.0", "XamlMcp.Server.dll");
@@ -47,13 +43,13 @@ public class LiveSampleAppTests : IDisposable
             RedirectStandardError = true,
         };
         startInfo.Environment["XAML_MCP"] = "1";
-        startInfo.Environment["XAML_MCP_DIR"] = _discoveryDir;
+        startInfo.Environment["XAML_MCP_DIR"] = _discovery.Path;
 
         using var sample = Process.Start(startInfo)
             ?? throw new InvalidOperationException("Failed to start the SampleApp process.");
         try
         {
-            var discoveryPath = Path.Combine(_discoveryDir, $"{sample.Id}.json");
+            var discoveryPath = Path.Combine(_discovery.Path, $"{sample.Id}.json");
             await PollForFileAsync(discoveryPath, TimeSpan.FromSeconds(15));
             var discoveryJson = await File.ReadAllTextAsync(discoveryPath);
             var instance = XamlMcp.Protocol.DiscoveryReader.TryRead(discoveryJson)
@@ -66,7 +62,7 @@ public class LiveSampleAppTests : IDisposable
                 Arguments = [serverDll],
                 EnvironmentVariables = new Dictionary<string, string?>
                 {
-                    ["XAML_MCP_DIR"] = _discoveryDir,
+                    ["XAML_MCP_DIR"] = _discovery.Path,
                 },
             });
             await using var client = await McpClient.CreateAsync(transport);

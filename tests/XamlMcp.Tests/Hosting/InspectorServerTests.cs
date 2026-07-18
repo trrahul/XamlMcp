@@ -7,6 +7,7 @@ using XamlMcp.Avalonia.Hosting;
 using XamlMcp.Avalonia.Nodes;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.Framing;
+using XamlMcp.Tests.Mcp;
 using XamlMcp.Tests.Nodes;
 using Xunit;
 
@@ -14,19 +15,9 @@ namespace XamlMcp.Tests.Hosting;
 
 public class InspectorServerTests : IDisposable
 {
-    private readonly string _discoveryDir =
-        Path.Combine(Path.GetTempPath(), "aai-tests", Path.GetRandomFileName());
+    private readonly TempDiscoveryDirectory _discovery = new();
 
-    public void Dispose()
-    {
-        try
-        {
-            Directory.Delete(_discoveryDir, recursive: true);
-        }
-        catch (DirectoryNotFoundException)
-        {
-        }
-    }
+    public void Dispose() => _discovery.Dispose();
 
     private InspectorServer StartServer()
         => InspectorServer.Start(
@@ -36,7 +27,7 @@ public class InspectorServerTests : IDisposable
                 new ListRootsProvider(),
                 new PopupRegistry(),
                 new UiDispatcher()),
-            new InspectorServerOptions { DiscoveryDirectory = _discoveryDir });
+            new InspectorServerOptions { DiscoveryDirectory = _discovery.Path });
 
     private static async Task<NamedPipeClientStream> ConnectAsync(string pipeName)
     {
@@ -91,7 +82,7 @@ public class InspectorServerTests : IDisposable
         string path;
         await using (var server = StartServer())
         {
-            path = Path.Combine(_discoveryDir, $"{Environment.ProcessId}.json");
+            path = Path.Combine(_discovery.Path, $"{Environment.ProcessId}.json");
             Assert.True(File.Exists(path));
 
             // Read through the version-guarded path (amendment A1) - proves the written file
@@ -123,7 +114,7 @@ public class InspectorServerTests : IDisposable
     public async Task RefreshMainWindowTitle_Should_Rewrite_The_Discovery_File()
     {
         await using var server = StartServer();
-        var path = Path.Combine(_discoveryDir, $"{Environment.ProcessId}.json");
+        var path = Path.Combine(_discovery.Path, $"{Environment.ProcessId}.json");
 
         server.RefreshMainWindowTitle("TestHost Main");
 
@@ -136,7 +127,7 @@ public class InspectorServerTests : IDisposable
     public async Task Calling_RefreshMainWindowTitle_After_Dispose_Should_Not_Recreate_The_Discovery_File()
     {
         var server = StartServer();
-        var path = Path.Combine(_discoveryDir, $"{Environment.ProcessId}.json");
+        var path = Path.Combine(_discovery.Path, $"{Environment.ProcessId}.json");
         await server.DisposeAsync();
         Assert.False(File.Exists(path));
 
