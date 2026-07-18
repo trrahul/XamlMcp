@@ -159,18 +159,31 @@ truncated with a marker).
 
 ## Packaging & the TFM seam
 
+> **Amended 2026-07-18 (M11 T1 gate result):** the multi-TFM option is **not viable** —
+> `dotnet pack` fails with `NETSDK1146` ("PackAsTool does not support
+> TargetPlatformIdentifier being set") on the `net10.0-windows` inner build, and .NET 10's
+> RID-specific tool packaging (`ToolPackageRuntimeIdentifiers`,
+> learn.microsoft.com/dotnet/core/tools/rid-specific-tools) does not lift that
+> restriction — RID-split packages still require a platform-neutral TFM. The fallback
+> below is therefore the design. FlaUI on plain `net10.0` was also probed and rejected:
+> it resolves only via NU1701 AssetTargetFallback to net4x assets (unsupported at
+> runtime).
+
+- `XamlMcp.Driver.Contracts`: `net10.0`, zero dependencies — `IDriverHost`, result
+  records, and the driver error type. The only assembly both sides reference.
 - `XamlMcp.Driver`: `net10.0-windows`, depends on `FlaUI.UIA3` (MIT) — FlaUI is used for
   **UIA only**; nothing FlaUI-shaped appears in the driver's public API, so it can be
-  swapped for hand-rolled UIA3 interop later without contract changes.
-- `XamlMcp.Server`: multi-targets `net10.0;net10.0-windows`. The windows TFM references
-  the driver; the base TFM compiles a null implementation behind a thin `IDriverHost`
-  seam (interface + factory — the only place the split is visible).
-- **Verification gate (first plan task, before any feature code):** prove that
-  `dotnet pack` produces one tool package and `dotnet tool install -g` yields a working
-  `xamlmcp` with driver tools on Windows and without them on Linux/macOS. If tool TFM
-  selection does not behave (this is the one unverified assumption), fallback:
-  single-TFM server + driver assemblies shipped in the package's `runtimes/win-x64/`
-  and loaded via `AssemblyLoadContext` on Windows.
+  swapped for hand-rolled UIA3 interop later without contract changes. Implements
+  `IDriverHost`.
+- `XamlMcp.Server`: single-TFM `net10.0`, references only Contracts. The driver and its
+  FlaUI dependencies are packed into the tool package as content under
+  `tools/net10.0/any/driver/`; on Windows with `--enable-driver` the factory loads
+  `XamlMcp.Driver.dll` from that folder via `AssemblyLoadContext.Default` (with a
+  `Resolving` handler for the driver's dependencies) and instantiates the `IDriverHost`
+  implementation; everywhere else it returns the null host. Contracts unify across the
+  load because Contracts ships beside the server assembly, not in `driver/`.
+- Driver unit tests live in a dedicated `tests/XamlMcp.Driver.Tests` (`net10.0-windows`)
+  project so `tests/XamlMcp.Tests` keeps its platform-neutral TFM.
 
 ## Feasibility spike (gate between this spec and the implementation plan)
 

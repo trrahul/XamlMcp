@@ -87,15 +87,23 @@ Run: `dotnet pack src/XamlMcp.Server -c Release -o artifacts/tfm-gate` then
 `dotnet tool install --global --add-source artifacts/tfm-gate XamlMcp.Server` (uninstall first if present) and `xamlmcp` starts (responds on stdio; Ctrl-C).
 Then inspect the package: `tar -tf artifacts/tfm-gate/*.nupkg | grep tools/` must list BOTH `tools/net10.0/any/` and `tools/net10.0-windows/any/` payloads.
 
-- [ ] **Step 3: Record the verdict**
+- [x] **Step 3: Record the verdict**
 
-If both TFMs pack and the tool runs → note "TFM gate: PASS" in this plan and continue.
-If not → STOP, implement the design's fallback (single-TFM server + driver in `runtimes/win-x64/` via `AssemblyLoadContext`), and amend the design §Packaging first (change control).
+**TFM gate: FAIL (2026-07-18).** `NETSDK1146` on the `net10.0-windows` inner pack; .NET 10
+RID-specific tool packaging does not lift the restriction (Learn:
+`dotnet/core/tools/rid-specific-tools`); FlaUI on plain net10.0 resolves only via NU1701
+net4x fallback (rejected). Design §Packaging amended to the fallback: single-TFM server +
+`XamlMcp.Driver.Contracts` (net10.0) seam + driver packed as content under
+`tools/net10.0/any/driver/`, loaded via `AssemblyLoadContext.Default` on Windows.
+Server csproj reverted to `<TargetFramework>net10.0</TargetFramework>`. Tasks 2 and 6
+below are executed per the amended design: T2 additionally creates
+`src/XamlMcp.Driver.Contracts` (IDriverHost + result records + DriverException move
+there; DriverService implements IDriverHost directly in T5) and the dedicated
+`tests/XamlMcp.Driver.Tests` (net10.0-windows) project; T6's factory loads the driver
+assembly from `<server-dir>/driver/` instead of using a windows TFM, and the server
+csproj packs the driver's publish output into `tools/net10.0/any/driver/`.
 
-- [ ] **Step 4: Full suite both lines, commit**
-
-Run: `dotnet test` and `dotnet test -p:AvaloniaTestVersion=12.1.0` → all green.
-`git commit -m "build(server): multi-target net10.0;net10.0-windows (driver TFM gate)"`
+- [x] **Step 4: Full suite both lines, commit** (gate outcome + design amendment + plan update)
 
 ### Task 2 [subagent]: Driver scaffold, Win32 enumeration, DialogMatcher
 
