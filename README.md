@@ -2,7 +2,8 @@
 
 An MCP-based AI inspection toolkit for XAML UI frameworks — let an AI assistant inspect and
 drive a running app you build: walk the visual/logical tree, read and write properties, inspect
-styles and resources, take screenshots, and toggle pseudo-classes, over a local named pipe.
+styles and resources, take screenshots, synthesize input, invoke commands and automation
+patterns, and observe what changed — over a local named pipe.
 
 **Status: early preview.** The wire protocol is provisional until the second framework agent
 validates it. Supported matrix: **Avalonia today, WPF planned, WinUI/MAUI not planned.**
@@ -13,29 +14,142 @@ validates it. Supported matrix: **Avalonia today, WPF planned, WinUI/MAUI not pl
 |---|---|
 | `XamlMcp.Avalonia` | In-process agent for Avalonia apps (net8.0, Avalonia 11.3+ and 12.x) |
 | `XamlMcp.Protocol` | Shared JSON-RPC contract — DTOs and framing; no UI-framework dependency |
-| `XamlMcp.Server` | Stdio MCP server (`dotnet tool`, command `xamlmcp`) — in development |
+| `XamlMcp.Server` | Stdio MCP server: a `dotnet tool` named `xamlmcp` that connects AI clients to running agents |
 
-## Quick start (preview)
+## Install
 
-Add the agent to your Avalonia app and attach it during startup:
+Add the agent to the app you want to inspect:
+
+```
+dotnet add package XamlMcp.Avalonia
+```
+
+Install the MCP server as a global tool:
+
+```
+dotnet tool install --global XamlMcp.Server
+```
+
+(While the packages are in preview on a local feed, append `--add-source <path-to-feed>`
+and `--prerelease` as needed.)
+
+## Attach the agent
+
+Two entry points, both **dev-gated** so the inspector never runs in your users' builds:
 
 ```csharp
 using XamlMcp.Avalonia;
 
+// Option A - fluent, in BuildAvaloniaApp. Compiled in, but INERT unless the
+// XAML_MCP=1 environment variable is set when the app launches.
 public static AppBuilder BuildAvaloniaApp()
     => AppBuilder.Configure<App>()
         .UsePlatformDetect()
-        .AttachXamlMcp();   // inert unless XAML_MCP=1 is set at launch
+        .AttachXamlMcp();
+
+// Option B - on the Application instance (e.g. in OnFrameworkInitializationCompleted).
+// Marked [Conditional("DEBUG")]: the CALL SITE disappears from YOUR Release builds.
+public override void OnFrameworkInitializationCompleted()
+{
+    this.AttachXamlMcp();
+    base.OnFrameworkInitializationCompleted();
+}
 ```
 
-Launch the app with the environment variable `XAML_MCP=1`. The agent writes a discovery file
-under `%LOCALAPPDATA%/XamlMcp/instances/` and serves JSON-RPC 2.0 on the named pipe
-`xamlmcp.<pid>`, guarded by a per-launch token from the discovery file. The MCP server that
-connects AI clients to running agents ships in an upcoming preview.
+Why two shapes? `[Conditional]` requires a `void` method, so the fluent `AppBuilder`
+overload can't use it and gates on the environment variable instead. And why not a plain
+`#if DEBUG` inside the package? That would gate on how *this package* was compiled at pack
+time — it ships Release and would be permanently enabled. Both overloads instead gate on
+*your* build configuration or *your* launch environment.
 
-Security model in one line: dev-gated attach (compiled out of your Release builds via the
-`[Conditional("DEBUG")]` overload, or env-gated for the builder overload), mandatory token
-handshake before any other call, one authenticated session at a time.
+When attached, the agent writes a discovery file under `%LOCALAPPDATA%/XamlMcp/instances/`
+(override the directory with `XAML_MCP_DIR`) and serves JSON-RPC 2.0 on the named pipe
+`xamlmcp.<pid>`, guarded by a per-launch token from the discovery file.
+
+## Connect an AI client
+
+Register the server with your MCP client. For Claude Code:
+
+```
+claude mcp add xamlmcp -- xamlmcp
+```
+
+or in `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "xamlmcp": { "command": "xamlmcp" }
+  }
+}
+```
+
+The flow: launch your app (with `XAML_MCP=1` if you used option A), then in the AI client
+call **`list-apps`** → **`attach(pid)`** → any tool below.
+
+| Tool | Purpose |
+|---|---|
+| `list-apps` | Running instrumented apps (pid, process, window title, framework) |
+| `attach` | Connect to one app; reports its per-tool capability flags |
+| `tree` | Visual/logical tree snapshot; the source of node ids |
+| `search` | Find nodes by type / name / style class / pseudo-class / text |
+| `ancestors` | Ancestor chain of a node |
+| `props` | Properties with value, source/priority, automation patterns, command slots |
+| `set-prop` | Write a property, or clear a local value (`unset`) |
+| `styles` | Applied style selectors and setters (capability-gated) |
+| `resources` | Resolved resources visible at a node or app scope |
+| `pseudo-class` | Toggle `:pointerover`, `:pressed`, … |
+| `screenshot` | PNG of a window or node — returned as a real MCP image |
+| `input` | Synthesized clicks, keys, text, wheel |
+| `action` | Automation patterns (invoke/toggle/select/…) and bound `ICommand`s |
+| `assets` | Enumerate `avares://` assets |
+| `open-asset` | Read an asset (images as images, text as text) |
+
+Two things AI-client authors should know:
+
+- **Observation:** every mutating tool (`set-prop`, `pseudo-class`, `input`, `action`)
+  waits a settle window (default 250 ms) and returns a digest of what changed. For rapid
+  sequences pass `settleMs: 0` or `observe: false`.
+- **Snapshots:** node ids are valid for the snapshot that issued them. `tree`, `search`,
+  and any call requesting a non-`"none"` snapshot mint a new one and invalidate all
+  earlier ids — a `stale-snapshot` error means re-query, not retry.
+
+## Security model
+
+- **Dev-gated by default** — see the two overloads above; nothing listens unless you
+  opted in for that build or launch.
+- **Token-first handshake.** Every pipe connection must authenticate with the per-launch
+  token from the discovery file before any other method is dispatched; unauthenticated
+  calls get a typed error and the connection closes. The token is mandatory, not
+  defense-in-depth: OS pipe protection is asymmetric on .NET 8 — Windows gets a real
+  current-user ACL via `PipeOptions.CurrentUserOnly`; on Linux/macOS the pipe is a Unix
+  socket under `/tmp` where `CurrentUserOnly` is only a connect-time peer-UID check.
+  `CurrentUserOnly` is still always set on both sides as best-effort hardening.
+- **Discovery files** are written owner-only on Unix (0700 directory, 0600 file) and
+  deleted on graceful shutdown; the MCP server prunes entries whose pid is dead or reused
+  (process start time mismatch). The token and pipe name never appear in any MCP tool
+  output or error message.
+- **One authenticated session at a time**; later clients queue at the OS until the
+  current session ends.
+
+## Sample
+
+[`samples/SampleApp`](samples/SampleApp) is a small Avalonia app wired with
+`.AttachXamlMcp()` and something for every tool to touch. Run it and drive it:
+
+```
+XAML_MCP=1 dotnet run --project samples/SampleApp
+```
+
+(PowerShell: `$env:XAML_MCP="1"; dotnet run --project samples/SampleApp`.)
+
+## Building from source
+
+```
+dotnet build                                 # XamlMcp.slnx
+dotnet test                                  # suite on Avalonia 11.3.x
+dotnet test -p:AvaloniaTestVersion=12.1.0    # same suite on the 12.x line
+```
 
 ## License
 
