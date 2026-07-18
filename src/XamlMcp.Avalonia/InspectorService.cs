@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using XamlMcp.Avalonia.Assets;
 using XamlMcp.Avalonia.Compat;
 using XamlMcp.Avalonia.Dispatch;
 using XamlMcp.Avalonia.Interaction;
@@ -14,8 +15,10 @@ namespace XamlMcp.Avalonia;
 /// Maps wire methods onto the agent services. Wire names: <c>authenticate</c> (handled by the
 /// host), <c>getCapabilities</c>, <c>getTree</c>, <c>search</c>, <c>getAncestors</c>,
 /// <c>getProps</c>, <c>setProp</c>, <c>getStyles</c>, <c>getResources</c>, <c>screenshot</c>,
-/// <c>pseudoClass</c>, <c>input</c>, <c>invokeAction</c> — the design §7/§8.3 RPC column,
-/// camelCased. UI-touching methods run through the serialized <see cref="UiDispatcher"/> (§4).
+/// <c>pseudoClass</c>, <c>input</c>, <c>invokeAction</c>, <c>getAssets</c>, <c>openAsset</c> —
+/// the design §7/§8.3 RPC column, camelCased. UI-touching methods run through the serialized
+/// <see cref="UiDispatcher"/> (§4); <c>getAssets</c>/<c>openAsset</c> touch no Avalonia objects
+/// so they dispatch directly.
 /// <c>setProp</c>/<c>pseudoClass</c>/<c>input</c>/<c>invokeAction</c> additionally mutate the
 /// target.
 /// </summary>
@@ -30,6 +33,7 @@ public sealed class InspectorService
     private readonly PseudoClassService _pseudoClasses;
     private readonly InputService _input;
     private readonly ActionService _actions;
+    private readonly AssetService _assets;
     private readonly UiDispatcher _dispatcher;
 
     /// <summary>
@@ -53,6 +57,7 @@ public sealed class InspectorService
         _pseudoClasses = new PseudoClassService(nodes);
         _input = new InputService(nodes, roots, _compat);
         _actions = new ActionService(nodes);
+        _assets = new AssetService();
     }
 
     /// <summary>Agent self-description for authenticate/getCapabilities (design §5.3).</summary>
@@ -83,6 +88,8 @@ public sealed class InspectorService
                 ["input-raw"] = compatCapabilities.RawInput,
                 ["action"] = true,
                 ["action.command"] = true,
+                ["assets"] = true,
+                ["open-asset"] = true,
                 ["resources"] = true,
                 ["screenshot"] = true,
                 ["pseudo-class"] = true,
@@ -116,6 +123,10 @@ public sealed class InspectorService
                 () => _input.Input(Params<InputRequest>(request)), cancellationToken),
             "invokeAction" => RunOnUiThread<object?>(
                 () => _actions.InvokeAction(Params<ActionRequest>(request)), cancellationToken),
+            // Dispatched directly, not via RunOnUiThread: no Avalonia-object access - AssetLoader
+            // reads embedded resources thread-safely.
+            "getAssets" => Task.FromResult<object?>(_assets.GetAssets()),
+            "openAsset" => Task.FromResult<object?>(_assets.OpenAsset(Params<OpenAssetRequest>(request))),
             _ => throw new InspectorRpcException(
                 InspectorErrorCode.MethodNotFound, $"Unknown method '{request.Method}'."),
         };

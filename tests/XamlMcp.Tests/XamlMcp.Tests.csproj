@@ -18,6 +18,9 @@
     <PackageReference Include="Avalonia.Themes.Simple" Version="$(AvaloniaTestVersion)" />
   </ItemGroup>
   <ItemGroup>
+    <AvaloniaResource Include="Assets/**" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\XamlMcp.Protocol\XamlMcp.Protocol.csproj" />
     <ProjectReference Include="..\..\src\XamlMcp.Avalonia\XamlMcp.Avalonia.csproj" />
     <!-- Not linked: LiveAttachTests locates and launches the built exe itself (design §11). This
