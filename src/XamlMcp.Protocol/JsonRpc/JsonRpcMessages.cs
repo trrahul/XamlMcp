@@ -20,23 +20,6 @@ public sealed record JsonRpcRequest
     public JsonElement? Params { get; init; }
 }
 
-/// <summary>Read-side JSON-RPC 2.0 response envelope; do not serialize with InspectorJson.Options.</summary>
-public sealed record JsonRpcResponse
-{
-    /// <summary>Protocol version marker; always "2.0".</summary>
-    [JsonPropertyName("jsonrpc")]
-    public string JsonRpc { get; init; } = "2.0";
-
-    /// <summary>Id of the request being answered.</summary>
-    public JsonElement? Id { get; init; }
-
-    /// <summary>Result payload; mutually exclusive with <see cref="Error"/>.</summary>
-    public object? Result { get; init; }
-
-    /// <summary>Error payload; mutually exclusive with <see cref="Result"/>.</summary>
-    public JsonRpcError? Error { get; init; }
-}
-
 /// <summary>JSON-RPC 2.0 error object; application codes come from <see cref="InspectorErrorCode"/>.</summary>
 public sealed record JsonRpcError(int Code, string Message, JsonElement? Data = null);
 
