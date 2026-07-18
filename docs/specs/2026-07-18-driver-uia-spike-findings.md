@@ -78,11 +78,14 @@ Two dialog template shapes were observed — the adapter must handle both:
   `Edit aid='1148' class='Edit'`, ValuePattern supported; file-type combo is
   `aid='1136'`.
 
-Exercised, not just observed: `ValuePattern.SetValue("spike-set.txt")` on the save
-dialog's `aid='1001'` edit **round-trips** (read-back returns the set value) on both
-Avalonia lines. Evidence: `rec/11/save-t0.txt`, `rec/11/open-t0.txt`, `rec/12/` same;
-act runs `rec/11/save-act.txt` and `rec/12/save-act.txt`
-(`act setname: aid='1001' set='spike-set.txt' readBack='spike-set.txt'`).
+Exercised, not just observed — **on both template shapes**: `ValuePattern.SetValue`
+round-trips (read-back returns the set value) on the save dialog's `aid='1001'` edit
+and on the open dialog's classic `aid='1148'` edit, on both Avalonia lines.
+Evidence: `rec/11/save-t0.txt`, `rec/11/open-t0.txt`, `rec/12/` same; act runs
+`rec/11/save-act.txt`, `rec/12/save-act.txt`
+(`act setname: aid='1001' set='spike-set.txt' readBack='spike-set.txt'`) and
+`rec/11/open-act.txt`, `rec/12/open-act.txt`
+(`act setname: aid='1148' set='spike-open.txt' readBack='spike-open.txt'`).
 
 **Selector-scoping caveat:** `aid='1001'` is *not unique* inside the save dialog (the
 breadcrumb address `ToolBar` is also `aid='1001'`), and `aid='1'`/`aid='2'` also occur
@@ -93,12 +96,12 @@ on file-list `ListItem`s. Selectors must combine ControlType (+ ClassName for th
 
 Save/Open = `Button aid='1'`, Cancel = `Button aid='2'` — direct children of the
 `#32770` element, `InvokePattern` supported, in both pickers and both Avalonia lines
-(the classic Win32 command IDs: IDOK=1, IDCANCEL=2). Exercised:
+(the classic Win32 command IDs: IDOK=1, IDCANCEL=2). Exercised on both pickers:
 `InvokePattern.Invoke()` on `aid='2'` **closes the dialog** (post-invoke
 `IsWindowVisible(dialog)` = false, dialog absent from the follow-up dump).
 Evidence: `rec/11/save-t0.txt`, `rec/11/open-t0.txt`, `rec/12/` same; act runs
-`rec/11/save-act.txt`, `rec/12/save-act.txt`
-(`act invoke: aid='2' invoked; dialogStillVisible=False`).
+`rec/11/save-act.txt`, `rec/12/save-act.txt`, `rec/11/open-act.txt`,
+`rec/12/open-act.txt` (`act invoke: aid='2' invoked; dialogStillVisible=False`).
 
 ### F6 — MessageBox structure (Q5)
 
@@ -113,8 +116,9 @@ Evidence: `rec/11/msgbox-t0.txt`, `rec/12/msgbox-t0.txt`.
 
 The heartbeat (a `DispatcherTimer` writing a counter into the window title every
 100 ms) **kept advancing during all three native dialogs**, on both Avalonia lines:
-save 11.x `hb=25→39`, msgbox 11.x `hb=23→34`, save 12.x `hb=20→34`, msgbox 12.x
-`hb=23→34` between dumps taken ~1–1.5 s apart. This includes the synchronous
+save 11.x `hb=25→39`, open 11.x `hb=23→39`, msgbox 11.x `hb=23→34`, save 12.x
+`hb=20→34`, open 12.x `hb=23→38`, msgbox 12.x `hb=23→34` between dumps taken
+~1–1.5 s apart. This includes the synchronous
 `MessageBoxW` case: the native modal message loop pumps the thread's queue, so Avalonia
 dispatcher jobs (timers included) continue to run while the *triggering* job is parked
 inside the modal loop.
@@ -129,7 +133,8 @@ remains responsive to *subsequent* RPCs during the modal. The choreography's ste
 still invisible to the visual tree); only the wording about a blocked dispatcher must be
 amended before the Driver plan is written.
 Evidence: heartbeat values in `rec/11/save-t0.txt` vs `save-t1.txt`,
-`rec/11/msgbox-t0.txt` vs `msgbox-t1.txt`, and `rec/12/` counterparts.
+`rec/11/open-t0.txt` vs `open-t1.txt`, `rec/11/msgbox-t0.txt` vs `msgbox-t1.txt`,
+and the `rec/12/` counterparts.
 
 ### F8 — 11.3.18 vs 12.1.0: identical in every recorded respect (Q8)
 

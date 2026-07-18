@@ -457,7 +457,7 @@ three buttons with `Invoke` in patterns.
 ### Task 3: Recording runs — Avalonia 11.3.18
 
 **Files:**
-- Create: `$SPIKE\rec\11\{baseline,save-t0,save-t1,save-after,open-t0,msgbox-t0,msgbox-t1,save-act,save-act-after}.txt`
+- Create: `$SPIKE\rec\11\{baseline,save-t0,save-t1,save-after,open-t0,open-t1,open-act,open-act-after,msgbox-t0,msgbox-t1,save-act,save-act-after}.txt`
 
 **Interfaces:**
 - Consumes: Task 1/2 executables.
@@ -511,14 +511,23 @@ Only if the dialog is still the foreground window — otherwise close it manuall
 $p = Start-Process "$env:SPIKE\DialogHost\bin\Release\net8.0\DialogHost.exe" -ArgumentList open -PassThru
 Start-Sleep -Seconds 3          # dialog open (auto-trigger at 1.5 s)
 & "$env:SPIKE\UiaDump\bin\Release\net8.0-windows\UiaDump.exe" $p.Id "$env:SPIKE\rec\11\open-t0.txt"
-Stop-Process -Id $p.Id -Force   # kills app and its owned dialog
+Start-Sleep -Seconds 1
+& "$env:SPIKE\UiaDump\bin\Release\net8.0-windows\UiaDump.exe" $p.Id "$env:SPIKE\rec\11\open-t1.txt"
+& "$env:SPIKE\UiaDump\bin\Release\net8.0-windows\UiaDump.exe" $p.Id "$env:SPIKE\rec\11\open-act.txt" --setname "spike-open.txt" --invoke 2
+Start-Sleep -Milliseconds 800
+& "$env:SPIKE\UiaDump\bin\Release\net8.0-windows\UiaDump.exe" $p.Id "$env:SPIKE\rec\11\open-act-after.txt"
+Stop-Process -Id $p.Id -Force   # kills app and any leftover owned dialog
 ```
 
-Expected: `open-t0` shows the open dialog (name `Spike Open`) owned by the app window.
-The file-name field and Open/Cancel buttons appear with AutomationIds and
-`patterns=[Value]` / `patterns=[Invoke]` respectively (Q3/Q4 for the open variant —
-the common item dialog historically uses `aid='1001'` for the file-name edit and
-`aid='1'`/`aid='2'` for accept/cancel; record what is actually there, do not assume).
+Expected (as recorded 2026-07-18): `open-t0` shows the open dialog (name `Spike Open`)
+owned by the app window — note it uses the **classic** template, not the save picker's
+item-dialog shape: file-name edit is `Edit aid='1148' class='Edit'` inside
+`ComboBox aid='1148'` (file-type combo `aid='1136'`), with Open/Cancel as
+`Button aid='1'`/`aid='2'` (Q3/Q4 for the open variant — the adapter needs both
+shapes). Heartbeat advances `open-t0`→`open-t1` (Q6 covers the open picker too).
+The act dump reports `act setname: aid='1148' set='spike-open.txt'
+readBack='spike-open.txt'` and `act invoke: aid='2' invoked;
+dialogStillVisible=False`; `open-act-after` has no `Spike Open`.
 
 - [x] **Step 3: MessageBox run**
 
