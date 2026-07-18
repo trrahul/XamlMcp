@@ -8,7 +8,7 @@ namespace XamlMcp.Avalonia.Assets;
 public sealed class AssetService
 {
     /// <summary>Server-side ceiling on bytes read per call, regardless of the caller's requested MaxBytes.</summary>
-    internal const int ServerMaxBytes = 8 * 1024 * 1024;
+    internal const int ServerMaxBytes = ResponseLimits.MaxBytes;
 
     /// <summary>Enumerates every <c>avares://</c> asset embedded across loaded assemblies.</summary>
     public AssetsResult GetAssets()

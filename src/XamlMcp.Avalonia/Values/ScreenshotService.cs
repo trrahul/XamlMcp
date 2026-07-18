@@ -12,11 +12,10 @@ namespace XamlMcp.Avalonia.Values;
 /// <summary>Renders one node, or the app root, to a PNG with an optional background fill and byte cap.</summary>
 public sealed class ScreenshotService(NodeRegistry nodes, IRootsProvider roots)
 {
-    // Server-side resource ceilings, enforced before any RenderTargetBitmap allocation.
-    // MaxSidePixels/MaxTotalPixels bound the pixel grid; ServerMaxBytes floors request.MaxBytes so a client can only lower the cap, never raise it.
-    private const int MaxSidePixels = 8192;
-    private const int MaxTotalPixels = 16_777_216;
-    private const int ServerMaxBytes = 8 * 1024 * 1024;
+    // Ceilings enforced before any RenderTargetBitmap allocation (shared ResponseLimits).
+    private const int MaxSidePixels = ResponseLimits.MaxSidePixels;
+    private const int MaxTotalPixels = ResponseLimits.MaxTotalPixels;
+    private const int ServerMaxBytes = ResponseLimits.MaxBytes;
 
     /// <summary>Executes one screenshot capture. UI thread only.</summary>
     /// <exception cref="InspectorRpcException">Invalid Ref/background/MaxBytes, or size exceeding the server cap.</exception>

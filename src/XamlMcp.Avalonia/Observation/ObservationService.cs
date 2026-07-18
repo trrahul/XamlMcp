@@ -17,8 +17,8 @@ public sealed class ObservationService(
     public const int MaxSettleMs = 5000;
 
     // Same ceilings as the screenshot path so a pixel hash can't allocate an oversized bitmap.
-    private const int MaxHashSidePixels = 8192;
-    private const int MaxHashTotalPixels = 16_777_216;
+    private const int MaxHashSidePixels = ResponseLimits.MaxSidePixels;
+    private const int MaxHashTotalPixels = ResponseLimits.MaxTotalPixels;
 
     /// <summary>Runs <paramref name="mutate"/> under the observe cycle; digest/snapshot are null when observation is off.</summary>
     /// <exception cref="InspectorRpcException">Unknown snapshot option, or a stale scope.</exception>
