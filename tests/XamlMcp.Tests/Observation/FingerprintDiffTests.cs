@@ -1,0 +1,172 @@
+using Avalonia.Controls;
+using XamlMcp.Avalonia.Nodes;
+using XamlMcp.Avalonia.Observation;
+using XamlMcp.Tests.Compat;
+using Xunit;
+
+namespace XamlMcp.Tests.Observation;
+
+/// <summary>The §8.5 engine core: a bounded reference-keyed fingerprint walk and a capped
+/// structural diff. Pure pieces - the settle/orchestration lives in ObservationServiceTests.</summary>
+public class FingerprintDiffTests
+{
+    [Fact]
+    public async Task Collapsing_A_Panel_Should_Report_The_Visibility_Change_And_Removed_Descendants()
+    {
+        var (visibilityDigest, removalDigest) = await HeadlessFixture.Dispatch(() =>
+        {
+            var inner = new TextBlock { Text = "inside" };
+            var panel = new Border { Name = "panel", Child = inner };
+            var stack = new StackPanel { Children = { panel } };
+            var window = new Window { Width = 200, Height = 100, Content = stack };
+            window.Show();
+
+            var roots = new[] { (TopLevel)window };
+            var before = TreeFingerprint.Capture(roots);
+            panel.IsVisible = false;
+            var afterHide = TreeFingerprint.Capture(roots);
+            var hide = ChangeDiff.Diff(before, afterHide, [], null, 0);
+
+            stack.Children.Remove(panel);
+            var afterRemove = TreeFingerprint.Capture(roots);
+            var remove = ChangeDiff.Diff(afterHide, afterRemove, [], null, 0);
+
+            window.Close();
+            return (hide, remove);
+        });
+
+        var change = Assert.Single(visibilityDigest.PropertyChanges,
+            c => c.Node.Name == "panel" && c.Property == "isVisible");
+        Assert.Equal("true", change.OldValue);
+        Assert.Equal("false", change.NewValue);
+
+        Assert.Contains(removalDigest.NodesRemoved, n => n.Name == "panel" && n.Type == "Border");
+        Assert.Contains(removalDigest.NodesRemoved, n => n.Type == "TextBlock");
+        Assert.Equal(2, removalDigest.NodesRemovedTotal);
+    }
+
+    [Fact]
+    public async Task Adding_A_Child_Should_Report_Node_Added_With_Path()
+    {
+        var digest = await HeadlessFixture.Dispatch(() =>
+        {
+            var stack = new StackPanel();
+            var window = new Window { Width = 200, Height = 100, Content = stack };
+            window.Show();
+
+            var roots = new[] { (TopLevel)window };
+            var before = TreeFingerprint.Capture(roots);
+            stack.Children.Add(new Button { Name = "added", Content = "hi" });
+            var after = TreeFingerprint.Capture(roots);
+
+            window.Close();
+            return ChangeDiff.Diff(before, after, [], null, 0);
+        });
+
+        var added = Assert.Single(digest.NodesAdded, n => n.Type == "Button");
+        Assert.Equal("added", added.Name);
+        Assert.Contains("/Button#added", added.Path);
+        Assert.Contains("StackPanel", added.Path);
+    }
+
+    [Fact]
+    public async Task Text_And_Class_Changes_Should_Report_Old_And_New()
+    {
+        var digest = await HeadlessFixture.Dispatch(() =>
+        {
+            var text = new TextBlock { Name = "label", Text = "before" };
+            var window = new Window { Width = 200, Height = 100, Content = text };
+            window.Show();
+
+            var roots = new[] { (TopLevel)window };
+            var before = TreeFingerprint.Capture(roots);
+            text.Text = "after";
+            text.Classes.Add("highlight");
+            var after = TreeFingerprint.Capture(roots);
+
+            window.Close();
+            return ChangeDiff.Diff(before, after, [], null, 0);
+        });
+
+        var textChange = Assert.Single(digest.PropertyChanges,
+            c => c.Node.Name == "label" && c.Property == "text");
+        Assert.Equal("before", textChange.OldValue);
+        Assert.Equal("after", textChange.NewValue);
+
+        var classChange = Assert.Single(digest.PropertyChanges,
+            c => c.Node.Name == "label" && c.Property == "classes");
+        Assert.Contains("highlight", classChange.NewValue);
+    }
+
+    [Fact]
+    public async Task Category_Caps_Should_Truncate_But_Count_All()
+    {
+        var digest = await HeadlessFixture.Dispatch(() =>
+        {
+            var stack = new StackPanel();
+            var window = new Window { Width = 200, Height = 400, Content = stack };
+            window.Show();
+
+            var roots = new[] { (TopLevel)window };
+            var before = TreeFingerprint.Capture(roots);
+            for (var i = 0; i < 30; i++)
+            {
+                stack.Children.Add(new TextBlock { Text = $"row {i}" });
+            }
+
+            var after = TreeFingerprint.Capture(roots);
+
+            window.Close();
+            return ChangeDiff.Diff(before, after, [], null, 0);
+        });
+
+        Assert.Equal(ChangeDiff.MaxEntriesPerCategory, digest.NodesAdded.Count);
+        Assert.Equal(30, digest.NodesAddedTotal);
+    }
+
+    [Fact]
+    public async Task Capture_Should_Contain_The_Window_And_Stay_Bounded()
+    {
+        var count = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window { Width = 200, Height = 100, Content = new Button() };
+            window.Show();
+
+            var fingerprint = TreeFingerprint.Capture(new[] { (TopLevel)window });
+
+            var contains = fingerprint.Nodes.ContainsKey(window);
+            var total = fingerprint.Nodes.Count;
+            window.Close();
+            return contains && total > 1 && total <= TreeFingerprint.MaxNodes ? total : -1;
+        });
+
+        Assert.True(count > 0, "fingerprint must contain the window and stay within the cap");
+    }
+
+    [Fact]
+    public async Task Journal_Entries_Should_Map_Into_TopLevelChanges()
+    {
+        var digest = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window { Width = 100, Height = 100 };
+            window.Show();
+            var roots = new[] { (TopLevel)window };
+            var fingerprint = TreeFingerprint.Capture(roots);
+
+            var journal = new[]
+            {
+                new TopLevelJournalEntry("popup-opened", "TextBlock", "flyoutContent"),
+                new TopLevelJournalEntry("popup-closed", "TextBlock", "flyoutContent"),
+            };
+
+            window.Close();
+            return ChangeDiff.Diff(fingerprint, fingerprint, journal, null, 42);
+        });
+
+        Assert.Equal(2, digest.TopLevelChanges.Count);
+        Assert.Equal(2, digest.TopLevelChangesTotal);
+        Assert.Equal("popup-opened", digest.TopLevelChanges[0].Kind);
+        Assert.Equal(42, digest.SettleMs);
+        Assert.Equal(ChangeDiff.AttributionNote, digest.Attribution);
+    }
+}

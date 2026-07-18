@@ -1,0 +1,112 @@
+using XamlMcp.Avalonia.Nodes;
+using XamlMcp.Protocol;
+
+namespace XamlMcp.Avalonia.Observation;
+
+/// <summary>The §8.5 diff: two fingerprints plus the settle-window journal in, one
+/// size-capped <see cref="ChangeDigestDto"/> out. Pure — no Avalonia access, so it is
+/// trivially unit-testable and thread-agnostic.</summary>
+public static class ChangeDiff
+{
+    /// <summary>First-N cap per digest category; the *Total counts carry the real magnitude
+    /// (§8.5: virtualized-list churn must not flood the response).</summary>
+    public const int MaxEntriesPerCategory = 20;
+
+    /// <summary>The §8.5 attribution reminder carried on every digest.</summary>
+    public const string AttributionNote =
+        "Changes are correlated by settle window, not proven causality: unrelated app "
+        + "activity (timers, async work) inside the window is reported too.";
+
+    /// <summary>Diffs two fingerprints into a capped digest.</summary>
+    public static ChangeDigestDto Diff(
+        TreeFingerprint before, TreeFingerprint after,
+        IReadOnlyList<TopLevelJournalEntry> journal,
+        IReadOnlyList<string>? renderChanged, int settleMs)
+    {
+        var added = new List<DigestNodeDto>();
+        var addedTotal = 0;
+        foreach (var (node, facts) in after.Nodes)
+        {
+            if (before.Nodes.ContainsKey(node))
+            {
+                continue;
+            }
+
+            addedTotal++;
+            if (added.Count < MaxEntriesPerCategory)
+            {
+                added.Add(new DigestNodeDto(facts.Path, facts.Type, facts.Name));
+            }
+        }
+
+        var removed = new List<DigestNodeDto>();
+        var removedTotal = 0;
+        var propertyChanges = new List<DigestPropertyChangeDto>();
+        var propertyChangesTotal = 0;
+        foreach (var (node, beforeFacts) in before.Nodes)
+        {
+            if (!after.Nodes.TryGetValue(node, out var afterFacts))
+            {
+                removedTotal++;
+                if (removed.Count < MaxEntriesPerCategory)
+                {
+                    removed.Add(new DigestNodeDto(beforeFacts.Path, beforeFacts.Type, beforeFacts.Name));
+                }
+
+                continue;
+            }
+
+            CompareFacts(beforeFacts, afterFacts, propertyChanges, ref propertyChangesTotal);
+        }
+
+        var topLevelChanges = new List<DigestTopLevelChangeDto>();
+        foreach (var entry in journal)
+        {
+            if (topLevelChanges.Count < MaxEntriesPerCategory)
+            {
+                topLevelChanges.Add(new DigestTopLevelChangeDto(entry.Kind, entry.TypeName, entry.Name));
+            }
+        }
+
+        return new ChangeDigestDto(
+            added, addedTotal,
+            removed, removedTotal,
+            propertyChanges, propertyChangesTotal,
+            topLevelChanges, journal.Count,
+            renderChanged,
+            settleMs,
+            AttributionNote);
+    }
+
+    private static void CompareFacts(
+        NodeFacts before, NodeFacts after, List<DigestPropertyChangeDto> changes, ref int total)
+    {
+        // The digest identifies the node by its BEFORE path: that is the location the caller's
+        // mental model (and any prior tree/snapshot) knows it by.
+        var node = new DigestNodeDto(before.Path, before.Type, before.Name);
+
+        AddIfChanged(node, "isVisible", Bool(before.IsVisible), Bool(after.IsVisible), changes, ref total);
+        AddIfChanged(node, "isEnabled", Bool(before.IsEnabled), Bool(after.IsEnabled), changes, ref total);
+        AddIfChanged(node, "bounds", before.Bounds, after.Bounds, changes, ref total);
+        AddIfChanged(node, "classes", before.Classes, after.Classes, changes, ref total);
+        AddIfChanged(node, "text", before.Text, after.Text, changes, ref total);
+    }
+
+    private static void AddIfChanged(
+        DigestNodeDto node, string property, string? oldValue, string? newValue,
+        List<DigestPropertyChangeDto> changes, ref int total)
+    {
+        if (string.Equals(oldValue, newValue, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        total++;
+        if (changes.Count < MaxEntriesPerCategory)
+        {
+            changes.Add(new DigestPropertyChangeDto(node, property, oldValue, newValue));
+        }
+    }
+
+    private static string Bool(bool value) => value ? "true" : "false";
+}
