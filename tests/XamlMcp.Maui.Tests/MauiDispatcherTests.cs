@@ -87,10 +87,109 @@ public sealed class MauiDispatcherTests
         Assert.Equal("boom", exception.Message);
     }
 
+    [Fact]
+    public async Task An_Async_Callback_Should_Return_Its_Result()
+    {
+        var dispatcher = new FakeDispatcher(isDispatchRequired: false);
+
+        var result = await new MauiDispatcher(dispatcher).RunAsync(
+            _ => Task.FromResult(42));
+
+        Assert.Equal(42, result);
+    }
+
+    [Fact]
+    public async Task Timing_Out_After_Callback_Entry_Should_Return_Outcome_Indeterminate()
+    {
+        var dispatcher = new FakeDispatcher(isDispatchRequired: true)
+        {
+            RunDispatchAsynchronously = true,
+        };
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var operation = new MauiDispatcher(dispatcher).RunAsync(
+            async _ =>
+            {
+                entered.TrySetResult();
+                await release.Task;
+                return 42;
+            },
+            TimeSpan.FromMilliseconds(50));
+        await entered.Task;
+
+        var exception = await Assert.ThrowsAsync<InspectorRpcException>(() => operation);
+
+        Assert.Equal(InspectorErrorCode.OutcomeIndeterminate, exception.Code);
+        release.TrySetResult();
+    }
+
+    [Fact]
+    public async Task Concurrent_Calls_Should_Serialize()
+    {
+        var dispatcher = new MauiDispatcher(new FakeDispatcher(isDispatchRequired: false));
+        var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var first = dispatcher.RunAsync(async _ =>
+        {
+            firstEntered.TrySetResult();
+            await releaseFirst.Task;
+            return 1;
+        });
+        await firstEntered.Task;
+        var second = dispatcher.RunAsync(_ =>
+        {
+            secondEntered.TrySetResult();
+            return Task.FromResult(2);
+        });
+
+        await Task.Delay(50);
+        Assert.False(secondEntered.Task.IsCompleted);
+
+        releaseFirst.TrySetResult();
+        Assert.Equal(new[] { 1, 2 }, await Task.WhenAll(first, second));
+    }
+
+    [Fact]
+    public async Task Cancellation_After_Entry_Should_Hold_Serialization_Until_Callback_Completes()
+    {
+        var dispatcher = new MauiDispatcher(new FakeDispatcher(isDispatchRequired: false));
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cancellation = new CancellationTokenSource();
+
+        var first = dispatcher.RunAsync(
+            async _ =>
+            {
+                entered.TrySetResult();
+                await release.Task;
+                return 1;
+            },
+            cancellationToken: cancellation.Token);
+        await entered.Task;
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+
+        var second = dispatcher.RunAsync(_ =>
+        {
+            secondEntered.TrySetResult();
+            return Task.FromResult(2);
+        });
+        await Task.Delay(50);
+        Assert.False(secondEntered.Task.IsCompleted);
+
+        release.TrySetResult();
+        Assert.Equal(2, await second);
+    }
+
     private sealed class FakeDispatcher(bool isDispatchRequired) : IDispatcher
     {
         public bool AcceptDispatch { get; init; } = true;
         public bool HoldDispatch { get; init; }
+        public bool RunDispatchAsynchronously { get; init; }
         public int DispatchCount { get; private set; }
         public bool IsDispatchRequired { get; } = isDispatchRequired;
         private Action? PendingAction { get; set; }
@@ -104,7 +203,14 @@ public sealed class MauiDispatcherTests
             }
             if (!HoldDispatch)
             {
-                action();
+                if (RunDispatchAsynchronously)
+                {
+                    _ = Task.Run(action);
+                }
+                else
+                {
+                    action();
+                }
             }
             else
             {

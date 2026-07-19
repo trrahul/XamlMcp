@@ -1,24 +1,17 @@
 using Microsoft.Maui.Hosting;
-#if WINDOWS
-using Microsoft.Maui.LifecycleEvents;
-#endif
 
 namespace XamlMcp.Maui;
 
-/// <summary>Registers the Windows MAUI development inspector.</summary>
+/// <summary>Registers the MAUI development inspector for the current target.</summary>
 public static class MauiAgentBuilderExtensions
 {
     /// <summary>
-    /// Starts XamlMcp after the first Windows window exists. Keep this call inside the consumer's
-    /// DEBUG compilation block.
+    /// Registers the current target lifecycle. Keep this call inside the consumer's DEBUG block.
     /// </summary>
     public static MauiAppBuilder UseXamlMcp(this MauiAppBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
-#if WINDOWS
-        builder.ConfigureLifecycleEvents(events => events.AddWindows(windows =>
-            windows.OnWindowCreated(static _ => MauiAgentRuntime.EnsureStarted())));
-#endif
+        MauiTargetLifecycle.Configure(builder);
         return builder;
     }
 }

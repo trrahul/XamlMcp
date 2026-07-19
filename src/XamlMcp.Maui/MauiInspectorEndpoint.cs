@@ -3,8 +3,10 @@ using System.Reflection;
 using System.Text.Json;
 using Microsoft.Maui.Controls;
 using XamlMcp.Agent.Hosting;
+using XamlMcp.Maui.Composition;
 using XamlMcp.Maui.Dispatch;
 using XamlMcp.Maui.Nodes;
+using XamlMcp.Maui.Platform;
 using XamlMcp.Maui.Values;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
@@ -14,62 +16,76 @@ namespace XamlMcp.Maui;
 /// <summary>Capability-gated JSON-RPC endpoint for MAUI logical nodes.</summary>
 public sealed class MauiInspectorEndpoint : IAgentEndpoint
 {
-    private readonly MauiDispatcher _dispatcher;
+    private readonly IMauiPlatformDispatcher _dispatcher;
     private readonly MauiTreeService _tree;
     private readonly MauiPropertyService _properties;
     private readonly MauiResourceService _resources;
     private readonly MauiCommandService _commands;
-    private readonly FrozenDictionary<string, MethodEntry> _methods;
+    private readonly IReadOnlyList<MauiCapabilityDescriptor> _descriptors;
+    private readonly FrozenDictionary<string, MauiCapabilityDescriptor> _methods;
 
-    /// <summary>Creates the Windows-first logical endpoint.</summary>
+    /// <summary>Creates the logical endpoint with the current target's platform selection.</summary>
     public MauiInspectorEndpoint(
         MauiDispatcher dispatcher,
         IMauiRootsProvider roots,
         Func<ResourceDictionary?>? applicationResources = null)
+        : this(MauiInspectorComposition.Create(
+            dispatcher,
+            roots,
+            applicationResources,
+            MauiTargetPlatform.Services))
     {
-        _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
-        ArgumentNullException.ThrowIfNull(roots);
-        var nodes = new MauiNodeRegistry();
-        _tree = new MauiTreeService(nodes, roots);
-        _properties = new MauiPropertyService(nodes);
-        _resources = new MauiResourceService(nodes, applicationResources);
-        _commands = new MauiCommandService(nodes);
-        _methods = new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
-        {
-            ["getTree"] = Enabled("tree", (request, cancellationToken) => Dispatch(
-                () => _tree.GetTree(Params<TreeRequest>(request)), cancellationToken)),
-            ["search"] = Enabled("search", (request, cancellationToken) => Dispatch(
-                () => _tree.Search(Params<SearchRequest>(request)), cancellationToken)),
-            ["getAncestors"] = Enabled("ancestors", (request, cancellationToken) => Dispatch(
-                () => _tree.GetAncestors(Params<NodeRef>(request)), cancellationToken)),
-            ["getProps"] = Enabled("props", (request, cancellationToken) => Dispatch(
-                () => _properties.GetProps(Params<PropsRequest>(request)), cancellationToken)),
-            ["setProp"] = Enabled("set-prop", HandleSetProp),
-            ["getStyles"] = Disabled("styles"),
-            ["getResources"] = Enabled("resources", (request, cancellationToken) => Dispatch(
-                () => _resources.GetResources(Params<ResourcesRequest>(request)), cancellationToken)),
-            ["screenshot"] = Disabled("screenshot"),
-            ["pseudoClass"] = Disabled("pseudo-class"),
-            ["input"] = Disabled("input"),
-            ["invokeAction"] = Enabled("action", HandleAction),
-            ["getAssets"] = Disabled("assets"),
-            ["openAsset"] = Disabled("open-asset"),
-        }.ToFrozenDictionary(StringComparer.Ordinal);
     }
+
+    internal MauiInspectorEndpoint(MauiInspectorComposition composition)
+    {
+        ArgumentNullException.ThrowIfNull(composition);
+        _dispatcher = composition.Dispatcher;
+        _tree = composition.Tree;
+        _properties = composition.Properties;
+        _resources = composition.Resources;
+        _commands = composition.Commands;
+
+        _descriptors =
+        [
+            Route("tree", "getTree", (request, cancellationToken) => Dispatch(
+                () => _tree.GetTree(Params<TreeRequest>(request)), cancellationToken)),
+            Route("search", "search", (request, cancellationToken) => Dispatch(
+                () => _tree.Search(Params<SearchRequest>(request)), cancellationToken)),
+            Route("ancestors", "getAncestors", (request, cancellationToken) => Dispatch(
+                () => _tree.GetAncestors(Params<NodeRef>(request)), cancellationToken)),
+            Route("props", "getProps", (request, cancellationToken) => Dispatch(
+                () => _properties.GetProps(Params<PropsRequest>(request)), cancellationToken)),
+            Route("set-prop", "setProp", HandleSetProp),
+            DisabledRoute("styles", "getStyles"),
+            Route("resources", "getResources", (request, cancellationToken) => Dispatch(
+                () => _resources.GetResources(Params<ResourcesRequest>(request)), cancellationToken)),
+            DisabledRoute("screenshot", "screenshot"),
+            DisabledRoute("pseudo-class", "pseudoClass"),
+            DisabledRoute("input", "input"),
+            Route("action", "invokeAction", HandleAction),
+            DisabledRoute("assets", "getAssets"),
+            DisabledRoute("open-asset", "openAsset"),
+            Flag("search.styleClass", enabled: false),
+            Flag("search.pseudoClass", enabled: false),
+            Flag("input-raw", enabled: false),
+            Flag("action.command", enabled: true),
+            Flag("observe", enabled: false),
+        ];
+        _methods = _descriptors
+            .Where(descriptor => descriptor.Method is not null)
+            .ToFrozenDictionary(descriptor => descriptor.Method!, StringComparer.Ordinal);
+    }
+
+    internal IReadOnlyList<MauiCapabilityDescriptor> Descriptors => _descriptors;
 
     /// <inheritdoc />
     public CapabilitiesDto BuildCapabilities()
     {
-        var tools = _methods.Values.ToDictionary(
-            entry => entry.CapabilityKey,
-            entry => entry.Enabled,
+        var tools = _descriptors.ToDictionary(
+            descriptor => descriptor.CapabilityKey,
+            descriptor => descriptor.Enabled,
             StringComparer.Ordinal);
-        tools["search.styleClass"] = false;
-        tools["search.pseudoClass"] = false;
-        tools["input-raw"] = false;
-        tools["action.command"] = true;
-        tools["observe"] = false;
-
         return new CapabilitiesDto(
             Product: "XamlMcp.Maui",
             ProductVersion: typeof(MauiInspectorEndpoint).Assembly
@@ -89,23 +105,25 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         {
             return Task.FromResult<object?>(BuildCapabilities());
         }
-        if (!_methods.TryGetValue(request.Method, out var entry))
+        if (!_methods.TryGetValue(request.Method, out var descriptor))
         {
             throw new InspectorRpcException(
                 InspectorErrorCode.MethodNotFound,
                 $"Unknown method '{request.Method}'.");
         }
-        if (!entry.Enabled || entry.Handler is null)
+        if (!descriptor.Enabled || descriptor.Handler is null)
         {
             throw new InspectorRpcException(
                 InspectorErrorCode.UnsupportedCapability,
-                $"MAUI capability '{entry.CapabilityKey}' is unavailable.");
+                $"MAUI capability '{descriptor.CapabilityKey}' is unavailable.");
         }
-        return entry.Handler(request, cancellationToken);
+        return descriptor.Handler(request, cancellationToken);
     }
 
     private Task<object?> Dispatch(Func<object?> callback, CancellationToken cancellationToken)
-        => _dispatcher.RunAsync(callback, cancellationToken: cancellationToken);
+        => _dispatcher.RunAsync(
+            _ => Task.FromResult(callback()),
+            cancellationToken: cancellationToken);
 
     private Task<object?> HandleSetProp(
         JsonRpcRequest request,
@@ -135,13 +153,17 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         }
     }
 
-    private static MethodEntry Enabled(
+    private static MauiCapabilityDescriptor Route(
         string capabilityKey,
+        string method,
         Func<JsonRpcRequest, CancellationToken, Task<object?>> handler)
-        => new(capabilityKey, true, handler);
+        => new(capabilityKey, method, true, handler);
 
-    private static MethodEntry Disabled(string capabilityKey)
-        => new(capabilityKey, false, null);
+    private static MauiCapabilityDescriptor DisabledRoute(string capabilityKey, string method)
+        => new(capabilityKey, method, false, null);
+
+    private static MauiCapabilityDescriptor Flag(string capabilityKey, bool enabled)
+        => new(capabilityKey, null, enabled, null);
 
     private static T Params<T>(JsonRpcRequest request) where T : new()
     {
@@ -160,9 +182,4 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
                 $"Malformed params for '{request.Method}': {exception.Message}");
         }
     }
-
-    private sealed record MethodEntry(
-        string CapabilityKey,
-        bool Enabled,
-        Func<JsonRpcRequest, CancellationToken, Task<object?>>? Handler);
 }

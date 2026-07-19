@@ -1,0 +1,65 @@
+using Microsoft.Maui.Controls;
+using XamlMcp.Maui.Nodes;
+using XamlMcp.Maui.Platform;
+using XamlMcp.Maui.Values;
+
+namespace XamlMcp.Maui.Composition;
+
+/// <summary>Shared logical services plus the current target's narrow platform backends.</summary>
+internal sealed class MauiInspectorComposition
+{
+    private MauiInspectorComposition(
+        IMauiPlatformDispatcher dispatcher,
+        MauiNodeRegistry nodes,
+        MauiTreeService tree,
+        MauiPropertyService properties,
+        MauiResourceService resources,
+        MauiCommandService commands,
+        MauiPlatformServices platform)
+    {
+        Dispatcher = dispatcher;
+        Nodes = nodes;
+        Tree = tree;
+        Properties = properties;
+        Resources = resources;
+        Commands = commands;
+        Platform = platform;
+    }
+
+    public IMauiPlatformDispatcher Dispatcher { get; }
+    public MauiNodeRegistry Nodes { get; }
+    public MauiTreeService Tree { get; }
+    public MauiPropertyService Properties { get; }
+    public MauiResourceService Resources { get; }
+    public MauiCommandService Commands { get; }
+    public MauiPlatformServices Platform { get; }
+
+    public static MauiInspectorComposition Create(
+        IMauiPlatformDispatcher dispatcher,
+        IMauiRootsProvider roots,
+        Func<ResourceDictionary?>? applicationResources,
+        MauiPlatformServices platform)
+    {
+        ArgumentNullException.ThrowIfNull(dispatcher);
+        ArgumentNullException.ThrowIfNull(roots);
+        ArgumentNullException.ThrowIfNull(platform);
+        var nodes = new MauiNodeRegistry();
+        return new MauiInspectorComposition(
+            dispatcher,
+            nodes,
+            new MauiTreeService(nodes, roots),
+            new MauiPropertyService(nodes),
+            new MauiResourceService(nodes, applicationResources),
+            new MauiCommandService(nodes),
+            platform);
+    }
+}
+
+/// <summary>Platform backends selected once by target composition.</summary>
+internal sealed record MauiPlatformServices(
+    IMauiPlatformViewResolver ViewResolver,
+    IMauiScreenshotBackend Screenshot,
+    IMauiInputBackend Input,
+    IMauiActionBackend Action,
+    IMauiPackagedFileBackend PackagedFiles,
+    IMauiPlatformJournal Journal);
