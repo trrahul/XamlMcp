@@ -1,6 +1,7 @@
 using Microsoft.Maui.Controls;
 using XamlMcp.Maui.Nodes;
 using XamlMcp.Maui.Platform;
+using XamlMcp.Maui.Styles;
 using XamlMcp.Maui.Values;
 
 namespace XamlMcp.Maui.Composition;
@@ -13,6 +14,7 @@ internal sealed class MauiInspectorComposition
         MauiNodeRegistry nodes,
         MauiTreeService tree,
         MauiPropertyService properties,
+        MauiStyleService styles,
         MauiResourceService resources,
         MauiCommandService commands,
         MauiPlatformServices platform)
@@ -21,6 +23,7 @@ internal sealed class MauiInspectorComposition
         Nodes = nodes;
         Tree = tree;
         Properties = properties;
+        Styles = styles;
         Resources = resources;
         Commands = commands;
         Platform = platform;
@@ -30,6 +33,7 @@ internal sealed class MauiInspectorComposition
     public MauiNodeRegistry Nodes { get; }
     public MauiTreeService Tree { get; }
     public MauiPropertyService Properties { get; }
+    public MauiStyleService Styles { get; }
     public MauiResourceService Resources { get; }
     public MauiCommandService Commands { get; }
     public MauiPlatformServices Platform { get; }
@@ -48,7 +52,8 @@ internal sealed class MauiInspectorComposition
             dispatcher,
             nodes,
             new MauiTreeService(nodes, roots),
-            new MauiPropertyService(nodes),
+            new MauiPropertyService(nodes, platform.ViewResolver, platform.Action),
+            new MauiStyleService(nodes),
             new MauiResourceService(nodes, applicationResources),
             new MauiCommandService(nodes),
             platform);

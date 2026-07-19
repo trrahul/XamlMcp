@@ -1,5 +1,6 @@
 using Microsoft.Maui.Controls;
 using XamlMcp.Maui.Nodes;
+using XamlMcp.Maui.Platform;
 using XamlMcp.Maui.Values;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
@@ -103,6 +104,26 @@ public sealed class MauiPropertyServiceTests
         Assert.Equal(InspectorErrorCode.InvalidQuery, exception.Code);
     }
 
+    [Fact]
+    public async Task Calling_GetProps_Should_Append_Platform_Patterns_Only_For_A_Current_View()
+    {
+        var (service, reference, _) = CreateWithPlatform(isCurrent: true);
+
+        var result = await service.GetPropsAsync(new PropsRequest { Ref = reference });
+
+        Assert.Equal(["invoke", "select"], result.Patterns);
+    }
+
+    [Fact]
+    public async Task Calling_GetProps_For_A_Detached_View_Should_Keep_Logical_Props_Without_Platform_Patterns()
+    {
+        var (service, reference, _) = CreateWithPlatform(isCurrent: false);
+
+        var result = await service.GetPropsAsync(new PropsRequest { Ref = reference });
+
+        Assert.Empty(result.Patterns);
+    }
+
     private static (MauiPropertyService Service, NodeRef Ref, FixtureView View) Create()
     {
         var registry = new MauiNodeRegistry();
@@ -110,6 +131,44 @@ public sealed class MauiPropertyServiceTests
         var view = new FixtureView();
         var nodeId = registry.Record(view);
         return (new MauiPropertyService(registry), new NodeRef(snapshot, nodeId), view);
+    }
+
+    private static (MauiPropertyService Service, NodeRef Ref, FixtureView View) CreateWithPlatform(
+        bool isCurrent)
+    {
+        var registry = new MauiNodeRegistry();
+        var snapshot = registry.BeginSnapshot();
+        var view = new FixtureView();
+        var nodeId = registry.Record(view);
+        var resolver = new StubResolver(view, isCurrent);
+        return (
+            new MauiPropertyService(registry, resolver, new StubActionBackend()),
+            new NodeRef(snapshot, nodeId),
+            view);
+    }
+
+    private sealed class StubResolver(IVisualTreeElement element, bool isCurrent)
+        : IMauiPlatformViewResolver
+    {
+        public ValueTask<MauiPlatformViewLease> ResolveAsync(
+            IVisualTreeElement requested,
+            CancellationToken cancellationToken)
+            => ValueTask.FromResult(new MauiPlatformViewLease(
+                requested,
+                platformView: new object(),
+                owner: element,
+                isCurrent: () => isCurrent));
+    }
+
+    private sealed class StubActionBackend : IMauiActionBackend
+    {
+        public IReadOnlyList<string> GetPatterns(MauiPlatformViewLease target) => ["invoke", "select"];
+
+        public Task<ActionResult> InvokeAsync(
+            MauiPlatformViewLease target,
+            ActionRequest request,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
     }
 
     private sealed class FixtureView : ContentView

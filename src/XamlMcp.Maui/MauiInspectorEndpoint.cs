@@ -7,6 +7,7 @@ using XamlMcp.Maui.Composition;
 using XamlMcp.Maui.Dispatch;
 using XamlMcp.Maui.Nodes;
 using XamlMcp.Maui.Platform;
+using XamlMcp.Maui.Styles;
 using XamlMcp.Maui.Values;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
@@ -19,6 +20,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
     private readonly IMauiPlatformDispatcher _dispatcher;
     private readonly MauiTreeService _tree;
     private readonly MauiPropertyService _properties;
+    private readonly MauiStyleService _styles;
     private readonly MauiResourceService _resources;
     private readonly MauiCommandService _commands;
     private readonly IReadOnlyList<MauiCapabilityDescriptor> _descriptors;
@@ -43,6 +45,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         _dispatcher = composition.Dispatcher;
         _tree = composition.Tree;
         _properties = composition.Properties;
+        _styles = composition.Styles;
         _resources = composition.Resources;
         _commands = composition.Commands;
 
@@ -54,10 +57,13 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
                 () => _tree.Search(Params<SearchRequest>(request)), cancellationToken)),
             Route("ancestors", "getAncestors", (request, cancellationToken) => Dispatch(
                 () => _tree.GetAncestors(Params<NodeRef>(request)), cancellationToken)),
-            Route("props", "getProps", (request, cancellationToken) => Dispatch(
-                () => _properties.GetProps(Params<PropsRequest>(request)), cancellationToken)),
+            Route("props", "getProps", (request, cancellationToken) => _dispatcher.RunAsync<object?>(
+                async token => await _properties.GetPropsAsync(
+                    Params<PropsRequest>(request), token).ConfigureAwait(false),
+                cancellationToken: cancellationToken)),
             Route("set-prop", "setProp", HandleSetProp),
-            DisabledRoute("styles", "getStyles"),
+            Route("styles", "getStyles", (request, cancellationToken) => Dispatch(
+                () => _styles.GetStyles(Params<NodeRef>(request)), cancellationToken)),
             Route("resources", "getResources", (request, cancellationToken) => Dispatch(
                 () => _resources.GetResources(Params<ResourcesRequest>(request)), cancellationToken)),
             DisabledRoute("screenshot", "screenshot"),
@@ -66,8 +72,9 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
             Route("action", "invokeAction", HandleAction),
             DisabledRoute("assets", "getAssets"),
             DisabledRoute("open-asset", "openAsset"),
-            Flag("search.styleClass", enabled: false),
+            Flag("search.styleClass", enabled: true),
             Flag("search.pseudoClass", enabled: false),
+            Flag("props.complete", enabled: false),
             Flag("input-raw", enabled: false),
             Flag("action.command", enabled: true),
             Flag("observe", enabled: false),

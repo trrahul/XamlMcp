@@ -64,10 +64,6 @@ public sealed class MauiTreeService
         {
             throw Invalid("MaxResults and Offset must not be negative.");
         }
-        if (request.StyleClass is not null)
-        {
-            throw Unsupported("search.styleClass");
-        }
         if (request.PseudoClass is not null)
         {
             throw Unsupported("search.pseudoClass");
@@ -234,6 +230,13 @@ public sealed class MauiTreeService
         }
         if (request.Name is not null
             && !string.Equals(Name(node), request.Name, StringComparison.Ordinal))
+        {
+            return false;
+        }
+        if (request.StyleClass is not null
+            && (node is not StyleableElement styleable
+                || styleable.StyleClass is null
+                || !styleable.StyleClass.Contains(request.StyleClass, StringComparer.Ordinal)))
         {
             return false;
         }

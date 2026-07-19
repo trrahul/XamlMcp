@@ -25,16 +25,16 @@ public sealed class MauiInspectorEndpointTests
         Assert.Equal(ProtocolInfo.ProtocolVersion, capabilities.ProtocolVersion);
         Assert.Equal(
             ["action", "action.command", "ancestors", "assets", "input", "input-raw", "observe",
-             "open-asset", "props", "pseudo-class", "resources", "screenshot", "search",
+             "open-asset", "props", "props.complete", "pseudo-class", "resources", "screenshot", "search",
              "search.pseudoClass", "search.styleClass", "set-prop", "styles", "tree"],
             capabilities.Tools.Keys.OrderBy(key => key, StringComparer.Ordinal));
         Assert.All(
-            ["tree", "search", "ancestors", "props", "set-prop", "resources", "action", "action.command"],
+            ["tree", "search", "search.styleClass", "ancestors", "props", "set-prop", "styles", "resources", "action", "action.command"],
             key => Assert.True(capabilities.Tools[key]));
         Assert.All(
             capabilities.Tools.Where(item => item.Key is not "tree" and not "search"
                 and not "ancestors" and not "props" and not "set-prop" and not "resources"
-                and not "action" and not "action.command"),
+                and not "action" and not "action.command" and not "search.styleClass" and not "styles"),
             item => Assert.False(item.Value));
     }
 
@@ -105,10 +105,14 @@ public sealed class MauiInspectorEndpointTests
             }),
             CancellationToken.None));
         Assert.Equal("from-button", command.LastParameter);
+
+        var styles = Assert.IsType<StylesResult>(await endpoint.HandleAsync(
+            Request("getStyles", reference),
+            CancellationToken.None));
+        Assert.True(styles.Degraded);
     }
 
     [Theory]
-    [InlineData("getStyles")]
     [InlineData("screenshot")]
     [InlineData("pseudoClass")]
     [InlineData("input")]

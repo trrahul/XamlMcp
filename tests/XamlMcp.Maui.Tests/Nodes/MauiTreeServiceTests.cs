@@ -94,12 +94,33 @@ public sealed class MauiTreeServiceTests
     }
 
     [Fact]
-    public void Searching_With_A_Style_Class_Should_Return_Unsupported_Capability()
+    public void Searching_With_A_Style_Class_Should_Use_Exact_Case_Sensitive_Matching()
     {
-        var service = CreateService(new Grid());
+        var root = new Grid();
+        root.Children.Add(new Label { AutomationId = "first", StyleClass = ["primary", "wide"] });
+        root.Children.Add(new Label { AutomationId = "second", StyleClass = ["Primary"] });
+        var service = CreateService(root);
 
-        var exception = Assert.Throws<InspectorRpcException>(
-            () => service.Search(new SearchRequest { StyleClass = "primary" }));
+        var result = service.Search(new SearchRequest { StyleClass = "primary" });
+
+        Assert.Equal("first", Assert.Single(result.Matches).Name);
+    }
+
+    [Fact]
+    public void Searching_With_A_Missing_Style_Class_Should_Return_No_Matches()
+    {
+        var label = new Label { StyleClass = ["primary", "wide"] };
+
+        var result = CreateService(label).Search(new SearchRequest { StyleClass = "missing" });
+
+        Assert.Empty(result.Matches);
+    }
+
+    [Fact]
+    public void Searching_With_A_Pseudo_Class_Should_Remain_Unsupported()
+    {
+        var exception = Assert.Throws<InspectorRpcException>(() =>
+            CreateService(new Grid()).Search(new SearchRequest { PseudoClass = ":focus" }));
 
         Assert.Equal(InspectorErrorCode.UnsupportedCapability, exception.Code);
     }
