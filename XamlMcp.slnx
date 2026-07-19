@@ -3,6 +3,7 @@
     <Project Path="src/XamlMcp.Agent.Hosting/XamlMcp.Agent.Hosting.csproj" />
     <Project Path="src/XamlMcp.Avalonia/XamlMcp.Avalonia.csproj" />
     <Project Path="src/XamlMcp.Wpf/XamlMcp.Wpf.csproj" />
+    <Project Path="src/XamlMcp.WinUI/XamlMcp.WinUI.csproj" />
     <Project Path="src/XamlMcp.Server/XamlMcp.Server.csproj" />
     <Project Path="src/XamlMcp.Protocol/XamlMcp.Protocol.csproj" />
     <Project Path="src/XamlMcp.Driver/XamlMcp.Driver.csproj" />
@@ -10,6 +11,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj" />
+    <Project Path="tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj" />
     <Project Path="tests/WpfAttachProbe/WpfAttachProbe.csproj" />
     <Project Path="tests/WpfTestHost/WpfTestHost.csproj" />
     <Project Path="tests/XamlMcp.Tests/XamlMcp.Tests.csproj" />

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows10.0.26100.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseWinUI>true</UseWinUI>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>In-process XamlMcp inspection agent for unpackaged WinUI 3 applications.</Description>
+    <WindowsAppSdkPackageVersion>2.3.1</WindowsAppSdkPackageVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="WindowsAppSdkPackageVersion" Value="$(WindowsAppSdkPackageVersion)" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="$(WindowsAppSdkPackageVersion)" />
+    <ProjectReference Include="..\XamlMcp.Agent.Hosting\XamlMcp.Agent.Hosting.csproj" />
+    <ProjectReference Include="..\XamlMcp.Protocol\XamlMcp.Protocol.csproj" />
+  </ItemGroup>
+</Project>

@@ -44,29 +44,30 @@ capability table. Work proceeds in test-first vertical slices so each commit is 
 **Interfaces:** Produces a packable `XamlMcp.WinUI` library and an STA/WinUI fixture exposing
 `Task<T> InvokeAsync<T>(Func<Window,T>)` and deterministic `DisposeAsync`.
 
-- [ ] **Step 1: Commit this plan**
+- [x] **Step 1: Commit this plan**
 
   ```powershell
   git add docs/plans/M17-winui-agent.md
   git commit -m "docs(m17): plan the WinUI agent implementation"
   ```
 
-- [ ] **Step 2: Add failing fixture lifetime tests**
+- [x] **Step 2: Add failing fixture lifetime tests**
 
   Create tests that start WinUI on a named STA thread, obtain a live `Window`, assert
   `DispatcherQueue.HasThreadAccess`, dispose it, and assert the thread exits within five seconds.
 
-- [ ] **Step 3: Verify RED, then add the minimal projects and fixture**
+- [x] **Step 3: Verify RED, then add the minimal projects and fixture**
 
   ```powershell
   dotnet test tests/XamlMcp.WinUI.Tests -p:Platform=x64
   ```
 
-  Expected RED: missing fixture/project types. Implement `Application.Start`, create the fixture
-  Window on the callback thread, marshal with `TryEnqueue`, close on the same queue, and let WinUI
-  terminate naturally without calling `DispatcherQueueController.ShutdownQueueAsync`.
+  Expected RED: missing fixture/project types. Implement `Application.Start`, explicitly bootstrap
+  Windows App Runtime inside VSTest, create the fixture Window on the callback thread, and marshal
+  with `TryEnqueue`. The WinUI runtime is process-scoped; production sessions and test Windows are
+  disposed on its queue without calling `DispatcherQueueController.ShutdownQueueAsync`.
 
-- [ ] **Step 4: Verify GREEN and commit**
+- [x] **Step 4: Verify GREEN and commit**
 
   ```powershell
   dotnet test tests/XamlMcp.WinUI.Tests -p:Platform=x64
@@ -236,4 +237,3 @@ ms settle, one dispatcher flush, optional render hash, and monotonic Window/Popu
 - [ ] **Step 3: Run `dotnet build XamlMcp.slnx -c Release`, default tests, and Avalonia 12.1 tests**
 - [ ] **Step 4: Audit every M14 ledger row and M17 exit criterion against current evidence**
 - [ ] **Step 5: Review the complete diff, fix findings, mark roadmap done, commit, and tag `m17`**
-
