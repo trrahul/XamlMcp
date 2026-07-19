@@ -1,0 +1,40 @@
+using Microsoft.UI.Xaml;
+
+namespace M14.WinUI.Spikes;
+
+public partial class App : Application
+{
+    private MainWindow? _window;
+
+    public App()
+    {
+        InitializeComponent();
+    }
+
+    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        _window = new MainWindow();
+        _window.Activate();
+        _ = RunSelectedCaseAsync(_window);
+    }
+
+    private static async Task RunSelectedCaseAsync(MainWindow window)
+    {
+        await window.WaitForLoadedAsync();
+
+        var arguments = Environment.GetCommandLineArgs().Skip(1).ToArray();
+        var caseId = arguments.ElementAtOrDefault(0) ?? "harness-smoke";
+        var outputPath = arguments.ElementAtOrDefault(1) ??
+            Path.Combine("artifacts", "m14", $"{caseId}.jsonl");
+
+        var runner = new SpikeRunner([new Cases.HarnessSmokeCase()]);
+        var exitCode = await runner.RunAsync(
+            caseId,
+            new SpikeContext(window, window.RootElement, "unpackaged"),
+            outputPath,
+            CancellationToken.None);
+
+        window.Close();
+        Environment.Exit(exitCode);
+    }
+}

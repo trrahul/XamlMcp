@@ -180,19 +180,19 @@ Expected: the commit contains only the roadmap row and support-baseline document
 - Produces: `ISpikeCase.Id`, `ISpikeCase.RunAsync(SpikeContext, CancellationToken)`, JSON-lines result
   files, a 15-second per-case timeout, and a reusable command for later proof tasks.
 
-- [ ] **Step 1: Create the standalone project and fixture shell**
+- [x] **Step 1: Create the standalone project and fixture shell**
 
 Use a `Microsoft.NET.Sdk` WinExe project with `UseWinUI=true`, `WindowsPackageType=None`,
 `WindowsAppSDKSelfContained=true`, `Platforms=x64`, and a `Microsoft.WindowsAppSDK` 2.3.1 package
 reference. Do not add it to `XamlMcp.slnx`.
 
-- [ ] **Step 2: Add a deliberately failing harness smoke case**
+- [x] **Step 2: Add a deliberately failing harness smoke case**
 
 Create `HarnessSmokeCase` with id `harness-smoke` that asserts the app has a non-null
 `DispatcherQueue`, one activated `MainWindow`, a non-null `XamlRoot`, and execution on the window's
 thread. Temporarily invert the `XamlRoot` assertion.
 
-- [ ] **Step 3: Run the smoke case and verify the failure record**
+- [x] **Step 3: Run the smoke case and verify the failure record**
 
 Run:
 
@@ -203,12 +203,12 @@ dotnet run --project research/M14.WinUI.Spikes/M14.WinUI.Spikes.csproj -- harnes
 Expected: exit code 1 and one JSON record containing `caseId=harness-smoke`, `passed=false`, package
 version, OS build, deployment mode, elapsed milliseconds, and the failed assertion.
 
-- [ ] **Step 4: Restore the correct assertion and verify deterministic success**
+- [x] **Step 4: Restore the correct assertion and verify deterministic success**
 
 Run the same command twice after restoring the assertion. Expected: both runs exit 0, each output
 contains one passing record, and the schema and case ordering match.
 
-- [ ] **Step 5: Add the PowerShell matrix runner and commit**
+- [x] **Step 5: Add the PowerShell matrix runner and commit**
 
 `run-spikes.ps1` accepts `-Cases`, `-Deployment unpackaged|packaged`, and `-OutputDirectory`; it
 builds once, runs cases serially, and propagates a nonzero exit code. Then run:

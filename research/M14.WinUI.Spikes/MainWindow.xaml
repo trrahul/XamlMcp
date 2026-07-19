@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="M14.WinUI.Spikes.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="XamlMcp M14 WinUI Spikes">
+    <Grid x:Name="Root">
+        <TextBlock x:Name="StatusText" Text="M14 spike harness" />
+    </Grid>
+</Window>
