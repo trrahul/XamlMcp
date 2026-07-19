@@ -479,30 +479,30 @@ immediately before mutation, then releases strong references at the operation bo
 visual-state frames named `<group>/<state>`; platform patterns appended only for a currently
 resolved handler; `props.complete=false` on both platforms.
 
-- [ ] **Step 1: Add failing style and predicate tests**
+- [x] **Step 1: Add failing style and predicate tests**
 
   Cover exact/missing/multiple style classes, pseudo-class rejection, explicit and inherited
   styles, `BasedOn` cycle protection, public setters, current/inactive visual states, CSS class
   degraded frame, detached handler, and stable degraded explanation.
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
   ```powershell
   dotnet test tests/XamlMcp.Maui.Tests --filter "FullyQualifiedName~Style|FullyQualifiedName~MauiTreeServiceTests|FullyQualifiedName~MauiPropertyServiceTests"
   ```
 
-- [ ] **Step 3: Implement shared style reconstruction and style-class search**
+- [x] **Step 3: Implement shared style reconstruction and style-class search**
 
   Use public `Style`, `Setters`, `BasedOn`, `StyleClass`, and attached visual-state groups. Do not
   reflect private CSS or property stores. Bound recursion, frame count, setter count, and encoded
   text with existing response limits.
 
-- [ ] **Step 4: Enable `styles` and `search.styleClass` only**
+- [x] **Step 4: Enable `styles` and `search.styleClass` only**
 
   Keep `search.pseudoClass` and `pseudo-class` false. Add the action backend's patterns to props
   only while the resolver validates the current handler/platform view.
 
-- [ ] **Step 5: Verify and commit**
+- [x] **Step 5: Verify and commit**
 
   ```powershell
   dotnet test tests/XamlMcp.Maui.Tests
@@ -510,6 +510,12 @@ resolved handler; `props.complete=false` on both platforms.
   dotnet test -p:AvaloniaTestVersion=12.1.0
   git commit -m "feat(maui): inspect shared styles and style classes"
   ```
+
+  Verification: the focused style, tree, property, and endpoint gate passed 38 tests. The complete
+  deterministic MAUI suite passed 89 tests with two documented live lanes skipped, and the package
+  built neutral, Windows, and Android Release targets with zero warnings or errors. A clean archive
+  of `d629197` passed the full default and Avalonia 12.1 Debug matrices: 428 shared, 47 Driver,
+  87 WPF, 55 WinUI, and 89 MAUI tests passed on each line, with only documented opt-in lanes skipped.
 
 ---
 
