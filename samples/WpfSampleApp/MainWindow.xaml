@@ -290,6 +290,32 @@
             </UniformGrid>
         </StackPanel>
       </TabItem>
+      <TabItem x:Name="documentsTab" Header="Rich text and documents">
+        <Grid Margin="20">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <GroupBox Grid.Column="0" Header="RichTextBox" Margin="4">
+            <DockPanel Margin="8">
+              <TextBlock x:Name="richTextStatus" DockPanel.Dock="Bottom" Margin="0,8,0,0"
+                         Text="richtext:ready" />
+              <RichTextBox x:Name="richTextBox"
+                           VerticalScrollBarVisibility="Visible">
+                <FlowDocument x:Name="richDocument">
+                  <Paragraph FontSize="20">
+                    Rich text uses WPF's text automation pattern, which is intentionally outside
+                    the current XamlMcp value-action vocabulary.
+                  </Paragraph>
+                </FlowDocument>
+              </RichTextBox>
+            </DockPanel>
+          </GroupBox>
+          <GroupBox Grid.Column="1" Header="DocumentViewer" Margin="4">
+            <DocumentViewer x:Name="documentViewer" Margin="8" />
+          </GroupBox>
+        </Grid>
+      </TabItem>
     </TabControl>
   </DockPanel>
 </Window>

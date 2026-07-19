@@ -396,6 +396,53 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
         Assert.Equal("True", await Prop("gridRow499", "IsSelected"));
     }
 
+    [Fact]
+    public async Task RichText_And_DocumentViewer_Should_Keep_Text_Outside_The_Value_Vocabulary()
+    {
+        await SelectTab("documentsTab");
+        var richPatterns = await Patterns("richTextBox");
+        Assert.DoesNotContain("value", richPatterns);
+        Assert.Contains("scroll", richPatterns);
+        var viewerPatterns = await Patterns("documentViewer");
+        Assert.DoesNotContain("value", viewerPatterns);
+        Assert.Contains("scroll", viewerPatterns);
+
+        var richStatus = await Prop("richTextStatus", "Text");
+        var richValue = await TryAction("richTextBox", "value", "replacement");
+        Assert.True(richValue.IsError);
+        Assert.Contains("cannot-execute", richValue.Text, StringComparison.Ordinal);
+        Assert.Equal(richStatus, await Prop("richTextStatus", "Text"));
+
+        var pageCount = await Prop("documentViewer", "PageCount", "DocumentViewerBase");
+        var viewerValue = await TryAction("documentViewer", "value", "replacement");
+        Assert.True(viewerValue.IsError);
+        Assert.Contains("cannot-execute", viewerValue.Text, StringComparison.Ordinal);
+        Assert.Equal(pageCount,
+            await Prop("documentViewer", "PageCount", "DocumentViewerBase"));
+    }
+
+    [Fact]
+    public async Task RichText_And_DocumentViewer_Scroll_Should_Have_Public_Postconditions()
+    {
+        await SelectTab("documentsTab");
+        await Action("richTextBox", "scroll", vertical: 100);
+        var richStatus = await Prop("richTextStatus", "Text");
+        Assert.StartsWith("richtext:scroll:", richStatus, StringComparison.Ordinal);
+        Assert.True(double.Parse(
+            richStatus[(richStatus.LastIndexOf(':') + 1)..],
+            System.Globalization.CultureInfo.InvariantCulture) > 0,
+            richStatus);
+
+        await Action("documentViewer", "scroll", vertical: 100);
+        var offset = double.Parse(
+            await Prop("documentViewer", "VerticalOffset", "DocumentViewer"),
+            System.Globalization.CultureInfo.InvariantCulture);
+        var page = int.Parse(
+            await Prop("documentViewer", "MasterPageNumber", "DocumentViewerBase"),
+            System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(offset > 0 || page > 1, $"offset={offset}, page={page}");
+    }
+
     private async Task<(long SnapshotId, int NodeId)> Find(string name)
     {
         var result = JsonDocument.Parse(await CallText(_fixture.Client, "search",

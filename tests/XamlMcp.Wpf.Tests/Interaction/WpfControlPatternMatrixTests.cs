@@ -140,6 +140,86 @@ public sealed class WpfControlPatternMatrixTests
     }
 
     [Fact]
+    public async Task RichText_And_DocumentViewer_Should_Expose_Only_Usable_Protocol_Verbs()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(async () =>
+        {
+            var richDocument = new FlowDocument();
+            for (var index = 0; index < 40; index++)
+            {
+                richDocument.Blocks.Add(new Paragraph(new Run($"Rich paragraph {index}.")));
+            }
+            var richText = new RichTextBox { Height = 120, Document = richDocument };
+            var documentViewer = new DocumentViewer
+            {
+                Height = 180,
+                Document = CreateFixedDocument(),
+            };
+
+            var unattachedRichPatterns = DiscoverPatterns(richText);
+            Assert.DoesNotContain("value", unattachedRichPatterns);
+            Assert.DoesNotContain("value", DiscoverPatterns(documentViewer));
+
+            var root = new StackPanel { Children = { richText, documentViewer } };
+            using var source = Host(root);
+            Layout(root);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            root.UpdateLayout();
+
+            var richPatterns = DiscoverPatterns(richText);
+            Assert.DoesNotContain("value", richPatterns);
+            Assert.Contains("scroll", richPatterns);
+            var viewerPatterns = DiscoverPatterns(documentViewer);
+            Assert.DoesNotContain("value", viewerPatterns);
+            Assert.Contains("scroll", viewerPatterns);
+
+            var richBefore = new TextRange(
+                richDocument.ContentStart,
+                richDocument.ContentEnd).Text;
+            var pagesBefore = documentViewer.PageCount;
+            var nodes = new WpfNodeRegistry();
+            var snapshotId = nodes.BeginSnapshot();
+            var actions = new WpfActionService(nodes);
+            NodeRef Ref(DependencyObject target)
+                => new(snapshotId, nodes.Record(target));
+
+            AssertCannot(() => actions.InvokeAction(new ActionRequest
+            {
+                Ref = Ref(richText),
+                Pattern = "value",
+                Args = StringValue("replacement"),
+            }));
+            AssertCannot(() => actions.InvokeAction(new ActionRequest
+            {
+                Ref = Ref(documentViewer),
+                Pattern = "value",
+                Args = StringValue("replacement"),
+            }));
+            Assert.Equal(richBefore, new TextRange(
+                richDocument.ContentStart,
+                richDocument.ContentEnd).Text);
+            Assert.Equal(pagesBefore, documentViewer.PageCount);
+
+            actions.InvokeAction(new ActionRequest
+            {
+                Ref = Ref(richText),
+                Pattern = "scroll",
+                ScrollVertical = 100,
+            });
+            Assert.True(richText.VerticalOffset > 0);
+            actions.InvokeAction(new ActionRequest
+            {
+                Ref = Ref(documentViewer),
+                Pattern = "scroll",
+                ScrollVertical = 100,
+            });
+            Assert.True(documentViewer.VerticalOffset > 0 || documentViewer.MasterPageNumber > 1);
+            return 0;
+        });
+    }
+
+    [Fact]
     public async Task Selection_Provider_State_Rules_Should_Be_Typed_And_Mutate_Containers()
     {
         await using var fixture = new WpfStaFixture();
@@ -418,6 +498,35 @@ public sealed class WpfControlPatternMatrixTests
                 .Select(index => new { Id = index, Name = $"Row {index}" })
                 .ToArray(),
         };
+
+    private static FixedDocument CreateFixedDocument()
+    {
+        var document = new FixedDocument();
+        for (var index = 1; index <= 2; index++)
+        {
+            var page = new FixedPage { Width = 600, Height = 800 };
+            var label = new TextBlock
+            {
+                FontSize = 36,
+                Text = $"Document page {index}",
+            };
+            FixedPage.SetLeft(label, 60);
+            FixedPage.SetTop(label, 60);
+            page.Children.Add(label);
+            document.Pages.Add(new PageContent { Child = page });
+        }
+        return document;
+    }
+
+    private static string[] DiscoverPatterns(DependencyObject target)
+    {
+        var nodes = new WpfNodeRegistry();
+        var snapshotId = nodes.BeginSnapshot();
+        return new WpfPropertyService(nodes).GetProps(new PropsRequest
+        {
+            Ref = new NodeRef(snapshotId, nodes.Record(target)),
+        }).Patterns.ToArray();
+    }
 
     private static void AssertScrollableControl(Control control)
     {

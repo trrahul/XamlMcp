@@ -69,6 +69,15 @@ explain a result but never substitutes for an STA or live MCP test.
 | collapsed/virtualized `TreeView` | expand, search, scroll | pass after M16 fix | Item 199 is absent while the root is collapsed. Expansion exposes item 000 and scrolling realizes named item 199. `HeaderedItemsControl.Header` was added to searchable text extraction so `TreeViewItem` text queries reflect the public header. |
 | virtualized `DataGridRow` and `DataGridCell` wrappers | realize and select row 499 | pass | Neither named wrapper exists initially. After grid scroll, both are searchable; selecting the resolvable row wrapper changes public `IsSelected` to true. No support is inferred from an unreachable logical peer. |
 
+## Rich text and document cells
+
+| Control/state | Interaction | Advertised | Outcome | Evidence and working alternative |
+|---|---|---|---|---|
+| attached, overflowing `RichTextBox` | `value` | no | non-applicable | WPF exposes a text automation pattern, but the protocol has no text-pattern verb. Direct `action(value)` returns `cannot-execute`; both the in-process `TextRange` and live visible status remain unchanged. Routed `input(type)` remains the user-input mechanism when editing is required. |
+| attached, overflowing `RichTextBox` | `scroll` | yes | pass | The peer forwards to its internal public ScrollViewer provider. STA asserts `VerticalOffset > 0`; live MCP observes a positive offset through the visible `richTextStatus`. |
+| attached, two-page `DocumentViewer` | `value` | no | non-applicable | The hosted document exposes text automation, not the protocol value provider. Direct value action returns `cannot-execute` and preserves `PageCount`. |
+| attached, two-page `DocumentViewer` | `scroll` | yes when the internal viewer peer exists | pass | After template application and an idle layout turn, public provider dispatch changes `DocumentViewer.VerticalOffset` or `MasterPageNumber`; the live two-page fixture proves the same MCP path. Pre-attachment peer materialization is not a client-visible agent state. |
+
 ## Product defects fixed
 
 ### Content elements were inspectable in theory but unreachable in practice
@@ -154,5 +163,6 @@ virtual-tree test now pin public header search for this control family.
 
 Task 1 passed the new live sample smoke test plus the M13 live agent and MCP gates. Task 2 passed
 its focused provider, content traversal, routed-input, and live MCP tests; the full non-Driver WPF
-gate passed 98 tests. The Driver,
+gate passed 98 tests. Tasks 3 through 6 passed their focused provider, routed-input, popup,
+virtualization, recycling-identity, rich-text, and document-viewer gates. The Driver,
 solution, Avalonia 12.1.0, and manual sample gates remain pending until M16 closure.

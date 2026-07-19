@@ -902,17 +902,18 @@ Expected: tests PASS; unstage unchanged production files before committing.
 **Interfaces:**
 - Produces `documentsTab`, `richTextBox`, and `documentViewer`.
 
-- [ ] **Step 1: Write the vocabulary-boundary tests**
+- [x] **Step 1: Write the vocabulary-boundary tests**
 
 Add tests that assert:
 
 - `RichTextBox` does not advertise protocol `value` merely because WPF exposes a text pattern;
 - `RichTextBox` advertises `scroll` only when its real forwarding scroll provider is usable;
-- `DocumentViewer` advertises `scroll` only after its template creates a usable `ScrollViewer`;
+- attached `DocumentViewer` advertises `scroll` only when its peer exposes the template-created
+  `ScrollViewer`; pre-attachment peer materialization is not treated as a client-visible state;
 - `action value` on both controls returns `cannot-execute` without changing document content;
 - supported document scrolling changes the visible offset or page state.
 
-- [ ] **Step 2: Run tests to prove the page is absent**
+- [x] **Step 2: Run tests to prove the page is absent**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~RichText|FullyQualifiedName~DocumentViewer"
@@ -920,20 +921,20 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 
 Expected: FAIL because `documentsTab` is absent.
 
-- [ ] **Step 3: Add a public document page**
+- [x] **Step 3: Add a public document page**
 
 Add a multiline `RichTextBox` with a named `FlowDocument` and a `DocumentViewer`. Construct a
 two-page `FixedDocument` in code using public `PageContent`, `FixedPage`, and `TextBlock` objects;
 set each page to 600x800 and include visible page labels. Assign it to `documentViewer.Document`
 after `InitializeComponent()`.
 
-- [ ] **Step 4: Classify and record the boundary**
+- [x] **Step 4: Classify and record the boundary**
 
 Run both STA and live tests. Record WPF text-pattern support as outside the current action
 vocabulary, not as hidden support. Record usable scroll providers as conditional, including the
 template/attachment state required for discovery.
 
-- [ ] **Step 5: Run and commit**
+- [x] **Step 5: Run and commit**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~WpfControlPatternMatrixTests|FullyQualifiedName~RichText|FullyQualifiedName~DocumentViewer"

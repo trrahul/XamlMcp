@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using Microsoft.Win32;
 
@@ -46,6 +47,16 @@ public partial class MainWindow : Window
         matrixGrid.ItemsSource = Enumerable.Range(0, 500)
             .Select(index => new GridRow(index, $"Grid item {index:000}"))
             .ToArray();
+
+        for (var index = 1; index <= 40; index++)
+        {
+            richDocument.Blocks.Add(new Paragraph(
+                new Run($"Rich paragraph {index:00} keeps the document visibly scrollable.")));
+        }
+        documentViewer.Document = CreateFixedDocument();
+        richTextBox.AddHandler(
+            ScrollViewer.ScrollChangedEvent,
+            new ScrollChangedEventHandler(RichTextBox_ScrollChanged));
     }
 
     public ICommand RunCommand { get; }
@@ -117,6 +128,10 @@ public partial class MainWindow : Window
     private void MatrixGridCell_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
         => NameGridCell((DataGridCell)sender);
 
+    private void RichTextBox_ScrollChanged(object sender, ScrollChangedEventArgs e)
+        => richTextStatus.Text = $"richtext:scroll:{e.VerticalOffset.ToString(
+            System.Globalization.CultureInfo.InvariantCulture)}";
+
     private static void NameGridCell(DataGridCell cell)
     {
         if (cell.DataContext is GridRow row)
@@ -124,6 +139,25 @@ public partial class MainWindow : Window
             var column = cell.Column.Header?.ToString() ?? "Cell";
             cell.Name = $"gridCell{row.Id}{column}";
         }
+    }
+
+    private static FixedDocument CreateFixedDocument()
+    {
+        var document = new FixedDocument();
+        for (var index = 1; index <= 2; index++)
+        {
+            var page = new FixedPage { Width = 600, Height = 800 };
+            var label = new TextBlock
+            {
+                FontSize = 36,
+                Text = $"Document page {index}",
+            };
+            FixedPage.SetLeft(label, 60);
+            FixedPage.SetTop(label, 60);
+            page.Children.Add(label);
+            document.Pages.Add(new PageContent { Child = page });
+        }
+        return document;
     }
 
     private void OpenDialog_Click(object sender, RoutedEventArgs e)
