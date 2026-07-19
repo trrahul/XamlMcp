@@ -117,11 +117,11 @@ capability table. Work proceeds in test-first vertical slices so each commit is 
 **Interfaces:** Produces snapshot-scoped weak IDs carrying their owning `XamlRoot`, a bounded
 visual-root provider over registered Windows/open popups, and `GetTree/Search/GetAncestors`.
 
-- [ ] **Step 1: Test stale snapshots/nodes, wrong roots, weak collection, and stable IDs**
-- [ ] **Step 2: Implement the node registry and verify GREEN**
-- [ ] **Step 3: Test multi-window/nested-popup roots, deduplication, caps, paging, and logical rejection**
-- [ ] **Step 4: Implement iterative `VisualTreeHelper` traversal and popup discovery**
-- [ ] **Step 5: Enable tree/search/ancestors in the endpoint and commit `feat(winui): inspect visual trees`**
+- [x] **Step 1: Test stale snapshots/nodes, wrong roots, weak collection, and stable IDs**
+- [x] **Step 2: Implement the node registry and verify GREEN**
+- [x] **Step 3: Test multi-window/nested-popup roots, deduplication, caps, paging, and logical rejection**
+- [x] **Step 4: Implement iterative `VisualTreeHelper` traversal and popup discovery**
+- [x] **Step 5: Enable tree/search/ancestors in the endpoint and commit `feat(winui): inspect visual trees`**
 
 ---
 

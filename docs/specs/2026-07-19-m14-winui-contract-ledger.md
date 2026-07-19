@@ -46,7 +46,7 @@ The coverage scan is deliberately source-shaped: DTO fields are grouped only whe
 the group has the same WinUI verdict. A new member in any listed source family must be added to this
 index and one classification row before M17 review can pass.
 
-<!-- contract-inventory-sha256: 588b6d9868cbc8fa88983b36056e0a139d60d1c0436d2bfd3608640c23ba0c1f -->
+<!-- contract-inventory-sha256: 5f2668a052c6ddae8e8fe40d82b7057da8dcfe65dfc4cacc84179e95be4661ac -->
 
 Run `pwsh -File research/M14.WinUI.Spikes/verify-contract-ledger.ps1`. It reflects the shipping
 Protocol and Hosting assemblies, extracts capability/RPC/MCP members, fingerprints the endpoint,

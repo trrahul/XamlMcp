@@ -69,6 +69,30 @@ public sealed class WinUiDispatcherFixture
         return completion.Task.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
+    /// <summary>Runs an asynchronous delegate from the fixture's DispatcherQueue.</summary>
+    public Task<T> InvokeAsync<T>(Func<Window, Task<T>> operation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!Window.DispatcherQueue.TryEnqueue(async () =>
+            {
+                try
+                {
+                    completion.TrySetResult(await operation(Window));
+                }
+                catch (Exception exception)
+                {
+                    completion.TrySetException(exception);
+                }
+            }))
+        {
+            completion.TrySetException(new InvalidOperationException(
+                "The WinUI test DispatcherQueue rejected asynchronous fixture work."));
+        }
+
+        return completion.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
     private void RunApplication()
     {
         try
@@ -84,13 +108,15 @@ public sealed class WinUiDispatcherFixture
                     new DispatcherQueueSynchronizationContext(queue));
 
                 _application = new FixtureApplication();
-                _window = new Window
+                var root = new Grid { Width = 320, Height = 240 };
+                var window = new Window
                 {
                     Title = "XamlMcp.WinUI test host",
-                    Content = new Grid { Width = 320, Height = 240 },
+                    Content = root,
                 };
-                _window.Activate();
-                _ready.TrySetResult(_window);
+                _window = window;
+                root.Loaded += (_, _) => _ready.TrySetResult(window);
+                window.Activate();
             });
         }
         catch (Exception exception)

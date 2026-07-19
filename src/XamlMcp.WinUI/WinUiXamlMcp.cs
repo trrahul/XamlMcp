@@ -34,7 +34,7 @@ public static class WinUiXamlMcp
             WinUiXamlMcpSession? created = null;
             created = new WinUiXamlMcpSession(
                 queue,
-                new WinUiInspectorEndpoint(),
+                endpoint: null,
                 options: null,
                 onDisposed: () => Clear(created!));
             s_current = created;

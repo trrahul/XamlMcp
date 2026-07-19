@@ -16,6 +16,8 @@ public sealed class WinUiDispatcher
     private readonly DispatcherQueue _queue;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
+    internal DispatcherQueue Queue => _queue;
+
     /// <summary>Creates a serialized wrapper over a live WinUI queue.</summary>
     public WinUiDispatcher(DispatcherQueue queue)
     {

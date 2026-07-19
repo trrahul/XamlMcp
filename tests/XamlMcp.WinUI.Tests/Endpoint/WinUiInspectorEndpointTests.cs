@@ -1,5 +1,7 @@
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
+using XamlMcp.WinUI.Dispatch;
+using XamlMcp.WinUI.Windows;
 using Xunit;
 
 namespace XamlMcp.WinUI.Tests.Endpoint;
@@ -63,6 +65,37 @@ public sealed class WinUiInspectorEndpointTests
             CancellationToken.None));
 
         Assert.Equal(InspectorErrorCode.MethodNotFound, exception.Code);
+    }
+
+    [Fact]
+    public async Task Composed_Endpoint_Should_Advertise_And_Route_Visual_Tree_Methods()
+    {
+        await WinUiDispatcherFixture.Shared.InvokeAsync(async window =>
+        {
+            var windows = new WinUiWindowRegistry(window.DispatcherQueue);
+            using var registration = windows.Register(window);
+            var endpoint = new WinUiInspectorEndpoint(
+                new WinUiDispatcher(window.DispatcherQueue),
+                windows);
+
+            var capabilities = endpoint.BuildCapabilities();
+            Assert.True(capabilities.Tools["tree"]);
+            Assert.True(capabilities.Tools["search"]);
+            Assert.True(capabilities.Tools["ancestors"]);
+            Assert.False(capabilities.Tools["search.styleClass"]);
+
+            var result = await endpoint.HandleAsync(
+                new JsonRpcRequest
+                {
+                    Method = "getTree",
+                    Params = System.Text.Json.JsonSerializer.SerializeToElement(
+                        new TreeRequest(),
+                        InspectorJson.Options),
+                },
+                CancellationToken.None);
+            Assert.NotEmpty(Assert.IsType<TreeResult>(result).Roots);
+            return true;
+        });
     }
 
     public static IEnumerable<object[]> DisabledMethodData()

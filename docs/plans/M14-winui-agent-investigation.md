@@ -664,12 +664,13 @@ pre-existing non-M14 changes remain preserved and uncommitted unless their owner
   integration proofs, which remain mandatory before each capability ships.
 - Review finding F7 (rejected for M14): a second checked-in copy of the generated contract inventory
   would not classify its members and would duplicate the source-shaped coverage index. The existing
-  verifier covered **667** entries at M14 close, pinned their aggregate hash, and fails when shipping source changes;
-  M17 must update both the index and its classifications when that happens.
+  verifier covered **667** entries at M14 close, pinned their aggregate hash, and fails when shipping
+  source changes; M17 must update both the index and its classifications when that happens.
 - Review finding F8 (fixed after close): endpoint sources are now fingerprinted so a newly registered
   RPC cannot bypass the ledger gate, and each native `dotnet build` exit code is checked before
   reflection can load an old assembly. Successful spike runs remove their unique publish payload;
   failed runs keep it for diagnosis, and mixed `all,<unknown>` input is rejected.
 - M17 reconciliation: adding the classified WinUI endpoint raised the current inventory to **668**
-  entries and SHA-256 `588b6d9868cbc8fa88983b36056e0a139d60d1c0436d2bfd3608640c23ba0c1f`;
-  its source is now extracted and fingerprinted alongside the Avalonia and WPF endpoints.
+  entries; after enabling its classified visual-tree handlers the SHA-256 is
+  `5f2668a052c6ddae8e8fe40d82b7057da8dcfe65dfc4cacc84179e95be4661ac`.
+  Its source is extracted and fingerprinted alongside the Avalonia and WPF endpoints.

@@ -21,16 +21,16 @@ public sealed class WinUiXamlMcpSession : IAsyncDisposable
 
     internal WinUiXamlMcpSession(
         DispatcherQueue queue,
-        WinUiInspectorEndpoint endpoint,
+        WinUiInspectorEndpoint? endpoint,
         DesktopAgentServerOptions? options,
         Action? onDisposed = null)
     {
         DispatcherQueue = queue ?? throw new ArgumentNullException(nameof(queue));
-        _endpoint = endpoint ?? throw new ArgumentNullException(nameof(endpoint));
         _options = options;
         _onDisposed = onDisposed;
         _dispatcher = new WinUiDispatcher(queue);
         _windows = new WinUiWindowRegistry(queue);
+        _endpoint = endpoint ?? new WinUiInspectorEndpoint(_dispatcher, _windows);
         _windows.Changed += OnWindowsChanged;
     }
 
