@@ -3,6 +3,8 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
 using XamlMcp.Protocol;
 using XamlMcp.Wpf.Interaction;
 using XamlMcp.Wpf.Nodes;
@@ -13,6 +15,113 @@ namespace XamlMcp.Wpf.Tests.Interaction;
 
 public sealed class WpfControlPatternMatrixTests
 {
+    [Fact]
+    public async Task Selection_Provider_State_Rules_Should_Be_Typed_And_Mutate_Containers()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(() =>
+        {
+            var red = new ListBoxItem { Content = "Red" };
+            var blue = new ListBoxItem { Content = "Blue" };
+            var list = new ListBox
+            {
+                SelectionMode = SelectionMode.Multiple,
+                Items = { red, blue },
+            };
+            var apple = new ComboBoxItem { Content = "Apple" };
+            var banana = new ComboBoxItem { Content = "Banana" };
+            var combo = new ComboBox { Items = { apple, banana }, SelectedItem = apple };
+            var leaf = new TreeViewItem { Header = "Leaf" };
+            var tree = new TreeView { Items = { leaf } };
+            var root = new StackPanel { Children = { list, combo, tree } };
+            using var source = Host(root);
+            Layout(root);
+
+            var nodes = new WpfNodeRegistry();
+            var snapshotId = nodes.BeginSnapshot();
+            var service = new WpfActionService(nodes);
+            NodeRef Ref(DependencyObject target) => new(snapshotId, nodes.Record(target));
+            void Action(DependencyObject target, string pattern) => service.InvokeAction(
+                new ActionRequest { Ref = Ref(target), Pattern = pattern });
+
+            Action(red, "select");
+            Action(blue, "addToSelection");
+            Assert.True(red.IsSelected);
+            Assert.True(blue.IsSelected);
+            Assert.Equal(2, list.SelectedItems.Count);
+            Action(red, "removeFromSelection");
+            Assert.False(red.IsSelected);
+            Assert.True(blue.IsSelected);
+            Assert.Single(list.SelectedItems);
+
+            AssertCannot(() => Action(banana, "addToSelection"));
+            Assert.Same(apple, combo.SelectedItem);
+            Assert.False(banana.IsSelected);
+
+            var leafPatterns = new WpfPropertyService(nodes).GetProps(
+                new PropsRequest { Ref = Ref(leaf) }).Patterns;
+            Assert.Contains("expand", leafPatterns);
+            Assert.Contains("collapse", leafPatterns);
+            AssertCannot(() => Action(leaf, "expand"));
+            Assert.False(leaf.IsExpanded);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Selector_And_Calendar_Wrappers_Should_Use_Their_Public_Item_Peers()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(async () =>
+        {
+            var tabItem = new TabItem { Header = "Tab" };
+            var tabs = new TabControl { Items = { tabItem } };
+            var listItem = new ListBoxItem { Content = "List item" };
+            var list = new ListBox { SelectionMode = SelectionMode.Multiple, Items = { listItem } };
+            var comboItem = new ComboBoxItem { Content = "Combo item" };
+            var combo = new ComboBox { Items = { comboItem } };
+            var treeItem = new TreeViewItem { Header = "Tree", Items = { "Leaf" } };
+            var tree = new TreeView { Items = { treeItem } };
+            var calendar = new Calendar
+            {
+                DisplayDate = new DateTime(2026, 7, 19),
+                SelectedDate = new DateTime(2026, 7, 19),
+            };
+            var root = new StackPanel
+            {
+                Children = { tabs, list, combo, tree, calendar },
+            };
+            using var source = Host(root);
+            Layout(root);
+            combo.IsDropDownOpen = true;
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            combo.UpdateLayout();
+            var day = FindVisual<CalendarDayButton>(root, button =>
+                button.DataContext is DateTime date && date == new DateTime(2026, 7, 20));
+            Assert.NotNull(day);
+
+            var nodes = new WpfNodeRegistry();
+            var snapshotId = nodes.BeginSnapshot();
+            var properties = new WpfPropertyService(nodes);
+            string[] Patterns(DependencyObject target)
+                => properties.GetProps(new PropsRequest
+                {
+                    Ref = new NodeRef(snapshotId, nodes.Record(target)),
+                }).Patterns.ToArray();
+
+            Assert.Equal(["select", "addToSelection", "removeFromSelection"], Patterns(tabItem));
+            Assert.Equal(["select", "addToSelection", "removeFromSelection"], Patterns(listItem));
+            Assert.Equal(["select", "addToSelection", "removeFromSelection"], Patterns(comboItem));
+            Assert.Equal(
+                ["expand", "collapse", "select", "addToSelection", "removeFromSelection"],
+                Patterns(treeItem));
+            Assert.Equal(
+                ["invoke", "select", "addToSelection", "removeFromSelection", "command"],
+                Patterns(day!));
+            return 0;
+        });
+    }
+
     [Fact]
     public async Task Inbox_Control_Peers_Should_Advertise_The_Protocol_Vocabulary_They_Expose()
     {
@@ -152,6 +261,19 @@ public sealed class WpfControlPatternMatrixTests
         root.Measure(new Size(800, 600));
         root.Arrange(new Rect(0, 0, 800, 600));
         root.UpdateLayout();
+    }
+
+    private static T? FindVisual<T>(DependencyObject root, Func<T, bool> predicate)
+        where T : DependencyObject
+    {
+        if (root is T match && predicate(match)) return match;
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var index = 0; index < count; index++)
+        {
+            var result = FindVisual(VisualTreeHelper.GetChild(root, index), predicate);
+            if (result is not null) return result;
+        }
+        return null;
     }
 
     private static ValueDto StringValue(string value)

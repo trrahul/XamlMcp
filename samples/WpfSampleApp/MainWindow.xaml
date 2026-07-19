@@ -122,6 +122,60 @@
           </StackPanel>
         </ScrollViewer>
       </TabItem>
+      <TabItem x:Name="selectionTab" Header="Selection and trees">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="20">
+            <TextBlock FontSize="22" Text="Selection, hierarchy, and calendar providers" />
+            <UniformGrid Columns="2" Margin="0,12,0,0">
+              <GroupBox Header="Multi-selection list" Margin="4">
+                <StackPanel Margin="10">
+                  <TextBlock Text="Select, add, and remove independent colors." />
+                  <ListBox x:Name="multiList" Height="130" Margin="0,8,0,0"
+                           SelectionMode="Extended"
+                           VirtualizingPanel.IsVirtualizing="True"
+                           VirtualizingPanel.VirtualizationMode="Recycling">
+                    <ListBoxItem x:Name="multiRed" Content="Red" />
+                    <ListBoxItem x:Name="multiGreen" Content="Green" />
+                    <ListBoxItem x:Name="multiBlue" Content="Blue" />
+                    <ListBoxItem x:Name="multiYellow" Content="Yellow" />
+                  </ListBox>
+                </StackPanel>
+              </GroupBox>
+              <GroupBox Header="Single selection" Margin="4">
+                <StackPanel Margin="10">
+                  <TextBlock Text="Open the combo before searching its popup items." />
+                  <ComboBox x:Name="selectionCombo" Margin="0,8,0,0">
+                    <ComboBoxItem x:Name="comboApple" Content="Apple" />
+                    <ComboBoxItem x:Name="comboBanana" Content="Banana" />
+                    <ComboBoxItem x:Name="comboCherry" Content="Cherry" />
+                  </ComboBox>
+                </StackPanel>
+              </GroupBox>
+              <GroupBox Header="Tree hierarchy" Margin="4">
+                <StackPanel Margin="10">
+                  <TextBlock Text="Expand Documents to realize its descendants." />
+                  <TreeView x:Name="folderTree" Height="180" Margin="0,8,0,0">
+                    <TreeViewItem x:Name="docsNode" Header="Documents">
+                      <TreeViewItem x:Name="reportsNode" Header="Reports">
+                        <TreeViewItem x:Name="q1Node" Header="Q1" />
+                        <TreeViewItem x:Name="q2Node" Header="Q2" />
+                      </TreeViewItem>
+                    </TreeViewItem>
+                    <TreeViewItem x:Name="picturesNode" Header="Pictures" />
+                  </TreeView>
+                </StackPanel>
+              </GroupBox>
+              <GroupBox Header="Calendar" Margin="4">
+                <StackPanel Margin="10">
+                  <TextBlock Text="Select a realized day through its public automation peer." />
+                  <Calendar x:Name="selectionCalendar" Margin="0,8,0,0"
+                            DisplayDate="2026-07-19" SelectedDate="2026-07-19" />
+                </StackPanel>
+              </GroupBox>
+            </UniformGrid>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
     </TabControl>
   </DockPanel>
 </Window>

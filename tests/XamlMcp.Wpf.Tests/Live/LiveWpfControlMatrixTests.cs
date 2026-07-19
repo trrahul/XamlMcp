@@ -120,6 +120,77 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
         Assert.Equal("hyperlink:invoked", await Prop("hyperlinkStatus", "Text"));
     }
 
+    [Fact]
+    public async Task Selection_Items_Should_Respect_MultiSelect_Container_State()
+    {
+        await SelectTab("selectionTab");
+        await Action("multiRed", "select");
+        await Action("multiBlue", "addToSelection");
+        Assert.Equal("True", await Prop("multiRed", "IsSelected"));
+        Assert.Equal("True", await Prop("multiBlue", "IsSelected"));
+
+        await Action("multiRed", "removeFromSelection");
+
+        Assert.Equal("False", await Prop("multiRed", "IsSelected"));
+        Assert.Equal("True", await Prop("multiBlue", "IsSelected"));
+    }
+
+    [Fact]
+    public async Task Selection_Combo_Should_Discover_And_Select_An_Opened_Item()
+    {
+        await SelectTab("selectionTab");
+        await Action("selectionCombo", "expand");
+        var (snapshotId, nodeId) = await SearchExact("ComboBoxItem", "Banana");
+        await CallText(_fixture.Client, "action", ActionArguments(
+            snapshotId, nodeId, "select", null, null, null, null));
+        await Action("selectionCombo", "collapse");
+
+        Assert.Contains("Banana", await Prop("selectionCombo", "SelectionBoxItem"),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Tree_Selection_Should_Use_Fresh_Descendants_After_Expand()
+    {
+        await SelectTab("selectionTab");
+        await Action("docsNode", "expand");
+        _ = await Find("reportsNode");
+        await Action("reportsNode", "select");
+        Assert.Equal("True", await Prop("reportsNode", "IsSelected"));
+
+        await Action("docsNode", "collapse");
+
+        Assert.Equal("False", await Prop("docsNode", "IsExpanded"));
+    }
+
+    [Fact]
+    public async Task TabItem_Selection_Action_Should_Switch_The_Visible_Page()
+    {
+        await SelectTab("selectionTab");
+
+        await Action("basicsTab", "select");
+
+        Assert.Equal("True", await Prop("basicsTab", "IsSelected"));
+        _ = await Find("incrementButton");
+    }
+
+    [Fact]
+    public async Task Calendar_Should_Select_A_Realized_Day_Through_Its_Public_Peer()
+    {
+        await SelectTab("selectionTab");
+        var (snapshotId, nodeId) = await SearchExact("CalendarDayButton", "20");
+        await CallText(_fixture.Client, "action", ActionArguments(
+            snapshotId, nodeId, "select", null, null, null, null));
+
+        var (freshSnapshotId, freshNodeId) = await SearchExact("CalendarDayButton", "20");
+        Assert.Equal("True", await PropFrom(freshSnapshotId, freshNodeId, "IsSelected"));
+        Assert.Equal(
+            new DateTime(2026, 7, 20),
+            DateTime.Parse(
+                await Prop("selectionCalendar", "SelectedDate"),
+                System.Globalization.CultureInfo.InvariantCulture));
+    }
+
     private async Task<(long SnapshotId, int NodeId)> Find(string name)
     {
         var result = JsonDocument.Parse(await CallText(_fixture.Client, "search",
@@ -151,6 +222,11 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
     private async Task<string> Prop(string name, string property)
     {
         var (snapshotId, nodeId) = await Find(name);
+        return await PropFrom(snapshotId, nodeId, property);
+    }
+
+    private async Task<string> PropFrom(long snapshotId, int nodeId, string property)
+    {
         var result = JsonDocument.Parse(await CallText(_fixture.Client, "props",
             new()
             {

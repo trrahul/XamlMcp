@@ -32,6 +32,17 @@ explain a result but never substitutes for an STA or live MCP test.
 | enabled `ProgressBar` | `rangeValue` | yes | typed gap | WPF exposes a read-only range provider. STA and live tests assert `cannot-execute` and unchanged value. |
 | `TextBlock` / `Label` / `Border` | action verbs | no | non-applicable | `Inbox_Control_Peers_Should_Advertise_The_Protocol_Vocabulary_They_Expose` asserts an empty action vocabulary. |
 
+## Selection, hierarchy, and calendar cells
+
+| Control/state | Interaction | Advertised | Outcome | Evidence and working alternative |
+|---|---|---|---|---|
+| multi-select `ListBoxItem` | `select`, `addToSelection`, `removeFromSelection` | yes | pass | Live MCP proves Red and Blue coexist in selection, removing Red preserves Blue; the STA matrix also asserts the parent `SelectedItems` count. |
+| single-select combo item | `select`, `addToSelection`, `removeFromSelection` | yes after popup realization | pass / typed by state | Opening the combo, freshly searching Banana, selecting it, and collapsing passes live. Adding a conflicting item when Apple is already selected returns `cannot-execute` and preserves Apple. |
+| `TabItem` | `select`, `addToSelection`, `removeFromSelection` | yes after M16 fix | pass for `select` | Direct `action(select)` switches from Selection to Basics and a fresh search finds `incrementButton`; test navigation still uses `set-prop` so other cells do not depend on the behavior under test. |
+| non-leaf `TreeViewItem` | `expand`, `collapse`, selection-item verbs | yes | pass | Documents expands, Reports is found only afterward, Reports selects, and Documents collapses through live MCP. |
+| leaf `TreeViewItem` | `expand`, `collapse` | yes | typed state gap | WPF advertises `IExpandCollapseProvider`, reports `LeafNode`, and throws for expansion. The agent returns `cannot-execute`; `IsExpanded` remains false. |
+| realized Calendar day wrapper | `invoke`, selection-item verbs, `command` slot | yes after M16 fix | pass for `select` | The agent sees a `CalendarDayButton`, resolves its public `DateTimeAutomationPeer`, selects July 20, and a fresh snapshot proves both day `IsSelected` and `Calendar.SelectedDate`. |
+
 ## Routed input and popup cells
 
 | Control/state | Interaction | Outcome | Evidence and working alternative |
@@ -73,6 +84,23 @@ The default editable `ComboBox` template contains an internal `ToggleButton` nam
 `toggleButton`. The first gallery name therefore returned two legitimate exact-name matches. The
 sample control is now `matrixToggleButton`; search semantics and template visibility remain
 unchanged.
+
+### Item wrapper peers hid the actionable selection providers
+
+WPF deliberately gives realized item controls wrapper peers. For example,
+[`ListBoxItem.OnCreateAutomationPeer`](https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Controls/ListBoxItem.cs)
+returns `ListBoxItemWrapperAutomationPeer`, which has no selection provider. The owning
+[`ItemsControlAutomationPeer`](https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Automation/Peers/ItemsControlAutomationPeer.cs)
+creates the actionable `ItemAutomationPeer` and connects it through `EventsSource`. Calendar uses
+the same wrapper/data-peer split between `CalendarButtonAutomationPeer` and
+[`DateTimeAutomationPeer`](https://github.com/dotnet/wpf/blob/main/src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Automation/Peers/DateTimeAutomationPeer.cs).
+
+The agent previously created only the wrapper peer, so reachable `TabItem`, `ListBoxItem`,
+`ComboBoxItem`, and `CalendarDayButton` nodes advertised no selection patterns and every action
+failed as provider unavailable. M16 now asks the owning container peer for its public children,
+matches `ItemAutomationPeer.Item` to the exact container item, and otherwise follows the wrapper's
+public `EventsSource`. Both pattern discovery and dispatch use the resolved peer. The focused STA
+and five live selection tests now pass.
 
 ## Verification
 

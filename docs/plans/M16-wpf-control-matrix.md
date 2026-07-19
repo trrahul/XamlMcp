@@ -577,7 +577,7 @@ Before committing, unstage either production file if it did not require a proved
 **Interfaces:**
 - Produces `selectionTab`, `multiList`, `multiRed`, `multiBlue`, `selectionCombo`, `comboBanana`, `folderTree`, `docsNode`, `reportsNode`, `picturesNode`, and `selectionCalendar`.
 
-- [ ] **Step 1: Write failing live selection cells**
+- [x] **Step 1: Write failing live selection cells**
 
 Add tests for:
 
@@ -600,7 +600,7 @@ Add independent tests for:
 
 Every popup or newly realized descendant must be searched after its parent opens.
 
-- [ ] **Step 2: Run the cells to verify the page is absent**
+- [x] **Step 2: Run the cells to verify the page is absent**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~Selection|FullyQualifiedName~Tree|FullyQualifiedName~Calendar"
@@ -608,7 +608,7 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 
 Expected: FAIL because `selectionTab` is absent.
 
-- [ ] **Step 3: Add the Selection and trees page**
+- [x] **Step 3: Add the Selection and trees page**
 
 Add a page with:
 
@@ -621,7 +621,7 @@ Set `VirtualizingPanel.IsVirtualizing="True"` and
 `VirtualizingPanel.VirtualizationMode="Recycling"` on the list. Keep every label and status
 visible to a person running the sample.
 
-- [ ] **Step 4: Extend the in-process matrix**
+- [x] **Step 4: Extend the in-process matrix**
 
 Host each container with realized items and assert:
 
@@ -633,13 +633,13 @@ Host each container with realized items and assert:
 - calendar's realized day representation is classified using the actual node/peer the agent sees,
   not the private WPF template type assumed from source.
 
-- [ ] **Step 5: Adjudicate exact provider behavior and update findings**
+- [x] **Step 5: Adjudicate exact provider behavior and update findings**
 
 For each cell, compare `Patterns(name)` with the requested action, assert state, and record pass or
 typed gap. `addToSelection`/`removeFromSelection` may be advertised by the provider but rejected by
 container rules; that is a typed state-dependent gap, not advertisement drift.
 
-- [ ] **Step 6: Run and commit**
+- [x] **Step 6: Run and commit**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~WpfControlPatternMatrixTests|FullyQualifiedName~Selection|FullyQualifiedName~Tree|FullyQualifiedName~Calendar"
