@@ -12,6 +12,7 @@ internal interface ISpikeCase
 internal sealed record SpikeContext(
     Window Window,
     FrameworkElement Root,
+    WindowRegistry Windows,
     string DeploymentMode);
 
 internal static class SpikeAssert

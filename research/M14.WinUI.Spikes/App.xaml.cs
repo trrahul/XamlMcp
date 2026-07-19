@@ -27,10 +27,17 @@ public partial class App : Application
         var outputPath = arguments.ElementAtOrDefault(1) ??
             Path.Combine("artifacts", "m14", $"{caseId}.jsonl");
 
-        var runner = new SpikeRunner([new Cases.HarnessSmokeCase()]);
+        var windows = new WindowRegistry();
+        windows.Register(window);
+        var runner = new SpikeRunner([
+            new Cases.HarnessSmokeCase(),
+            new Cases.LifecycleAndWindowsCase(),
+            new Cases.TreeAndPopupCase(),
+            new Cases.DispatcherCase(),
+        ]);
         var exitCode = await runner.RunAsync(
             caseId,
-            new SpikeContext(window, window.RootElement, "unpackaged"),
+            new SpikeContext(window, window.RootElement, windows, "unpackaged"),
             outputPath,
             CancellationToken.None);
 

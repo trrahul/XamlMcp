@@ -237,32 +237,32 @@ Expected: smoke passes; no `bin`, `obj`, certificate, or result artifact is stag
 - Produces: evidence for roots, snapshot identity boundaries, visual/content traversal, popup roots,
   serialized dispatch, cancellation, and timeout classification.
 
-- [ ] **Step 1: Write failing assertions for root and popup completeness**
+- [x] **Step 1: Write failing assertions for root and popup completeness**
 
 Create two windows and nested `Popup`/`MenuFlyout` fixtures. Assert that the proposed registry sees
 both windows, open popup roots, popup close events, no duplicates, and no unsupported global-window
 assumption. First run before implementing the registry must fail with missing secondary/popup roots.
 
-- [ ] **Step 2: Implement the minimal research registries and rerun**
+- [x] **Step 2: Implement the minimal research registries and rerun**
 
 Use explicit attach-time `Window` registration plus per-`XamlRoot` popup discovery/event tracking;
 do not use reflection or a process-global WinUI window collection. Expected: `lifecycle-windows` and
 `tree-popup` pass for open, close, detach, and duplicate suppression.
 
-- [ ] **Step 3: Prove dispatcher timeout branches**
+- [x] **Step 3: Prove dispatcher timeout branches**
 
 Exercise enqueue-before-start cancellation, queued work that never starts before 250 ms, work that
 starts and exceeds 250 ms, normal completion, and app shutdown. Record which cases can be cancelled
 and which require `outcome-indeterminate`; do not infer cancellation from the Boolean return of
 `TryEnqueue`.
 
-- [ ] **Step 4: Record official/source and executable evidence**
+- [x] **Step 4: Record official/source and executable evidence**
 
 For each claim add an evidence row with public API URL, pinned source location, case id, command,
 and result. Explicitly classify `TreeRequest.Scope=logical`; if WinUI lacks a complete distinct
 logical-tree API, mark it degraded or version-breaking rather than substituting the visual tree.
 
-- [ ] **Step 5: Verify and commit the first risk slice**
+- [x] **Step 5: Verify and commit the first risk slice**
 
 Run:
 

@@ -21,7 +21,12 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
-foreach ($caseId in $Cases) {
+$caseIds = $Cases |
+    ForEach-Object { $_ -split ',' } |
+    ForEach-Object { $_.Trim() } |
+    Where-Object { $_ }
+
+foreach ($caseId in $caseIds) {
     $output = Join-Path $OutputDirectory "$caseId.jsonl"
     dotnet run --no-build --project $project -p:Platform=x64 -- $caseId $output
     if ($LASTEXITCODE -ne 0) {
