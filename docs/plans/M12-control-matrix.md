@@ -383,12 +383,21 @@ public async Task Selecting_A_TabItem_Should_Switch_The_Visible_Page()
 
 **Files:** Modify `LiveControlMatrixTests.cs`. The fragile group — separate TopLevels.
 
-- [ ] Cell: menu bar — `expand` on `menuFile` (or `invoke`, discover) opens the submenu popup; fresh tree contains `menuFileNew`; `invoke` it → `Prop("menuStatus","Text") == "menu:new"`; menu closed after.
-- [ ] Cell: disabled MenuItem — `invoke` on `menuFileExit` is a typed `cannot-execute`-class error, not silence.
-- [ ] Cell: context menu — routed right-click on `contextTarget` (`input` kind=click button=right). Discover whether ContextRequested fires from routed injection; if the menu opens, `invoke` `contextCopy` → `menu:copy`. If routed can't open it, try `mechanism: "raw"`; if neither, pin the typed/no-effect behavior **as a documented gap** with the exact reason.
-- [ ] Cell: AutoCompleteBox — click to focus, `input type "Au"` → suggestion popup in tree; select `Austria` (pattern per discovery); `Prop("searchBox","Text")` reflects it.
-- [ ] Cell: DatePicker/TimePicker — discover the open pattern (`expand`/`invoke` on the picker or its inner presenter); drive one selection if reachable; otherwise pin + record. These are expected gap candidates — the exit bar only requires the gap to be *typed and documented*.
-- [ ] Both legs green; commit `test(matrix): popup-hosted family cells (+ documented gaps)`.
+- [x] Cell: menu bar — MenuItem peers are provider-less (T7), so the discovered drive is routed
+  clicks with check-then-act state helpers (`OpenMenu`/`EnsureMenuClosed`: a top-level press
+  TOGGLES, and window-level Escape only reaches the handler when focus sits inside the menu);
+  routed click on `menuFileNew` → `menu:new`. Debugging this cell's order-dependence surfaced a
+  real product bug — pointer input hit-tested the compositor's stale server-side scene after
+  settleMs:0 mutations — fixed in `InputService` (failing test first; see the findings ledger).
+- [x] Cell: disabled MenuItem — `invoke` on `menuFileExit` is a typed `cannot-execute` and the
+  Click handler never fires; enabled-leaf `invoke` equally typed (provider-less both lines).
+- [x] Cell: context menu — routed right-click raises `ContextRequested` and opens the menu;
+  `contextCopy` click → `menu:copy`. No gap.
+- [x] Cell: AutoCompleteBox — type must target the template's inner TextBox (bubbling goes up);
+  typed "Au" opens suggestions, `select` on the `Austria` ListBoxItem commits to `Text`.
+- [x] Cell: DatePicker/TimePicker — `expand` is a typed `cannot-execute` on both (value-only
+  peers, T7 pin); documented gap.
+- [x] Both legs green; commit `test(matrix): popup-hosted family cells (+ documented gaps)`.
 
 ---
 
