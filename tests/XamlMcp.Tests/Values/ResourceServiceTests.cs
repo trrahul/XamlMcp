@@ -137,12 +137,13 @@ public class ResourceServiceTests
     {
         var registry = new NodeRegistry();
         var service = new ResourceService(registry);
+        Button? retainedButton = null;
 
         var nodeRef = await HeadlessFixture.Dispatch(() =>
         {
-            var button = new Button();
+            retainedButton = new Button();
             var snapshotId = registry.BeginSnapshot();
-            var nodeId = registry.Record(button);
+            var nodeId = registry.Record(retainedButton);
             return new NodeRef(snapshotId, nodeId);
         });
 
@@ -150,6 +151,7 @@ public class ResourceServiceTests
             service.GetResources(new ResourcesRequest { Ref = nodeRef, MaxResources = 0 })));
 
         Assert.Equal(InspectorErrorCode.InvalidQuery, ex.Code);
+        GC.KeepAlive(retainedButton);
     }
 
     [Fact]
