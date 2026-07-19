@@ -237,3 +237,86 @@ setters carry semantics that version-1 pseudo-class request/result DTOs cannot r
 **Verdict:** `pseudo-class`, `search.pseudoClass`, and `search.styleClass` remain false. Evidence is
 strong enough to justify a separate cross-framework `visual-state` feature design after M14; M14
 does not add or implement that wire surface.
+
+## 8. Rendering and screenshots
+
+### Finding G1: RenderTargetBitmap covers live XAML roots, elements, and popup children
+
+The public `RenderTargetBitmap` projection accepts a `UIElement`, returns physical `PixelWidth` and
+`PixelHeight`, and exposes premultiplied BGRA8 pixels. The case captured the window content root, a
+96-by-48 element, and an open popup child. The element dimensions matched
+`ActualWidth * XamlRoot.RasterizationScale` within one physical pixel. A 50%-alpha red fixture
+produced the expected premultiplied red/alpha bytes, while a transparent fixture retained zero
+alpha. `BitmapEncoder` emitted a valid PNG from the captured buffer
+(`microsoft-ui-xaml@3cae15f`,
+`dxaml/xcp/tools/XCPTypesAutoGen/XamlOM/Model/Microsoft.UI.Xaml.Media.Imaging.cs:112-159`). See
+[RenderTargetBitmap](https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.media.imaging.rendertargetbitmap)
+and [XamlRoot.RasterizationScale](https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.xamlroot.rasterizationscale).
+
+Collapsed content returned no supported non-empty image, and detached content rejected
+`RenderAsync`. The case also forced an encoded-byte cap below the fixture PNG size and verified that
+the cap is applied after encoding. Native HWND airspace is outside the XAML render target and was
+not promoted to supported coverage.
+
+**Verdict:** `screenshot` is supported for live XAML content, including separately discovered popup
+children. The result is degraded for collapsed/detached elements and native-airspace descendants;
+those paths return explicit errors rather than blank images. DPI is reported from the target's
+`XamlRoot`, and encoded bytes remain subject to the protocol cap.
+
+## 9. Input mechanisms
+
+### Finding I1: stable public WinUI APIs do not synthesize routed pointer or key input
+
+`PointerRoutedEventArgs` and `KeyRoutedEventArgs` expose no public constructors, and `UIElement`
+exposes no public generic `RaiseEvent` method. Public hit testing can identify the target, but it
+does not create the `Pointer` object required by `CapturePointer`. An automation `Invoke` action
+raised `Button.Click` without raising `PointerPressed` or `PointerMoved`, without pointer focus, and
+without pointer capture. A direct text-property edit changed `TextBox.Text` without raising
+`KeyDown`. These are useful semantic operations, not routed-input evidence.
+
+The spike also rejected Win32 `SendInput` as an agent mechanism. It has no target parameter, depends
+on the foreground window, and can send input to an unrelated process if foreground ownership
+changes. That violates the existing v1 security boundary documented in
+`2026-07-17-xamlmcp-driver-design.md`; OS-global injection is not an in-process WinUI pipeline.
+
+**Verdict:** `input=false` and `input-raw=false` for the initial WinUI agent. Click-like and
+value-like operations belong to `action` with `automation-provider` or `control-api` mechanism
+labels. Move, wheel, key, and type are unsupported as input operations until a stable targeted
+in-process pipeline is proven. Event receipt from a semantic action never changes that verdict.
+
+## 10. Automation actions and commands
+
+### Finding A1: most semantic action patterns are callable in process
+
+`FrameworkElementAutomationPeer.CreatePeerForElement` and `AutomationPeer.GetPattern` exposed
+providers for the loaded fixtures. The case invoked a button, toggled a toggle button, set a slider
+through `IRangeValueProvider`, expanded and collapsed a combo box, selected a list item through the
+selector item peer, and discovered/operated a horizontal scroll provider. Provider calls are made
+on the UI thread. See
+[AutomationPeer.GetPattern](https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.automation.peers.automationpeer.getpattern).
+
+Two fidelity caveats were executable. `CalendarDatePickerAutomationPeer` exposed
+`IValueProvider`, but `SetValue` threw `NotImplementedException` even when passed its own localized
+value. `IScrollProvider.Scroll` and `SetScrollPercent` did not change the owner within one dispatcher
+turn; the public `ScrollViewer.ChangeView` path changed the offset after the asynchronous view
+update and the provider then reported the new percentage.
+
+**Verdict:** `action=true`, with per-verb dispatch and postcondition checks. Invoke, toggle, range,
+expand/collapse, and selection use automation providers. Value is enabled only when the concrete
+provider passes a mutation postcondition; text-property mutation remains `setProp`, not `type`.
+Scroll uses the public control API fallback and reports `control-api`. Provider absence,
+`NotImplementedException`, or a failed postcondition returns unsupported for that target rather
+than claiming success.
+
+### Finding A2: command slots are public but may be ambiguous
+
+`ButtonBase.Command` and `CommandParameter` expose one unambiguous `ICommand` slot. The case proved
+parameter-preserving execution when `CanExecute` was true and no execution when it was false.
+`ContentDialog` simultaneously exposed populated `PrimaryButtonCommand` and
+`SecondaryButtonCommand` properties, proving that type-wide reflection can return multiple valid
+slots.
+
+**Verdict:** `action.command=true`. A request with an explicit command-property name evaluates and
+executes that slot. An omitted name is accepted only when exactly one populated command slot exists;
+zero slots returns unsupported and multiple slots returns an ambiguity error listing stable
+property names. `CanExecute=false` is a normal non-executed result, not an exception.

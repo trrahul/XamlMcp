@@ -36,7 +36,7 @@ internal sealed class SpikeRunner(IEnumerable<ISpikeCase> cases)
         }
         catch (Exception exception)
         {
-            error = $"{exception.GetType().Name}: {exception.Message}";
+            error = exception.ToString();
         }
         finally
         {

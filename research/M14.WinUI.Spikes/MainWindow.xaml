@@ -42,6 +42,42 @@
                         Style="{StaticResource ProbeStyle}"
                         Text="{StaticResource ScopeValue}" />
                     <TextBlock x:Name="ThemeText" Text="{ThemeResource ThemeGreeting}" />
+                    <StackPanel x:Name="InteractionPanel" Spacing="4">
+                        <Border
+                            x:Name="RenderProbe"
+                            Width="96"
+                            Height="48"
+                            Background="#80FF0000" />
+                        <Button
+                            x:Name="InputButton"
+                            Width="160"
+                            Height="48"
+                            HorizontalAlignment="Left"
+                            Content="input target" />
+                        <TextBox
+                            x:Name="InputTextBox"
+                            Width="200"
+                            HorizontalAlignment="Left" />
+                        <ToggleButton x:Name="AutomationToggle" Content="toggle" />
+                        <Slider x:Name="AutomationSlider" Minimum="0" Maximum="100" Value="25" />
+                        <CalendarDatePicker x:Name="AutomationCalendar" />
+                        <ComboBox x:Name="AutomationCombo">
+                            <ComboBoxItem Content="first" />
+                            <ComboBoxItem Content="second" />
+                        </ComboBox>
+                        <ListBox x:Name="AutomationList" Height="72">
+                            <ListBoxItem Content="one" />
+                            <ListBoxItem Content="two" />
+                        </ListBox>
+                        <ScrollViewer
+                            x:Name="AutomationScroll"
+                            Width="180"
+                            Height="60"
+                            HorizontalScrollMode="Enabled"
+                            HorizontalScrollBarVisibility="Visible">
+                            <Border Width="600" Height="40" Background="SteelBlue" />
+                        </ScrollViewer>
+                    </StackPanel>
                 </StackPanel>
             </Grid>
         </UserControl>

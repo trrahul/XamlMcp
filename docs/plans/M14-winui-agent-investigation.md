@@ -340,32 +340,32 @@ a pseudo-class.
 - Produces: screenshot coverage/caveats, per-input-mechanism capability decisions, action pattern
   map, command-slot behavior, and observation hooks used by Task 7.
 
-- [ ] **Step 1: Add failing render assertions**
+- [x] **Step 1: Add failing render assertions**
 
 Capture visible window content, one element, open popup content, hidden content, detached content,
 transparent/background variants, DPI/scaling, and a forced byte limit. Validate PNG signature,
 dimensions, alpha/background pixels, and the expected failure for unsupported detached capture.
 
-- [ ] **Step 2: Implement and classify the stable render paths**
+- [x] **Step 2: Implement and classify the stable render paths**
 
 Use only public stable APIs. Account for the Windows App SDK 1.8 servicing fix that cancels
 `RenderTargetBitmap.RenderAsync` when a target leaves the tree. Expected: supported captures pass;
 hidden, detached, native-airspace, or popup limitations are recorded as explicit degradation/error
 paths.
 
-- [ ] **Step 3: Prove input event semantics rather than event delivery alone**
+- [x] **Step 3: Prove input event semantics rather than event delivery alone**
 
 For click, move, wheel, key, and type, compare routed handler delivery, focus, hit testing, capture,
 control state, and reported mechanism. Keep `input-raw=false` unless a stable in-process API proves
 genuine input-pipeline behavior; synthetic routed events must use a distinct mechanism label.
 
-- [ ] **Step 4: Prove action providers and commands**
+- [x] **Step 4: Prove action providers and commands**
 
 Exercise invoke, toggle, value, range value, expand/collapse, selection, and scroll providers plus
 `ICommand` discovery/execution with `CanExecute` true, false, and ambiguous slots. Record any WinUI
 provider interface that cannot be obtained or invoked in process.
 
-- [ ] **Step 5: Verify and commit the interaction slice**
+- [x] **Step 5: Verify and commit the interaction slice**
 
 Run:
 
