@@ -55,7 +55,7 @@ documentation through Context7, pinned `_reference/wpf`, existing Protocol/Serve
 **Interfaces produced:** the authoritative task checklist and exact source inventory consumed by
 Tasks 2–6.
 
-- [ ] **Step 1: Mark the roadmap plan written**
+- [x] **Step 1: Mark the roadmap plan written**
 
 Change only the M10 status cell to:
 
@@ -63,7 +63,7 @@ Change only the M10 status cell to:
 plan written (2026-07-19)
 ```
 
-- [ ] **Step 2: Verify the plan contains no placeholders and does not overlap M12**
+- [x] **Step 2: Verify the plan contains no placeholders and does not overlap M12**
 
 Run:
 
@@ -76,14 +76,14 @@ git status --short
 
 Expected: `Select-String` has no matches; diff check exits 0; M12 files remain unstaged.
 
-- [ ] **Step 3: Commit the plan separately**
+- [x] **Step 3: Commit the plan separately**
 
 ```powershell
 git add docs/plans/M10-wpf-contract-architecture.md docs/roadmap.md
 git commit -m "docs(m10): plan WPF contract validation"
 ```
 
-- [ ] **Step 4: Record the complete shipping inventory**
+- [x] **Step 4: Record the complete shipping inventory**
 
 Run and save the results in the first section of the ledger:
 

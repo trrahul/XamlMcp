@@ -1,0 +1,250 @@
+# M10 contract ledger
+
+- **Date:** 2026-07-19
+- **Status:** in progress
+- **Source baseline:** `e39c995` plus the shipping source inventory below
+- **Purpose:** classify the complete XamlMcp contract against WPF before M13 implementation
+
+## 1. Reading the ledger
+
+The classification vocabulary is normative for M10:
+
+- **Common:** WPF can preserve the observable wire behavior.
+- **Capability-gated:** the behavior is useful but lower-fidelity or conditional on a proved
+  mechanism. The agent advertises the exact capability and rejects disabled use with
+  `unsupported-capability`.
+- **Framework extension:** the concept belongs to Avalonia; WPF advertises it false and rejects
+  use. A similarly named WPF concept does not make it common.
+
+Fidelity is **full**, **degraded**, **conditional**, or **unsupported**. `Contract action` says
+whether M13 retains the member, clarifies framework-neutral wording, adds capability behavior, or
+requires a breaking change. No row may claim shipped WPF support: all WPF entries remain planned
+until their named M13 proof passes.
+
+Driver availability is controlled by the server's opt-in `--enable-driver` switch. It is not a
+member of `CapabilitiesDto`, whose `Tools` dictionary describes the attached in-process agent.
+
+## 2. Shipping surface coverage index
+
+This index is the mechanical completeness check for the source-derived rows in §§3–11.
+
+| Family | Shipping members covered |
+|---|---|
+| Version and JSON-RPC | `ProtocolInfo.ProtocolVersion`, `DiscoverySchemaVersion`; `JsonRpcRequest.JsonRpc`, `Id`, `Method`, `Params`; `JsonRpcError.Code`, `Message`, `Data`; success/error envelope `JsonRpc`, `Id`, `Result`/`Error` |
+| Authentication and discovery | `AuthenticateRequest.Token`; `AuthenticateResult.Capabilities`; `DiscoveryInstanceDto.SchemaVersion`, `Pid`, `ProcessStartedUtc`, `PipeName`, `Token`, `ProcessName`, `MainWindowTitle`, `StartedUtc`, `FrameworkId`, `FrameworkVersion`; `DiscoveryEntry.Path`, `Instance` |
+| Capabilities | `CapabilitiesDto.Product`, `ProductVersion`, `ProtocolVersion`, `FrameworkId`, `FrameworkVersion`, `Tools`; `tree`, `search`, `ancestors`, `props`, `set-prop`, `styles`, `resources`, `screenshot`, `pseudo-class`, `input`, `action`, `assets`, `open-asset`, `search.styleClass`, `search.pseudoClass`, `input-raw`, `action.command`, `observe` |
+| Agent RPC methods | pre-auth `authenticate`; post-auth `getCapabilities`, `getTree`, `search`, `getAncestors`, `getProps`, `setProp`, `getStyles`, `getResources`, `screenshot`, `pseudoClass`, `input`, `invokeAction`, `getAssets`, `openAsset` |
+| Node and tree | `NodeRef.SnapshotId`, `NodeId`; all fields of `TreeRequest`, `TreeNodeDto`, `TreeResult`, `SearchRequest`, `SearchResult`, `AncestorsResult` |
+| Properties, values, styles, resources | all fields of `PropsRequest`, `PropertyInfoDto`, `PropsResult`, `SetPropRequest`, `SetPropResult`, `ValueDto`, `StyleSetterDto`, `StyleFrameDto`, `StylesResult`, `ResourcesRequest`, `ResourceInfoDto`, `ResourcesResult`; every `ValueKind` member |
+| Screenshot and pseudo-class | all fields of `ScreenshotRequest`, `ScreenshotResult`, `PseudoClassRequest`, `PseudoClassResult` |
+| Input, action, and assets | all fields of `InputRequest`, `InputResult`, `ActionRequest`, `ActionResult`, `CommandSlotDto`, `AssetsResult`, `OpenAssetRequest`, `OpenAssetResult` |
+| Observation | all fields of `ObserveOptionsDto`, `DigestNodeDto`, `DigestPropertyChangeDto`, `DigestTopLevelChangeDto`, `ChangeDigestDto`, `ObservedSnapshotDto` |
+| Agent errors | all twelve `InspectorErrorCode` values, numeric values 1001–1012, and their canonical kebab-case names |
+| MCP-local tools | `list-apps`, including sanitized result fields `Apps`, `Pid`, `ProcessName`, `MainWindowTitle`, `FrameworkId`, `FrameworkVersion`, `StartedUtc`; `attach.pid` and `CapabilitiesDto` result |
+| MCP agent tools | `tree`, `search`, `ancestors`, `props`, `styles`, `resources`, `assets`, `screenshot`, `open-asset`, `set-prop`, `pseudo-class`, `input`, `action`, including every public parameter and description |
+| MCP Driver tools | `dialog-wait`, `dialog-act`, `window-list`, `window-act`, including every public parameter and description |
+| Driver seam and DTOs | `IDriverHost.Enabled`, `OnAttached`, `OnDetached`, `NoteBaseline`, `DialogWait`, `DialogAct`, `WindowList`, `WindowAct`; `DialogKind`; every field of `DialogButton`, `DialogDescription`, `DialogWaitResult`, `DialogActResult`, `WindowInfo`, `WindowActResult`; `DriverException.Slug` |
+| Driver errors | `driver-unavailable`, `non-interactive-session`, `different-session`, `integrity-level-blocked`, `stale-dialog`, `unsupported-dialog`, `path-not-allowed`, `ambiguous-target`, `no-dialog`, `driver-busy`, `confirmation-required`, `act-failed` |
+
+Source inventory: `src/XamlMcp.Protocol`, `src/XamlMcp.Avalonia/InspectorService.cs`,
+`src/XamlMcp.Server/Tools`, `src/XamlMcp.Driver.Contracts`, and `src/XamlMcp.Driver`.
+
+## 3. Transport, authentication, discovery, and capabilities
+
+| Contract member | Current Avalonia/Server semantics | WPF classification and path | Fidelity | Contract action | M13 proof | Evidence |
+|---|---|---|---|---|---|---|
+| `ProtocolVersion` = 1; discovery schema = 1 | Exact-match agent/server protocol; independently versioned discovery file | Common; hosting package owns the check and schema | Full | Retain v1 subject to the final recommendation | Version mismatch and discovery-schema tests | `ProtocolInfo.cs`, `AgentSession.cs`, `DiscoveryReader.cs` |
+| JSON-RPC request/envelopes | JSON-RPC 2.0; number/string/null ids; raw params; success has explicit result; errors have numeric code/message/optional data | Common BCL serialization and framing | Full | Retain | Existing framing suite plus WPF live request | `JsonRpcMessages.cs`, `JsonRpcConnection.cs` |
+| `AuthenticateRequest.Token`; `AuthenticateResult.Capabilities` | Per-launch bearer token must be the first call; failed auth closes the connection | Common desktop host behavior | Full | Move implementation to `XamlMcp.Agent.Hosting` without wire change | Wrong token, replay/first-call, success tests | `CapabilitiesDto.cs`, `InspectorAgent.cs` |
+| Discovery identity: `SchemaVersion`, `Pid`, `ProcessStartedUtc`, `PipeName`, `Token` | Private per-process rendezvous and stale-process defense | Common desktop host behavior | Full | Retain; never expose pipe/token through MCP | Fresh/stale discovery files and live attach | `CapabilitiesDto.cs`, `DiscoveryCatalog.cs` |
+| Discovery display: `ProcessName`, `MainWindowTitle`, `StartedUtc`, `FrameworkId`, `FrameworkVersion` | App selection metadata; framework identity is explicit | Common; WPF derives version from WPF assembly and title on its dispatcher | Full | Retain | WPF sample appears correctly in `list-apps` | `CapabilitiesDto.cs`, `AppTools.cs` |
+| `DiscoveryEntry.Path`, `Instance` | Reader-internal pairing of a file and deserialized instance | Common implementation API, not serialized wire | Full | Retain | Hosting unit test | `DiscoveryCatalog.cs` |
+| `CapabilitiesDto.Product`, `ProductVersion`, `ProtocolVersion`, `FrameworkId`, `FrameworkVersion`, `Tools` | Agent identity and per-tool Boolean map returned by auth/attach | Common; WPF composes the same DTO once and routing consults the same map | Full | Retain and single-source advertisement/routing | Every false capability rejected before service invocation | `CapabilitiesDto.cs`, `InspectorService.cs` |
+| Method capabilities: `tree`, `search`, `ancestors`, `props`, `set-prop`, `resources`, `screenshot`, `input`, `action`, `observe` | Shipping Avalonia agent advertises true | Common candidates on WPF | Conditional until live proof | Retain | Representative live pipe loop on both Avalonia lines and WPF | `InspectorService.cs` |
+| `styles` | Avalonia true only when its diagnostic compatibility path exists | Capability-gated; WPF public style walk is always degraded | Degraded | Retain existing result degradation fields | Degraded frame/source integration tests | `InspectorService.cs`; WPF `FrameworkElement.Style` |
+| `assets`, `open-asset` | Avalonia enumerates/opens `avares://` assets | Capability-gated; WPF pack-resource enumeration is convention-based | Conditional | Clarify absolute framework-native URI; advertise true only if package proof passes | Fresh SDK-style package enumeration/open test | `AssetDtos.cs`, `AssetService.cs` |
+| `search.styleClass`, `search.pseudoClass`, `pseudo-class` | Avalonia class/pseudo-class predicates and mutation | Framework extensions; WPF has no element class list or equivalent pseudo-class mutation | Unsupported | Retain flags; false on WPF | False advertisement and pre-dispatch rejection | `InspectorService.cs`; WPF `FrameworkElement`/`UIElement` |
+| `input-raw` | True only when the Avalonia compatibility shim resolves its raw pipeline | Capability-gated on WPF; false until a genuine input-pipeline proof passes | Conditional | Retain independent from `input` | Focus, hit-test, key/text, and mechanism-attribution live proof | `InspectorService.cs`, `InputService.cs`; WPF `InputManager` |
+| `action.command` | Command-slot discovery and execution supported | Common through WPF `ICommand` | Conditional until live proof | Retain | CanExecute false/true and ambiguous-slot tests | `ActionService.cs`; WPF/BCL `ICommand` |
+
+## 4. Tree, search, ancestors, and node identity
+
+| Contract member | Current Avalonia/Server semantics | WPF classification and path | Fidelity | Contract action | M13 proof | Evidence |
+|---|---|---|---|---|---|---|
+| RPCs `getTree`, `search`, `getAncestors` | UI-thread tree snapshots; a later tree/search invalidates prior ids | Common; serialized WPF dispatcher, weak node registry | Full within one supported dispatcher | Retain; explicitly exclude secondary UI-thread windows | stale snapshot/node and dispatcher-abort branches | `InspectorService.cs`, `NodeRegistry.cs`; WPF `Dispatcher` |
+| `NodeRef.SnapshotId`, `NodeId` | Opaque snapshot-scoped identity, never persistent object identity | Common for WPF in-process desktop | Full | Retain | GC/detach/stale-reference tests | `NodeRef.cs`, `NodeRegistry.cs` |
+| `TreeRequest.Scope`, `Root`, `Depth`, `MaxNodes` | `visual`/`logical`; optional subtree; bounded depth/count | Common via `VisualTreeHelper`/`LogicalTreeHelper` | Full | Clarify framework-neutral wording only | visual/logical, scoped, depth, truncation matrix | `TreeDtos.cs`; WPF `VisualTreeHelper`, `LogicalTreeHelper` |
+| `TreeNodeDto.NodeId`, `Type`, `Name`, `ChildCount`, `KeyProps`, `Children` | Bounded recursive row; key props are small strings; children may be omitted by depth | Common except Avalonia-only `classes` key omitted on WPF | Full with framework-specific key omissions | Retain | mixed visual/logical and child-count tests | `TreeDtos.cs`, `TreeService.cs`; WPF `FrameworkElement.Name` |
+| `TreeResult.SnapshotId`, `Roots`, `Truncated`, `TotalNodes` | New snapshot and bounded forest metadata | Common | Full | Retain | multiple windows/popups, dedupe, cap tests | `TreeDtos.cs`; WPF `Application.Windows`, `PresentationSource.CurrentSources` |
+| `SearchRequest.Type`, `TypeMatch`, `Name`, `Text`, `MaxResults`, `Offset` | AND-combined predicates; type exact/substring; paged result | Common with framework-native text extraction | Full | Clarify `Name`/text without Avalonia types | predicate, paging, empty-query tests | `TreeDtos.cs`, `SearchService.cs` |
+| `SearchRequest.StyleClass`, `PseudoClass` | Exact Avalonia class/pseudo-class filters | Framework extensions | Unsupported | Retain fields and reject when corresponding flags are false | each disabled predicate fails before search service | `TreeDtos.cs`, `InspectorService.cs` |
+| `SearchResult.SnapshotId`, `Matches`, `TotalMatches`, `Offset`, `Truncated` | Search mints a snapshot; page metadata reports full count | Common | Full | Retain | live paged search and stale-ref check | `TreeDtos.cs` |
+| `AncestorsResult.SnapshotId`, `Ancestors` | Existing snapshot id; visual parent chain nearest first | Common via `VisualTreeHelper.GetParent` | Full | Retain | root-to-leaf ordering and detached node | `TreeDtos.cs`; WPF `VisualTreeHelper.GetParent` |
+
+## 5. Properties, values, styles, and resources
+
+| Contract member | Current Avalonia/Server semantics | WPF classification and path | Fidelity | Contract action | M13 proof | Evidence |
+|---|---|---|---|---|---|---|
+| `PropsRequest.Ref`, `Filter` | Enumerate one node; optional case-insensitive name filter | Common | Full | Retain | hidden-HWND property enumeration/filter | `PropertyDtos.cs` |
+| `PropertyInfoDto.OwnerType`, `Name`, `PropertyType` | Dependency-property identity and declared type | Common via descriptors plus local-value enumeration | Full | Clarify property-system-neutral comments | attached/owner-collision tests | `PropertyDtos.cs`; WPF `DependencyPropertyDescriptor`, `GetLocalValueEnumerator` |
+| `PropertyInfoDto.Value`, `Priority`, `IsReadOnly` | Effective bounded value, normalized source string, mutation guard | Common; WPF source category via `DependencyPropertyHelper.GetValueSource` | Full at category granularity | Define normalized source vocabulary in M13 | default/inherited/style/trigger/local/read-only matrix | `PropertyDtos.cs`; WPF `DependencyPropertyHelper`, `DependencyProperty.ReadOnly` |
+| `PropsResult.Properties`, `Patterns`, `CommandSlots` | Sorted properties plus actionable automation/command discovery | Common; WPF peers/providers and `ICommand` slots | Conditional interaction fidelity | Retain | representative peers plus M16 exhaustive matrix | `PropertyDtos.cs`, `ActionService.cs` |
+| `SetPropRequest.Ref`, `Owner`, `Name`, `Value`, `Observe` | Resolve property, parse bounded value, set or clear, optionally observe | Common through `SetValue`/`ClearValue` and type converters | Full for supported codecs | Clarify comments; no shape change | round-trip codecs, ambiguity, clear/inheritance | `PropertyDtos.cs`; WPF `DependencyObject.SetValue`, `ClearValue` |
+| `SetPropResult.EffectiveValue`, `NewPriority`, `Digest`, `Snapshot` | Immediate post-write state plus optional observation | Common | Full | Retain | write then diff/scoped snapshot | `PropertyDtos.cs` |
+| `ValueKind.Null`, `Boolean`, `Number`, `String`, `Enum`, `Color`, `Brush`, `Thickness`, `Rect`, `Point` | Scalar/value-object vocabulary serialized as text plus metadata | Common; WPF/BCL equivalents and converters | Full with framework-native type names | Remove Avalonia-only comments; preserve names/shapes | round-trip matrix on Avalonia 11/12 and WPF | `ValueDto.cs`; WPF converters |
+| `ValueKind.Binding`, `Template`, `ControlRef`, `Collection`, `Complex` | Read-only bounded summaries, never recursive graphs | Common | Degraded by design | Clarify framework-neutral wording | depth/truncation/reference tests | `ValueDto.cs`, `ValueCodec.cs` |
+| `ValueKind.Unset` | Mutation marker meaning clear the local value | Common via WPF `ClearValue` | Full | Clarify comment without changing JSON name | inherited-value restoration test | `ValueDto.cs`; WPF `DependencyObject.ClearValue` |
+| `ValueDto.Kind`, `Text`, `TypeName`, `Summary`, `Truncated` | Bounded depth-1 value representation | Common | Full | Replace “Avalonia value” comment with “framework value” | all kind codecs and bounds | `ValueDto.cs` |
+| `StyleSetterDto.Property`, `ValueText` | One normalized property assignment | Capability-gated on WPF | Degraded | Retain | setter and trigger sample | `StyleDtos.cs`; WPF `Setter` |
+| `StyleFrameDto.FrameType`, `Selector`, `IsActive`, `Priority`, `Setters` | Ordered applied/reconstructed style frames | Capability-gated; WPF can expose reachable style/setter/trigger data, not a complete applied cascade | Degraded | Retain, allow null selector and explicit reason | styles sample with local/style/trigger values | `StyleDtos.cs`; WPF `Style.Setters`, `Triggers` |
+| `StylesResult.Frames`, `Degraded`, `DegradationReason` | Explicitly reports fallback fidelity | Capability-gated; WPF always returns `Degraded: true` when enabled | Degraded | Retain | reason is non-empty and honest | `StyleDtos.cs` |
+| `ResourcesRequest.Ref`, `MaxResources` | Optional node scope and bounded enumeration | Common | Full | Clarify “nearest framework resource scopes, then app” | local/ancestor/app/merged precedence test | `ResourceDtos.cs` |
+| `ResourceInfoDto.Key`, `DefinedIn`, `Value` | String key, declaring scope label, bounded effective value | Common; non-string WPF keys use stable text representation | Full with bounded key projection | Clarify scope terminology | duplicate key and non-string key tests | `ResourceDtos.cs`; WPF `ResourceDictionary` |
+| `ResourcesResult.Resources`, `Truncated` | Ordered bounded rows | Common | Full | Retain | cap and precedence test | `ResourceDtos.cs` |
+
+## 6. Screenshot and Avalonia pseudo-class extension
+
+| Contract member | Current Avalonia/Server semantics | WPF classification and path | Fidelity | Contract action | M13 proof | Evidence |
+|---|---|---|---|---|---|---|
+| `ScreenshotRequest.Ref`, `Background`, `MaxBytes` | Optional node/root render, parseable color fill, encoded-byte cap | Common via `RenderTargetBitmap` | Full with documented render caveats | Clarify color as agent-parseable | DPI, transparent/background, cap, popup tests | `ScreenshotDtos.cs`; WPF `RenderTargetBitmap` |
+| `ScreenshotResult.Format`, `PixelWidth`, `PixelHeight`, `Scaling`, `Data` | PNG bytes and capture geometry/scaling | Common via `PngBitmapEncoder` and WPF DPI | Full | Retain | validate PNG and DPI at multiple scales | `ScreenshotDtos.cs`; WPF imaging APIs |
+| `PseudoClassRequest.Ref`, `Name`, `On`, `Observe`; `PseudoClassResult.Classes`, `Digest`, `Snapshot` | Mutate Avalonia class state and optionally observe | Framework extension; WPF visual states are different semantics | Unsupported | Retain wire surface, flag false on WPF; do not alias VSM | pre-dispatch `unsupported-capability` | `PseudoClassDtos.cs`, `InspectorService.cs` |
+
+## 7. Input, actions, and assets
+
+| Contract member | Current Avalonia/Server semantics | WPF classification and path | Fidelity | Contract action | M13 proof | Evidence |
+|---|---|---|---|---|---|---|
+| `InputRequest.Ref`, `Kind`, `X`, `Y` | Target node or primary-root coordinates; click/move/wheel/key/type | Common candidate using WPF roots, transforms, hit testing, routed events | Conditional | Retain | focus, coordinate, hit-test and detached-target live tests | `InputDtos.cs`, `InputService.cs` |
+| `InputRequest.Button`, `ClickCount`, `DeltaX`, `DeltaY` | Pointer button/count and wheel vector | Common candidate; framework event construction differs | Conditional | Retain | left/right/middle, double click, both wheel axes | `InputDtos.cs`; WPF input event args |
+| `InputRequest.Key` | Case-insensitive parse of any defined Avalonia `Key` name; numeric strings rejected | Capability-gated normalized vocabulary; WPF maps the 202 common names and rejects the 21 Avalonia-only names | Full for common keys; unsupported for unavailable names | Clarify vocabulary while preserving all 223 accepted names | parser compatibility plus common/unavailable key tests | `InputDtos.cs`, `InputService.ParseKey`; key appendix §13 |
+| `InputRequest.Direction`, `Text`, `Modifiers` | down/up/press; text; control/ctrl, shift, alt, meta | Common; WPF maps protocol tokens to its modifier/key/text mechanisms | Conditional | Retain exact tokens and `ctrl` alias | modifier combinations, Unicode text, direction tests | `InputDtos.cs`, `InputService.cs` |
+| `InputRequest.Mechanism`, `Observe` | `routed` or capability-gated `raw`; optional observe cycle | Capability-gated; routed and raw must advertise/prove independently | Conditional | Retain; mechanism in result remains honest | real focus/capture/`DirectlyOver` and attribution checks | `InputDtos.cs`; WPF `InputManager` candidate |
+| `InputResult.Mechanism`, `Kind`, `TargetType`, `TargetName`, `Digest`, `Snapshot` | Reports actual mechanism/attribution plus observation | Common if WPF can report the actual receiver/root honestly | Conditional | Retain | compare requested and actual paths | `InputDtos.cs` |
+| `ActionRequest.Ref`, `Pattern` | One of invoke/toggle/value/rangeValue/expand/collapse/select/addToSelection/removeFromSelection/scroll/command | Common through WPF automation providers and `ICommand` | Conditional per verb | Retain | one live representative per verb; M16 exhaustive matrix | `ActionDtos.cs`, `ActionPatterns.cs`; WPF automation providers |
+| `ActionRequest.Args`, `CommandProperty`, `CommandOwner`, `ScrollHorizontal`, `ScrollVertical`, `Observe` | Typed value/command selection/scroll percentages and observe | Common | Conditional | Retain | ambiguous command, args codec, scroll bounds | `ActionDtos.cs` |
+| `ActionResult.Pattern`, `State`, `Digest`, `Snapshot` | Executed verb, bounded resulting state, observation | Common | Conditional | Retain | live state verification per representative verb | `ActionDtos.cs` |
+| `CommandSlotDto.OwnerType`, `CommandProperty`, `ParameterProperty`, `CanExecute` | Discoverable command identity and executable state | Common through WPF `ICommand` properties | Full | Retain | zero/one/multiple slot tests | `ActionDtos.cs` |
+| `AssetsResult.Assets` | Sorted list of absolute `avares://` URIs | Capability-gated; sorted absolute WPF pack URIs if convention proof passes | Conditional | Clarify framework-native absolute URI; no shape change | fresh-template `*.g.resources` enumeration | `AssetDtos.cs`, `AssetService.cs` |
+| `OpenAssetRequest.Uri`, `MaxBytes` | Open a listed absolute asset URI with bounded read | Capability-gated; WPF known pack URI opening is public | Conditional on enumeration contract | Remove `avares://` from comments/descriptions | listed asset opens; unknown/oversize errors | `AssetDtos.cs`; WPF pack URI/resource APIs |
+| `OpenAssetResult.Uri`, `ContentType`, `Length`, `Data` | Echo URI, inferred media type, byte length/content | Common once assets are enabled | Full | Retain | image/text/binary content block tests | `AssetDtos.cs`, `InspectionTools.cs` |
+
+## 8. Observation
+
+| Contract member | Current Avalonia/Server semantics | WPF classification and path | Fidelity | Contract action | M13 proof | Evidence |
+|---|---|---|---|---|---|---|
+| `ObserveOptionsDto.Enabled`, `SettleMs`, `Snapshot`, `PixelHash` | Skip or run fingerprint → quiet window → diff; optional fresh target/window snapshot and pixel hash | Common only for the supported single WPF dispatcher; rendering/settling is a heuristic | Conditional | Retain; document the dispatcher and heuristic boundary | settle 0/250/5000, disabled path, scoped snapshot, pixel hash | `ObservationDtos.cs`, `ObservedMutationRunner.cs` |
+| `DigestNodeDto.Path`, `Type`, `Name` | Structural digest identity, never snapshot node id | Common for WPF logical/visual fingerprints | Full within one fingerprint scope | Retain | repeated sibling and rename tests | `ObservationDtos.cs` |
+| `DigestPropertyChangeDto.Node`, `Property`, `OldValue`, `NewValue` | Bounded transition for nodes present in both fingerprints | Common using selected WPF observable properties | Conditional coverage | Retain | property mutation and truncation | `ObservationDtos.cs` |
+| `DigestTopLevelChangeDto.Kind`, `Type`, `Name` | Journaled popup/window lifecycle, including transient entries | Common candidate from window/presentation-source journaling | Conditional | Retain vocabulary after WPF live proof | transient popup open/close and window show/hide | `ObservationDtos.cs`, `TopLevelJournal.cs` |
+| `ChangeDigestDto.NodesAdded`, `NodesAddedTotal`, `NodesRemoved`, `NodesRemovedTotal` | Capped lists plus uncapped counts | Common | Full | Retain | over-cap add/remove test | `ObservationDtos.cs` |
+| `ChangeDigestDto.PropertyChanges`, `PropertyChangesTotal`, `TopLevelChanges`, `TopLevelChangesTotal` | Capped transition/lifecycle lists plus counts | Common candidate | Conditional | Retain | over-cap and transient lifecycle tests | `ObservationDtos.cs` |
+| `ChangeDigestDto.RenderChanged`, `SettleMs`, `Attribution`, `Truncated` | Per-window render hashes, effective wait, mechanism attribution, any-list truncation | Common candidate with WPF render caveats | Conditional | Retain; attribution must name actual mechanism | render-only mutation, timeout-after-start, cap tests | `ObservationDtos.cs` |
+| `ObservedSnapshotDto.Tree` | Fresh depth-limited scoped tree, invalidating old ids | Common | Full | Retain | targetSubtree/window and stale-old-ref tests | `ObservationDtos.cs` |
+
+## 9. Typed agent errors
+
+| Contract member | Current Avalonia/Server semantics | WPF classification and path | Fidelity | Contract action | M13 proof | Evidence |
+|---|---|---|---|---|---|---|
+| `1001 stale-snapshot`; `1002 stale-node` | Re-query required after snapshot replacement, collection, or detach | Common registry errors | Full | Retain values/names | stale matrix | `InspectorErrorCode.cs`, `NodeRegistry.cs` |
+| `1003 app-unresponsive`; `1004 outcome-indeterminate` | Queued work aborted before start versus timed out after it may have started | Common using WPF dispatcher operation status/abort | Full only after race proof | Retain | deterministic pre-start and post-start timeout tests | `InspectorErrorCode.cs`; WPF `DispatcherOperation.Abort/Status` |
+| `1005 too-large` | Response/render/asset would exceed a bound | Common | Full | Retain | framing, PNG, asset caps | `InspectorErrorCode.cs`, services |
+| `1006 not-settable` | Value kind/property has no safe mutation codec | Common; translate converter/read-only failures deliberately | Full | Retain | unsupported codec/read-only tests | `InspectorErrorCode.cs`, `PropertyService.cs` |
+| `1007 cannot-execute`; `1008 ambiguous-command` | Command refuses execution or several slots require selection | Common through WPF `ICommand` | Full | Retain | command matrix | `InspectorErrorCode.cs`, `ActionService.cs` |
+| `1009 unauthenticated` | First call was not valid authentication | Common hosting error | Full | Retain | connection close test | `InspectorErrorCode.cs`, `InspectorAgent.cs` |
+| `1010 invalid-query`; `1011 method-not-found` | Invalid supported-surface syntax/value versus unknown RPC | Common dispatcher/parser errors | Full | Retain | table-driven malformed requests | `InspectorErrorCode.cs`, `InspectorService.cs` |
+| `1012 unsupported-capability` | Known predicate/feature disabled for the agent | Common capability-routing error | Full | Retain and enforce before service code | every false WPF flag | `InspectorErrorCode.cs`, `InspectorService.cs` |
+
+WPF exception names are implementation details, not wire contract. M13 catches and translates
+expected `ArgumentException`, conversion failures, read-only dependency-property writes, dispatcher
+abort/status outcomes, render failures, and automation-provider failures at service boundaries;
+unclassified exceptions remain internal failures and must not acquire stable wire meaning.
+
+## 10. MCP-local and MCP description surface
+
+| Contract member | Current Avalonia/Server semantics | WPF classification and path | Fidelity | Contract action | M13 proof | Evidence |
+|---|---|---|---|---|---|---|
+| `list-apps` description and `Apps` rows (`Pid`, `ProcessName`, `MainWindowTitle`, `FrameworkId`, `FrameworkVersion`, `StartedUtc`) | Lists sanitized live discovery entries; pipe and token never leave server | Common desktop discovery | Full | Retain | WPF sample listing and stale-file pruning | `AppTools.cs` |
+| `attach.pid` description and capability result | Replaces attachment by a pid returned from `list-apps`; exact protocol check | Common desktop handshake | Full | Clarify examples without assuming Avalonia | attach/detach/replace WPF sample | `AppTools.cs`, `AgentSession.cs` |
+| `tree`, `ancestors`, `props` descriptions and all parameters | Explain snapshot lifetime, node refs, bounded traversal/property metadata | Common | Full | Replace framework-specific property wording where present | generated MCP schema snapshot plus live calls | `InspectionTools.cs` |
+| `search` description and `type`, `typeMatch`, `name`, `styleClass`, `pseudoClass`, `text`, `maxResults`, `offset` | Documents predicates/paging but exposes extension predicates universally | Common tool with capability-gated parameters | Full when caller honors capabilities | State that attach flags gate class predicates | schema snapshot and WPF disabled-predicate calls | `InspectionTools.cs` |
+| `styles`, `resources` descriptions and parameters | Styles may be unavailable/degraded; resource scope currently names Avalonia app ancestry | Capability-gated/common | Degraded/full | Make resource scope framework-neutral; preserve styles caveat | schema snapshot and live calls | `InspectionTools.cs` |
+| `screenshot` description and `snapshotId`, `nodeId`, `background`, `maxBytes` | Software/local-origin render caveats and bounds | Common | Full with caveats | Generalize color parser wording | content-block and cap tests | `InspectionTools.cs` |
+| `assets`, `open-asset` descriptions and `uri`, `maxBytes` | Prescribe `avares:` and `.axaml` examples; emit image/text/base64 blocks | Capability-gated | Conditional | Require URI “returned by assets”; keep `.xaml` text behavior | generated schema plus WPF package proof | `InspectionTools.cs` |
+| `set-prop` description and all value/observe parameters | Writes/clears one dependency property and reports observe caveats | Common | Full | Replace `AvaloniaProperty.Name` with framework property name | schema snapshot plus write | `InteractionTools.cs` |
+| `pseudo-class` description and all parameters | Avalonia extension presented as tool but gated by attached capability | Framework extension | Unsupported on WPF | Keep tool registered; description tells caller to check capability | schema snapshot and WPF rejection | `InteractionTools.cs` |
+| `input` description and all pointer/key/text/mechanism/observe parameters | Routed/raw mechanism and actual attribution; key description names Avalonia enum | Capability-gated | Conditional | Replace key text with normalized protocol vocabulary | schema snapshot plus routed/raw matrix | `InteractionTools.cs` |
+| `action` description and all pattern/argument/command/scroll/observe parameters | Eleven normalized verbs plus command slots | Common with per-pattern proof | Conditional | Retain | generated schema and representative verbs | `InteractionTools.cs` |
+
+Every mutating MCP description retains the settle/snapshot/outcome-indeterminate caveat. A non-`none`
+observation snapshot invalidates earlier node ids on every framework.
+
+## 11. Driver surface
+
+| Contract member | Current Avalonia/Server semantics | WPF classification and path | Fidelity | Contract action | M13 proof | Evidence |
+|---|---|---|---|---|---|---|
+| CLI registration and `IDriverHost.Enabled` | Driver tools register only with `--enable-driver`; null host is disabled | Windows framework-agnostic candidate outside agent capabilities | Full | Retain separate server gate | server registration on/off against WPF | `DriverHostEntry.cs`, `IDriverHost.cs` |
+| `OnAttached(pid, processStartedUtc)`, `OnDetached`, `NoteBaseline` | Pin process identity/generation; stale refs on detach; baseline before every mutating agent call | Common Windows process boundary | Full | Retain | attach replacement, process reuse, baseline order | `IDriverHost.cs`, `InteractionTools.Forward` |
+| `dialog-wait.timeoutMs` and description | Wait up to clamped 30 s for a newly owned native dialog; bounded structure, no values | Windows framework-agnostic via Win32 ownership and UIA | Conditional until WPF live proof | Retain | WPF sample opens native file dialog; wait matches delta | `DriverTools.cs`, `DriverService.cs` |
+| `DialogKind.FileDialog`, `MessageBox`, `Unsupported` | Adapter classification independent of XAML framework | Windows framework-agnostic | Full | Retain | WPF file dialog and message box | `DriverResults.cs`, `DialogAdapters.cs` |
+| `DialogButton.AutomationId`, `ControlType`; `DialogDescription.Kind`, `Buttons`, `HasFileNameEdit`, `DescribedControls`, `Truncated` | Locale-independent bounded dialog structure; never reads control values | Windows framework-agnostic | Full | Retain | bounded/privacy assertions on WPF dialogs | `DriverResults.cs` |
+| `DialogWaitResult.DialogRef`, `Description` | Opaque generation-scoped ref plus structure | Windows framework-agnostic | Full | Retain | close/detach/app-exit stale cases | `DriverResults.cs` |
+| `dialog-act.dialogRef`, `action`, `path`, `automationId` and description | Semantic set-file-name/accept/cancel/select-button; path roots and ambiguity enforced | Windows framework-agnostic | Full | Retain | WPF open/cancel and allowed-path accept choreography | `DriverTools.cs`, `DriverService.cs` |
+| `DialogActResult.State` | `closed` or `still-open` | Windows framework-agnostic | Full | Retain | both terminal states | `DriverResults.cs` |
+| `window-list` description; `WindowInfo.WindowRef`, `Title`, `State`, `X`, `Y`, `Width`, `Height`, `CanMove`, `CanResize` | Owned top-level Win32 windows, physical-pixel bounds/capabilities | Windows framework-agnostic | Full | Retain | WPF window list and state/bounds | `DriverTools.cs`, `DriverResults.cs`, `WindowEnumerator.cs` |
+| `window-act.windowRef`, `action`, `x`, `y`, `width`, `height`, `confirm` and description | Activate/move/resize/confirmed close; clamped work area | Windows framework-agnostic | Full | Retain | WPF move/resize/activate plus confirmed close in isolated sample | `DriverTools.cs`, `DriverService.cs` |
+| `WindowActResult.State`, `X`, `Y`, `Width`, `Height` | Actual post-action bounds; state `ok`, `closed`, `still-open`, `target-exited`, or `confirmation-dialog-opened` | Windows framework-agnostic | Full | Retain | actual-bounds and close-dialog branches | `DriverResults.cs` |
+| `DriverException.Slug` and MCP mapping | Server emits `slug: message` as `McpException` | Windows framework-agnostic | Full | Retain | one mapping test per slug family | `DriverException.cs`, `DriverTools.Call` |
+| Preflight slugs `driver-unavailable`, `non-interactive-session`, `different-session`, `integrity-level-blocked` | Reject unsupported OS/session/integrity boundary before UIA/Win32 action | Windows framework-agnostic | Full | Retain | deterministic preflight fakes; available-path WPF live test | `IDriverHost.cs`, `WindowsDriverPreflight.cs` |
+| Reference/shape slugs `stale-dialog`, `unsupported-dialog`, `ambiguous-target`, `no-dialog` | Reject stale/unknown refs, unsupported structures, ambiguous selectors, timeout with no dialog | Windows framework-agnostic | Full | Retain | WPF dialog negative matrix | `DriverService.cs`, `DialogAdapters.cs` |
+| Policy/concurrency/action slugs `path-not-allowed`, `driver-busy`, `confirmation-required`, `act-failed` | Enforce file roots, exclusive operation, destructive confirmation, sanitized action failure | Windows framework-agnostic | Full | Retain | path/concurrency/confirmation/failure tests | `PathRoots.cs`, `DriverService.cs` |
+
+The WPF proof is intentionally end-to-end. Win32/UIA similarity is not enough: M13 must run one
+window-management sequence and one native-dialog choreography against `WpfSampleApp` through MCP.
+
+## 12. Source-derived decisions still to validate
+
+The source inventory yields these M10 decisions before external-framework evidence is applied:
+
+1. No DTO shape is inherently Avalonia-only. Framework leaks are comments, URI wording, property
+   source vocabulary, class/pseudo-class capabilities, and key mapping.
+2. WPF can preserve snapshot-scoped identity within the explicitly supported single UI dispatcher.
+3. Styles are honest only as degraded output.
+4. WPF assets are conditional on a convention-based package proof; known-URI opening alone is not
+   enough to advertise `assets` or `open-asset`.
+5. Driver compatibility requires live WPF evidence even though its mechanism is Win32/UIA.
+
+Tasks 3–5 add pinned WPF evidence, the exact key comparison, asset/observation details, and the
+bounded WinUI/MAUI contradiction scan. The final recommendation is recorded separately in
+`2026-07-19-m10-protocol-recommendation.md`.
+
+## 13. Key-name inventory
+
+The shipping parser uses case-insensitive `Enum.TryParse<Avalonia.Input.Key>` plus `Enum.IsDefined`.
+It therefore accepts all named aliases and rejects numeric strings and undefined values.
+
+Source comparison at the pinned checkouts found:
+
+- Avalonia 11 names: **223**;
+- Avalonia 12 names: **223**;
+- differences between Avalonia 11 and 12: **none**;
+- WPF `System.Windows.Input.Key` names: **202**;
+- common names: **202**;
+- WPF-only names: **none**;
+- Avalonia-only names: **21**.
+
+The Avalonia-only names are:
+
+`FnLeftArrow`, `FnRightArrow`, `FnUpArrow`, `FnDownArrow`, `MediaHome`, `MediaChannelList`,
+`MediaChannelRaise`, `MediaChannelLower`, `MediaRecord`, `MediaRed`, `MediaGreen`, `MediaYellow`,
+`MediaBlue`, `MediaMenu`, `MediaMore`, `MediaOption`, `MediaInfo`, `MediaSearch`, `MediaSubtitle`,
+`MediaTvGuide`, and `MediaPreviousChannel`.
+
+The version-1-compatible protocol vocabulary is the union represented by the 223 current Avalonia
+names. Avalonia preserves every accepted request. WPF maps the 202 shared names case-insensitively
+and returns `unsupported-capability` for a defined vocabulary name it cannot represent. Unknown
+names remain `invalid-query`. M13 must implement and test that distinction without narrowing the
+Avalonia parser.
+
+Evidence: `_reference/Avalonia-11/src/Avalonia.Base/Input/Key.cs`,
+`_reference/Avalonia/src/Avalonia.Base/Input/Key.cs`, and
+`_reference/wpf/src/Microsoft.DotNet.Wpf/src/WindowsBase/System/Windows/Input/Key.cs`.
