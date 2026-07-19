@@ -1,7 +1,7 @@
 # M14 WinUI support and source baseline
 
 - **Date:** 2026-07-19
-- **Status:** selected for M14 research; production floor subject to the completed spike matrix
+- **Status:** completed; selected production baseline for the future unpackaged WinUI agent
 - **Repository baseline:** `718df44c7d40d39686ee4d5c77bb6f724897a6d1`
 - **Purpose:** pin the supported Windows App SDK line, platform floor, deployment cells, source
   evidence, and machine facts used by the M14 investigation
@@ -22,7 +22,7 @@ TargetPlatformMinVersion: 10.0.17763.0
 RuntimeIdentifier: win-x64
 ```
 
-The proposed packable agent starts from this candidate:
+The proposed unpackaged agent starts from this candidate:
 
 ```text
 TargetFramework: net8.0-windows10.0.26100.0
@@ -43,17 +43,22 @@ and a lower-platform verification cell.
 | Microsoft recommends compiling against the latest stable Windows SDK independently of the minimum OS | Compile against installed SDK `10.0.26100.0`; use platform annotations and runtime guards | [Windows versions and SDK overview](https://learn.microsoft.com/en-us/windows/apps/get-started/versioning-overview) |
 | Unpackaged WinUI apps set `WindowsPackageType=None`; the auto-initializer loads the runtime | Test a self-contained unpackaged cell without package identity | [Distribute an unpackaged WinUI 3 app](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/unpackage-winui-app) |
 | Framework-dependent unpackaged apps need Windows App SDK runtime packages and bootstrap initialization | Record runtime-install/bootstrap assumptions separately from agent attachment | [Deployment guide for unpackaged apps](https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/deploy-unpackaged-apps) |
-| Packaged apps and unpackaged apps differ in identity, deployment, and asset behavior | Run independent packaged and unpackaged spike matrices | [Packaging overview](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/packaging/) |
+| Packaged apps and unpackaged apps differ in identity, deployment, and asset behavior | Keep MSIX outside the initial implementation rather than making package identity a development prerequisite | [Packaging overview](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/packaging/) |
 
 Only stable APIs may define the production design. Preview and experimental releases may explain a
 rejected alternative but cannot raise the required consumer floor.
 
-## 3. Deployment cells
+## 3. Deployment decision
 
 | Cell | Package identity | Runtime layout | M14 purpose |
 |---|---:|---|---|
 | Unpackaged, self-contained | No | Windows App SDK binaries published with the app | Prove ordinary desktop attachment, automatic initialization, assets, discovery, rendering, and live test startup without MSIX |
-| Packaged, framework-dependent | Yes | Installed Windows App SDK framework packages | Prove package-identity lifecycle, `ms-appx` asset identifiers, MSIX launch, certificate requirements, and the same UI contract |
+
+This is the sole M14 development and M17 implementation cell. Development happens against normal
+unpackaged output; a fresh publish verifies that all generated XBF/PRI resources and Windows App
+SDK binaries are present. MSIX identity, signing certificates, framework-dependent package
+installation, and store distribution are deferred. They are not required for attach, discovery,
+inspection, or the opaque asset contract.
 
 M14 excludes a single-file distribution gate. It does not change the agent's UI semantics and would
 expand packaging scope without resolving a charter risk. A later implementation may add it after the

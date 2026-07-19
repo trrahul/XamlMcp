@@ -96,9 +96,9 @@ cannot establish a complete framework-wide logical tree. See
 [FrameworkElement.Parent](https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.frameworkelement.parent).
 
 **Verdict:** a visual walk must not be returned under `TreeRequest.Scope=logical`. Native generic
-logical traversal is unsupported. Task 8 must express that fact through an additive
-`tree.logical` capability or a later exact-match protocol version; either choice preserves the
-existing word `logical` rather than weakening it.
+logical traversal is unsupported. Protocol v1 expresses that fact with the additive capability
+detail `tree.logical=false`; a request for that scope receives `unsupported-capability`. This
+preserves the existing word `logical` rather than weakening it.
 
 ## 5. Dispatcher and cancellation
 
@@ -339,8 +339,7 @@ rejected before filesystem access.
 
 **Verdict:** `assets=true` and `open-asset=true` for the unpackaged agent. Enumeration is bounded to
 agent-approved content roots; it is not arbitrary application-directory browsing. IDs stay opaque
-and deployment-neutral, so a future packaged adapter can change its backing resolver without a
-protocol change.
+and deployment-neutral without requiring package identity.
 
 ### Finding U2: dotnet publish needs the generated app XAML resources copied explicitly
 
@@ -404,3 +403,12 @@ explicit window registry, service composition, and `DispatcherQueue` wrapper. Ap
 calls `DesktopAgentServer.Start(endpoint)` after WinUI initialization; window activation refreshes
 the discovery title; application shutdown disposes the server. No WinUI service or dispatcher type
 belongs in Hosting, and M14 does not need to wait for a WPF-specific implementation detail.
+
+## 14. Contract conclusion
+
+The complete contract comparison is recorded in the
+[M14 WinUI contract ledger](2026-07-19-m14-winui-contract-ledger.md). Protocol v1 remains sufficient:
+WinUI differences fit existing false capability flags, typed `unsupported-capability` failures,
+degradation fields, and additive detail keys in the capability dictionary. The future agent targets
+self-contained unpackaged output only. No packaged/MSIX cell is required to implement or validate
+the in-process agent.
