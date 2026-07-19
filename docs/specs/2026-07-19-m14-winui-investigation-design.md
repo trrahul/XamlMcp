@@ -1,7 +1,7 @@
 # M14 — WinUI agent investigation and design
 
 - **Date:** 2026-07-19
-- **Status:** approved charter; milestone not started
+- **Status:** completed investigation; production implementation assigned to M17
 - **Execution:** investigation and design; no production agent
 
 ## 1. Purpose
@@ -27,9 +27,9 @@ The investigation covers desktop WinUI 3 applications built with the Windows App
 - routed and lower-level input;
 - automation peers and action providers;
 - commands;
-- asset identifiers and `ms-appx` resource semantics;
+- opaque asset identifiers in self-contained unpackaged output;
 - observation and popup/window journaling;
-- attach API and package integration;
+- attach API and unpackaged NuGet integration;
 - compatibility with shared desktop hosting;
 - STA and live test infrastructure.
 
@@ -47,11 +47,11 @@ Spikes must test the risky behaviors that paper mapping cannot prove:
 - rendering detached, hidden, and popup content;
 - injecting input that raises the same events as user input;
 - obtaining automation providers in process;
-- enumerating packaged and unpackaged assets and round-tripping each emitted identifier;
-- running tests in packaged and unpackaged configurations.
+- enumerating unpackaged published assets and round-tripping each emitted identifier;
+- launching a fresh self-contained unpackaged publish outside the build directory.
 
-Disposable spike projects may live under a gitignored research directory or a scratch branch.
-They do not become production packages during M14.
+The committed standalone spike project remains research evidence. It does not become a production
+package during M14.
 
 ## 4. Contract decisions
 
@@ -70,13 +70,11 @@ do not become pseudo-classes.
 
 ## 5. Version and support policy
 
-The design selects a minimum supported Windows App SDK version from the stable releases available
-when M14 starts. It records the matching Windows target-platform floor and package requirements.
-The selection must balance API sufficiency, supported Microsoft lifecycle, and consumer reach.
+The selected floor is Windows App SDK 2.3.1, compile SDK `10.0.26100.0`, and runtime floor
+`10.0.17763.0`. The initial implementation is self-contained unpackaged `win-x64`.
 
-M14 does not promise compatibility across every historical Windows App SDK line. If one package
-can span multiple supported lines through a small compatibility layer, the design specifies and
-tests that layer. Otherwise it selects one explicit floor.
+M17 targets Windows App SDK 2.3.1 only. Compatibility with older Windows App SDK lines is outside
+the approved implementation milestone and requires a separate evidence-backed change.
 
 ## 6. Proposed package boundary
 
@@ -98,11 +96,11 @@ already exists in Avalonia, WPF, and WinUI.
 The final design specifies:
 
 - a dispatcher-aware WinUI test fixture;
-- packaged and unpackaged test coverage where behavior differs;
+- unpackaged build and fresh-publish test coverage;
 - a live WinUI test host;
 - a public sample application;
 - a real MCP workflow;
-- a fresh-template package gate;
+- a fresh-template NuGet-consumer and self-contained publish gate;
 - supported Windows versions for CI and live verification.
 
 Each proposed enabled capability must have a named unit or live verification path.
@@ -127,9 +125,9 @@ M14 closes when:
 
 - every stable contract member has a WinUI path or explicit capability classification;
 - all high-risk mappings have executable evidence;
-- packaged and unpackaged constraints are explicit;
+- unpackaged constraints and deferred distribution work are explicit;
 - the support floor is explicit;
-- the attach, hosting, test, and packaging designs contain no unresolved choices;
+- the attach, hosting, test, and deployment designs contain no open choices;
 - the implementation milestone has bounded scope and acceptance criteria;
 - reviewers approve the design.
 
@@ -143,3 +141,10 @@ M14 excludes:
 - MAUI-on-Windows implementation;
 - mobile transport;
 - visual-state tool implementation.
+
+## 11. Completed outputs
+
+- [support and source baseline](2026-07-19-m14-winui-support-baseline.md)
+- [executable spike findings](2026-07-19-m14-winui-spike-findings.md)
+- [complete contract ledger](2026-07-19-m14-winui-contract-ledger.md)
+- [approved WinUI agent architecture](2026-07-19-m14-winui-agent-design.md)

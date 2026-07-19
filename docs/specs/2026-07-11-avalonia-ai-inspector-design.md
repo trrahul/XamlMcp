@@ -546,3 +546,21 @@ The protocol remains the UI-framework boundary. `XamlMcp.Agent.Hosting` shares o
 authentication, discovery, framing, and generic request dispatch. Framework packages retain their
 own node, property, render, input, action, and observation implementations. Future MAUI device
 transport does not have to use desktop discovery files or named pipes.
+
+## Amendment A4 (adopted 2026-07-19): WinUI investigation conclusion
+
+M14 approved a future self-contained unpackaged WinUI 3 agent on Windows App SDK 2.3.1 while
+retaining protocol version 1. The authoritative WinUI outputs are the
+[support baseline](2026-07-19-m14-winui-support-baseline.md),
+[spike findings](2026-07-19-m14-winui-spike-findings.md),
+[contract ledger](2026-07-19-m14-winui-contract-ledger.md), and
+[agent architecture](2026-07-19-m14-winui-agent-design.md).
+
+The cross-framework decisions are:
+
+- desktop Hosting remains the complete shared runtime seam; no generic framework UI model is added;
+- WinUI explicitly registers multiple Windows on one DispatcherQueue and discovers popups per XamlRoot;
+- protocol v1 remains stable, with additive `tree.logical=false` and `props.complete=false` detail keys;
+- visual states are not pseudo-classes and targeted input remains disabled when no honest public path exists;
+- opaque asset IDs do not depend on package identity; initial development and shipping proof are unpackaged;
+- M17 owns production implementation and must keep Avalonia, WPF, Server, Protocol, and Driver green.
