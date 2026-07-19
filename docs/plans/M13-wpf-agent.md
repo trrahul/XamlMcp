@@ -360,40 +360,40 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
 - Produces `WpfNodeRegistry.BeginSnapshot/Record/Resolve`, `IWpfRootsProvider.GetRoots()`, and
   `WpfTreeService.GetTree/Search/GetAncestors/SnapshotSubtree` over `DependencyObject`.
 
-- [ ] **Step 1: Write registry and traversal tests first**
+- [x] **Step 1: Write registry and traversal tests first**
 
   Cover stable ids across snapshots, stale snapshot/node, weak collection, two visible windows,
   secondary-dispatcher exclusion, popup `HwndSource` roots, visual/logical scopes, deterministic
   order, reference deduplication, cycle defense, depth/max-node bounds, text extraction, paging, and
   visual ancestor order. Disabled class/pseudo predicates must fail before traversal.
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
   ```powershell
   dotnet test tests/XamlMcp.Wpf.Tests --filter FullyQualifiedName~Nodes
   ```
 
-- [ ] **Step 3: Implement identity and roots**
+- [x] **Step 3: Implement identity and roots**
 
   Use `ConditionalWeakTable<DependencyObject, NodeIdBox>` plus current-snapshot weak references.
   Roots are visible `Application.Windows` on the attachment dispatcher plus live
   `PresentationSource.CurrentSources` `HwndSource.RootVisual` objects on that dispatcher, deduped by
   reference. Never return sources from another dispatcher/process.
 
-- [ ] **Step 4: Implement tree/search/ancestors**
+- [x] **Step 4: Implement tree/search/ancestors**
 
   Visual scope uses `VisualTreeHelper`; logical scope uses `LogicalTreeHelper.GetChildren`, skipping
   non-`DependencyObject` values. Iterative/reference-set traversal prevents cycles and applies caps
   before allocation. Key props include visibility and bounded text, never Avalonia classes.
 
-- [ ] **Step 5: Add transient top-level subscriptions**
+- [x] **Step 5: Add the transient top-level journal and subscriptions**
 
-  During fingerprint traversal, `WpfTopLevelJournal` attaches bounded
-  `PresentationSource.AddSourceChangedHandler` subscriptions and Window lifecycle handlers, removes
-  them deterministically, and records type/name/open-close timestamps. The test must catch a popup
-  that opens and closes before the after-tree is captured.
+  `WpfTopLevelJournal` provides bounded `PresentationSource.AddSourceChangedHandler` subscriptions,
+  removes them deterministically, and records type/name/open-close timestamps. The test must catch a
+  popup that opens and closes before an after-tree could capture it. Task 8 attaches these
+  subscriptions during fingerprint traversal and adds Window lifecycle integration.
 
-- [ ] **Step 6: Enable methods and commit**
+- [x] **Step 6: Enable methods and commit**
 
   Enable `tree`, `search`, and `ancestors`; keep search extension flags false. Run WPF focused/full,
   both Avalonia legs, Release, then commit:

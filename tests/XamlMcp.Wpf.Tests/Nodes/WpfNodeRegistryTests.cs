@@ -1,0 +1,85 @@
+using System.Runtime.CompilerServices;
+using System.Windows.Controls;
+using XamlMcp.Protocol;
+using XamlMcp.Protocol.JsonRpc;
+using XamlMcp.Wpf.Nodes;
+using Xunit;
+
+namespace XamlMcp.Wpf.Tests.Nodes;
+
+public sealed class WpfNodeRegistryTests
+{
+    [Fact]
+    public async Task Node_Ids_Should_Be_Stable_While_Snapshots_Invalidate_Old_Refs()
+    {
+        await using var fixture = new WpfStaFixture();
+        var registry = new WpfNodeRegistry();
+        await fixture.InvokeAsync(() =>
+        {
+            var button = new Button();
+            var firstSnapshot = registry.BeginSnapshot();
+            var firstId = registry.Record(button);
+            Assert.Same(button, registry.Resolve(new NodeRef(firstSnapshot, firstId)));
+
+            var secondSnapshot = registry.BeginSnapshot();
+            var secondId = registry.Record(button);
+            Assert.Equal(firstId, secondId);
+            Assert.Same(button, registry.Resolve<Button>(new NodeRef(secondSnapshot, secondId)));
+
+            var stale = Assert.Throws<InspectorRpcException>(() =>
+                registry.Resolve(new NodeRef(firstSnapshot, firstId)));
+            Assert.Equal(InspectorErrorCode.StaleSnapshot, stale.Code);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Collected_And_Unknown_Nodes_Should_Report_StaleNode()
+    {
+        await using var fixture = new WpfStaFixture();
+        var registry = new WpfNodeRegistry();
+        var snapshot = registry.BeginSnapshot();
+        var nodeId = await fixture.InvokeAsync(() => RecordDetached(registry));
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        await fixture.InvokeAsync(() =>
+        {
+            var collected = Assert.Throws<InspectorRpcException>(() =>
+                registry.Resolve(new NodeRef(snapshot, nodeId)));
+            Assert.Equal(InspectorErrorCode.StaleNode, collected.Code);
+
+            var unknown = Assert.Throws<InspectorRpcException>(() =>
+                registry.Resolve(new NodeRef(snapshot, int.MaxValue)));
+            Assert.Equal(InspectorErrorCode.StaleNode, unknown.Code);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Resolve_Of_The_Wrong_Expected_Type_Should_Report_StaleNode()
+    {
+        await using var fixture = new WpfStaFixture();
+        var registry = new WpfNodeRegistry();
+        await fixture.InvokeAsync(() =>
+        {
+            var snapshot = registry.BeginSnapshot();
+            var id = registry.Record(new Border());
+
+            var exception = Assert.Throws<InspectorRpcException>(() =>
+                registry.Resolve<Button>(new NodeRef(snapshot, id)));
+
+            Assert.Equal(InspectorErrorCode.StaleNode, exception.Code);
+            return 0;
+        });
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RecordDetached(WpfNodeRegistry registry)
+    {
+        var border = new Border();
+        return registry.Record(border);
+    }
+}

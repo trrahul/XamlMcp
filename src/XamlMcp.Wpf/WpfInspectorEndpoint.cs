@@ -1,9 +1,11 @@
 using System.Reflection;
+using System.Text.Json;
 using System.Windows;
 using XamlMcp.Agent.Hosting;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Wpf.Dispatch;
+using XamlMcp.Wpf.Nodes;
 
 namespace XamlMcp.Wpf;
 
@@ -11,6 +13,7 @@ namespace XamlMcp.Wpf;
 public sealed class WpfInspectorEndpoint : IAgentEndpoint
 {
     private readonly WpfDispatcher _dispatcher;
+    private readonly WpfTreeService _tree;
     private readonly IReadOnlyDictionary<string, MethodEntry> _methods;
 
     private sealed record MethodEntry(
@@ -18,15 +21,25 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
         bool Enabled,
         Func<JsonRpcRequest, CancellationToken, Task<object?>> Handler);
 
-    /// <summary>Creates the initial endpoint with every WPF UI route disabled.</summary>
-    public WpfInspectorEndpoint(WpfDispatcher dispatcher)
+    /// <summary>Creates the capability-gated WPF endpoint for one attachment dispatcher.</summary>
+    public WpfInspectorEndpoint(WpfDispatcher dispatcher, IWpfRootsProvider? roots = null)
     {
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+        _tree = new WpfTreeService(new WpfNodeRegistry(), roots ?? EmptyRoots.Instance);
         _methods = new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
         {
-            ["getTree"] = Disabled("tree"),
-            ["search"] = Disabled("search"),
-            ["getAncestors"] = Disabled("ancestors"),
+            ["getTree"] = Enabled("tree", (request, cancellationToken) =>
+                _dispatcher.RunAsync<object?>(
+                    () => _tree.GetTree(Params<TreeRequest>(request)),
+                    cancellationToken: cancellationToken)),
+            ["search"] = Enabled("search", (request, cancellationToken) =>
+                _dispatcher.RunAsync<object?>(
+                    () => _tree.Search(Params<SearchRequest>(request)),
+                    cancellationToken: cancellationToken)),
+            ["getAncestors"] = Enabled("ancestors", (request, cancellationToken) =>
+                _dispatcher.RunAsync<object?>(
+                    () => _tree.GetAncestors(Params<NodeRef>(request)),
+                    cancellationToken: cancellationToken)),
             ["getProps"] = Disabled("props"),
             ["setProp"] = Disabled("set-prop"),
             ["getStyles"] = Disabled("styles"),
@@ -101,4 +114,33 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
                     InspectorErrorCode.UnsupportedCapability,
                     $"WPF capability '{capabilityKey}' is unavailable."),
                 cancellationToken: cancellationToken));
+
+    private static MethodEntry Enabled(
+        string capabilityKey,
+        Func<JsonRpcRequest, CancellationToken, Task<object?>> handler)
+        => new(capabilityKey, Enabled: true, handler);
+
+    private static T Params<T>(JsonRpcRequest request) where T : new()
+    {
+        if (request.Params is not { } element)
+        {
+            return new T();
+        }
+        try
+        {
+            return element.Deserialize<T>(InspectorJson.Options) ?? new T();
+        }
+        catch (JsonException exception)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery,
+                $"Malformed params for '{request.Method}': {exception.Message}");
+        }
+    }
+
+    private sealed class EmptyRoots : IWpfRootsProvider
+    {
+        public static readonly EmptyRoots Instance = new();
+        public IReadOnlyList<DependencyObject> GetRoots() => [];
+    }
 }

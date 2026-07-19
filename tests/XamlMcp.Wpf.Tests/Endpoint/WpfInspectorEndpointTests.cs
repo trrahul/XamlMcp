@@ -1,10 +1,13 @@
 using System.Runtime.Versioning;
 using System.Reflection;
 using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Wpf;
 using XamlMcp.Wpf.Dispatch;
+using XamlMcp.Wpf.Nodes;
 using Xunit;
 
 namespace XamlMcp.Wpf.Tests.Endpoint;
@@ -12,7 +15,7 @@ namespace XamlMcp.Wpf.Tests.Endpoint;
 public sealed class WpfInspectorEndpointTests
 {
     [Fact]
-    public async Task Initial_Capabilities_Should_Identify_Wpf_And_Keep_All_UI_Routes_Disabled()
+    public async Task Tree_Slice_Capabilities_Should_Enable_Only_Tree_Search_And_Ancestors()
     {
         await using var fixture = new WpfStaFixture();
         var endpoint = new WpfInspectorEndpoint(new WpfDispatcher(fixture.Dispatcher));
@@ -29,7 +32,13 @@ public sealed class WpfInspectorEndpointTests
              "open-asset", "props", "pseudo-class", "resources", "screenshot", "search",
              "search.pseudoClass", "search.styleClass", "set-prop", "styles", "tree"],
             capabilities.Tools.Keys.OrderBy(key => key, StringComparer.Ordinal));
-        Assert.All(capabilities.Tools, capability => Assert.False(capability.Value));
+        Assert.True(capabilities.Tools["tree"]);
+        Assert.True(capabilities.Tools["search"]);
+        Assert.True(capabilities.Tools["ancestors"]);
+        Assert.All(
+            capabilities.Tools.Where(capability =>
+                capability.Key is not "tree" and not "search" and not "ancestors"),
+            capability => Assert.False(capability.Value));
     }
 
     [Fact]
@@ -53,10 +62,10 @@ public sealed class WpfInspectorEndpointTests
         var endpoint = new WpfInspectorEndpoint(new WpfDispatcher(fixture.Dispatcher));
 
         var exception = await Assert.ThrowsAsync<InspectorRpcException>(() => endpoint.HandleAsync(
-            new JsonRpcRequest { Method = "getTree" }, CancellationToken.None));
+            new JsonRpcRequest { Method = "getProps" }, CancellationToken.None));
 
         Assert.Equal(InspectorErrorCode.UnsupportedCapability, exception.Code);
-        Assert.Contains("tree", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("props", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -72,6 +81,34 @@ public sealed class WpfInspectorEndpointTests
     }
 
     [Fact]
+    public async Task Enabled_Tree_Routes_Should_Deserialize_And_Dispatch_Through_The_Endpoint()
+    {
+        await using var fixture = new WpfStaFixture();
+        var root = await fixture.InvokeAsync(() =>
+        {
+            var panel = new StackPanel { Name = "panel" };
+            panel.Children.Add(new Button { Name = "ok", Content = "Hello" });
+            return panel;
+        });
+        var endpoint = new WpfInspectorEndpoint(
+            new WpfDispatcher(fixture.Dispatcher),
+            new StaticRoots(root));
+
+        var tree = Assert.IsType<TreeResult>(await endpoint.HandleAsync(
+            Request("getTree", new TreeRequest()), CancellationToken.None));
+        var button = tree.Roots[0].Children!.Single();
+
+        var ancestors = Assert.IsType<AncestorsResult>(await endpoint.HandleAsync(
+            Request("getAncestors", new NodeRef(tree.SnapshotId, button.NodeId)),
+            CancellationToken.None));
+        Assert.Equal("panel", ancestors.Ancestors[0].Name);
+
+        var search = Assert.IsType<SearchResult>(await endpoint.HandleAsync(
+            Request("search", new SearchRequest { Name = "ok" }), CancellationToken.None));
+        Assert.Single(search.Matches);
+    }
+
+    [Fact]
     public void Package_Should_Target_Net8_Windows()
     {
         var assembly = typeof(WpfInspectorEndpoint).Assembly;
@@ -82,5 +119,17 @@ public sealed class WpfInspectorEndpointTests
 
         Assert.Equal(".NETCoreApp,Version=v8.0", framework!.FrameworkName);
         Assert.StartsWith("Windows", platform.PlatformName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static JsonRpcRequest Request(string method, object parameters)
+        => new()
+        {
+            Method = method,
+            Params = JsonSerializer.SerializeToElement(parameters, InspectorJson.Options),
+        };
+
+    private sealed class StaticRoots(params DependencyObject[] roots) : IWpfRootsProvider
+    {
+        public IReadOnlyList<DependencyObject> GetRoots() => roots;
     }
 }

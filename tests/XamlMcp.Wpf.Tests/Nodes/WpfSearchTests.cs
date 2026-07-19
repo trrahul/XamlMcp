@@ -1,0 +1,110 @@
+using System.Windows;
+using System.Windows.Controls;
+using XamlMcp.Protocol;
+using XamlMcp.Protocol.JsonRpc;
+using XamlMcp.Wpf.Nodes;
+using Xunit;
+
+namespace XamlMcp.Wpf.Tests.Nodes;
+
+public sealed class WpfSearchTests
+{
+    [Fact]
+    public async Task Search_Should_And_Combine_Criteria_Page_And_Mint_New_Snapshots()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(() =>
+        {
+            var panel = new StackPanel();
+            panel.Children.Add(new Button { Name = "ok", Content = "Hello" });
+            panel.Children.Add(new Button { Name = "cancel", Content = "Cancel" });
+            panel.Children.Add(new TextBlock { Text = "hello world" });
+            var service = new WpfTreeService(new WpfNodeRegistry(), new StaticRoots(panel));
+
+            var combined = service.Search(new SearchRequest
+            {
+                Type = "button",
+                TypeMatch = "exact",
+                Text = "HELLO",
+            });
+            Assert.Single(combined.Matches);
+            Assert.Equal("ok", combined.Matches[0].Name);
+            Assert.Null(combined.Matches[0].Children);
+
+            var page = service.Search(new SearchRequest
+            {
+                Type = "Button",
+                Offset = 1,
+                MaxResults = 1,
+            });
+            Assert.Equal(2, page.TotalMatches);
+            Assert.Single(page.Matches);
+            Assert.Equal("cancel", page.Matches[0].Name);
+            Assert.True(page.SnapshotId > combined.SnapshotId);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Unsupported_Class_Predicates_Should_Fail_Before_Root_Traversal_Or_Snapshot()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(() =>
+        {
+            var roots = new CountingRoots(new Border());
+            var registry = new WpfNodeRegistry();
+            var service = new WpfTreeService(registry, roots, new WpfSearchCapabilities(false, false));
+
+            foreach (var request in new[]
+                     {
+                         new SearchRequest { StyleClass = "primary" },
+                         new SearchRequest { PseudoClass = "pressed" },
+                     })
+            {
+                var exception = Assert.Throws<InspectorRpcException>(() => service.Search(request));
+                Assert.Equal(InspectorErrorCode.UnsupportedCapability, exception.Code);
+            }
+
+            Assert.Equal(0, roots.Calls);
+            Assert.Equal(0, registry.CurrentSnapshotId);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Invalid_Search_Arguments_Should_Return_InvalidQuery()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(() =>
+        {
+            var service = new WpfTreeService(new WpfNodeRegistry(), new StaticRoots(new Border()));
+            foreach (var request in new[]
+                     {
+                         new SearchRequest(),
+                         new SearchRequest { Type = "Border", TypeMatch = "fuzzy" },
+                         new SearchRequest { Type = "Border", Offset = -1 },
+                         new SearchRequest { Type = "Border", MaxResults = -1 },
+                     })
+            {
+                var exception = Assert.Throws<InspectorRpcException>(() => service.Search(request));
+                Assert.Equal(InspectorErrorCode.InvalidQuery, exception.Code);
+            }
+            return 0;
+        });
+    }
+
+    private sealed class StaticRoots(params DependencyObject[] roots) : IWpfRootsProvider
+    {
+        public IReadOnlyList<DependencyObject> GetRoots() => roots;
+    }
+
+    private sealed class CountingRoots(params DependencyObject[] roots) : IWpfRootsProvider
+    {
+        public int Calls { get; private set; }
+        public IReadOnlyList<DependencyObject> GetRoots()
+        {
+            Calls++;
+            return roots;
+        }
+    }
+}

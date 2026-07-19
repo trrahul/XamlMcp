@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Threading;
 using XamlMcp.Agent.Hosting;
 using XamlMcp.Wpf.Dispatch;
+using XamlMcp.Wpf.Nodes;
 
 namespace XamlMcp.Wpf;
 
@@ -30,7 +31,9 @@ public static class AttachExtensions
                 return;
             }
 
-            var endpoint = new WpfInspectorEndpoint(new WpfDispatcher(application.Dispatcher));
+            var endpoint = new WpfInspectorEndpoint(
+                new WpfDispatcher(application.Dispatcher),
+                new WpfRootsProvider(application));
             s_server = DesktopAgentServer.Start(endpoint);
             application.Exit += static (_, _) => DisposeServer();
             if (!s_processCleanupRegistered)
