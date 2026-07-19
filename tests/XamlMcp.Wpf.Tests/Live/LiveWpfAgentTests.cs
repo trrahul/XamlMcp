@@ -132,7 +132,8 @@ public sealed class LiveWpfAgentTests
             uri => uri.EndsWith("assets/fixture.txt", StringComparison.Ordinal));
         var asset = await host.CallResultAsync("openAsset", new { uri = fixture });
         Assert.Equal("text/plain", asset.GetProperty("contentType").GetString());
-        Assert.Equal("xamlmcp-wpf-test-asset\n", Encoding.UTF8.GetString(asset.GetProperty("data").GetBytesFromBase64()));
+        var assetText = Encoding.UTF8.GetString(asset.GetProperty("data").GetBytesFromBase64());
+        Assert.Equal("xamlmcp-wpf-test-asset", assetText.TrimEnd('\r', '\n'));
     }
 
     internal static int RequireNodeId(JsonElement element, string name)

@@ -817,6 +817,7 @@ identity and bounds, exception translation, capabilities, package consumption, a
 | `getProps` discovered command slots twice. | low | Discover command slots once, build DTOs from that result, and pass its presence to action-pattern discovery. |
 | The synchronous and asynchronous dispatcher overloads duplicated timeout/abort/gate logic. | medium | The synchronous overload now delegates through `Task.FromResult` to the single asynchronous implementation. Dispatcher affinity, cancellation, queued abort, and started-operation timeout tests remain authoritative. |
 | Observed subtree snapshots bypassed the new wire-safe tree depth. | high | Both agents now cap observation snapshots at `TreeRequest.MaximumDepth`; direct snapshot tests prove the serialized tree stops at 24 edges. |
+| The WPF live asset assertion depended on the checkout's newline convention. | medium | The clean-archive gate reproduced CRLF while the active worktree used LF. The test now verifies the decoded payload while accepting either terminal newline convention; the asset bytes themselves remain opaque and unchanged. |
 
 No unresolved finding remains. The targeted edits to M12's live regression and historical findings
 ledger are intentional M13 ownership of the follow-up explicitly assigned by the M12 roadmap; no
