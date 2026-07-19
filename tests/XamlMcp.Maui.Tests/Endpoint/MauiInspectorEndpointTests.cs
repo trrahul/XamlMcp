@@ -174,6 +174,59 @@ public sealed class MauiInspectorEndpointTests
     }
 
     [Fact]
+    public async Task Platform_Routes_Should_Enable_And_Delegate_Only_When_Backends_Are_Composed()
+    {
+        var root = new Button { AutomationId = "platform-target" };
+        var backend = new PlatformBackend();
+        var platform = MauiUnavailablePlatform.Services with
+        {
+            ViewResolver = backend,
+            Screenshot = backend,
+            Input = backend,
+            Action = backend,
+            ScreenshotAvailable = true,
+            InputAvailable = true,
+            PlatformActionsAvailable = true,
+        };
+        var endpoint = new MauiInspectorEndpoint(MauiInspectorComposition.Create(
+            new MauiDispatcher(new InlineDispatcher()),
+            new StaticRoots(root),
+            applicationResources: static () => null,
+            platform));
+        var tree = Assert.IsType<TreeResult>(await endpoint.HandleAsync(
+            Request("getTree", new TreeRequest { Scope = "logical" }), default));
+        var reference = new NodeRef(tree.SnapshotId, Assert.Single(tree.Roots).NodeId);
+
+        var capabilities = endpoint.BuildCapabilities();
+        var screenshot = Assert.IsType<ScreenshotResult>(await endpoint.HandleAsync(
+            Request("screenshot", new ScreenshotRequest { Ref = reference }), default));
+        var input = Assert.IsType<InputResult>(await endpoint.HandleAsync(
+            Request("input", new InputRequest
+            {
+                Ref = reference,
+                Kind = "click",
+                Mechanism = "raw",
+                Observe = new ObserveOptionsDto { Enabled = false },
+            }), default));
+        var action = Assert.IsType<ActionResult>(await endpoint.HandleAsync(
+            Request("invokeAction", new ActionRequest
+            {
+                Ref = reference,
+                Pattern = "toggle",
+                Observe = new ObserveOptionsDto { Enabled = false },
+            }), default));
+
+        Assert.True(capabilities.Tools["screenshot"]);
+        Assert.True(capabilities.Tools["input"]);
+        Assert.True(capabilities.Tools["input-raw"]);
+        Assert.Equal("png", screenshot.Format);
+        Assert.Equal("raw", input.Mechanism);
+        Assert.Equal("toggle", action.Pattern);
+        Assert.Equal(3, backend.ResolveCalls);
+        Assert.Equal(1, backend.ActionCalls);
+    }
+
+    [Fact]
     public async Task Calling_With_Malformed_Params_Should_Return_Invalid_Query()
     {
         var endpoint = CreateEndpoint(new Button());
@@ -259,6 +312,61 @@ public sealed class MauiInspectorEndpointTests
                 ? MauiAssetManifest.Create(["fixture.txt"]).ToJsonBytes()
                 : System.Text.Encoding.UTF8.GetBytes("fixture");
             return ValueTask.FromResult<Stream>(new MemoryStream(bytes));
+        }
+    }
+
+    private sealed class PlatformBackend :
+        IMauiPlatformViewResolver,
+        IMauiScreenshotBackend,
+        IMauiInputBackend,
+        IMauiActionBackend
+    {
+        public int ResolveCalls { get; private set; }
+        public int ActionCalls { get; private set; }
+        public bool SupportsRaw => true;
+        public string Mechanism => "raw";
+
+        public ValueTask<MauiPlatformViewLease> ResolveAsync(
+            IVisualTreeElement element,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ResolveCalls++;
+            return ValueTask.FromResult(new MauiPlatformViewLease(
+                element, new object(), new object(), static () => true));
+        }
+
+        public Task<ScreenshotResult> CaptureAsync(
+            MauiPlatformViewLease? target,
+            ScreenshotRequest request,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            target?.EnsureCurrent();
+            return Task.FromResult(new ScreenshotResult("png", 1, 1, 1, [1]));
+        }
+
+        public Task<InputResult> SendAsync(
+            MauiPlatformViewLease? target,
+            InputRequest request,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            target?.EnsureCurrent();
+            return Task.FromResult(new InputResult("raw", request.Kind, "Button", "platform-target"));
+        }
+
+        public IReadOnlyList<string> GetPatterns(MauiPlatformViewLease target) => ["toggle"];
+
+        public Task<ActionResult> InvokeAsync(
+            MauiPlatformViewLease target,
+            ActionRequest request,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            target.EnsureCurrent();
+            ActionCalls++;
+            return Task.FromResult(new ActionResult(request.Pattern, null));
         }
     }
 }

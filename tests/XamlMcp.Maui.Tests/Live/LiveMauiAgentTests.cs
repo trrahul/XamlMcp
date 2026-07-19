@@ -13,6 +13,10 @@ public sealed class LiveMauiAgentTests
         await using var host = await MauiProcessFixture.StartAsync();
         var capabilities = await host.CallResultAsync("getCapabilities");
         Assert.Equal("maui", capabilities.GetProperty("frameworkId").GetString());
+        var tools = capabilities.GetProperty("tools");
+        Assert.True(tools.GetProperty("screenshot").GetBoolean());
+        Assert.True(tools.GetProperty("input").GetBoolean());
+        Assert.True(tools.GetProperty("input-raw").GetBoolean());
         var tree = await host.CallResultAsync("getTree", new TreeRequest { Scope = "logical" });
         var snapshotId = tree.GetProperty("snapshotId").GetInt64();
         var entryId = RequireNodeId(tree, "nameEntry");
@@ -24,6 +28,62 @@ public sealed class LiveMauiAgentTests
         entryId = RequireNodeId(tree, "nameEntry");
         var labelId = RequireNodeId(tree, "statusLabel");
         var buttonId = RequireNodeId(tree, "runButton");
+
+        var screenshot = await host.CallResultAsync("screenshot", new ScreenshotRequest
+        {
+            Ref = new NodeRef(snapshotId, entryId),
+        });
+        Assert.Equal("png", screenshot.GetProperty("format").GetString());
+        Assert.True(screenshot.GetProperty("pixelWidth").GetInt32() > 0);
+
+        await host.CallResultAsync("invokeAction", new ActionRequest
+        {
+            Ref = new NodeRef(snapshotId, buttonId),
+            Pattern = "invoke",
+            Observe = new ObserveOptionsDto { Enabled = false },
+        });
+        var invokedProps = await host.CallResultAsync("getProps", new PropsRequest
+        {
+            Ref = new NodeRef(snapshotId, labelId),
+            Filter = "Text",
+        });
+        Assert.Contains(invokedProps.GetProperty("properties").EnumerateArray(),
+            row => row.GetProperty("name").GetString() == "Text"
+                && row.GetProperty("value").GetProperty("text").GetString() == "Ran: from-sample");
+
+        await host.CallResultAsync("input", new InputRequest
+        {
+            Ref = new NodeRef(snapshotId, entryId),
+            Kind = "click",
+            Mechanism = "raw",
+            Observe = new ObserveOptionsDto { Enabled = false },
+        });
+        await host.CallResultAsync("input", new InputRequest
+        {
+            Ref = new NodeRef(snapshotId, entryId),
+            Kind = "key",
+            Key = "A",
+            Modifiers = "control",
+            Mechanism = "raw",
+            Observe = new ObserveOptionsDto { Enabled = false },
+        });
+        await host.CallResultAsync("input", new InputRequest
+        {
+            Ref = new NodeRef(snapshotId, entryId),
+            Kind = "type",
+            Text = "raw-live",
+            Mechanism = "raw",
+            Observe = new ObserveOptionsDto { Enabled = false },
+        });
+        await Task.Delay(250);
+        var inputProps = await host.CallResultAsync("getProps", new PropsRequest
+        {
+            Ref = new NodeRef(snapshotId, entryId),
+            Filter = "Text",
+        });
+        Assert.Contains(inputProps.GetProperty("properties").EnumerateArray(),
+            row => row.GetProperty("name").GetString() == "Text"
+                && row.GetProperty("value").GetProperty("text").GetString() == "raw-live");
 
         var written = await host.CallResultAsync("setProp", new SetPropRequest
         {

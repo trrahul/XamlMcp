@@ -676,36 +676,36 @@ pixel hash, and optional fresh target/window snapshots.
 `SendInput` click/move/wheel/key/type; WinUI automation-provider/control actions; packaged-file
 opening; and transient Windows journal evidence.
 
-- [ ] **Step 1: Add failing resolver and lifecycle tests**
+- [x] **Step 1: Add failing resolver and lifecycle tests**
 
   Prove virtual-view identity, expected WinUI type, attached XamlRoot/HWND, owning dispatcher,
   handler replacement, detach, repeated window callbacks, title refresh, and process cleanup.
 
-- [ ] **Step 2: Add failing screenshot tests**
+- [x] **Step 2: Add failing screenshot tests**
 
   Cover root/child, rasterization scale, alpha/background, dimensions, encoded cap, collapsed/
   zero-size/detached targets, cancellation, and unsupported GPU/airspace behavior.
 
-- [ ] **Step 3: Add failing raw-input tests**
+- [x] **Step 3: Add failing raw-input tests**
 
   Separate pure coordinate/key/record tests from live `SendInput` proofs. Cover foreground
   ownership, center and explicit coordinates, complete button sequences, move, vertical/horizontal
   wheel, modifiers, key down/up, Unicode text, unsupported keys/buttons, invalid bounds, routed
   mechanism rejection, and post-send indeterminate outcomes.
 
-- [ ] **Step 4: Add failing platform-action tests**
+- [x] **Step 4: Add failing platform-action tests**
 
   Cover advertised patterns and postconditions for invoke, toggle, value, range, expand/collapse,
   select/add/remove, scroll, disabled/read-only/out-of-range controls, provider absence, control API
   fallback, and mechanism attribution. Keep shared command actions in `MauiCommandService`.
 
-- [ ] **Step 5: Implement Windows services using public WinUI/Win32 APIs**
+- [x] **Step 5: Implement Windows services using public WinUI/Win32 APIs**
 
   Reuse verified algorithms from `XamlMcp.WinUI` without sharing framework object types or making
   the WinUI package a dependency. Bind operations to the logical element's current handler and
   owning MAUI window.
 
-- [ ] **Step 6: Run Windows unit and live backend tests**
+- [x] **Step 6: Run Windows unit and live backend tests**
 
   ```powershell
   dotnet test tests/XamlMcp.Maui.Tests --filter "FullyQualifiedName~Windows|FullyQualifiedName~MauiDispatcher|FullyQualifiedName~MauiAgent"
@@ -714,7 +714,7 @@ opening; and transient Windows journal evidence.
 
   Expected: all Windows capabilities in the design table are accurate and observable.
 
-- [ ] **Step 7: Run desktop regressions and commit**
+- [x] **Step 7: Run desktop regressions and commit**
 
   ```powershell
   dotnet test
@@ -724,6 +724,16 @@ opening; and transient Windows journal evidence.
   dotnet build XamlMcp.slnx -c Release
   git commit -m "feat(maui): complete the Windows platform backend"
   ```
+
+  Verification: 15 target-specific Windows tests passed against a real unpackaged WinUI
+  dispatcher and HWND. They cover handler identity and replacement, window lifecycle journaling,
+  bounded node/root PNG capture, raw-input planning, and invoke/toggle/value/range/expand/
+  collapse/selection/scroll actions. The opt-in live agent sent a real `SendInput` click,
+  Ctrl+A, and Unicode sequence, captured a node PNG, and invoked the WinUI button provider in the
+  MAUI sample. The live MCP screenshot workflow passed. Both repository test legs then passed 428
+  shared, 47 Driver, 130 WPF, 70 WinUI, 119 neutral MAUI, and 15 Windows MAUI tests; only documented
+  opt-in cells skipped. The full Release solution build and all three MAUI target builds completed
+  with zero warnings and errors.
 
 ---
 

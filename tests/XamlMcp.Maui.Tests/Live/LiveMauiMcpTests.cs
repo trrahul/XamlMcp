@@ -71,8 +71,8 @@ public sealed class LiveMauiMcpTests
             StringComparison.Ordinal);
 
         var screenshot = await client.CallToolAsync("screenshot");
-        Assert.True(screenshot.IsError == true);
-        Assert.Contains("unsupported-capability", Text(screenshot), StringComparison.Ordinal);
+        Assert.False(screenshot.IsError == true);
+        Assert.Contains("pixelWidth", Text(screenshot), StringComparison.Ordinal);
     }
 
     private static async Task<string> CallText(

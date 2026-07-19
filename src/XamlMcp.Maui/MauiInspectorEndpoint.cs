@@ -20,6 +20,7 @@ namespace XamlMcp.Maui;
 public sealed class MauiInspectorEndpoint : IAgentEndpoint
 {
     private readonly IMauiPlatformDispatcher _dispatcher;
+    private readonly MauiNodeRegistry _nodes;
     private readonly MauiTreeService _tree;
     private readonly MauiPropertyService _properties;
     private readonly MauiStyleService _styles;
@@ -27,6 +28,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
     private readonly MauiCommandService _commands;
     private readonly MauiAssetService? _assets;
     private readonly MauiObservationService _observation;
+    private readonly MauiPlatformServices _platform;
     private readonly IReadOnlyList<MauiCapabilityDescriptor> _descriptors;
     private readonly FrozenDictionary<string, MauiCapabilityDescriptor> _methods;
 
@@ -47,6 +49,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
     {
         ArgumentNullException.ThrowIfNull(composition);
         _dispatcher = composition.Dispatcher;
+        _nodes = composition.Nodes;
         _tree = composition.Tree;
         _properties = composition.Properties;
         _styles = composition.Styles;
@@ -54,6 +57,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         _commands = composition.Commands;
         _assets = composition.Assets;
         _observation = composition.Observation;
+        _platform = composition.Platform;
 
         _descriptors =
         [
@@ -72,16 +76,17 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
                 () => _styles.GetStyles(Params<NodeRef>(request)), cancellationToken)),
             Route("resources", "getResources", (request, cancellationToken) => Dispatch(
                 () => _resources.GetResources(Params<ResourcesRequest>(request)), cancellationToken)),
-            DisabledRoute("screenshot", "screenshot"),
+            OptionalRoute("screenshot", "screenshot",
+                _platform.ScreenshotAvailable ? HandleScreenshot : null),
             DisabledRoute("pseudo-class", "pseudoClass"),
-            DisabledRoute("input", "input"),
+            OptionalRoute("input", "input", _platform.InputAvailable ? HandleInput : null),
             Route("action", "invokeAction", HandleAction),
             OptionalRoute("assets", "getAssets", _assets is null ? null : HandleGetAssets),
             OptionalRoute("open-asset", "openAsset", _assets is null ? null : HandleOpenAsset),
             Flag("search.styleClass", enabled: true),
             Flag("search.pseudoClass", enabled: false),
             Flag("props.complete", enabled: false),
-            Flag("input-raw", enabled: false),
+            Flag("input-raw", _platform.InputAvailable && _platform.Input.SupportsRaw),
             Flag("action.command", enabled: true),
             Flag("observe", enabled: true),
         ];
@@ -168,7 +173,80 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
             var observed = await _observation.RunObservedAsync(
                 parameters.Observe,
                 parameters.Ref,
-                _ => Task.FromResult(_commands.InvokeAction(parameters)),
+                async mutationToken =>
+                {
+                    if (string.Equals(parameters.Pattern, "command", StringComparison.Ordinal))
+                    {
+                        return _commands.InvokeAction(parameters);
+                    }
+                    if (!_platform.PlatformActionsAvailable)
+                    {
+                        throw new InspectorRpcException(
+                            InspectorErrorCode.UnsupportedCapability,
+                            "This MAUI target has no platform action backend.");
+                    }
+                    var logical = _nodes.Resolve(parameters.Ref);
+                    using var lease = await _platform.ViewResolver.ResolveAsync(
+                        logical, mutationToken);
+                    lease.EnsureCurrent();
+                    return await _platform.Action.InvokeAsync(
+                        lease, parameters, mutationToken);
+                },
+                token);
+            return observed.Result with
+            {
+                Digest = observed.Digest,
+                Snapshot = observed.Snapshot,
+            };
+        }, cancellationToken: cancellationToken);
+    }
+
+    private Task<object?> HandleScreenshot(
+        JsonRpcRequest request,
+        CancellationToken cancellationToken)
+    {
+        var parameters = Params<ScreenshotRequest>(request);
+        return _dispatcher.RunAsync<object?>(async token =>
+        {
+            MauiPlatformViewLease? lease = null;
+            try
+            {
+                if (parameters.Ref is { } reference)
+                {
+                    lease = await _platform.ViewResolver.ResolveAsync(
+                        _nodes.Resolve(reference), token);
+                }
+                return await _platform.Screenshot.CaptureAsync(lease, parameters, token);
+            }
+            finally { lease?.Dispose(); }
+        }, cancellationToken: cancellationToken);
+    }
+
+    private Task<object?> HandleInput(
+        JsonRpcRequest request,
+        CancellationToken cancellationToken)
+    {
+        var parameters = Params<InputRequest>(request);
+        return _dispatcher.RunAsync<object?>(async token =>
+        {
+            var observed = await _observation.RunObservedAsync(
+                parameters.Observe,
+                parameters.Ref,
+                async mutationToken =>
+                {
+                    MauiPlatformViewLease? lease = null;
+                    try
+                    {
+                        if (parameters.Ref is { } reference)
+                        {
+                            lease = await _platform.ViewResolver.ResolveAsync(
+                                _nodes.Resolve(reference), mutationToken);
+                        }
+                        return await _platform.Input.SendAsync(
+                            lease, parameters, mutationToken);
+                    }
+                    finally { lease?.Dispose(); }
+                },
                 token);
             return observed.Result with
             {

@@ -89,4 +89,7 @@ internal sealed record MauiPlatformServices(
     IMauiActionBackend Action,
     IMauiPackagedFileBackend PackagedFiles,
     IMauiPlatformJournal Journal,
-    bool PackagedFilesAvailable);
+    bool PackagedFilesAvailable,
+    bool ScreenshotAvailable = false,
+    bool InputAvailable = false,
+    bool PlatformActionsAvailable = false);
