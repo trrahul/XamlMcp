@@ -608,26 +608,26 @@ enumeration.
 paths instead of snapshot IDs, capped total-preserving diffs, transient journal entries, optional
 pixel hash, and optional fresh target/window snapshots.
 
-- [ ] **Step 1: Add failing fingerprint, diff, and orchestration tests**
+- [x] **Step 1: Add failing fingerprint, diff, and orchestration tests**
 
   Cover add/remove/move, property/text/visibility/enabled/bounds changes, cycles, category caps,
   zero/default/max settle, cancellation before mutation, cancellation/timeout after mutation,
   transient add/remove inside settle, animation still running, optional pixel-hash failure, and
   fresh snapshot invalidation.
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
   ```powershell
   dotnet test tests/XamlMcp.Maui.Tests --filter FullyQualifiedName~Observation
   ```
 
-- [ ] **Step 3: Implement shared observation and endpoint integration**
+- [x] **Step 3: Implement shared observation and endpoint integration**
 
   Subscribe only through owned lifecycle/journal services, dispose every subscription, and let
   screenshot hash failures omit that root with diagnostic tracing. Remove the old requirement that
   callers pass `observe:false` to `set-prop` and `action`.
 
-- [ ] **Step 4: Enable observation and verify mutation routes**
+- [x] **Step 4: Enable observation and verify mutation routes**
 
   ```powershell
   dotnet test tests/XamlMcp.Maui.Tests --filter "FullyQualifiedName~Observation|FullyQualifiedName~Endpoint"
@@ -636,11 +636,17 @@ pixel hash, and optional fresh target/window snapshots.
   dotnet test -p:AvaloniaTestVersion=12.1.0
   ```
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
   ```powershell
   git commit -m "feat(maui): observe bounded logical mutations"
   ```
+
+  Verification: 25 focused observation and endpoint tests passed; the full deterministic MAUI
+  suite passed 118 tests with two documented live lanes skipped, and all three MAUI Release targets
+  built with zero warnings or errors. At `ac27669`, both full Debug matrices passed: 428 shared,
+  47 Driver, 130 WPF, 70 WinUI, and 118 MAUI tests on the default and Avalonia 12.1 lines, with only
+  documented opt-in lanes skipped.
 
 ---
 
