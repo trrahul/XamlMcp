@@ -276,6 +276,34 @@ public class InputServiceTests
     }
 
     [Fact]
+    public async Task Calling_Raw_Wheel_With_A_Bad_Ref_Should_Report_Unsupported_Before_Ref_Resolution()
+    {
+        // Raw-only rejections (raw wheel is never supported) must precede the scene flush's
+        // root resolution, or a detached/stale ref masks the capability error.
+        var exception = await HeadlessFixture.Dispatch(async () =>
+        {
+            var window = new Window { Width = 200, Height = 100 };
+            window.Show();
+            var detached = new TextBox(); // never attached to any TopLevel
+
+            var (service, registry) = CreateService(window);
+            var thrown = await Record.ExceptionAsync(() => service.InputAsync(new InputRequest
+            {
+                Ref = Snapshot(registry, detached),
+                Kind = "wheel",
+                DeltaY = 1,
+                Mechanism = "raw",
+            }));
+
+            window.Close();
+            return thrown;
+        });
+
+        var rpcException = Assert.IsType<InspectorRpcException>(exception);
+        Assert.Equal(InspectorErrorCode.UnsupportedCapability, rpcException.Code);
+    }
+
+    [Fact]
     public async Task Calling_Input_With_An_Unknown_Kind_Should_Report_Invalid_Query()
     {
         var exception = await HeadlessFixture.Dispatch(async () =>

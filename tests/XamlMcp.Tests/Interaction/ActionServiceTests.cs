@@ -122,6 +122,108 @@ public class ActionServiceTests
     }
 
     [Fact]
+    public async Task A_Dead_ItemsControl_Scroll_Provider_Should_Not_Be_Advertised()
+    {
+        // ItemsControlAutomationPeer implements IScrollProvider over a private _scroller field
+        // that nothing ever populates (upstream gap, both lines), so scroll can NEVER execute on
+        // such a peer - advertising it would break the A2 round trip (props advertises exactly
+        // what action accepts).
+        var patterns = await HeadlessFixture.Dispatch(() =>
+        {
+            var listBox = new ListBox { ItemsSource = new[] { "a", "b", "c" } };
+            var window = new Window { Content = listBox };
+            window.Show();
+
+            var registry = new NodeRegistry();
+            var properties = new global::XamlMcp.Avalonia.Values.PropertyService(registry);
+            var snapshotId = registry.BeginSnapshot();
+            var result = properties.GetProps(new PropsRequest
+            {
+                Ref = new NodeRef(snapshotId, registry.Record(listBox)),
+            }).Patterns;
+
+            window.Close();
+            return result;
+        });
+
+        Assert.DoesNotContain("scroll", patterns);
+    }
+
+    [Fact]
+    public async Task A_Custom_Peer_With_A_Working_Scroll_Provider_Should_Advertise_And_Dispatch_Scroll()
+    {
+        // The dead-scroller detection must key on the RESOLVED provider object, not the peer's
+        // base type: an app peer subclassing ItemsControlAutomationPeer that forwards
+        // IScrollProvider to a working object is fully functional and must round-trip.
+        var (patterns, scrolledTo) = await HeadlessFixture.Dispatch(() =>
+        {
+            var listBox = new ScrollForwardingListBox { ItemsSource = new[] { "a", "b", "c" } };
+            var window = new Window { Content = listBox };
+            window.Show();
+
+            var registry = new NodeRegistry();
+            var properties = new global::XamlMcp.Avalonia.Values.PropertyService(registry);
+            var actions = new ActionService(registry);
+
+            var snapshotId = registry.BeginSnapshot();
+            var advertised = properties.GetProps(new PropsRequest
+            {
+                Ref = new NodeRef(snapshotId, registry.Record(listBox)),
+            }).Patterns;
+
+            actions.InvokeAction(new ActionRequest
+            {
+                Ref = new NodeRef(snapshotId, registry.Record(listBox)),
+                Pattern = "scroll",
+                ScrollVertical = 40,
+            });
+
+            window.Close();
+            return (advertised, listBox.Provider.SetTo);
+        });
+
+        Assert.Contains("scroll", patterns);
+        Assert.Equal((-1d, 40d), scrolledTo);
+    }
+
+    private sealed class RecordingScrollProvider : global::Avalonia.Automation.Provider.IScrollProvider
+    {
+        public (double H, double V)? SetTo { get; private set; }
+        public bool HorizontallyScrollable => true;
+        public bool VerticallyScrollable => true;
+        public double HorizontalScrollPercent => 0;
+        public double VerticalScrollPercent => 0;
+        public double HorizontalViewSize => 100;
+        public double VerticalViewSize => 100;
+
+        public void Scroll(
+            global::Avalonia.Automation.Provider.ScrollAmount horizontalAmount,
+            global::Avalonia.Automation.Provider.ScrollAmount verticalAmount)
+        {
+        }
+
+        public void SetScrollPercent(double horizontalPercent, double verticalPercent)
+            => SetTo = (horizontalPercent, verticalPercent);
+    }
+
+    private sealed class ScrollForwardingListBox : ListBox
+    {
+        public RecordingScrollProvider Provider { get; } = new();
+
+        protected override global::Avalonia.Automation.Peers.AutomationPeer OnCreateAutomationPeer()
+            => new ForwardingPeer(this);
+
+        private sealed class ForwardingPeer(ScrollForwardingListBox owner)
+            : global::Avalonia.Automation.Peers.ItemsControlAutomationPeer(owner)
+        {
+            protected override object? GetProviderCore(Type providerType)
+                => providerType == typeof(global::Avalonia.Automation.Provider.IScrollProvider)
+                    ? owner.Provider
+                    : base.GetProviderCore(providerType);
+        }
+    }
+
+    [Fact]
     public async Task Calling_Invoke_On_A_Button_Should_Raise_Click()
     {
         var (clicks, result) = await HeadlessFixture.Dispatch(() =>

@@ -17,10 +17,12 @@ public class ControlPatternMatrixTests
     private static bool IsAvalonia12 => HeadlessFixture.LoadedAvaloniaVersion.Major >= 12;
 
     // Pinned via source reading of _reference/Avalonia{-11}/src/Avalonia.Controls/Automation/Peers
-    // (ground truth per CLAUDE.md: GetProviderCore does a bare type-assignability check, so "does
-    // the peer CLASS implement the interface" is the whole story - a peer's field being lazily
-    // null, e.g. ItemsControlAutomationPeer's Scroller, does not affect GetProvider<T>()) and
-    // confirmed by running this test on both AvaloniaTestVersion legs.
+    // (ground truth per CLAUDE.md: GetProviderCore does a bare type-assignability check) and
+    // confirmed by running this test on both AvaloniaTestVersion legs. One agent-side exception
+    // to "the peer CLASS implements the interface is the whole story": scroll is advertised only
+    // when the RESOLVED IScrollProvider is not ItemsControlAutomationPeer itself, whose provider
+    // is permanently dead (its _scroller field is never populated upstream, both lines) - the A2
+    // round trip forbids advertising a verb dispatch always rejects.
     //
     // "command" is intentionally excluded from every set (see BuildControls): Button/MenuItem/etc.
     // register a static ICommand-typed AvaloniaProperty regardless of whether a command is bound,
@@ -39,20 +41,21 @@ public class ControlPatternMatrixTests
         // (_reference/Avalonia/.../NumericUpDownAutomationPeer.cs, added after 11.3.18); on
         // 11.3.18 Control.OnCreateAutomationPeer falls back to NoneAutomationPeer (no providers).
         ["NumericUpDown"] = IsAvalonia12 ? ["rangeValue"] : [],
-        ["ComboBox"] = ["value", "expand", "collapse", "scroll"],
+        ["ComboBox"] = ["value", "expand", "collapse"],
         ["ComboBoxItem"] = ["select", "addToSelection", "removeFromSelection"],
-        ["ListBox"] = ["scroll"],
+        ["ListBox"] = [],
         ["ListBoxItem"] = ["select", "addToSelection", "removeFromSelection"],
-        ["TabControl"] = ["scroll"],
+        ["TabControl"] = [],
         ["TabItem"] = ["select", "addToSelection", "removeFromSelection"],
-        ["TreeView"] = ["scroll"],
+        ["TreeView"] = [],
         // TreeViewItemAutomationPeer gains ISelectionItemProvider only on the 12.x line
-        // (_reference/Avalonia/.../TreeViewItemAutomationPeer.cs); 11.3.18's is scroll-only
-        // (ItemsControlAutomationPeer, no IExpandCollapseProvider on either line - see the
+        // (_reference/Avalonia/.../TreeViewItemAutomationPeer.cs); 11.3.18's peer is
+        // ItemsControlAutomationPeer (dead scroll, so nothing advertised; no
+        // IExpandCollapseProvider on either line - see the
         // Calling_Expand_On_A_TreeViewItem_Should_Report_Cannot_Execute smoke below).
-        ["TreeViewItem"] = IsAvalonia12 ? ["scroll", "select", "addToSelection", "removeFromSelection"] : ["scroll"],
+        ["TreeViewItem"] = IsAvalonia12 ? ["select", "addToSelection", "removeFromSelection"] : [],
         ["Expander"] = ["expand", "collapse"],
-        ["Menu"] = ["scroll"],
+        ["Menu"] = [],
         // MenuItemAutomationPeer.GetProviderCore excludes IToggleProvider whenever
         // ToggleType == MenuItemToggleType.None (the default for a plain MenuItem), on both
         // lines - so an un-toggled MenuItem advertises nothing.
