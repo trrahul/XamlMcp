@@ -111,6 +111,26 @@ public sealed class WinUiInspectorEndpointTests
     }
 
     [Fact]
+    public async Task Composed_Endpoint_Should_Translate_Undefined_Params_To_InvalidQuery()
+    {
+        await WinUiDispatcherFixture.Shared.InvokeAsync(async window =>
+        {
+            var windows = new WinUiWindowRegistry(window.DispatcherQueue);
+            using var registration = windows.Register(window);
+            var endpoint = new WinUiInspectorEndpoint(
+                new WinUiDispatcher(window.DispatcherQueue),
+                windows);
+
+            var exception = await Assert.ThrowsAsync<InspectorRpcException>(() => endpoint.HandleAsync(
+                new JsonRpcRequest { Method = "getTree", Params = default(System.Text.Json.JsonElement) },
+                CancellationToken.None));
+
+            Assert.Equal(InspectorErrorCode.InvalidQuery, exception.Code);
+            return true;
+        });
+    }
+
+    [Fact]
     public async Task Composed_Endpoint_Should_Route_Value_Methods_Through_The_Tree_Snapshot()
     {
         await WinUiDispatcherFixture.Shared.InvokeAsync(async window =>

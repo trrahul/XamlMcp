@@ -19,6 +19,7 @@ namespace XamlMcp.WinUI;
 /// <summary>Capability-gated JSON-RPC endpoint for one WinUI session.</summary>
 public sealed class WinUiInspectorEndpoint : IAgentEndpoint
 {
+    private static readonly TimeSpan ObservationProcessingBudget = TimeSpan.FromSeconds(10);
     private readonly WinUiDispatcher? _dispatcher;
     private readonly WinUiTreeService? _tree;
     private readonly WinUiPropertyService? _properties;
@@ -162,6 +163,7 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
         => _dispatcher!.RunAsync(
             operation,
             timeout: WinUiDispatcher.DefaultTimeout
+                + ObservationProcessingBudget
                 + TimeSpan.FromMilliseconds(WinUiObservationService.EffectiveSettleMs(options)),
             cancellationToken: cancellationToken);
 
@@ -184,7 +186,7 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
         var observed = await _observation!.RunObservedAsync(
             request.Observe,
             request.Ref,
-            () => _actions!.InvokeAction(request),
+            () => _actions!.InvokeActionAsync(request, cancellationToken),
             cancellationToken);
         return observed.Result with { Digest = observed.Digest, Snapshot = observed.Snapshot };
     }
@@ -269,7 +271,8 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
         {
             return element.Deserialize<T>(InspectorJson.Options) ?? new T();
         }
-        catch (JsonException exception)
+        catch (Exception exception) when (exception is JsonException
+            or InvalidOperationException or NotSupportedException)
         {
             throw new InspectorRpcException(
                 InspectorErrorCode.InvalidQuery,

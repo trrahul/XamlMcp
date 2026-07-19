@@ -95,8 +95,8 @@ capability table. Work proceeds in test-first vertical slices so each commit is 
 
 - [x] **Step 1: Test dispatcher acceptance, queued cancellation, started timeout, and serialization**
 - [x] **Step 2: Verify RED, then implement a CAS entry guard around `TryEnqueue`**
-- [x] **Step 3: Test registration idempotence, one-queue rejection, close/unregister, and restart**
-- [x] **Step 4: Implement registry/session subscriptions and lazy `DesktopAgentServer` lifecycle**
+- [x] **Step 3: Test registration idempotence, one-queue rejection, close/unregister, and stable server identity across Window churn**
+- [x] **Step 4: Implement registry/session subscriptions and one lazy, session-lifetime `DesktopAgentServer`**
 - [x] **Step 5: Test the immutable capability table and every disabled method/detail key**
 - [x] **Step 6: Implement endpoint routing with all future handlers disabled except capabilities**
 - [x] **Step 7: Run focused tests and commit `feat(winui): attach windows and route capabilities`**
@@ -110,7 +110,7 @@ capability table. Work proceeds in test-first vertical slices so each commit is 
 - Create: `src/XamlMcp.WinUI/Nodes/WinUiNodeRegistry.cs`
 - Create: `src/XamlMcp.WinUI/Nodes/WinUiNodeText.cs`
 - Create: `src/XamlMcp.WinUI/Nodes/WinUiTreeService.cs`
-- Test: `tests/XamlMcp.WinUI.Tests/Nodes/WinUiPopupRegistryTests.cs`
+- Test: popup-registry cases folded into `tests/XamlMcp.WinUI.Tests/Nodes/WinUiTreeServiceTests.cs`
 - Test: `tests/XamlMcp.WinUI.Tests/Nodes/WinUiNodeRegistryTests.cs`
 - Test: `tests/XamlMcp.WinUI.Tests/Nodes/WinUiTreeServiceTests.cs`
 
@@ -156,13 +156,13 @@ set/clear; explicitly degraded style rows; bounded element/ancestor/application 
 - Create: `src/XamlMcp.WinUI/Assets/WinUiAssetService.cs`
 - Test corresponding files under `tests/XamlMcp.WinUI.Tests/Rendering`, `Interaction`, and `Assets`.
 
-**Interfaces:** Produces bounded PNG capture; provider/control semantic verbs with postconditions;
+**Interfaces:** Produces bounded PNG capture; per-verb provider/control semantic verbs with state read-back;
 explicit/unique command-slot execution; opaque `xamlmcp-asset:///` exact-byte round trips.
 
 - [x] **Step 1: Test root/element/popup capture, DPI/alpha/background, encoded cap, and unsupported targets**
 - [x] **Step 2: Implement `RenderTargetBitmap` plus PNG encoding and enable screenshot**
-- [x] **Step 3: Test invoke/toggle/range/expand/select/scroll/value paths, attribution, and no-op rejection**
-- [x] **Step 4: Implement automation-provider/control fallbacks and command ambiguity rules**
+- [x] **Step 3: Test invoke/toggle/range/expand/select/scroll/value paths, resulting state, three-state toggles, selection guards, and no-op rejection**
+- [x] **Step 4: Implement per-verb automation-provider/control dispatch and command ambiguity rules without changing protocol-v1 DTOs**
 - [x] **Step 5: Test asset root containment, escaping, MIME, byte cap, missing IDs, and traversal**
 - [x] **Step 6: Implement assets, enable action/assets/open-asset, and commit `feat(winui): render and interact`**
 
@@ -240,9 +240,10 @@ ms settle, one dispatcher flush, optional render hash, and monotonic Window/Popu
 
 **Closeout evidence (2026-07-19):**
 
-- M14 contract verifier: 670 generated entries; reviewed SHA-256 matched.
-- WinUI Debug and Release suites: 55 passed; the consumer and interactive desktop facts are
-  deliberately opt-in and each passed through its dedicated gate.
+- M14 contract verifier: 671 generated entries; reviewed SHA-256 matched after the M17 review
+  reconciliation and additive M19 catalog helper.
+- WinUI Debug and Release suites: 70 passed with two deliberately opt-in facts skipped in each
+  configuration; the consumer and interactive desktop facts each passed through its dedicated gate.
 - Clean consumer: local `0.1.0-dev` packages, no project references, fresh self-contained
   unpackaged `win-x64` publish, XBF/PRI assertions, and launched attach/tree/action/asset loop.
 - Driver: interactive WinUI window activate/move/resize/confirmed-close plus native-dialog

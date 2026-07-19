@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.WinUI.Interaction;
@@ -55,6 +56,25 @@ public sealed class WinUiActionServiceTests
     }
 
     [Fact]
+    public async Task Toggle_Should_Cycle_A_Three_State_ToggleButton()
+    {
+        await WithControlsAsync((service, refs, controls) =>
+        {
+            controls.Check.IsThreeState = true;
+            controls.Check.IsChecked = false;
+
+            service.InvokeAction(new ActionRequest { Ref = refs.Check, Pattern = "toggle" });
+            Assert.True(controls.Check.IsChecked);
+
+            service.InvokeAction(new ActionRequest { Ref = refs.Check, Pattern = "toggle" });
+            Assert.Null(controls.Check.IsChecked);
+
+            service.InvokeAction(new ActionRequest { Ref = refs.Check, Pattern = "toggle" });
+            Assert.False(controls.Check.IsChecked);
+        });
+    }
+
+    [Fact]
     public async Task Scroll_Command_And_Invalid_Actions_Should_Use_Typed_Outcomes()
     {
         await WithControlsAsync((service, refs, controls) =>
@@ -94,8 +114,163 @@ public sealed class WinUiActionServiceTests
             AssertCode(InspectorErrorCode.InvalidQuery, () => service.InvokeAction(
                 new ActionRequest { Ref = refs.Slider, Pattern = "rangeValue", Args = Text("bad") }));
             controls.Button.IsEnabled = false;
+            var disabledCommand = new RecordingCommand();
+            controls.Button.Command = disabledCommand;
+            AssertCode(InspectorErrorCode.CannotExecute, () => service.InvokeAction(
+                new ActionRequest { Ref = refs.Button, Pattern = "command" }));
+            Assert.Null(disabledCommand.ExecutedWithMarker);
             AssertCode(InspectorErrorCode.CannotExecute, () => service.InvokeAction(
                 new ActionRequest { Ref = refs.Button, Pattern = "invoke" }));
+        });
+    }
+
+    [Fact]
+    public async Task Selection_Should_Respect_The_Owning_Selectors_Selection_Mode()
+    {
+        await WinUiDispatcherFixture.Shared.InvokeAsync(window =>
+        {
+            var root = Assert.IsType<Grid>(window.Content);
+            var list = new ListView
+            {
+                Width = 120,
+                Height = 100,
+                SelectionMode = ListViewSelectionMode.Single,
+            };
+            list.Items.Add("first");
+            list.Items.Add("second");
+            var comboItem = new ProviderlessComboBoxItem { Content = "choice" };
+            var combo = new ComboBox { Width = 120, Items = { comboItem } };
+            root.Children.Add(list);
+            root.Children.Add(combo);
+            try
+            {
+                list.SelectedIndex = 0;
+                list.ScrollIntoView(list.Items[1]);
+                root.UpdateLayout();
+                var first = Assert.IsType<ListViewItem>(list.ContainerFromIndex(0));
+                var second = Assert.IsType<ListViewItem>(list.ContainerFromIndex(1));
+                var nodes = new WinUiNodeRegistry(window.DispatcherQueue);
+                var secondRef = new NodeRef(nodes.BeginSnapshot(), nodes.Record(second));
+                var service = new WinUiActionService(nodes);
+
+                Assert.DoesNotContain("addToSelection", WinUiActionPatterns.Discover(second, false));
+                AssertCode(InspectorErrorCode.CannotExecute, () => service.InvokeAction(
+                    new ActionRequest { Ref = secondRef, Pattern = "addToSelection" }));
+
+                Assert.True(first.IsSelected);
+                Assert.False(second.IsSelected);
+
+                list.SelectionMode = ListViewSelectionMode.Multiple;
+                Assert.Contains("addToSelection", WinUiActionPatterns.Discover(second, false));
+
+                var comboRef = new NodeRef(nodes.BeginSnapshot(), nodes.Record(comboItem));
+                Assert.DoesNotContain("addToSelection", WinUiActionPatterns.Discover(comboItem, false));
+                AssertCode(InspectorErrorCode.CannotExecute, () => service.InvokeAction(
+                    new ActionRequest { Ref = comboRef, Pattern = "addToSelection" }));
+            }
+            finally
+            {
+                root.Children.Remove(list);
+                root.Children.Remove(combo);
+            }
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task ExpandCollapse_Should_Report_The_ComboBox_State_Read_Back()
+    {
+        await WinUiDispatcherFixture.Shared.InvokeAsync(window =>
+        {
+            var root = Assert.IsType<Grid>(window.Content);
+            var comboBox = new ComboBox { Width = 120, Items = { "choice" } };
+            root.Children.Add(comboBox);
+            try
+            {
+                root.UpdateLayout();
+                var nodes = new WinUiNodeRegistry(window.DispatcherQueue);
+                var comboRef = new NodeRef(nodes.BeginSnapshot(), nodes.Record(comboBox));
+                var service = new WinUiActionService(nodes);
+                comboBox.DropDownOpened += CloseImmediately;
+                AssertCode(InspectorErrorCode.CannotExecute, () => service.InvokeAction(
+                    new ActionRequest { Ref = comboRef, Pattern = "expand" }));
+
+                Assert.False(comboBox.IsDropDownOpen);
+            }
+            finally
+            {
+                comboBox.DropDownOpened -= CloseImmediately;
+                root.Children.Remove(comboBox);
+            }
+
+            void CloseImmediately(object? sender, object args) => comboBox.IsDropDownOpen = false;
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task Provider_Postconditions_Should_Reject_Silent_NoOps()
+    {
+        await WithControlsAsync((service, refs, controls) =>
+        {
+            controls.Text.IgnoreWrites = true;
+
+            AssertCode(InspectorErrorCode.CannotExecute, () => service.InvokeAction(
+                new ActionRequest { Ref = refs.Text, Pattern = "value", Args = Text("ignored") }));
+        });
+    }
+
+    [Fact]
+    public async Task Discovery_And_Dispatch_Should_Agree_For_A_Providerless_Control_Fallback()
+    {
+        await WinUiDispatcherFixture.Shared.InvokeAsync(window =>
+        {
+            var root = Assert.IsType<Grid>(window.Content);
+            var toggle = new ProviderlessToggleButton();
+            root.Children.Add(toggle);
+            try
+            {
+                root.UpdateLayout();
+                var nodes = new WinUiNodeRegistry(window.DispatcherQueue);
+                var toggleRef = new NodeRef(nodes.BeginSnapshot(), nodes.Record(toggle));
+
+                Assert.Contains("toggle", WinUiActionPatterns.Discover(toggle, false));
+                new WinUiActionService(nodes).InvokeAction(
+                    new ActionRequest { Ref = toggleRef, Pattern = "toggle" });
+                Assert.True(toggle.IsChecked);
+            }
+            finally { root.Children.Remove(toggle); }
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task Async_Scroll_Should_Reject_A_Provider_That_Does_Not_Move()
+    {
+        await WinUiDispatcherFixture.Shared.InvokeAsync(async window =>
+        {
+            var root = Assert.IsType<Grid>(window.Content);
+            var scroll = new NoOpScrollElement();
+            root.Children.Add(scroll);
+            try
+            {
+                root.UpdateLayout();
+                var nodes = new WinUiNodeRegistry(window.DispatcherQueue);
+                var scrollRef = new NodeRef(nodes.BeginSnapshot(), nodes.Record(scroll));
+                var service = new WinUiActionService(nodes);
+
+                var exception = await Assert.ThrowsAsync<InspectorRpcException>(() =>
+                    service.InvokeActionAsync(new ActionRequest
+                    {
+                        Ref = scrollRef,
+                        Pattern = "scroll",
+                        ScrollHorizontal = 50,
+                    }));
+
+                Assert.Equal(InspectorErrorCode.CannotExecute, exception.Code);
+            }
+            finally { root.Children.Remove(scroll); }
+            return true;
         });
     }
 
@@ -171,16 +346,50 @@ public sealed class WinUiActionServiceTests
     private sealed class ValueElement : FrameworkElement
     {
         public string Text { get; set; } = string.Empty;
+        public bool IgnoreWrites { get; set; }
         protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
 
         private sealed class Peer(ValueElement owner) : FrameworkElementAutomationPeer(owner), IValueProvider
         {
             public bool IsReadOnly => false;
             public string Value => owner.Text;
-            public void SetValue(string value) => owner.Text = value;
+            public void SetValue(string value)
+            {
+                if (!owner.IgnoreWrites) { owner.Text = value; }
+            }
             protected override object? GetPatternCore(PatternInterface patternInterface)
                 => patternInterface == PatternInterface.Value ? this : base.GetPatternCore(patternInterface);
         }
+    }
+
+    private sealed class NoOpScrollElement : FrameworkElement
+    {
+        protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+        private sealed class Peer(NoOpScrollElement owner)
+            : FrameworkElementAutomationPeer(owner), IScrollProvider
+        {
+            public bool HorizontallyScrollable => true;
+            public double HorizontalScrollPercent => 0;
+            public double HorizontalViewSize => 10;
+            public bool VerticallyScrollable => false;
+            public double VerticalScrollPercent => -1;
+            public double VerticalViewSize => 100;
+            public void Scroll(ScrollAmount horizontalAmount, ScrollAmount verticalAmount) { }
+            public void SetScrollPercent(double horizontalPercent, double verticalPercent) { }
+            protected override object? GetPatternCore(PatternInterface patternInterface)
+                => patternInterface == PatternInterface.Scroll ? this : base.GetPatternCore(patternInterface);
+        }
+    }
+
+    private sealed class ProviderlessToggleButton : ToggleButton
+    {
+        protected override AutomationPeer? OnCreateAutomationPeer() => null;
+    }
+
+    private sealed class ProviderlessComboBoxItem : ComboBoxItem
+    {
+        protected override AutomationPeer? OnCreateAutomationPeer() => null;
     }
 
     private sealed class RangeElement : FrameworkElement

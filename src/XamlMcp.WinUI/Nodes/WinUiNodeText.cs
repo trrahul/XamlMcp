@@ -14,6 +14,9 @@ public static class WinUiNodeText
             TextBlock textBlock => textBlock.Text,
             TextBox textBox => textBox.Text,
             RichEditBox richEditBox => richEditBox.Document is null ? null : ReadRichText(richEditBox),
+            NumberBox numberBox => numberBox.Text,
+            AutoSuggestBox autoSuggestBox => autoSuggestBox.Text,
+            ComboBox { IsEditable: true } comboBox => comboBox.Text,
             ContentControl { Content: string content } => content,
             _ => null,
         };

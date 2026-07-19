@@ -72,20 +72,17 @@ public sealed class WinUiDispatcher
                     "The WinUI DispatcherQueue rejected the operation; nothing was mutated.");
             }
 
-            var timeoutTask = Task.Delay(effectiveTimeout);
-            var cancellationSignal = new TaskCompletionSource(
-                TaskCreationOptions.RunContinuationsAsynchronously);
-            using var cancellationRegistration = cancellationToken.Register(
-                static state => ((TaskCompletionSource)state!).TrySetResult(),
-                cancellationSignal);
+            using var delayCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+                cancellationToken);
+            var timeoutTask = Task.Delay(effectiveTimeout, delayCancellation.Token);
             var winner = await Task.WhenAny(
                     completion.Task,
-                    timeoutTask,
-                    cancellationSignal.Task)
+                    timeoutTask)
                 .ConfigureAwait(false);
 
             if (winner == completion.Task)
             {
+                delayCancellation.Cancel();
                 return await completion.Task.ConfigureAwait(false);
             }
 
@@ -94,7 +91,7 @@ public sealed class WinUiDispatcher
                     (int)EntryState.Abandoned,
                     (int)EntryState.Pending) == (int)EntryState.Pending)
             {
-                if (winner == cancellationSignal.Task)
+                if (cancellationToken.IsCancellationRequested)
                 {
                     throw new OperationCanceledException(cancellationToken);
                 }
@@ -111,7 +108,7 @@ public sealed class WinUiDispatcher
 
             releaseDeferred = true;
             ObserveAndRelease(completion.Task);
-            if (winner == cancellationSignal.Task)
+            if (cancellationToken.IsCancellationRequested)
             {
                 throw new OperationCanceledException(cancellationToken);
             }

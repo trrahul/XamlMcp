@@ -1,6 +1,8 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using XamlMcp.Agent.Hosting;
+using XamlMcp.Protocol;
+using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.WinUI.Dispatch;
 using XamlMcp.WinUI.Windows;
 
@@ -14,8 +16,7 @@ public sealed class WinUiXamlMcpSession : IAsyncDisposable
     private readonly WinUiInspectorEndpoint _endpoint;
     private readonly DesktopAgentServerOptions? _options;
     private readonly Action? _onDisposed;
-    private readonly object _stopGate = new();
-    private readonly List<Task> _pendingStops = [];
+    private readonly object _serverGate = new();
     private DesktopAgentServer? _server;
     private int _disposed;
 
@@ -54,21 +55,40 @@ public sealed class WinUiXamlMcpSession : IAsyncDisposable
             return;
         }
 
-        await _dispatcher.RunAsync(() =>
+        _windows.Changed -= OnWindowsChanged;
+        DesktopAgentServer? server;
+        lock (_serverGate)
         {
-            _windows.Changed -= OnWindowsChanged;
-            _windows.Clear();
-            StopServer();
-            return true;
-        }).ConfigureAwait(false);
-
-        Task[] pending;
-        lock (_stopGate)
-        {
-            pending = _pendingStops.ToArray();
+            server = _server;
+            _server = null;
         }
-        await Task.WhenAll(pending).ConfigureAwait(false);
-        _onDisposed?.Invoke();
+
+        try
+        {
+            if (server is not null)
+            {
+                await server.DisposeAsync().ConfigureAwait(false);
+            }
+
+            try
+            {
+                await _dispatcher.RunAsync(() =>
+                {
+                    _windows.Clear();
+                    return true;
+                }).ConfigureAwait(false);
+            }
+            catch (InspectorRpcException exception) when (exception.Code is
+                InspectorErrorCode.AppUnresponsive or InspectorErrorCode.OutcomeIndeterminate)
+            {
+                // The app queue is already stopping or stalled. Hosting and its credential are
+                // closed above; UI subscriptions can die with the owning queue.
+            }
+        }
+        finally
+        {
+            _onDisposed?.Invoke();
+        }
     }
 
     private void OnWindowsChanged(object? sender, EventArgs args)
@@ -82,38 +102,18 @@ public sealed class WinUiXamlMcpSession : IAsyncDisposable
 
         if (_windows.Roots.Count == 0)
         {
-            StopServer();
             return;
         }
 
-        _server ??= DesktopAgentServer.Start(_endpoint, _options);
-        _server.RefreshMainWindowTitle(_windows.PrimaryWindow?.Title);
-    }
-
-    private void StopServer()
-    {
-        if (_server is not { } server)
+        lock (_serverGate)
         {
-            return;
-        }
-
-        _server = null;
-        var stop = server.DisposeAsync().AsTask();
-        lock (_stopGate)
-        {
-            _pendingStops.Add(stop);
-        }
-        _ = stop.ContinueWith(
-            completed =>
+            if (IsDisposed)
             {
-                _ = completed.Exception;
-                lock (_stopGate)
-                {
-                    _pendingStops.Remove(stop);
-                }
-            },
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
+                return;
+            }
+
+            _server ??= DesktopAgentServer.Start(_endpoint, _options);
+            _server.RefreshMainWindowTitle(_windows.PrimaryWindow?.Title);
+        }
     }
 }
