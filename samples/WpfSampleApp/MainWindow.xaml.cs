@@ -33,6 +33,9 @@ public partial class MainWindow : Window
     private void Hyperlink_Click(object sender, RoutedEventArgs e)
         => hyperlinkStatus.Text = "hyperlink:invoked";
 
+    private void Password_Changed(object sender, RoutedEventArgs e)
+        => passwordStatus.Text = $"password:{((System.Windows.Controls.PasswordBox)sender).Password.Length}";
+
     private void OpenDialog_Click(object sender, RoutedEventArgs e)
     {
         var picker = new OpenFileDialog { Title = "XamlMcp WPF sample picker", CheckFileExists = false };

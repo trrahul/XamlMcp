@@ -30,9 +30,9 @@ internal static class WpfActionPatterns
     ];
 
     /// <summary>Returns the public peer patterns that dispatch can execute.</summary>
-    public static IReadOnlyList<string> Discover(UIElement element, bool hasCommandSlot)
+    public static IReadOnlyList<string> Discover(DependencyObject element, bool hasCommandSlot)
     {
-        var peer = UIElementAutomationPeer.CreatePeerForElement(element);
+        var peer = CreatePeer(element);
         var result = new List<string>();
         if (peer is not null)
         {
@@ -57,4 +57,13 @@ internal static class WpfActionPatterns
         }
         return result;
     }
+
+    /// <summary>Creates the public peer for either visual or content nodes.</summary>
+    internal static AutomationPeer? CreatePeer(DependencyObject element)
+        => element switch
+        {
+            UIElement ui => UIElementAutomationPeer.CreatePeerForElement(ui),
+            ContentElement content => ContentElementAutomationPeer.CreatePeerForElement(content),
+            _ => null,
+        };
 }

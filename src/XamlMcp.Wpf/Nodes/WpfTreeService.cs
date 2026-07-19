@@ -290,19 +290,33 @@ public sealed class WpfTreeService
             return result;
         }
 
-        if (node is not Visual and not Visual3D)
+        if (node is Visual or Visual3D)
         {
-            return result;
-        }
-        var count = VisualTreeHelper.GetChildrenCount(node);
-        for (var index = 0; index < count; index++)
-        {
-            var child = VisualTreeHelper.GetChild(node, index);
-            if (seen.Add(child))
+            var count = VisualTreeHelper.GetChildrenCount(node);
+            for (var index = 0; index < count; index++)
             {
-                result.Add(child);
+                var child = VisualTreeHelper.GetChild(node, index);
+                if (seen.Add(child))
+                {
+                    result.Add(child);
+                }
             }
         }
+
+        // Text content elements have no Visual representation, but they are named, inspectable
+        // DependencyObjects with public automation peers (for example Hyperlink). Include the
+        // TextBlock's public Inline collection alongside its visual children.
+        if (node is TextBlock textBlock)
+        {
+            foreach (Inline inline in textBlock.Inlines)
+            {
+                if (seen.Add(inline))
+                {
+                    result.Add(inline);
+                }
+            }
+        }
+
         return result;
     }
 

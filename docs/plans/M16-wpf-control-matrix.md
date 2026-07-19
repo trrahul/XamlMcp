@@ -370,10 +370,10 @@ git commit -m "feat(m16): add the WPF gallery and live MCP fixture"
 - Test and, only if a defect is proved, modify: `src/XamlMcp.Wpf/Interaction/WpfActionPatterns.cs`, `WpfActionService.cs`, `src/XamlMcp.Wpf/Values/WpfPropertyService.cs`
 
 **Interfaces:**
-- Produces sample names `valuesTab`, `toggleButton`, `triStateCheck`, `radioSmall`, `radioLarge`, `valueTextBox`, `readOnlyTextBox`, `passwordInput`, `passwordStatus`, `editableCombo`, `datePicker`, `valueSlider`, `valueScrollBar`, and `progressBar`.
+- Produces sample names `valuesTab`, `matrixToggleButton`, `triStateCheck`, `radioSmall`, `radioLarge`, `valueTextBox`, `readOnlyTextBox`, `passwordInput`, `passwordStatus`, `editableCombo`, `datePicker`, `valueSlider`, `valueScrollBar`, and `progressBar`.
 - Produces the ledger schema used by every later task.
 
-- [ ] **Step 1: Create the findings ledger before adjudication**
+- [x] **Step 1: Create the findings ledger before adjudication**
 
 Create the document with headings `Method`, `Provider and action cells`, `Routed input and popup
 cells`, `Virtualization and identity cells`, `Product defects fixed`, and `Verification`. Begin the
@@ -386,7 +386,7 @@ provider table with these columns:
 
 Do not enter a final outcome until its executable test has run.
 
-- [ ] **Step 2: Write failing live cells for the page and basic families**
+- [x] **Step 2: Write failing live cells for the page and basic families**
 
 Add tests with these exact postconditions:
 
@@ -395,8 +395,8 @@ Add tests with these exact postconditions:
 public async Task Toggle_Controls_Should_Expose_Their_Distinct_Wpf_Semantics()
 {
     await SelectTab("valuesTab");
-    await Action("toggleButton", "toggle");
-    Assert.Equal("True", await Prop("toggleButton", "IsChecked"));
+    await Action("matrixToggleButton", "toggle");
+    Assert.Equal("True", await Prop("matrixToggleButton", "IsChecked"));
 
     await Action("triStateCheck", "toggle");
     Assert.Equal("True", await Prop("triStateCheck", "IsChecked"));
@@ -436,7 +436,7 @@ Add typed-failure tests for read-only `TextBox`, `ProgressBar`, disabled `Button
 command. Each test must capture the value before and after the failed call and assert
 `cannot-execute`.
 
-- [ ] **Step 3: Run the live cells to verify the page is absent**
+- [x] **Step 3: Run the live cells to verify the page is absent**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~Toggle_Controls|FullyQualifiedName~Value_And_Range"
@@ -444,11 +444,11 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 
 Expected: FAIL because `valuesTab` is not yet present.
 
-- [ ] **Step 4: Add the Values and ranges page**
+- [x] **Step 4: Add the Values and ranges page**
 
 Add `valuesTab` with the exact controls named in the interface block. Configure:
 
-- `toggleButton.IsThreeState = false`;
+- `matrixToggleButton.IsThreeState = false`;
 - `triStateCheck.IsThreeState = true` and initial `IsChecked = false`;
 - grouped `radioSmall` and `radioLarge`, with `radioSmall` initially selected;
 - writable and read-only text boxes;
@@ -466,7 +466,7 @@ private void Password_Changed(object sender, RoutedEventArgs e)
     => passwordStatus.Text = $"password:{((PasswordBox)sender).Password.Length}";
 ```
 
-- [ ] **Step 5: Write the in-process advertisement/dispatch matrix**
+- [x] **Step 5: Write the in-process advertisement/dispatch matrix**
 
 Create a real `HwndSource` host and a `Harness` that records all controls into one
 `WpfNodeRegistry` snapshot and exposes:
@@ -499,7 +499,7 @@ table, apply the global discover-and-pin rule: classify the actual typed result,
 and record the source-guided expectation plus live result in the ledger. Never change a failed
 postcondition into an assertion of method completion.
 
-- [ ] **Step 6: Prove commands independently of invoke providers**
+- [x] **Step 6: Prove commands independently of invoke providers**
 
 Add live tests that assert:
 
@@ -538,7 +538,7 @@ Keep routed input UIElement-only because a content-element provider pass does no
 hit-testing semantics. The live test must still invoke the hyperlink through MCP and assert
 `hyperlinkStatus == "hyperlink:invoked"` before the ledger marks it pass.
 
-- [ ] **Step 7: Fix only proved advertisement/dispatch defects**
+- [x] **Step 7: Fix only proved advertisement/dispatch defects**
 
 If an advertised row silently no-ops or dispatch rejects it, add a failing method to
 `WpfControlPatternMatrixTests` first. Keep discovery and dispatch keyed to the same usable provider
@@ -546,7 +546,7 @@ predicate. If WPF exposes a read-only provider, keep it advertised and return `c
 WPF returns a forwarding provider that performs no observable work, omit it from advertisement and
 return `cannot-execute` from direct dispatch.
 
-- [ ] **Step 8: Run focused tests and update ledger rows**
+- [x] **Step 8: Run focused tests and update ledger rows**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~WpfControlPatternMatrixTests|FullyQualifiedName~Toggle_Controls|FullyQualifiedName~Value_And_Range|FullyQualifiedName~Command|FullyQualifiedName~Invoke"
@@ -554,7 +554,7 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 
 Expected: PASS with every exercised row entered in the findings ledger.
 
-- [ ] **Step 9: Commit the vertical slice**
+- [x] **Step 9: Commit the vertical slice**
 
 ```powershell
 git add -- samples/WpfSampleApp tests/XamlMcp.Wpf.Tests/Interaction/WpfControlPatternMatrixTests.cs tests/XamlMcp.Wpf.Tests/Live/LiveWpfControlMatrixTests.cs docs/specs/2026-07-19-wpf-control-matrix-findings.md src/XamlMcp.Wpf/Interaction/WpfActionPatterns.cs src/XamlMcp.Wpf/Interaction/WpfActionService.cs src/XamlMcp.Wpf/Values/WpfPropertyService.cs

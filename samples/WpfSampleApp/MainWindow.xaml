@@ -65,6 +65,63 @@
           </StackPanel>
         </ScrollViewer>
       </TabItem>
+      <TabItem x:Name="valuesTab" Header="Values and ranges">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="20">
+            <TextBlock FontSize="22" Text="Toggle, value, and range providers" />
+            <UniformGrid Columns="2" Margin="0,12,0,0">
+              <GroupBox Header="Toggle and choice" Margin="4">
+                <StackPanel Margin="10">
+                  <ToggleButton x:Name="matrixToggleButton" Content="Toggle button" />
+                  <CheckBox x:Name="triStateCheck" Margin="0,8" Content="Three-state check box"
+                            IsThreeState="True" IsChecked="False" />
+                  <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="radioSmall" GroupName="sampleSize"
+                                 Content="Small" IsChecked="True" />
+                    <RadioButton x:Name="radioLarge" Margin="16,0,0,0"
+                                 GroupName="sampleSize" Content="Large" />
+                  </StackPanel>
+                </StackPanel>
+              </GroupBox>
+              <GroupBox Header="Text values" Margin="4">
+                <StackPanel Margin="10">
+                  <TextBlock Text="Editable TextBox" />
+                  <TextBox x:Name="valueTextBox" Text="Initial value" />
+                  <TextBlock Margin="0,8,0,0" Text="Read-only TextBox" />
+                  <TextBox x:Name="readOnlyTextBox" Text="Read-only value" IsReadOnly="True" />
+                  <TextBlock Margin="0,8,0,0" Text="PasswordBox (status exposes length only)" />
+                  <PasswordBox x:Name="passwordInput" PasswordChanged="Password_Changed" />
+                  <TextBlock x:Name="passwordStatus" Text="password:0" />
+                </StackPanel>
+              </GroupBox>
+              <GroupBox Header="Composite values" Margin="4">
+                <StackPanel Margin="10">
+                  <TextBlock Text="Editable ComboBox" />
+                  <ComboBox x:Name="editableCombo" IsEditable="True" Text="Initial choice">
+                    <ComboBoxItem Content="Alpha" />
+                    <ComboBoxItem Content="Beta" />
+                    <ComboBoxItem Content="Gamma" />
+                  </ComboBox>
+                  <TextBlock Margin="0,8,0,0" Text="DatePicker" />
+                  <DatePicker x:Name="datePicker" SelectedDate="2026-01-15" />
+                </StackPanel>
+              </GroupBox>
+              <GroupBox Header="Ranges" Margin="4">
+                <StackPanel Margin="10">
+                  <TextBlock Text="Slider" />
+                  <Slider x:Name="valueSlider" Minimum="0" Maximum="100" Value="25" />
+                  <TextBlock Margin="0,8,0,0" Text="ScrollBar" />
+                  <ScrollBar x:Name="valueScrollBar" Orientation="Horizontal"
+                             Minimum="0" Maximum="100" Value="25" ViewportSize="10" />
+                  <TextBlock Margin="0,8,0,0" Text="Read-only ProgressBar provider" />
+                  <ProgressBar x:Name="progressBar" Height="20"
+                               Minimum="0" Maximum="100" Value="25" />
+                </StackPanel>
+              </GroupBox>
+            </UniformGrid>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
     </TabControl>
   </DockPanel>
 </Window>

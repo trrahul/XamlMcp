@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -13,6 +14,32 @@ namespace XamlMcp.Wpf.Tests.Interaction;
 
 public sealed class WpfInputServiceTests
 {
+    [Fact]
+    public async Task Routed_Pointer_Input_Should_Accept_A_ContentElement_Hit()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(() =>
+        {
+            var run = new Run("Run target") { Name = "runTarget" };
+            var root = new TextBlock { Width = 80, Height = 20, Background = Brushes.Red };
+            root.Inlines.Add(run);
+            using var source = Host(root, 80, 20);
+            root.Measure(new Size(80, 20));
+            root.Arrange(new Rect(0, 0, 80, 20));
+            root.UpdateLayout();
+            var (service, rootRef) = CreateService(root, root);
+            var routed = false;
+            run.AddHandler(Mouse.MouseDownEvent,
+                new MouseButtonEventHandler((_, _) => routed = true));
+
+            var result = service.Input(new InputRequest { Ref = rootRef, Kind = "click" });
+
+            Assert.True(routed);
+            Assert.Equal(nameof(TextBlock), result.TargetType);
+            return 0;
+        });
+    }
+
     [Fact]
     public async Task Routed_Pointer_Input_Should_Hit_Test_And_Raise_The_Expected_Events()
     {

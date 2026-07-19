@@ -1,0 +1,82 @@
+# M16 — WPF control-interaction matrix findings
+
+- **Date:** 2026-07-19
+- **Status:** evidence collection in progress
+- **Design:** [M16 WPF control-interaction matrix](2026-07-19-m16-wpf-control-matrix-design.md)
+- **Plan:** [M16 implementation plan](../plans/M16-wpf-control-matrix.md)
+
+## Method
+
+Each row is classified only after executable evidence runs. `pass` means the requested state or
+event occurred through the shipped path. `typed gap` includes the exact error and a no-mutation
+assertion. `non-applicable` records why the existing vocabulary cannot express the operation.
+`product defect fixed` cites the failing regression and the verified correction. WPF source may
+explain a result but never substitutes for an STA or live MCP test.
+
+## Provider and action cells
+
+| Control/state | Interaction | Advertised | Outcome | Evidence and working alternative |
+|---|---|---|---|---|
+| `Button` / `RepeatButton`, enabled | `invoke` | yes | pass | `Invoke_And_Command_Cells_Should_Have_Observable_Postconditions` proves each visible counter advances exactly once through live MCP. |
+| `Hyperlink` (`FrameworkContentElement`) | `invoke` | yes after M16 fix | product defect fixed; pass | `Hyperlink_Should_Advertise_And_Invoke_Its_Public_ContentElement_Provider` and the live counterpart prove public `HyperlinkAutomationPeer.IInvokeProvider` dispatch and visible status. M16 added content-node traversal plus shared UI/content peer creation. |
+| ButtonBase controls with public `Command` property | `command` | yes, even when the current value is null | pass/typed by state | Live command execution passes `sample-42`; disabled command returns `cannot-execute` without changing status. Provider discovery and command-slot discovery remain separate. |
+| `ToggleButton` / two-state `CheckBox` | `toggle` | yes | pass | STA truth table plus live `Toggle_Controls_Should_Expose_Their_Distinct_Wpf_Semantics`. |
+| three-state `CheckBox` | `toggle` three times | yes | pass | Live state cycle is `False -> True -> null -> False`; JSON null has no `value.text`, so the helper reports an empty string. |
+| `RadioButton` | `select`, `addToSelection`, `removeFromSelection`; no `toggle` | yes | pass for `select` | Live selection checks the target and clears its group peer. Container-specific add/remove behavior is adjudicated in Task 3. |
+| editable `TextBox` | `value`, `scroll` | yes | pass for `value` | Live value action changes `Text`; scroll effectiveness is adjudicated in Task 5. |
+| read-only `TextBox` | `value`, `scroll` | yes | typed gap for `value` | Both STA and live tests assert `cannot-execute` and unchanged text. |
+| `PasswordBox` | `value`, `scroll` | yes | pass for `value` | Live action changes the password; only a user-visible character-count status is asserted. The secret itself is not copied into status text. Scroll is adjudicated in Task 5. |
+| editable `ComboBox` | `value`, `expand`, `collapse`, `scroll` | yes | pass for `value` | Live action changes `Text`; popup and scroll verbs are adjudicated in Tasks 4 and 5. |
+| `DatePicker` | `value`, `expand`, `collapse` | yes | pass for `value` | Live ISO-date input changes its public `Text`; popup verbs are adjudicated in Task 4. |
+| `Slider` / `ScrollBar` | `rangeValue` | yes | pass | Live actions change each public `Value` to the requested in-range number. |
+| enabled `ProgressBar` | `rangeValue` | yes | typed gap | WPF exposes a read-only range provider. STA and live tests assert `cannot-execute` and unchanged value. |
+| `TextBlock` / `Label` / `Border` | action verbs | no | non-applicable | `Inbox_Control_Peers_Should_Advertise_The_Protocol_Vocabulary_They_Expose` asserts an empty action vocabulary. |
+
+## Routed input and popup cells
+
+| Control/state | Interaction | Outcome | Evidence and working alternative |
+|---|---|---|---|
+
+## Virtualization and identity cells
+
+| Control/state | Interaction | Outcome | Evidence and working alternative |
+|---|---|---|---|
+
+## Product defects fixed
+
+### Content elements were inspectable in theory but unreachable in practice
+
+M13 already handled `FrameworkContentElement` names, parents, styles, and resources, but visual
+traversal stopped at `Visual`/`Visual3D`, `props.patterns` filtered to `UIElement`, and action
+dispatch rejected every other node. A named `Hyperlink` therefore had a public invoke provider but
+could neither be found nor invoked through MCP.
+
+The failing tests were:
+
+- `WpfSearchTests.Search_Should_Expose_Named_Hyperlink_Content_Elements`;
+- `WpfControlPatternMatrixTests.Hyperlink_Should_Advertise_And_Invoke_Its_Public_ContentElement_Provider`;
+- `LiveWpfControlMatrixTests.Hyperlink_Should_Advertise_And_Dispatch_Its_Public_Invoke_Provider`.
+
+M16 now includes public `TextBlock.Inlines` in traversal and uses one peer factory for
+`UIElementAutomationPeer` and `ContentElementAutomationPeer`. All three tests pass.
+
+The traversal also exposed a routed-input defect: once a text run exists as a public content
+element, WPF may return that `ContentElement` from `InputHitTest`. The old service discarded the
+valid hit because it cast only to `UIElement`. The failing
+`Routed_Pointer_Input_Should_Accept_A_ContentElement_Hit` regression now proves pointer events are
+raised on public `UIElement`, `ContentElement`, and `UIElement3D` hit receivers while result
+attribution remains on the requested node.
+
+### Template names can collide with application names
+
+The default editable `ComboBox` template contains an internal `ToggleButton` named
+`toggleButton`. The first gallery name therefore returned two legitimate exact-name matches. The
+sample control is now `matrixToggleButton`; search semantics and template visibility remain
+unchanged.
+
+## Verification
+
+Task 1 passed the new live sample smoke test plus the M13 live agent and MCP gates. Task 2 passed
+its focused provider, content traversal, routed-input, and live MCP tests; the full non-Driver WPF
+gate passed 98 tests. The Driver,
+solution, Avalonia 12.1.0, and manual sample gates remain pending until M16 closure.

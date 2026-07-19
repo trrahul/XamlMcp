@@ -14,6 +14,8 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
     [Fact]
     public async Task Sample_Should_Preserve_M13_Names_And_Expose_The_Basics_Page()
     {
+        await SelectTab("basicsTab");
+
         foreach (var name in new[]
         {
             "incrementButton", "counterText", "inputText", "toggleCheck", "rangeSlider",
@@ -25,6 +27,99 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
         }
     }
 
+    [Fact]
+    public async Task Toggle_Controls_Should_Expose_Their_Distinct_Wpf_Semantics()
+    {
+        await SelectTab("valuesTab");
+        await Action("matrixToggleButton", "toggle");
+        Assert.Equal("True", await Prop("matrixToggleButton", "IsChecked"));
+
+        await Action("triStateCheck", "toggle");
+        Assert.Equal("True", await Prop("triStateCheck", "IsChecked"));
+        await Action("triStateCheck", "toggle");
+        Assert.Equal("", await Prop("triStateCheck", "IsChecked"));
+        await Action("triStateCheck", "toggle");
+        Assert.Equal("False", await Prop("triStateCheck", "IsChecked"));
+
+        await Action("radioLarge", "select");
+        Assert.Equal("True", await Prop("radioLarge", "IsChecked"));
+        Assert.Equal("False", await Prop("radioSmall", "IsChecked"));
+    }
+
+    [Fact]
+    public async Task Value_And_Range_Providers_Should_Mutate_Editable_Controls()
+    {
+        await SelectTab("valuesTab");
+        await Action("valueTextBox", "value", "matrix-text");
+        Assert.Equal("matrix-text", await Prop("valueTextBox", "Text"));
+        await Action("passwordInput", "value", "matrix-secret");
+        Assert.Equal("password:13", await Prop("passwordStatus", "Text"));
+        await Action("editableCombo", "value", "Custom value");
+        Assert.Equal("Custom value", await Prop("editableCombo", "Text"));
+        await Action("datePicker", "value", "2026-07-19");
+        Assert.Contains("2026", await Prop("datePicker", "Text"), StringComparison.Ordinal);
+        await Action("valueSlider", "rangeValue", "60");
+        Assert.Equal("60", await Prop("valueSlider", "Value"));
+        await Action("valueScrollBar", "rangeValue", "40");
+        Assert.Equal("40", await Prop("valueScrollBar", "Value"));
+    }
+
+    [Fact]
+    public async Task ReadOnly_And_Disabled_Providers_Should_Reject_Without_Mutation()
+    {
+        await SelectTab("valuesTab");
+
+        var readOnlyBefore = await Prop("readOnlyTextBox", "Text");
+        var readOnly = await TryAction("readOnlyTextBox", "value", "changed");
+        Assert.True(readOnly.IsError);
+        Assert.Contains("cannot-execute", readOnly.Text, StringComparison.Ordinal);
+        Assert.Equal(readOnlyBefore, await Prop("readOnlyTextBox", "Text"));
+
+        var progressBefore = await Prop("progressBar", "Value");
+        var progress = await TryAction("progressBar", "rangeValue", "60");
+        Assert.True(progress.IsError);
+        Assert.Contains("cannot-execute", progress.Text, StringComparison.Ordinal);
+        Assert.Equal(progressBefore, await Prop("progressBar", "Value"));
+
+        await SelectTab("basicsTab");
+        var commandBefore = await Prop("commandStatus", "Text");
+        var command = await TryAction("disabledCommandButton", "command");
+        Assert.True(command.IsError);
+        Assert.Contains("cannot-execute", command.Text, StringComparison.Ordinal);
+        Assert.Equal(commandBefore, await Prop("commandStatus", "Text"));
+    }
+
+    [Fact]
+    public async Task Invoke_And_Command_Cells_Should_Have_Observable_Postconditions()
+    {
+        await SelectTab("basicsTab");
+
+        var counterBefore = int.Parse(await Prop("counterText", "Text"),
+            System.Globalization.CultureInfo.InvariantCulture);
+        await Action("incrementButton", "invoke");
+        Assert.Equal((counterBefore + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            await Prop("counterText", "Text"));
+
+        var repeatBefore = int.Parse((await Prop("repeatStatus", "Text"))["repeat:".Length..],
+            System.Globalization.CultureInfo.InvariantCulture);
+        await Action("repeatButton", "invoke");
+        Assert.Equal($"repeat:{repeatBefore + 1}", await Prop("repeatStatus", "Text"));
+
+        await Action("commandButton", "command", commandProperty: "Command");
+        Assert.Equal("command:sample-42", await Prop("commandStatus", "Text"));
+    }
+
+    [Fact]
+    public async Task Hyperlink_Should_Advertise_And_Dispatch_Its_Public_Invoke_Provider()
+    {
+        await SelectTab("basicsTab");
+        Assert.Contains("invoke", await Patterns("hyperlinkInvoke"));
+
+        await Action("hyperlinkInvoke", "invoke");
+
+        Assert.Equal("hyperlink:invoked", await Prop("hyperlinkStatus", "Text"));
+    }
+
     private async Task<(long SnapshotId, int NodeId)> Find(string name)
     {
         var result = JsonDocument.Parse(await CallText(_fixture.Client, "search",
@@ -33,7 +128,7 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
         return matches.Length == 1
             ? (result.GetProperty("snapshotId").GetInt64(), matches[0].GetProperty("nodeId").GetInt32())
             : throw new InvalidOperationException(
-                $"Expected one node named '{name}', found {matches.Length}.");
+                $"Expected one node named '{name}', found {matches.Length}: {result.GetRawText()}");
     }
 
     private async Task<(long SnapshotId, int NodeId)> SearchExact(string type, string text)
@@ -154,26 +249,31 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
         return (result.IsError == true, Text(result));
     }
 
-    private Task SelectTab(string name) => Action(name, "select");
+    private Task SelectTab(string name)
+        => SetProp(name, null, "IsSelected", "true", "boolean");
 
     private async Task SetProp(
         string name,
-        string owner,
+        string? owner,
         string property,
         string value,
         string valueKind = "string")
     {
         var (snapshotId, nodeId) = await Find(name);
-        await CallText(_fixture.Client, "set-prop", new()
+        var arguments = new Dictionary<string, object?>
         {
             ["snapshotId"] = snapshotId,
             ["nodeId"] = nodeId,
-            ["owner"] = owner,
             ["name"] = property,
             ["value"] = value,
             ["valueKind"] = valueKind,
             ["settleMs"] = 0,
-        });
+        };
+        if (owner is not null)
+        {
+            arguments["owner"] = owner;
+        }
+        await CallText(_fixture.Client, "set-prop", arguments);
     }
 
     private static Dictionary<string, object?> ActionArguments(
