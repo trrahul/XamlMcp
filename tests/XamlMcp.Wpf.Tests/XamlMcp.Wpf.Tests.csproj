@@ -15,6 +15,7 @@
     <ProjectReference Include="..\..\src\XamlMcp.Protocol\XamlMcp.Protocol.csproj" />
     <ProjectReference Include="..\..\src\XamlMcp.Server\XamlMcp.Server.csproj" />
     <ProjectReference Include="..\..\src\XamlMcp.Wpf\XamlMcp.Wpf.csproj" />
+    <ProjectReference Include="..\..\samples\WpfSampleApp\WpfSampleApp.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\WpfAttachProbe\WpfAttachProbe.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\WpfTestHost\WpfTestHost.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>

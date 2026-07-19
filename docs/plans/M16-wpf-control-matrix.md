@@ -60,7 +60,7 @@
 - Produces test helpers `Find`, `SearchExact`, `Prop`, `Patterns`, `Action`, `TryAction`, `Input`, `TryInput`, `SelectTab`, and `SetProp`.
 - Produces sample names `sections`, `basicsTab`, `matrixStatus`, `repeatButton`, `repeatStatus`, `hyperlinkInvoke`, `hyperlinkStatus`, `commandButton`, `disabledCommandButton`, and `commandStatus`.
 
-- [ ] **Step 1: Add the sample build edge**
+- [x] **Step 1: Add the sample build edge**
 
 Add this project reference to `tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj`:
 
@@ -69,7 +69,7 @@ Add this project reference to `tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj`
                   ReferenceOutputAssembly="false" />
 ```
 
-- [ ] **Step 2: Add a sample launcher without changing the existing host API**
+- [x] **Step 2: Add a sample launcher without changing the existing host API**
 
 Refactor `WpfProcessFixture.StartAsync` through one private core and add:
 
@@ -89,7 +89,7 @@ The private core must retain the current discovery polling, stdout/stderr draini
 connection, failure cleanup, and `IAsyncDisposable` behavior. Its command line remains
 `"<dll>" --hidden` when `hidden` is true.
 
-- [ ] **Step 3: Create the real MCP collection fixture**
+- [x] **Step 3: Create the real MCP collection fixture**
 
 Create `WpfSampleMcpFixture.cs` with this public surface:
 
@@ -147,7 +147,7 @@ public sealed class WpfSampleMcpFixture : IAsyncLifetime
 public sealed class WpfSampleMatrixCollection : ICollectionFixture<WpfSampleMcpFixture>;
 ```
 
-- [ ] **Step 4: Write the first failing live MCP test and exact helpers**
+- [x] **Step 4: Write the first failing live MCP test and exact helpers**
 
 Create `LiveWpfControlMatrixTests.cs`. Port the M12 helper shapes, but use WPF property names and
 the existing `LiveWpfMcpTests.CallText`, `Text`, and `Ref` methods. The first test is:
@@ -202,7 +202,7 @@ response's own `snapshotId` and `nodeId`. `SearchExact` must do the same with `t
 string for a JSON null without `text`. Every mutating helper must call `Find` itself and pass
 `settleMs: 0`; no helper stores a node id.
 
-- [ ] **Step 5: Run the test to prove the gallery page is absent**
+- [x] **Step 5: Run the test to prove the gallery page is absent**
 
 Run:
 
@@ -212,7 +212,7 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 
 Expected: FAIL because `basicsTab` is absent from the current one-page sample.
 
-- [ ] **Step 6: Replace the sample shell and preserve the M13 controls**
+- [x] **Step 6: Replace the sample shell and preserve the M13 controls**
 
 Change `MainWindow.xaml` to a 900x700 `DockPanel` with a top `Menu`, this bottom status, and a
 filling `TabControl x:Name="sections"`:
@@ -283,7 +283,7 @@ The first page must contain this exact named inventory:
 Retain `AccentBrush` usage in the window so the existing resource and screenshot demonstrations
 remain useful.
 
-- [ ] **Step 7: Add observable commands and event counters**
+- [x] **Step 7: Add observable commands and event counters**
 
 In `MainWindow.xaml.cs`, set `DataContext = this`, add `RunCommand` and `DisabledCommand`, and use
 this command type:
@@ -323,7 +323,7 @@ private void Hyperlink_Click(object sender, RoutedEventArgs e)
 
 Keep the existing counter and native-dialog handlers unchanged in behavior.
 
-- [ ] **Step 8: Support hidden live execution**
+- [x] **Step 8: Support hidden live execution**
 
 After `base.OnStartup(e)` in `App.OnStartup`, copy the proven `WpfTestHost` off-screen behavior:
 
@@ -340,7 +340,7 @@ if (e.Args.Contains("--hidden", StringComparer.Ordinal))
 }
 ```
 
-- [ ] **Step 9: Run the focused test and existing M13 live gates**
+- [x] **Step 9: Run the focused test and existing M13 live gates**
 
 Run:
 
@@ -350,7 +350,7 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 
 Expected: PASS. The original WpfTestHost gates must remain unchanged.
 
-- [ ] **Step 10: Commit the vertical slice**
+- [x] **Step 10: Commit the vertical slice**
 
 ```powershell
 git add -- samples/WpfSampleApp tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj tests/XamlMcp.Wpf.Tests/Live/WpfProcessFixture.cs tests/XamlMcp.Wpf.Tests/Live/WpfSampleMcpFixture.cs tests/XamlMcp.Wpf.Tests/Live/LiveWpfControlMatrixTests.cs

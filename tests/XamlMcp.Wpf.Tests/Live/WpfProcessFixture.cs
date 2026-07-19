@@ -9,26 +9,45 @@ namespace XamlMcp.Wpf.Tests.Live;
 
 internal sealed class WpfProcessFixture : IAsyncDisposable
 {
+    private readonly string _applicationName;
     private NamedPipeClientStream? _pipe;
     private int _requestId;
 
-    private WpfProcessFixture(Process process, string discoveryDirectory, DiscoveryInstanceDto instance)
+    private WpfProcessFixture(
+        Process process,
+        string discoveryDirectory,
+        DiscoveryInstanceDto instance,
+        string applicationName)
     {
         Process = process;
         DiscoveryDirectory = discoveryDirectory;
         Instance = instance;
+        _applicationName = applicationName;
     }
 
     public Process Process { get; }
     public string DiscoveryDirectory { get; }
     public DiscoveryInstanceDto Instance { get; }
 
-    public static async Task<WpfProcessFixture> StartAsync(bool hidden = true, bool connect = true)
+    public static Task<WpfProcessFixture> StartAsync(bool hidden = true, bool connect = true)
+        => StartCoreAsync("tests", "WpfTestHost", "WpfTestHost.dll", hidden, connect);
+
+    public static Task<WpfProcessFixture> StartSampleAsync(
+        bool hidden = true,
+        bool connect = false)
+        => StartCoreAsync("samples", "WpfSampleApp", "WpfSampleApp.dll", hidden, connect);
+
+    private static async Task<WpfProcessFixture> StartCoreAsync(
+        string area,
+        string project,
+        string dll,
+        bool hidden,
+        bool connect)
     {
         var discoveryDirectory = Path.Combine(
             Path.GetTempPath(), "xamlmcp-wpf-live-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(discoveryDirectory);
-        var host = OutputPath("tests", "WpfTestHost", "WpfTestHost.dll");
+        var host = OutputPath(area, project, dll);
         var info = new ProcessStartInfo("dotnet", $"\"{host}\"{(hidden ? " --hidden" : "")}")
         {
             UseShellExecute = false,
@@ -37,14 +56,14 @@ internal sealed class WpfProcessFixture : IAsyncDisposable
         };
         info.Environment["XAML_MCP_DIR"] = discoveryDirectory;
         var process = Process.Start(info)
-            ?? throw new InvalidOperationException("Failed to start WpfTestHost.");
+            ?? throw new InvalidOperationException($"Failed to start {project}.");
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 
         try
         {
             var instance = await PollForDiscoveryAsync(discoveryDirectory, process.Id);
-            var fixture = new WpfProcessFixture(process, discoveryDirectory, instance);
+            var fixture = new WpfProcessFixture(process, discoveryDirectory, instance, project);
             if (connect)
             {
                 await fixture.ConnectAsync();
@@ -124,7 +143,7 @@ internal sealed class WpfProcessFixture : IAsyncDisposable
             }
             await Task.Delay(50);
         }
-        throw new TimeoutException("WpfTestHost did not publish a visual root.");
+        throw new TimeoutException($"{_applicationName} did not publish a visual root.");
     }
 
     private async Task<JsonElement> CallAsync(string method, object? parameters)
