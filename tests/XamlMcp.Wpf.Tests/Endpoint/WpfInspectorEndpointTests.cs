@@ -15,7 +15,7 @@ namespace XamlMcp.Wpf.Tests.Endpoint;
 public sealed class WpfInspectorEndpointTests
 {
     [Fact]
-    public async Task Tree_Slice_Capabilities_Should_Enable_Only_Tree_Search_And_Ancestors()
+    public async Task Value_Slice_Capabilities_Should_Enable_Tree_And_Value_Routes()
     {
         await using var fixture = new WpfStaFixture();
         var endpoint = new WpfInspectorEndpoint(new WpfDispatcher(fixture.Dispatcher));
@@ -35,9 +35,14 @@ public sealed class WpfInspectorEndpointTests
         Assert.True(capabilities.Tools["tree"]);
         Assert.True(capabilities.Tools["search"]);
         Assert.True(capabilities.Tools["ancestors"]);
+        Assert.True(capabilities.Tools["props"]);
+        Assert.True(capabilities.Tools["set-prop"]);
+        Assert.True(capabilities.Tools["styles"]);
+        Assert.True(capabilities.Tools["resources"]);
         Assert.All(
             capabilities.Tools.Where(capability =>
-                capability.Key is not "tree" and not "search" and not "ancestors"),
+                capability.Key is not "tree" and not "search" and not "ancestors"
+                    and not "props" and not "set-prop" and not "styles" and not "resources"),
             capability => Assert.False(capability.Value));
     }
 
@@ -62,10 +67,10 @@ public sealed class WpfInspectorEndpointTests
         var endpoint = new WpfInspectorEndpoint(new WpfDispatcher(fixture.Dispatcher));
 
         var exception = await Assert.ThrowsAsync<InspectorRpcException>(() => endpoint.HandleAsync(
-            new JsonRpcRequest { Method = "getProps" }, CancellationToken.None));
+            new JsonRpcRequest { Method = "screenshot" }, CancellationToken.None));
 
         Assert.Equal(InspectorErrorCode.UnsupportedCapability, exception.Code);
-        Assert.Contains("props", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("screenshot", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -106,6 +111,46 @@ public sealed class WpfInspectorEndpointTests
         var search = Assert.IsType<SearchResult>(await endpoint.HandleAsync(
             Request("search", new SearchRequest { Name = "ok" }), CancellationToken.None));
         Assert.Single(search.Matches);
+    }
+
+    [Fact]
+    public async Task Enabled_Value_Routes_Should_Read_And_Write_Through_The_Endpoint()
+    {
+        await using var fixture = new WpfStaFixture();
+        var root = await fixture.InvokeAsync(() =>
+        {
+            var button = new Button { Name = "target", Width = 20 };
+            button.Resources["accent"] = "blue";
+            return button;
+        });
+        var endpoint = new WpfInspectorEndpoint(
+            new WpfDispatcher(fixture.Dispatcher),
+            new StaticRoots(root));
+        var tree = Assert.IsType<TreeResult>(await endpoint.HandleAsync(
+            Request("getTree", new TreeRequest()), CancellationToken.None));
+        var nodeRef = new NodeRef(tree.SnapshotId, tree.Roots[0].NodeId);
+
+        var props = Assert.IsType<PropsResult>(await endpoint.HandleAsync(
+            Request("getProps", new PropsRequest { Ref = nodeRef, Filter = "Width" }),
+            CancellationToken.None));
+        Assert.Contains(props.Properties, property => property.Name == "Width");
+
+        var set = Assert.IsType<SetPropResult>(await endpoint.HandleAsync(
+            Request("setProp", new SetPropRequest
+            {
+                Ref = nodeRef,
+                Name = "Width",
+                Value = new ValueDto(ValueKind.Number, "40", null, null, false),
+            }),
+            CancellationToken.None));
+        Assert.Equal("40", set.EffectiveValue.Text);
+
+        Assert.IsType<StylesResult>(await endpoint.HandleAsync(
+            Request("getStyles", nodeRef), CancellationToken.None));
+        var resources = Assert.IsType<ResourcesResult>(await endpoint.HandleAsync(
+            Request("getResources", new ResourcesRequest { Ref = nodeRef }),
+            CancellationToken.None));
+        Assert.Contains(resources.Resources, resource => resource.Key == "accent");
     }
 
     [Fact]

@@ -422,21 +422,27 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
 - Produces bounded `ValueDto` conversion; DP discovery/read/write/clear; `StylesResult` always
   degraded; ordered `ResourcesResult`.
 
-- [ ] **Step 1: Write the value/property matrix**
+- [x] **Step 1: Write the value/property matrix**
 
   Test null, Boolean, invariant numbers, strings, enums, `Color`, solid/complex brushes,
   `Thickness`, `Rect`, `Point`, binding, template, control reference, collection, complex summary,
   and `Unset`. Test owner/name collisions, attached/local/descriptor DPs, read-only rejection,
   SetValue/ClearValue, and Default/Inherited/Style/StyleTrigger/Local priority normalization.
 
-- [ ] **Step 2: Verify RED, then implement codec/catalog/property service**
+- [x] **Step 2: Verify RED, then implement codec/catalog/property service**
 
   Use `TypeDescriptor.GetProperties`, `DependencyPropertyDescriptor.FromProperty`, and
   `GetLocalValueEnumerator`, deduped by owner/name. Use public type converters with invariant
   culture. Translate conversion/validation failures to `invalid-query` and read-only/codec gaps to
   `not-settable`; do not serialize unrestricted exception text.
 
-- [ ] **Step 3: Write and implement degraded style tests**
+  Corroborating prior art was reviewed at
+  [Snoop commit `c04241f`](https://github.com/snoopwpf/snoopwpf/tree/c04241fb56e72ba46b6e6ce79f1a4c65c020185f): it likewise uses
+  `DependencyPropertyDescriptor` and `DependencyPropertyHelper.GetValueSource`, and searches merged
+  resource dictionaries in reverse order. M13 retains those public-API techniques but rejects
+  Snoop's optional private `ResourceDictionary` field optimization as framework-version-coupled.
+
+- [x] **Step 3: Write and implement degraded style tests**
 
   Walk explicit/implicit `FrameworkElement.Style`, based-on links, public setters, and triggers.
   Every success returns `Degraded: true` with the stable reason:
@@ -447,13 +453,13 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
 
   Do not claim a selector or active trigger unless public state proves it.
 
-- [ ] **Step 4: Write and implement resource precedence tests**
+- [x] **Step 4: Write and implement resource precedence tests**
 
   Enumerate element → logical ancestors → window → application dictionaries. Process merged
   dictionaries in WPF lookup order, dedupe shadowed keys, project non-string keys through bounded
   invariant text, and stop at `MaxResources` with `Truncated: true`.
 
-- [ ] **Step 5: Enable methods, run gates, and commit**
+- [x] **Step 5: Enable methods, run gates, and commit**
 
   Enable `props`, `set-prop`, `styles`, and `resources`. Run WPF tests, both Avalonia legs, Release,
   then commit:

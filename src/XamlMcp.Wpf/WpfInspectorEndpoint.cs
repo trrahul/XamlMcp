@@ -6,6 +6,7 @@ using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Wpf.Dispatch;
 using XamlMcp.Wpf.Nodes;
+using XamlMcp.Wpf.Values;
 
 namespace XamlMcp.Wpf;
 
@@ -14,6 +15,9 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
 {
     private readonly WpfDispatcher _dispatcher;
     private readonly WpfTreeService _tree;
+    private readonly WpfPropertyService _properties;
+    private readonly WpfStyleService _styles;
+    private readonly WpfResourceService _resources;
     private readonly IReadOnlyDictionary<string, MethodEntry> _methods;
 
     private sealed record MethodEntry(
@@ -25,7 +29,11 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
     public WpfInspectorEndpoint(WpfDispatcher dispatcher, IWpfRootsProvider? roots = null)
     {
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
-        _tree = new WpfTreeService(new WpfNodeRegistry(), roots ?? EmptyRoots.Instance);
+        var nodes = new WpfNodeRegistry();
+        _tree = new WpfTreeService(nodes, roots ?? EmptyRoots.Instance);
+        _properties = new WpfPropertyService(nodes);
+        _styles = new WpfStyleService(nodes);
+        _resources = new WpfResourceService(nodes);
         _methods = new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
         {
             ["getTree"] = Enabled("tree", (request, cancellationToken) =>
@@ -40,10 +48,22 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
                 _dispatcher.RunAsync<object?>(
                     () => _tree.GetAncestors(Params<NodeRef>(request)),
                     cancellationToken: cancellationToken)),
-            ["getProps"] = Disabled("props"),
-            ["setProp"] = Disabled("set-prop"),
-            ["getStyles"] = Disabled("styles"),
-            ["getResources"] = Disabled("resources"),
+            ["getProps"] = Enabled("props", (request, cancellationToken) =>
+                _dispatcher.RunAsync<object?>(
+                    () => _properties.GetProps(Params<PropsRequest>(request)),
+                    cancellationToken: cancellationToken)),
+            ["setProp"] = Enabled("set-prop", (request, cancellationToken) =>
+                _dispatcher.RunAsync<object?>(
+                    () => _properties.SetProp(Params<SetPropRequest>(request)),
+                    cancellationToken: cancellationToken)),
+            ["getStyles"] = Enabled("styles", (request, cancellationToken) =>
+                _dispatcher.RunAsync<object?>(
+                    () => _styles.GetStyles(Params<NodeRef>(request)),
+                    cancellationToken: cancellationToken)),
+            ["getResources"] = Enabled("resources", (request, cancellationToken) =>
+                _dispatcher.RunAsync<object?>(
+                    () => _resources.GetResources(Params<ResourcesRequest>(request)),
+                    cancellationToken: cancellationToken)),
             ["screenshot"] = Disabled("screenshot"),
             ["pseudoClass"] = Disabled("pseudo-class"),
             ["input"] = Disabled("input"),
