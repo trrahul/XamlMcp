@@ -27,7 +27,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M16 | WPF control-interaction matrix | — | not started |
 | M17 | WinUI agent implementation | inline | done (2026-07-19) |
 | M18 | Packaging, release & distribution | mixed | plan written — may run ahead of M15–M17 (precedent: M11) |
-| M19 | MAUI Android attach and logical backend | — | not started |
+| M19 | MAUI multiplatform backbone + Windows/Android completion | inline | not started |
 | M20 | MAUI iOS attach and logical backend | — | not started |
 | M21 | MAUI Mac Catalyst attach and logical backend | — | not started |
 
@@ -286,12 +286,21 @@ window Driver smoke passes; all Avalonia 11.3/12.x and WPF suites remain green. 
 Store distribution, multiple UI threads, XAML Islands, and exhaustive control certification remain
 out of scope.
 
-### M19 — MAUI Android attach and logical backend
+### M19 — MAUI multiplatform backbone and Windows/Android completion
 
-Reuses M15's logical services behind an Android lifecycle and authenticated loopback transport
-reached through explicit `adb forward`. It does not expose native Android views.
-**Exit:** emulator and physical-device package, authentication, suspend/reconnect, and real MCP
-workflows pass before any Android capability is advertised.
+Builds on M15's immutable Windows logical-slice evidence through the approved
+[M19 design](specs/2026-07-19-m19-maui-multiplatform-backbone-design.md). One multi-target
+`XamlMcp.Maui` package keeps a shared logical core, completes the Windows render/input/action/
+asset/observe backend, and adds an Android lifecycle plus authenticated loopback transport reached
+through explicit `adb forward`. Platform views remain internal to protocol v1. The shared adapter
+seams admit a later iOS backend without claiming unverified Apple support.
+
+**Dependencies:** M15's shipped logical core and desktop hosting baseline.
+
+**Exit:** every enabled Windows and Android capability passes its named unit, live-agent, real-MCP,
+fresh-package, and security gate; the Android workflow passes on an emulator and physical device;
+all disabled modes return typed errors; default tests remain device-independent; the complete
+repository regression matrix stays green; M15's tag remains fixed and M19 receives a new tag.
 
 ### M20 — MAUI iOS attach and logical backend
 

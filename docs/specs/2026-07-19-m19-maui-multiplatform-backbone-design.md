@@ -1,26 +1,31 @@
-# M15: .NET MAUI multiplatform inspector backbone
+# M19: .NET MAUI multiplatform inspector backbone
 
-**Status:** proposed for review  
-**Date:** 2026-07-19  
-**Supersedes:** `docs/specs/2026-07-19-m15-maui-agent-design.md` as M15's implementation boundary
+**Status:** proposed for review
+
+**Date:** 2026-07-19
+
+**Builds on:** `docs/specs/2026-07-19-m15-maui-agent-design.md` and the immutable `m15` tag
+
+**Amends:** the roadmap's M19 Android milestone into the Windows/Android MAUI backbone milestone
 
 ## 1. Decision
 
-M15 will ship one multi-target `XamlMcp.Maui` package with a shared MAUI inspection core and
+M19 will ship one multi-target `XamlMcp.Maui` package with a shared MAUI inspection core and
 working Windows and Android backends. The package will define the seams required by an iOS backend,
 but it will not advertise iOS support until a later milestone passes Mac-hosted simulator and
 physical-device gates.
 
-M15 keeps protocol version 1 and keeps MAUI node references logical. Platform views remain an
+M19 keeps protocol version 1 and keeps MAUI node references logical. Platform views remain an
 internal execution detail. This design does not introduce a native-node protocol, change Avalonia's
 agent architecture, or claim that one framework's platform adapter fits another framework.
 
-The previous M15 tag and roadmap status describe a Windows-only logical slice. They do not satisfy
-this design. M15 remains open until every exit gate in section 18 passes.
+M15 remains the shipped Windows logical-slice anchor. Its design, closeout commit, and `m15` tag
+remain immutable evidence. M19 extends that slice, completes the Windows backend, and adds Android.
+M19 remains open until every exit gate in section 18 passes.
 
 ## 2. Goals
 
-M15 has six goals:
+M19 has six goals:
 
 1. Keep one public package and one `UseXamlMcp()` integration call across MAUI targets.
 2. Share logical inspection behavior across Windows, Android, and a future iOS backend.
@@ -37,7 +42,7 @@ claiming complete bindable-property enumeration, or exposing native objects as l
 
 ## 3. Non-goals
 
-M15 excludes:
+M19 excludes:
 
 - public WinUI, Android `View`, or UIKit node IDs;
 - protocol v2 or a cross-framework layered-node model;
@@ -48,7 +53,7 @@ M15 excludes:
 - trimming, NativeAOT, single-file, Store, Play Store, or App Store distribution;
 - exhaustive control-by-control certification.
 
-M15 may change shared hosting and server transport internals when Android requires it. Such changes
+M19 may change shared hosting and server transport internals when Android requires it. Such changes
 must remain transport-neutral and preserve the behavior of Avalonia, WPF, and WinUI agents.
 
 ## 4. Package and target shape
@@ -61,10 +66,11 @@ must remain transport-neutral and preserve the behavior of Avalonia, WPF, and Wi
 | `net10.0-windows10.0.19041.0` | Windows lifecycle, named pipe, WinUI rendering/actions, and Win32 input |
 | `net10.0-android` | Android lifecycle, ADB-forwarded transport, rendering, routed input, and actions |
 
-The Android implementation supports Android API 26 or later. API 26 provides the `PixelCopy`
-window path required for screenshot fidelity. The implementation may retain a bounded
-`View.Draw(Canvas)` fallback for ordinary views, but that fallback does not lower the advertised
-support floor.
+The Android implementation deliberately raises MAUI 10.0.80's template floor from API 21 to API
+26. API 26 provides the `PixelCopy` window path required for the advertised screenshot fidelity.
+The Android target sets `SupportedOSPlatformVersion` to `26.0`, and the package's build-transitive
+target fails a consuming Android build whose effective floor is below 26. The error names the
+required property and value. The agent never reaches runtime on API 21–25 under a supported build.
 
 A future Mac-hosted build will add `net10.0-ios`. Until then, the neutral target contains only the
 interfaces and shared logic required by that backend. The package must not advertise iOS
@@ -72,6 +78,11 @@ capabilities or imply that a Windows build verified UIKit behavior.
 
 Platform source files use target-specific folders and compile items, not a growing set of
 method-level `#if` branches. Conditional code remains at composition and public-entry boundaries.
+
+Adding `net10.0-android` makes the .NET MAUI Android workload a documented prerequisite for a full
+solution restore, build, or pack. Repository setup and CI install the pinned workload before those
+commands. Android device/emulator tests remain opt-in, so ordinary `dotnet test` does not require
+ADB, a running emulator, or a connected device.
 
 ## 5. Component model
 
@@ -204,7 +215,7 @@ entry. Process death or a removed ADB device reports `agent-disconnected`; the c
 
 ### 8.4 Future iOS transport
 
-The shared transport accepts a future trusted-forwarding connector, but M15 does not select an iOS
+The shared transport accepts a future trusted-forwarding connector, but M19 does not select an iOS
 forwarding utility or security policy. The iOS milestone must prove simulator and physical-device
 discovery, encrypted or otherwise authenticated host forwarding, private credential storage,
 suspend/reconnect behavior, and cleanup on a Mac. Android's `run-as` and ADB assumptions must not
@@ -212,7 +223,7 @@ appear in the shared transport API.
 
 ## 9. Capability contract
 
-The following table defines the M15 result. `S` means shared behavior; `W` or `A` names a platform
+The following table defines the M19 result. `S` means shared behavior; `W` or `A` names a platform
 implementation; `C` means enabled with documented degradation or node dependence; `U` means an
 honest framework mismatch.
 
@@ -364,8 +375,14 @@ capability errors.
 
 MAUI exposes raw packaged files by name but no complete runtime enumeration API. The NuGet package
 will therefore ship an MSBuild target that writes a deterministic manifest from the consuming
-project's `@(MauiAsset)` items and their logical names. The target packages that manifest as a
+project’s `@(MauiAsset)` items and their logical names. The target packages that manifest as a
 private MAUI asset.
+
+The manifest uses one reserved logical name and always excludes that name from its input item set.
+The target snapshots application `@(MauiAsset)` items before adding the manifest item, so target
+ordering cannot make the manifest list itself. Inputs are sorted and normalized. The target uses
+declared MSBuild inputs/outputs and replaces the file only when its bytes change; no-op and
+incremental builds must leave timestamps stable and must not trigger a rebuild loop.
 
 `getAssets` reads the manifest, validates count and identifier syntax, and emits sorted opaque
 `maui-asset:///...` identifiers. `openAsset` accepts only an identifier issued by the latest
@@ -403,7 +420,7 @@ invalidates prior refs exactly as it does in the existing agents.
 
 ## 16. Errors, cancellation, and limits
 
-M15 keeps the established numeric error codes and kebab-case meanings:
+M19 keeps the established numeric error codes and kebab-case meanings:
 
 | Condition | Result |
 |---|---|
@@ -468,6 +485,13 @@ Host-side tests on Windows manage a MAUI Android test host through ADB. Android 
 The physical-device gate may run manually, but its recorded command/output and device API level are
 required before the feature matrix marks Android shipped.
 
+Android live tests use an `AndroidLiveFact`-style trait and skip unless
+`XAMLMCP_ANDROID_LIVE=1`. Physical-device-only cells also require
+`XAMLMCP_ANDROID_PHYSICAL=1`; the fixture rejects an emulator when that flag is set. Missing ADB,
+an absent device, or an unconfigured package produces an explicit opt-in skip, never a default-suite
+failure. CI runs the deterministic suite on every change and invokes the emulator and physical
+lanes as separate closeout jobs.
+
 ### 17.4 iOS contract gates
 
 Windows tests may prove that the shared core composes against a fake iOS adapter and that no Android
@@ -484,11 +508,11 @@ Any shared hosting, server catalog, `AgentClient`, or MCP attach change must kee
 - WinUI tests present in the current branch;
 - desktop PID-based `list-apps` and `attach` compatibility.
 
-M15 must not modify or absorb unrelated in-progress WinUI implementation work.
+M19 must not modify or absorb unrelated WinUI implementation work.
 
 ## 18. Milestone exit gates
 
-M15 closes only when all of these statements are true:
+M19 closes only when all of these statements are true:
 
 1. One packed `XamlMcp.Maui` package contains neutral, Windows, and Android assets and exposes one
    `UseXamlMcp()` API.
@@ -499,22 +523,25 @@ M15 closes only when all of these statements are true:
    transport cleanup passes process, device, and server-shutdown tests.
 6. Fresh Windows and Android MAUI template consumers install the package and complete the public
    attach/inspect/mutate/render/interact/observe/asset workflow.
-7. The full repository regression matrix passes from a clean build.
+7. The deterministic full repository regression matrix passes from a clean build with the
+   documented Android workload installed; the separate opt-in emulator and physical-device runs
+   pass with their evidence retained.
 8. README, roadmap, transport/security notes, package metadata, and the framework feature matrix
    match the live evidence.
-9. The old logical-only M15 design is marked superseded, M19 is marked absorbed by reopened M15,
-   and iOS/Mac Catalyst remain future Mac-hosted milestones.
-10. The `m15` tag moves only after the preceding gates pass and the final commit contains no
-    unrelated worktree changes.
+9. M15's design and tag remain the immutable Windows logical-slice evidence; the roadmap names M19
+   as the multiplatform backbone milestone, while iOS and Mac Catalyst remain future Mac-hosted
+   milestones.
+10. A new `m19` tag is created only after the preceding gates pass. The `m15` tag never moves, and
+    the M19 closeout commit contains no unrelated worktree changes.
 
 ## 19. Avalonia boundary
 
 Avalonia does not implement MAUI platform interfaces. Its framework object model, lifecycle, and
 rendering stack differ from MAUI's handler model.
 
-M15 may refactor shared stream, catalog, and attach internals because those abstractions are truly
+M19 may refactor shared stream, catalog, and attach internals because those abstractions are truly
 framework-neutral. Every such refactor retains the desktop named-pipe source and regression tests.
-M15 also narrows documentation claims to verified operating systems: Avalonia's framework is
+M19 also narrows documentation claims to verified operating systems: Avalonia's framework is
 cross-platform, but this repository must distinguish framework availability from XamlMcp live
 evidence.
 
@@ -536,14 +563,34 @@ The implementation plan should use vertical slices in this order:
 Each slice starts with a failing test, ends with its focused and regression tests green, and commits
 only files owned by that slice.
 
-## 21. Primary references
+## 21. Pinned ground truth
 
-- [.NET MAUI supported build/run prerequisites](https://github.com/dotnet/maui/blob/10.0.51/src/Controls/src/NuGet/README.md)
-- [MAUI `IElementHandler` public API](https://github.com/dotnet/maui/blob/10.0.51/src/Core/src/PublicAPI/net-ios/PublicAPI.Shipped.txt)
-- [MAUI raw assets and `OpenAppPackageFileAsync`](https://github.com/dotnet/maui/blob/10.0.51/src/Templates/src/templates/maui-multiproject/MauiApp.1/Resources/Raw/AboutAssets.txt)
-- [MAUI CSS and `StyleClass`](https://learn.microsoft.com/dotnet/maui/user-interface/styles/css?view=net-maui-10.0)
-- [MAUI visual states](https://learn.microsoft.com/dotnet/maui/user-interface/visual-states?view=net-maui-10.0)
-- [Android `PixelCopy`](https://developer.android.com/reference/android/view/PixelCopy)
-- [Android `View` event and accessibility APIs](https://developer.android.com/reference/android/view/View)
-- [Android Debug Bridge forwarding](https://developer.android.com/tools/adb)
+All MAUI facts in this design were checked against `_reference/maui` at tag `10.0.80`, commit
+`f9b311be07`:
 
+- platform lifecycle hooks:
+  `_reference/maui/src/Core/src/Hosting/LifecycleEvents/AppHostBuilderExtensions.Android.cs:12-61`
+  and
+  `_reference/maui/src/Core/src/Hosting/LifecycleEvents/AppHostBuilderExtensions.Windows.cs:10-54`;
+- handler identity and public `PlatformView`: `_reference/maui/src/Core/src/Handlers/IElementHandler.cs:7-42`
+  and `_reference/maui/src/Core/src/PublicAPI/net-android/PublicAPI.Shipped.txt:965`;
+- logical visual-tree contract: `_reference/maui/src/Core/src/Core/IVisualTreeElement.cs:7-16`
+  and `_reference/maui/src/Controls/src/Core/Application/Application.cs:448`;
+- style classes and visual states: `_reference/maui/src/Controls/src/Core/StyleableElement/StyleableElement.cs:36-55`
+  and `_reference/maui/src/Controls/src/Core/VisualStateManager.cs:72,485`;
+- MAUI's API-21 Android template floor: `_reference/maui/src/Templates/src/templates/maui-mobile/MauiApp.1.csproj:48`;
+- raw-asset logical names: `_reference/maui/src/Templates/src/templates/maui-mobile/MauiApp.1.csproj:80`;
+- packaged-file API and Android/Windows implementations:
+  `_reference/maui/src/Essentials/src/FileSystem/FileSystem.shared.cs:64-65`,
+  `_reference/maui/src/Essentials/src/FileSystem/FileSystem.android.cs:17`, and
+  `_reference/maui/src/Essentials/src/FileSystem/FileSystem.windows.cs:60`;
+- MAUI screenshot dispatch through `PlatformView`:
+  `_reference/maui/src/Core/src/ScreenshotDispatch.cs:9-54` and
+  `_reference/maui/src/Core/src/VisualDiagnostics/VisualDiagnostics.cs:120-171`;
+- visual-tree change journal source:
+  `_reference/maui/src/Core/src/VisualDiagnostics/VisualDiagnostics.cs:60-119`.
+
+External Android platform facts remain pinned to the official
+[`PixelCopy`](https://developer.android.com/reference/android/view/PixelCopy),
+[`View`](https://developer.android.com/reference/android/view/View), and
+[`adb`](https://developer.android.com/tools/adb) references.
