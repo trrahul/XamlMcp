@@ -41,13 +41,13 @@ public sealed record SearchRequest
     /// <summary>"exact" or "substring" (default) matching for <see cref="Type"/>.</summary>
     public string TypeMatch { get; init; } = "substring";
 
-    /// <summary>Name to match exactly (ordinal) against the node's <c>StyledElement.Name</c>.</summary>
+    /// <summary>Name to match exactly (ordinal) against the framework node's name.</summary>
     public string? Name { get; init; }
 
-    /// <summary>A non-pseudo <c>Classes</c> entry (one not starting with ':'), matched exactly (ordinal).</summary>
+    /// <summary>A non-pseudo style class, matched exactly (ordinal), when supported by the agent.</summary>
     public string? StyleClass { get; init; }
 
-    /// <summary>A pseudo-class <c>Classes</c> entry; ':' is added if missing, then matched exactly.</summary>
+    /// <summary>A pseudo-class; ':' is added if missing, then matched exactly, when supported by the agent.</summary>
     public string? PseudoClass { get; init; }
 
     /// <summary>Case-insensitive substring match against the same text extraction the tree RPC uses.</summary>

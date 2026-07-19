@@ -51,7 +51,7 @@ public sealed class InteractionTools
     public Task<string> SetProp(
         [Description("The node's snapshotId, from tree/search.")] long snapshotId,
         [Description("The node's id, from tree/search.")] int nodeId,
-        [Description("The property name (ordinal match against AvaloniaProperty.Name).")] string name,
+        [Description("The property name (ordinal match against the attached framework's property system).")] string name,
         [Description("Owner type short name; needed only when name is ambiguous across several distinct registered properties.")] string? owner = null,
         [Description("The value to write, as text; ignored when unset is true.")] string? value = null,
         [Description("The kind of value (e.g. \"string\", \"number\", \"boolean\", \"enum\", \"color\"); default \"string\".")] string valueKind = "string",
@@ -109,7 +109,7 @@ public sealed class InteractionTools
         "Synthesizes one pointer/keyboard/text input: click/move/wheel need a ref or root x/y; " +
         "key/type act on keyboard focus. mechanism \"routed\" (default) hit-tests and RaiseEvents " +
         "on the target, reporting the ref'd node; mechanism \"raw\" (capability-gated) injects " +
-        "through the real input pipeline and always attributes the input to the TopLevel, not the " +
+        "through the real input pipeline and always attributes the input to the top-level root, not the " +
         "leaf node. " + CaveatPrefix + "input" + CaveatSuffix)]
     public Task<string> Input(
         [Description("\"click\" | \"move\" | \"wheel\" | \"key\" | \"type\".")] string kind,
@@ -121,7 +121,7 @@ public sealed class InteractionTools
         [Description("Click: baked into the press args (no repeat loop).")] int clickCount = 1,
         [Description("Wheel delta on the X axis.")] double deltaX = 0,
         [Description("Wheel delta on the Y axis.")] double deltaY = 0,
-        [Description("Key: an Avalonia Key enum name, e.g. \"Enter\".")] string? key = null,
+        [Description("A protocol key name; agents map unavailable defined names to unsupported-capability.")] string? key = null,
         [Description("Key: \"down\" | \"up\" | \"press\" (= down+up).")] string direction = "press",
         [Description("Type: the text to insert.")] string? text = null,
         [Description("Comma list of control|shift|alt|meta.")] string modifiers = "",

@@ -480,12 +480,56 @@ public class ToolContractTests
             Assert.Contains("invalidates every previously issued nodeId", description);
         }
 
-        Assert.Contains("TopLevel", descriptions["input"]);
+        Assert.Contains("top-level root", descriptions["input"]);
 
         var screenshot = descriptions["screenshot"];
         Assert.Contains("GPU", screenshot);
         Assert.Contains("popups", screenshot, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("local-origin", screenshot);
+    }
+
+    [Fact]
+    public void Public_Tool_Descriptions_Should_Use_Framework_Neutral_Protocol_Terms()
+    {
+        var allDescriptions = ToolMethods()
+            .SelectMany(method =>
+                new[] { method.GetCustomAttribute<DescriptionAttribute>()?.Description }
+                    .Concat(method.GetParameters().Select(parameter =>
+                        parameter.GetCustomAttribute<DescriptionAttribute>()?.Description)))
+            .Where(description => description is not null)
+            .Cast<string>()
+            .ToArray();
+
+        Assert.All(allDescriptions, description =>
+        {
+            Assert.DoesNotContain("Avalonia", description, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("avares:", description, StringComparison.OrdinalIgnoreCase);
+        });
+
+        Assert.Contains(
+            "protocol key name",
+            ParameterDescription(typeof(InteractionTools), nameof(InteractionTools.Input), "key"),
+            StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(
+            "unsupported-capability",
+            ParameterDescription(typeof(InteractionTools), nameof(InteractionTools.Input), "key"),
+            StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(
+            "attached framework's property system",
+            ParameterDescription(typeof(InteractionTools), nameof(InteractionTools.SetProp), "name"),
+            StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(
+            "opaque",
+            ToolDescriptions()["assets"],
+            StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(
+            "passed unchanged",
+            ParameterDescription(typeof(InspectionTools), nameof(InspectionTools.OpenAsset), "uri"),
+            StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(
+            "nearest framework resource scopes, then application resources",
+            ToolDescriptions()["resources"],
+            StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -584,6 +628,13 @@ public class ToolContractTests
         => ToolMethods().ToDictionary(
             m => m.GetCustomAttribute<McpServerToolAttribute>()!.Name!,
             m => m.GetCustomAttribute<DescriptionAttribute>()!.Description);
+
+    private static string ParameterDescription(Type type, string methodName, string parameterName)
+        => type.GetMethod(methodName)!
+            .GetParameters()
+            .Single(parameter => parameter.Name == parameterName)
+            .GetCustomAttribute<DescriptionAttribute>()!
+            .Description;
 
     private static IEnumerable<MethodInfo> ToolMethods()
         => new[] { typeof(AppTools), typeof(InspectionTools), typeof(InteractionTools) }

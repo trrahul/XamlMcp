@@ -3,7 +3,7 @@ namespace XamlMcp.Protocol;
 /// <summary>Request for the resources RPC.</summary>
 public sealed record ResourcesRequest
 {
-    /// <summary>Scope: nearest node first, then ancestors, then Application.Current; null scopes to app only.</summary>
+    /// <summary>Scope: nearest framework resource scopes, then application resources; null scopes to the app only.</summary>
     public NodeRef? Ref { get; init; }
 
     /// <summary>Cap on emitted resource rows.</summary>

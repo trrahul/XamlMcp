@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Reflection;
 using XamlMcp.Protocol;
 using Xunit;
 
@@ -6,6 +7,61 @@ namespace XamlMcp.Tests.Protocol;
 
 public class DtoSerializationTests
 {
+    [Fact]
+    public void Protocol_V1_RPC_Envelope_Property_Names_Should_Remain_Stable()
+    {
+        Assert.Equal(1, ProtocolInfo.ProtocolVersion);
+
+        var expected = new Dictionary<Type, string[]>
+        {
+            [typeof(AuthenticateRequest)] = ["token"],
+            [typeof(AuthenticateResult)] = ["capabilities"],
+            [typeof(TreeRequest)] = ["depth", "maxNodes", "root", "scope"],
+            [typeof(TreeResult)] = ["roots", "snapshotId", "totalNodes", "truncated"],
+            [typeof(SearchRequest)] = ["maxResults", "name", "offset", "pseudoClass", "styleClass", "text", "type", "typeMatch"],
+            [typeof(SearchResult)] = ["matches", "offset", "snapshotId", "totalMatches", "truncated"],
+            [typeof(AncestorsResult)] = ["ancestors", "snapshotId"],
+            [typeof(PropsRequest)] = ["filter", "ref"],
+            [typeof(PropsResult)] = ["commandSlots", "patterns", "properties"],
+            [typeof(SetPropRequest)] = ["name", "observe", "owner", "ref", "value"],
+            [typeof(SetPropResult)] = ["digest", "effectiveValue", "newPriority", "snapshot"],
+            [typeof(PseudoClassRequest)] = ["name", "observe", "on", "ref"],
+            [typeof(PseudoClassResult)] = ["classes", "digest", "snapshot"],
+            [typeof(ResourcesRequest)] = ["maxResources", "ref"],
+            [typeof(ResourcesResult)] = ["resources", "truncated"],
+            [typeof(ScreenshotRequest)] = ["background", "maxBytes", "ref"],
+            [typeof(ScreenshotResult)] = ["data", "format", "pixelHeight", "pixelWidth", "scaling"],
+            [typeof(InputRequest)] = ["button", "clickCount", "deltaX", "deltaY", "direction", "key", "kind", "mechanism", "modifiers", "observe", "ref", "text", "x", "y"],
+            [typeof(InputResult)] = ["digest", "kind", "mechanism", "snapshot", "targetName", "targetType"],
+            [typeof(ActionRequest)] = ["args", "commandOwner", "commandProperty", "observe", "pattern", "ref", "scrollHorizontal", "scrollVertical"],
+            [typeof(ActionResult)] = ["digest", "pattern", "snapshot", "state"],
+            [typeof(AssetsResult)] = ["assets"],
+            [typeof(OpenAssetRequest)] = ["maxBytes", "uri"],
+            [typeof(OpenAssetResult)] = ["contentType", "data", "length", "uri"],
+        };
+
+        foreach (var (type, expectedNames) in expected)
+        {
+            var actualNames = type
+                .GetProperties(BindingFlags.Instance | BindingFlags.Public)
+                .Select(property => JsonNamingPolicy.CamelCase.ConvertName(property.Name))
+                .OrderBy(name => name, StringComparer.Ordinal)
+                .ToArray();
+
+            Assert.Equal(expectedNames, actualNames);
+        }
+    }
+
+    [Fact]
+    public void OpenAssetRequest_Should_Retain_The_Historical_Uri_Field()
+    {
+        var json = JsonSerializer.Serialize(
+            new OpenAssetRequest { Uri = "agent-issued-id", MaxBytes = 123 },
+            InspectorJson.Options);
+
+        Assert.Equal("{\"uri\":\"agent-issued-id\",\"maxBytes\":123}", json);
+    }
+
     [Fact]
     public void ValueDto_Should_Serialize_Kind_As_CamelCase_String()
     {

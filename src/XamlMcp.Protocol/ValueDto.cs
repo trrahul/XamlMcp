@@ -17,11 +17,11 @@ public enum ValueKind
     Color,
     /// <summary>A brush; summary describes color/opacity.</summary>
     Brush,
-    /// <summary>An Avalonia Thickness.</summary>
+    /// <summary>A framework thickness value.</summary>
     Thickness,
-    /// <summary>An Avalonia Rect.</summary>
+    /// <summary>A framework rectangle value.</summary>
     Rect,
-    /// <summary>An Avalonia Point.</summary>
+    /// <summary>A framework point value.</summary>
     Point,
     /// <summary>A binding expression (read-only on the wire).</summary>
     Binding,
@@ -37,7 +37,7 @@ public enum ValueKind
     Unset,
 }
 
-/// <summary>Bounded, depth-1 wire view of an Avalonia value; nested objects become summaries, never graphs.</summary>
+/// <summary>Bounded, depth-1 wire view of a framework value; nested objects become summaries, never graphs.</summary>
 public sealed record ValueDto(
     ValueKind Kind,
     string? Text,

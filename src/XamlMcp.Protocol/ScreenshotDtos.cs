@@ -3,10 +3,10 @@ namespace XamlMcp.Protocol;
 /// <summary>Request for the screenshot RPC.</summary>
 public sealed record ScreenshotRequest
 {
-    /// <summary>Node to capture; null captures the first app root from <c>IRootsProvider</c>.</summary>
+    /// <summary>Node to capture; null captures the attached agent's first app root.</summary>
     public NodeRef? Ref { get; init; }
 
-    /// <summary>Background fill, Color.Parse'able (e.g. "#FFFF0000"); null renders transparent.</summary>
+    /// <summary>Framework color text for the background fill (e.g. "#FFFF0000"); null renders transparent.</summary>
     public string? Background { get; init; }
 
     /// <summary>Cap on the encoded PNG byte length; exceeding it reports too-large, not an oversized reply.</summary>

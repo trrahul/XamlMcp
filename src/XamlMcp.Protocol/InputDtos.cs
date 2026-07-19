@@ -27,7 +27,7 @@ public sealed record InputRequest
     /// <summary>Wheel delta on the Y axis.</summary>
     public double DeltaY { get; init; }
 
-    /// <summary>Key: an Avalonia <c>Key</c> enum name, e.g. <c>"Enter"</c>.</summary>
+    /// <summary>A protocol key name; agents map unavailable defined names to unsupported-capability.</summary>
     public string? Key { get; init; }
 
     /// <summary>Key: <c>down</c> | <c>up</c> | <c>press</c> (= down+up).</summary>

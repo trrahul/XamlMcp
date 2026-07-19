@@ -38,10 +38,10 @@ public sealed record SetPropRequest
     /// <summary>Owner type short name; required only when Name is ambiguous across properties.</summary>
     public string? Owner { get; init; }
 
-    /// <summary>The property name (ordinal match against <c>AvaloniaProperty.Name</c>).</summary>
+    /// <summary>The property name (ordinal match against the attached framework's property system).</summary>
     public string Name { get; init; } = "";
 
-    /// <summary>The value to write; ValueKind.Unset clears the local value, restoring inherited precedence.</summary>
+    /// <summary>The value to write; ValueKind.Unset clears the local value according to the framework's property precedence.</summary>
     public ValueDto Value { get; init; } = new(ValueKind.Null, null, null, null, false);
 
     /// <summary>Observation options; null means observe with defaults.</summary>

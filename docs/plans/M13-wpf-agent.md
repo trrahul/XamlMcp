@@ -119,7 +119,7 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
 - Consumes: the M10 ledger and protocol recommendation.
 - Produces: unchanged protocol-v1 JSON plus framework-neutral public/MCP descriptions.
 
-- [ ] **Step 1: Commit this plan separately**
+- [x] **Step 1: Commit this plan separately**
 
   Set the M13 roadmap execution to `inline` and status to `plan written (2026-07-19)`. Run the
   placeholder scan and `git diff --check`, stage only this plan and the roadmap, then commit:
@@ -128,14 +128,14 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
   git commit -m "docs(m13): plan the WPF agent implementation"
   ```
 
-- [ ] **Step 2: Pin unchanged serialization before editing prose**
+- [x] **Step 2: Pin unchanged serialization before editing prose**
 
   Add assertions that `ProtocolVersion` remains 1, every request/result JSON property name is
   unchanged, and `OpenAssetRequest` still serializes the historical `uri` field. Extend MCP schema
   tests to assert the `input.key`, `assets`, `open-asset`, resources, and set-prop descriptions no
   longer prescribe Avalonia types or an asset scheme.
 
-- [ ] **Step 3: Verify RED for the description tests**
+- [x] **Step 3: Verify RED for the description tests**
 
   ```powershell
   dotnet test tests/XamlMcp.Tests --filter "FullyQualifiedName~DtoSerializationTests|FullyQualifiedName~ToolContractTests"
@@ -144,7 +144,7 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
   Expected: serialization assertions pass; new neutrality assertions fail on current Avalonia/
   `avares:` wording.
 
-- [ ] **Step 4: Apply only wording and package-description corrections**
+- [x] **Step 4: Apply only wording and package-description corrections**
 
   Use these normative phrases:
 
@@ -158,7 +158,7 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
   Update package descriptions to say Avalonia is shipped, WPF is supplied by `XamlMcp.Wpf`, and
   WinUI/MAUI are planned investigations. Do not alter DTO shapes or defaults.
 
-- [ ] **Step 5: Run both test legs and Release build**
+- [x] **Step 5: Run both test legs and Release build**
 
   ```powershell
   dotnet test
@@ -168,7 +168,7 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
 
   Expected: both full legs green; Release has zero warnings/errors.
 
-- [ ] **Step 6: Commit the contract-neutral slice**
+- [x] **Step 6: Commit the contract-neutral slice**
 
   ```powershell
   git commit -m "docs(protocol): neutralize framework contract wording"
