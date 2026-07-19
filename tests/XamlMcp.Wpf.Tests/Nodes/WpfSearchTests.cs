@@ -67,6 +67,27 @@ public sealed class WpfSearchTests
     }
 
     [Fact]
+    public async Task Search_Should_Match_Headered_Items_Control_Text()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(() =>
+        {
+            var item = new TreeViewItem { Name = "treeItem", Header = "Tree item 000" };
+            var service = new WpfTreeService(new WpfNodeRegistry(), new StaticRoots(item));
+
+            var result = service.Search(new SearchRequest
+            {
+                Type = nameof(TreeViewItem),
+                TypeMatch = "exact",
+                Text = "tree item 000",
+            });
+
+            Assert.Equal("treeItem", Assert.Single(result.Matches).Name);
+            return 0;
+        });
+    }
+
+    [Fact]
     public async Task Unsupported_Class_Predicates_Should_Fail_Before_Root_Traversal_Or_Snapshot()
     {
         await using var fixture = new WpfStaFixture();

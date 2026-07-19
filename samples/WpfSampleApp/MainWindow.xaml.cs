@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
 
@@ -26,6 +27,25 @@ public partial class MainWindow : Window
             Mouse.MouseUpEvent,
             new MouseButtonEventHandler(Increment_MouseUp),
             handledEventsToo: true);
+
+        virtualList.ItemsSource = Enumerable.Range(0, 1000)
+            .Select(index => $"List item {index:0000}")
+            .ToArray();
+
+        var root = new TreeViewItem { Name = "virtualRoot", Header = "Virtual root" };
+        for (var index = 0; index < 200; index++)
+        {
+            root.Items.Add(new TreeViewItem
+            {
+                Name = $"virtualTreeItem{index:000}",
+                Header = $"Tree item {index:000}",
+            });
+        }
+        virtualTree.Items.Add(root);
+
+        matrixGrid.ItemsSource = Enumerable.Range(0, 500)
+            .Select(index => new GridRow(index, $"Grid item {index:000}"))
+            .ToArray();
     }
 
     public ICommand RunCommand { get; }
@@ -76,6 +96,36 @@ public partial class MainWindow : Window
         popupStatus.Text = "popup:transient-closed";
     }
 
+    private void MatrixGrid_LoadingRow(object sender, DataGridRowEventArgs e)
+    {
+        if (e.Row.Item is GridRow row)
+        {
+            e.Row.Name = $"gridRow{row.Id}";
+        }
+    }
+
+    private void MatrixGridCell_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is DataGridCell cell)
+        {
+            cell.DataContextChanged -= MatrixGridCell_DataContextChanged;
+            cell.DataContextChanged += MatrixGridCell_DataContextChanged;
+            NameGridCell(cell);
+        }
+    }
+
+    private void MatrixGridCell_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+        => NameGridCell((DataGridCell)sender);
+
+    private static void NameGridCell(DataGridCell cell)
+    {
+        if (cell.DataContext is GridRow row)
+        {
+            var column = cell.Column.Header?.ToString() ?? "Cell";
+            cell.Name = $"gridCell{row.Id}{column}";
+        }
+    }
+
     private void OpenDialog_Click(object sender, RoutedEventArgs e)
     {
         var picker = new OpenFileDialog { Title = "XamlMcp WPF sample picker", CheckFileExists = false };
@@ -91,4 +141,6 @@ public partial class MainWindow : Window
 
         public void Execute(object? parameter) => execute(parameter);
     }
+
+    private sealed record GridRow(int Id, string Name);
 }

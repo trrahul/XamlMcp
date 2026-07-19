@@ -784,7 +784,7 @@ Expected: tests PASS; unstage unchanged conditional files before committing.
 **Interfaces:**
 - Produces `dataTab`, `scrollHost`, `scrollTail`, `virtualList`, `virtualTree`, `matrixGrid`, and stable items `List item 0000` through `List item 0999` plus grid rows 0 through 499.
 
-- [ ] **Step 1: Write failing ScrollViewer and stale-reference tests**
+- [x] **Step 1: Write failing ScrollViewer and stale-reference tests**
 
 Add live tests that:
 
@@ -800,7 +800,7 @@ Add live tests that:
 
 The stale test must bypass `Find` only for the deliberate stale call.
 
-- [ ] **Step 2: Write list/tree/grid realization tests**
+- [x] **Step 2: Write list/tree/grid realization tests**
 
 Add independent live tests that prove:
 
@@ -813,7 +813,7 @@ Add independent live tests that prove:
 
 Use exact type-plus-text search and assert `totalMatches`, not a fixed visual-child depth.
 
-- [ ] **Step 3: Run the tests to prove the data page is absent**
+- [x] **Step 3: Run the tests to prove the data page is absent**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~Scroll|FullyQualifiedName~Virtual|FullyQualifiedName~DataGrid|FullyQualifiedName~Stale"
@@ -821,7 +821,7 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 
 Expected: FAIL because `dataTab` is absent.
 
-- [ ] **Step 4: Add the data and virtualization page**
+- [x] **Step 4: Add the data and virtualization page**
 
 Add:
 
@@ -853,10 +853,11 @@ matrixGrid.ItemsSource = Enumerable.Range(0, 500)
 Define `private sealed record GridRow(int Id, string Name);` and explicit text columns for `Id`
 and `Name` so generated values remain stable.
 
-- [ ] **Step 5: Extend the STA matrix for scrolling and DataGrid wrappers**
+- [x] **Step 5: Extend the STA matrix for scrolling and DataGrid wrappers**
 
 Assert `ScrollViewer` advertises and executes `scroll`. Then host scrollable/non-scrollable
-variants of `ListBox`, `TreeView`, `RichTextBox`, `DocumentViewer`, and `DataGrid`. For each
+variants of `ListBox`, `TreeView`, and `DataGrid`. Task 6 owns the equivalent template-dependent
+`RichTextBox` and `DocumentViewer` cells alongside their document-action boundary. For each
 provider returned by `GetPattern(PatternInterface.Scroll)`, invoke through `WpfActionService` and
 assert an offset or realization change. If a forwarding provider silently no-ops, add a regression
 that requires discovery to omit `scroll` and direct action to return `cannot-execute`.
@@ -866,7 +867,7 @@ For DataGrid, distinguish visual wrapper peers (`DataGridRowAutomationPeer`,
 agent actually returns. Do not infer selection support from a logical UI Automation peer that is
 not a resolvable XamlMcp node.
 
-- [ ] **Step 6: Verify item identity within and across snapshots**
+- [x] **Step 6: Verify item identity within and across snapshots**
 
 Add one focused in-process regression that forces container recycling and proves:
 
@@ -877,7 +878,7 @@ Add one focused in-process regression that forces container recycling and proves
 If this proof fails, treat it as an M16 blocker under design section 10; do not document the
 wrong-item success as a framework gap.
 
-- [ ] **Step 7: Run focused tests, update the ledger, and commit**
+- [x] **Step 7: Run focused tests, update the ledger, and commit**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~WpfControlPatternMatrixTests|FullyQualifiedName~Scroll|FullyQualifiedName~Virtual|FullyQualifiedName~DataGrid|FullyQualifiedName~Stale"

@@ -62,6 +62,12 @@ explain a result but never substitutes for an STA or live MCP test.
 
 | Control/state | Interaction | Outcome | Evidence and working alternative |
 |---|---|---|---|
+| bounded `ScrollViewer` | `scroll` to 100%, then 0% | pass | Live MCP reads the owner-qualified `ScrollViewer.VerticalOffset`: it advances from 0 to 640 and returns to 0. The focused STA test proves the action completes public layout before returning. |
+| scrollable `ListBox`, expanded `TreeView`, and `DataGrid` | forwarding `scroll` provider | pass | The STA matrix requires each advertised provider to change its internal viewer offset. Live tests independently realize list item 0999, tree item 199, grid row 499, and its named Name cell. |
+| non-scrollable `ListBox`, `TreeView`, and `DataGrid` | forwarding `scroll` provider | typed state gap | WPF still exposes the forwarding provider, but a requested vertical percentage returns `cannot-execute` and offset remains zero. Discovery is honest about provider availability; execution is honest about current state. |
+| recycling `ListBox` | old item ref after container reuse | pass | A focused regression proves the same `ListBoxItem` object and node id can represent item 0999 after recycling. The old snapshot returns `stale-snapshot` for both `props` and `select`; a newly recorded ref selects only the current item. |
+| collapsed/virtualized `TreeView` | expand, search, scroll | pass after M16 fix | Item 199 is absent while the root is collapsed. Expansion exposes item 000 and scrolling realizes named item 199. `HeaderedItemsControl.Header` was added to searchable text extraction so `TreeViewItem` text queries reflect the public header. |
+| virtualized `DataGridRow` and `DataGridCell` wrappers | realize and select row 499 | pass | Neither named wrapper exists initially. After grid scroll, both are searchable; selecting the resolvable row wrapper changes public `IsSelected` to true. No support is inferred from an unreachable logical peer. |
 
 ## Product defects fixed
 
@@ -128,6 +134,21 @@ raises preview then bubble for move, key, and text with distinct public event ar
 does not fabricate separate preview mouse-button or wheel args: WPF's real input manager shares
 state across those routes, and independent synthetic args changed gesture behavior. Focused and
 live tests pin the narrower, honest mechanism.
+
+### Scroll completion was observable only after a later dispatcher/layout turn
+
+`IScrollProvider.SetScrollPercent` updated the WPF scroll state, but the action returned before a
+fresh public property read was guaranteed to observe the completed layout effect. The focused
+`Scroll_Action_Should_Complete_The_Public_Layout_Effect_Before_Returning` regression failed until
+`WpfActionService` called public `UIElement.UpdateLayout()` after provider dispatch. Live MCP now
+observes the new owner-qualified `ScrollViewer.VerticalOffset` immediately after the action.
+
+### Tree item headers were omitted from searchable text
+
+`TreeViewItem` derives from `HeaderedItemsControl`, not `HeaderedContentControl`. Text extraction
+handled the latter only, so a realized tree item with a public string header could be found by name
+but not by exact type-plus-text. `Search_Should_Match_Headered_Items_Control_Text` and the live
+virtual-tree test now pin public header search for this control family.
 
 ## Verification
 

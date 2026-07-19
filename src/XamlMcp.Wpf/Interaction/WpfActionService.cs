@@ -175,6 +175,7 @@ public sealed class WpfActionService(WpfNodeRegistry nodes)
         var provider = Provider<IScrollProvider>(
             peer, element, PatternInterface.Scroll, WpfActionPatterns.Scroll);
         provider.SetScrollPercent(request.ScrollHorizontal ?? -1, request.ScrollVertical ?? -1);
+        (element as UIElement)?.UpdateLayout();
         return new ActionResult(WpfActionPatterns.Scroll, null);
     }
 

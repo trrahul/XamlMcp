@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
@@ -15,6 +16,129 @@ namespace XamlMcp.Wpf.Tests.Interaction;
 
 public sealed class WpfControlPatternMatrixTests
 {
+    [Fact]
+    public async Task Scroll_Action_Should_Complete_The_Public_Layout_Effect_Before_Returning()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(() =>
+        {
+            var viewer = new ScrollViewer
+            {
+                Width = 100,
+                Height = 100,
+                Content = new Border { Width = 100, Height = 500 },
+            };
+            var tabs = new TabControl
+            {
+                Items =
+                {
+                    new TabItem
+                    {
+                        Header = "Data",
+                        Content = new GroupBox { Header = "Scroll", Content = viewer },
+                    },
+                },
+            };
+            using var source = Host(tabs);
+            Layout(tabs);
+            Assert.True(viewer.ExtentHeight > viewer.ViewportHeight);
+            var directPeer = UIElementAutomationPeer.CreatePeerForElement(viewer);
+            var diagnosticNodes = new WpfNodeRegistry();
+            var diagnosticSnapshot = diagnosticNodes.BeginSnapshot();
+            _ = new WpfPropertyService(diagnosticNodes).GetProps(new PropsRequest
+            {
+                Ref = new NodeRef(diagnosticSnapshot, diagnosticNodes.Record(viewer)),
+            });
+            Assert.True(
+                directPeer?.EventsSource is null,
+                $"direct={directPeer?.GetType().Name}, source={directPeer?.EventsSource?.GetType().Name}");
+            var nodes = new WpfNodeRegistry();
+            var snapshotId = nodes.BeginSnapshot();
+
+            new WpfActionService(nodes).InvokeAction(new ActionRequest
+            {
+                Ref = new NodeRef(snapshotId, nodes.Record(viewer)),
+                Pattern = "scroll",
+                ScrollVertical = 100,
+            });
+
+            Assert.True(viewer.VerticalOffset > 0);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Forwarding_Scroll_Providers_Should_Scroll_Only_When_Their_Extent_Requires_It()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(() =>
+        {
+            AssertScrollableControl(CreateList(100));
+            AssertNonScrollableControl(CreateList(1));
+            AssertScrollableControl(CreateTree(100));
+            AssertNonScrollableControl(CreateTree(1));
+            AssertScrollableControl(CreateGrid(100));
+            AssertNonScrollableControl(CreateGrid(1));
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Recycled_Container_Should_Require_A_Fresh_Snapshot_Before_Action()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(async () =>
+        {
+            var items = Enumerable.Range(0, 1000)
+                .Select(index => $"List item {index:0000}")
+                .ToArray();
+            var list = CreateList(items.Length);
+            list.ItemsSource = items;
+            var root = new Border { Child = list };
+            using var source = Host(root);
+            Layout(root);
+
+            var registry = new WpfNodeRegistry();
+            var oldSnapshotId = registry.BeginSnapshot();
+            var initialContainers = Enumerable.Range(0, items.Length)
+                .Select(index => list.ItemContainerGenerator.ContainerFromIndex(index))
+                .OfType<ListBoxItem>()
+                .Select(container => (
+                    Container: container,
+                    Ref: new NodeRef(oldSnapshotId, registry.Record(container))))
+                .ToArray();
+            Assert.NotEmpty(initialContainers);
+
+            list.ScrollIntoView(items[^1]);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            list.UpdateLayout();
+
+            var recycled = Assert.IsType<ListBoxItem>(
+                list.ItemContainerGenerator.ContainerFromIndex(items.Length - 1));
+            var oldRef = initialContainers
+                .Single(pair => ReferenceEquals(pair.Container, recycled))
+                .Ref;
+            Assert.Equal(items[^1], recycled.Content);
+
+            var currentSnapshotId = registry.BeginSnapshot();
+            var currentRef = new NodeRef(currentSnapshotId, registry.Record(recycled));
+            Assert.Equal(oldRef.NodeId, currentRef.NodeId);
+
+            var properties = new WpfPropertyService(registry);
+            AssertStale(() => properties.GetProps(new PropsRequest { Ref = oldRef }));
+            var actions = new WpfActionService(registry);
+            AssertStale(() => actions.InvokeAction(new ActionRequest
+            {
+                Ref = oldRef,
+                Pattern = "select",
+            }));
+            Assert.Null(list.SelectedItem);
+
+            actions.InvokeAction(new ActionRequest { Ref = currentRef, Pattern = "select" });
+            Assert.Equal(items[^1], list.SelectedItem);
+        });
+    }
+
     [Fact]
     public async Task Selection_Provider_State_Rules_Should_Be_Typed_And_Mutate_Containers()
     {
@@ -263,6 +387,83 @@ public sealed class WpfControlPatternMatrixTests
         root.UpdateLayout();
     }
 
+    private static ListBox CreateList(int count)
+    {
+        var list = new ListBox
+        {
+            Height = 100,
+            ItemsSource = Enumerable.Range(0, count).Select(index => $"Item {index}").ToArray(),
+        };
+        ScrollViewer.SetCanContentScroll(list, true);
+        VirtualizingPanel.SetIsVirtualizing(list, true);
+        VirtualizingPanel.SetVirtualizationMode(list, VirtualizationMode.Recycling);
+        return list;
+    }
+
+    private static TreeView CreateTree(int childCount)
+    {
+        var root = new TreeViewItem { Header = "Root", IsExpanded = true };
+        for (var index = 0; index < childCount; index++)
+        {
+            root.Items.Add(new TreeViewItem { Header = $"Child {index}" });
+        }
+        return new TreeView { Height = 100, Items = { root } };
+    }
+
+    private static DataGrid CreateGrid(int count)
+        => new()
+        {
+            Height = 100,
+            ItemsSource = Enumerable.Range(0, count)
+                .Select(index => new { Id = index, Name = $"Row {index}" })
+                .ToArray(),
+        };
+
+    private static void AssertScrollableControl(Control control)
+    {
+        var root = new Border { Child = control };
+        using var source = Host(root);
+        Layout(root);
+        var viewer = Assert.IsType<ScrollViewer>(FindVisual<ScrollViewer>(control, _ => true));
+        Assert.True(viewer.ExtentHeight > viewer.ViewportHeight);
+
+        var nodes = new WpfNodeRegistry();
+        var snapshotId = nodes.BeginSnapshot();
+        var nodeRef = new NodeRef(snapshotId, nodes.Record(control));
+        Assert.Contains("scroll", new WpfPropertyService(nodes)
+            .GetProps(new PropsRequest { Ref = nodeRef }).Patterns);
+
+        new WpfActionService(nodes).InvokeAction(new ActionRequest
+        {
+            Ref = nodeRef,
+            Pattern = "scroll",
+            ScrollVertical = 100,
+        });
+        Assert.True(viewer.VerticalOffset > 0);
+    }
+
+    private static void AssertNonScrollableControl(Control control)
+    {
+        var root = new Border { Child = control };
+        using var source = Host(root);
+        Layout(root);
+        var viewer = Assert.IsType<ScrollViewer>(FindVisual<ScrollViewer>(control, _ => true));
+        Assert.True(viewer.ExtentHeight <= viewer.ViewportHeight);
+
+        var nodes = new WpfNodeRegistry();
+        var snapshotId = nodes.BeginSnapshot();
+        var nodeRef = new NodeRef(snapshotId, nodes.Record(control));
+        Assert.Contains("scroll", new WpfPropertyService(nodes)
+            .GetProps(new PropsRequest { Ref = nodeRef }).Patterns);
+        AssertCannot(() => new WpfActionService(nodes).InvokeAction(new ActionRequest
+        {
+            Ref = nodeRef,
+            Pattern = "scroll",
+            ScrollVertical = 100,
+        }));
+        Assert.Equal(0, viewer.VerticalOffset);
+    }
+
     private static T? FindVisual<T>(DependencyObject root, Func<T, bool> predicate)
         where T : DependencyObject
     {
@@ -282,5 +483,10 @@ public sealed class WpfControlPatternMatrixTests
     private static void AssertCannot(Action action)
         => Assert.Equal(
             InspectorErrorCode.CannotExecute,
+            Assert.Throws<XamlMcp.Protocol.JsonRpc.InspectorRpcException>(action).Code);
+
+    private static void AssertStale(Action action)
+        => Assert.Equal(
+            InspectorErrorCode.StaleSnapshot,
             Assert.Throws<XamlMcp.Protocol.JsonRpc.InspectorRpcException>(action).Code);
 }

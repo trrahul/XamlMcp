@@ -318,6 +318,84 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
         Assert.Equal(0, await CountExactType("PopupRoot"));
     }
 
+    [Fact]
+    public async Task ScrollViewer_Should_Advertise_And_Execute_Bounded_Scroll()
+    {
+        await SelectTab("dataTab");
+        Assert.Contains("scroll", await Patterns("scrollHost"));
+        var extent = await Prop("scrollHost", "ExtentHeight", "ScrollViewer");
+        var viewport = await Prop("scrollHost", "ViewportHeight", "ScrollViewer");
+
+        await Action("scrollHost", "scroll", vertical: 100);
+        var offset = await Prop("scrollHost", "VerticalOffset", "ScrollViewer");
+        Assert.True(double.Parse(offset,
+            System.Globalization.CultureInfo.InvariantCulture) > 0,
+            $"offset={offset}, extent={extent}, viewport={viewport}");
+
+        await Action("scrollHost", "scroll", vertical: 0);
+        Assert.Equal("0", await Prop("scrollHost", "VerticalOffset", "ScrollViewer"));
+    }
+
+    [Fact]
+    public async Task Stale_Virtual_Item_Ref_Should_Fail_After_A_Fresh_Snapshot()
+    {
+        await SelectTab("dataTab");
+        var oldRef = await SearchExact("ListBoxItem", "List item 0000");
+
+        await Action("virtualList", "scroll", vertical: 100);
+        _ = await CountName("dataTab");
+        var result = await _fixture.Client.CallToolAsync("props", new Dictionary<string, object?>
+        {
+            ["snapshotId"] = oldRef.SnapshotId,
+            ["nodeId"] = oldRef.NodeId,
+        });
+
+        Assert.True(result.IsError);
+        Assert.Contains("stale-snapshot", Text(result), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Virtual_List_Should_Realize_The_Last_Item_Only_After_Scroll()
+    {
+        await SelectTab("dataTab");
+        await Action("virtualList", "scroll", vertical: 0);
+        Assert.Equal(0, await CountExact("ListBoxItem", "List item 0999"));
+
+        await Action("virtualList", "scroll", vertical: 100);
+
+        _ = await SearchExact("ListBoxItem", "List item 0999");
+    }
+
+    [Fact]
+    public async Task Virtual_Tree_Should_Expose_Deep_Children_Only_After_Expand()
+    {
+        await SelectTab("dataTab");
+        Assert.Equal(0, await CountExact("TreeViewItem", "Tree item 199"));
+        var (snapshotId, nodeId) = await Find("virtualRoot");
+
+        await CallText(_fixture.Client, "action", ActionArguments(
+            snapshotId, nodeId, "expand", null, null, null, null));
+        _ = await SearchExact("TreeViewItem", "Tree item 000");
+        await Action("virtualTree", "scroll", vertical: 100);
+
+        _ = await Find("virtualTreeItem199");
+    }
+
+    [Fact]
+    public async Task DataGrid_Should_Realize_And_Select_The_Last_Row_After_Scroll()
+    {
+        await SelectTab("dataTab");
+        Assert.Equal(0, await CountName("gridRow499"));
+        Assert.Equal(0, await CountName("gridCell499Name"));
+
+        await Action("matrixGrid", "scroll", vertical: 100);
+        _ = await Find("gridRow499");
+        _ = await Find("gridCell499Name");
+        await Action("gridRow499", "select");
+
+        Assert.Equal("True", await Prop("gridRow499", "IsSelected"));
+    }
+
     private async Task<(long SnapshotId, int NodeId)> Find(string name)
     {
         var result = JsonDocument.Parse(await CallText(_fixture.Client, "search",
@@ -353,6 +431,17 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
         return result.GetProperty("totalMatches").GetInt32();
     }
 
+    private async Task<int> CountExact(string type, string text)
+    {
+        var result = JsonDocument.Parse(await CallText(_fixture.Client, "search", new()
+        {
+            ["type"] = type,
+            ["typeMatch"] = "exact",
+            ["text"] = text,
+        })).RootElement;
+        return result.GetProperty("totalMatches").GetInt32();
+    }
+
     private async Task<int> CountName(string name)
     {
         var result = JsonDocument.Parse(await CallText(_fixture.Client, "search",
@@ -360,13 +449,17 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
         return result.GetProperty("totalMatches").GetInt32();
     }
 
-    private async Task<string> Prop(string name, string property)
+    private async Task<string> Prop(string name, string property, string? owner = null)
     {
         var (snapshotId, nodeId) = await Find(name);
-        return await PropFrom(snapshotId, nodeId, property);
+        return await PropFrom(snapshotId, nodeId, property, owner);
     }
 
-    private async Task<string> PropFrom(long snapshotId, int nodeId, string property)
+    private async Task<string> PropFrom(
+        long snapshotId,
+        int nodeId,
+        string property,
+        string? owner = null)
     {
         var result = JsonDocument.Parse(await CallText(_fixture.Client, "props",
             new()
@@ -377,7 +470,8 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
             })).RootElement;
         foreach (var row in result.GetProperty("properties").EnumerateArray())
         {
-            if (row.GetProperty("name").GetString() == property)
+            if (row.GetProperty("name").GetString() == property
+                && (owner is null || row.GetProperty("ownerType").GetString() == owner))
             {
                 return row.GetProperty("value").TryGetProperty("text", out var value)
                     ? value.GetString() ?? ""
