@@ -38,8 +38,12 @@ internal static class ActionPatterns
     // Scroll/SetScrollPercent read a private _scroller field only its never-called Scroller
     // property would populate, so when the RESOLVED provider is the peer itself the verbs would
     // silently no-op. Keyed on the provider object, not the peer type: a subclass forwarding
-    // IScrollProvider to a working object passes. Single-sourced here so discovery and dispatch
-    // cannot drift (A2: props advertises exactly what action accepts).
+    // IScrollProvider to a working object passes. Known residual (accepted at the M12 gate): a
+    // subclass that fixes the base methods instead - evaluating the protected Scroller property
+    // or re-implementing IScrollProvider on itself - still IS the peer and is misclassified as
+    // dead (scroll omitted + typed cannot-execute); detecting "the field got populated" is not
+    // possible from outside. Single-sourced here so discovery and dispatch cannot drift (A2:
+    // props advertises exactly what action accepts).
     public static IScrollProvider? ResolveWorkingScrollProvider(AutomationPeer peer)
         => peer.GetProvider<IScrollProvider>() is { } provider
            && provider is not ItemsControlAutomationPeer

@@ -136,23 +136,21 @@ public sealed class ActionService(NodeRegistry nodes)
         ValidateScrollPercent(request.ScrollHorizontal, "scrollHorizontal");
         ValidateScrollPercent(request.ScrollVertical, "scrollVertical");
 
-        // Same predicate discovery uses (A2: props advertises exactly what action accepts), so
-        // this typed error is only reachable from a caller ignoring props - e.g. every
-        // ItemsControl-backed peer, whose IScrollProvider is permanently dead upstream (see
-        // ActionPatterns.ResolveWorkingScrollProvider).
+        // Same predicate discovery uses (A2: props advertises exactly what action accepts):
+        // one lookup on the happy path; the error branch re-probes only to pick between the
+        // two typed outcomes a caller ignoring props can reach.
         var provider = ActionPatterns.ResolveWorkingScrollProvider(peer);
         if (provider is null)
         {
-            if (peer.GetProvider<IScrollProvider>() is not null)
-            {
-                throw new InspectorRpcException(
+            throw peer.GetProvider<IScrollProvider>() is null
+                ? new InspectorRpcException(
+                    InspectorErrorCode.CannotExecute,
+                    $"pattern '{ActionPatterns.Scroll}' is unsupported on {control.GetType().Name}")
+                : new InspectorRpcException(
                     InspectorErrorCode.CannotExecute,
                     $"scroll cannot execute on {control.GetType().Name}: ItemsControlAutomationPeer " +
                     "does not forward scroll to its inner ScrollViewer (upstream Avalonia gap); use " +
                     "input wheel instead.");
-            }
-
-            provider = RequireProvider<IScrollProvider>(peer, control, ActionPatterns.Scroll);
         }
 
         try

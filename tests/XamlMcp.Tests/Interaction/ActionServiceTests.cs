@@ -136,10 +136,9 @@ public class ActionServiceTests
 
             var registry = new NodeRegistry();
             var properties = new global::XamlMcp.Avalonia.Values.PropertyService(registry);
-            var snapshotId = registry.BeginSnapshot();
             var result = properties.GetProps(new PropsRequest
             {
-                Ref = new NodeRef(snapshotId, registry.Record(listBox)),
+                Ref = Snapshot(registry, listBox),
             }).Patterns;
 
             window.Close();
@@ -165,15 +164,12 @@ public class ActionServiceTests
             var properties = new global::XamlMcp.Avalonia.Values.PropertyService(registry);
             var actions = new ActionService(registry);
 
-            var snapshotId = registry.BeginSnapshot();
-            var advertised = properties.GetProps(new PropsRequest
-            {
-                Ref = new NodeRef(snapshotId, registry.Record(listBox)),
-            }).Patterns;
+            var nodeRef = Snapshot(registry, listBox);
+            var advertised = properties.GetProps(new PropsRequest { Ref = nodeRef }).Patterns;
 
             actions.InvokeAction(new ActionRequest
             {
-                Ref = new NodeRef(snapshotId, registry.Record(listBox)),
+                Ref = nodeRef,
                 Pattern = "scroll",
                 ScrollVertical = 40,
             });

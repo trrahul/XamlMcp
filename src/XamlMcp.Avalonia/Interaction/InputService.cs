@@ -84,9 +84,10 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
     }
 
     /// <summary>Raw events through the compat shim's real input pipeline (mechanism B), using real monotonic timestamps.</summary>
+    // Capability and raw-wheel rejections already ran in InputAsync (ahead of the scene flush,
+    // for error precedence) - this method assumes a validated request.
     private InputResult RawInput(InputRequest request)
     {
-        EnsureRawInputAvailable(compat.Capabilities);
         var modifiers = ToRawModifiers(ParseModifiers(request.Modifiers));
         switch (request.Kind)
         {
@@ -139,9 +140,7 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
                     inputRoot, request.Text ?? "", (ulong)Environment.TickCount64));
                 return Describe("raw", request.Kind, root);
             }
-            case "wheel":
-                throw new InspectorRpcException(InspectorErrorCode.UnsupportedCapability,
-                    "input-raw does not support wheel: the M2 shim has no raw-wheel constructor. Use mechanism 'routed'.");
+            // "wheel" was rejected in InputAsync; an unmatched kind falls to default.
             default:
                 throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
                     $"Unknown input kind '{request.Kind}'; expected click, move, wheel, key or type.");

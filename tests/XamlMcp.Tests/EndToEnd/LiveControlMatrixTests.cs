@@ -545,24 +545,39 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
     private async Task<string> Prop(string name, string property)
     {
         var (snap, node) = await Find(name);
-        var props = JsonDocument.Parse(await CallText(_fx.Client, "props",
-            new() { ["snapshotId"] = snap, ["nodeId"] = node, ["filter"] = property })).RootElement;
-        foreach (var row in props.GetProperty("properties").EnumerateArray())
-        {
-            if (row.GetProperty("name").GetString() == property)
-            {
-                return row.GetProperty("value").TryGetProperty("text", out var t)
-                    ? t.GetString() ?? ""
-                    : "";
-            }
-        }
-
-        return "<missing>";
+        return await PropAt(snap, node, property);
     }
 
     private async Task Action(string name, string pattern, string? args = null)
     {
         var (snap, node) = await Find(name);
+        await ActionAt(snap, node, pattern, args);
+    }
+
+    /// <summary>
+    /// Invokes the scroll pattern; scrollVertical/scrollHorizontal are percent 0..100 (the
+    /// wire args ScrollViewerAutomationPeer.SetScrollPercent consumes), not a pixel/line delta.
+    /// </summary>
+    private async Task ActionScroll(string name, double? scrollVertical = null, double? scrollHorizontal = null)
+    {
+        var (snap, node) = await Find(name);
+        var call = ActionCall(snap, node, "scroll");
+        if (scrollVertical is not null)
+        {
+            call["scrollVertical"] = scrollVertical;
+        }
+
+        if (scrollHorizontal is not null)
+        {
+            call["scrollHorizontal"] = scrollHorizontal;
+        }
+
+        await CallText(_fx.Client, "action", call);
+    }
+
+    /// <summary>The one action-call wire shape every action helper sends.</summary>
+    private static Dictionary<string, object?> ActionCall(long snap, int node, string pattern, string? args = null)
+    {
         var call = new Dictionary<string, object?>
         {
             ["snapshotId"] = snap,
@@ -575,34 +590,7 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
             call["args"] = args;
         }
 
-        await CallText(_fx.Client, "action", call);
-    }
-
-    /// <summary>
-    /// Invokes the scroll pattern; scrollVertical/scrollHorizontal are percent 0..100 (the
-    /// wire args ScrollViewerAutomationPeer.SetScrollPercent consumes), not a pixel/line delta.
-    /// </summary>
-    private async Task ActionScroll(string name, double? scrollVertical = null, double? scrollHorizontal = null)
-    {
-        var (snap, node) = await Find(name);
-        var call = new Dictionary<string, object?>
-        {
-            ["snapshotId"] = snap,
-            ["nodeId"] = node,
-            ["pattern"] = "scroll",
-            ["settleMs"] = 0,
-        };
-        if (scrollVertical is not null)
-        {
-            call["scrollVertical"] = scrollVertical;
-        }
-
-        if (scrollHorizontal is not null)
-        {
-            call["scrollHorizontal"] = scrollHorizontal;
-        }
-
-        await CallText(_fx.Client, "action", call);
+        return call;
     }
 
     /// <summary>
@@ -727,19 +715,7 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
     private async Task<(bool IsError, string Text)> TryAction(string name, string pattern, string? args = null)
     {
         var (snap, node) = await Find(name);
-        var call = new Dictionary<string, object?>
-        {
-            ["snapshotId"] = snap,
-            ["nodeId"] = node,
-            ["pattern"] = pattern,
-            ["settleMs"] = 0,
-        };
-        if (args is not null)
-        {
-            call["args"] = args;
-        }
-
-        var result = await _fx.Client.CallToolAsync("action", call);
+        var result = await _fx.Client.CallToolAsync("action", ActionCall(snap, node, pattern, args));
         var text = result.Content.OfType<TextContentBlock>().FirstOrDefault()?.Text ?? "";
         return (result.IsError == true, text);
     }
@@ -766,21 +742,7 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
     }
 
     private async Task ActionAt(long snap, int node, string pattern, string? args = null)
-    {
-        var call = new Dictionary<string, object?>
-        {
-            ["snapshotId"] = snap,
-            ["nodeId"] = node,
-            ["pattern"] = pattern,
-            ["settleMs"] = 0,
-        };
-        if (args is not null)
-        {
-            call["args"] = args;
-        }
-
-        await CallText(_fx.Client, "action", call);
-    }
+        => await CallText(_fx.Client, "action", ActionCall(snap, node, pattern, args));
 
     private async Task<string> PropAt(long snap, int node, string property)
     {
