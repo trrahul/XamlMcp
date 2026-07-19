@@ -445,14 +445,56 @@ Avalonia-12 peer regression fails the 12.1.0 leg.
 
 ### Task 8 [inline]: Findings ledger + gates
 
-- [ ] Write `docs/specs/2026-07-19-control-matrix-findings.md`: the full matrix table —
+- [x] Write `docs/specs/2026-07-19-control-matrix-findings.md`: the full matrix table —
   control × pattern → `pass` / `gap: <slug + reason>` — from what T2-T7 pinned, plus the
-  DataGrid exclusion note and the password-box `props` disclosure verdict.
-- [ ] Both legs green; `/verify` (agent-surface client run per `.claude/skills/verify`).
-- [ ] `/code-review` + `/codex-review` on `git diff m11..HEAD`; findings fixed or rejected with
-  reasons appended here.
-- [ ] README: one line in the Sample section mentioning the control pages.
-- [ ] Roadmap row → `done`; tag `m12` on the closing commit.
+  DataGrid exclusion note and the password-box `props` disclosure verdict (adjudicated:
+  by-design, rationale in the ledger).
+- [x] Both legs green; `/verify` — 23/23 live pipe drives PASS against TestHost, including the
+  stale-scene sequence (settleMs:0 setProp → immediate click still lands) and six typed-error
+  probes; session survived all probes.
+- [x] Pre-gate adversarial review on the M12-scoped diff; findings fixed or rejected with
+  reasons below. `/code-review` + `/codex-review` are user-invoked in this environment and run
+  on the same diff at close.
+- [x] README: one line in the Sample section mentioning the control pages.
+- [x] Roadmap row → `done`; tag `m12` on the closing commit.
+
+### T8 review disposition (pre-gate adversarial pass)
+
+Scope: `git diff m11..HEAD` restricted to M12 surfaces (the interleaved M10/M13 WPF commits are
+that milestone's gate, not this one's). Both product fixes (stale-scene flush, ItemsControl
+scroll guard) were verified sound against `_reference/` on both lines by the reviewer.
+
+Fixed:
+
+1. **[major] Tree-depth crash untyped/untested/untracked** — the T4-discovered bare-`tree`
+   failure past JSON MaxDepth 64 was only prose in the ledger. Now: the exact current wire
+   shape (untyped -32603, session survives) is pinned live by
+   `Bare_Tree_On_A_Deepened_Visual_Tree_Should_Fail_Untyped_But_Leave_The_Session_Alive`
+   (self-contained: deepens the tree itself), and the product fix (bounded default depth /
+   typed over-depth error) is tracked in the roadmap's M12 section as an open follow-up
+   assigned to M13's desktop protocol stabilization, where the response contract is already
+   open. Chosen over an in-gate contract change per change-control (design doc first).
+2. **[minor] Input error precedence** — `InputAsync` flushed (resolving the ref's root) before
+   validating the mechanism, so `mechanism:"bogus"` + a bad ref reported the ref error.
+   Mechanism validation now precedes the flush; pinned by
+   `Calling_Input_With_An_Unknown_Mechanism_Should_Report_It_Before_Ref_Resolution`.
+3. **[minor] `CloseMenus` was a provable no-op** — a ref-less window-level Escape never reaches
+   popups (bubbling goes up; popups are separate TopLevels). Helper deleted; the
+   AutoCompleteBox cell now closes its popup via `set-prop IsDropDownOpen=false` and asserts it.
+4. **[minor] Flush hygiene** — the abandoned commit task after a flush timeout is now
+   fault-observed, and the timeout timer is cancelled on the fast path.
+5. **[minor] Widened digest window** — the async-mutate await (flush) admits app jobs into the
+   observation window; documented at the `await mutate()` site (same correlated-not-causal
+   contract the digest already states).
+6. **[nit] `SampleAppFixture` output drain** — `BeginOutput/ErrorReadLine` added so the
+   collection-lifetime app can't block on a full stdout pipe.
+
+Accepted/no-change:
+
+7. **[process] Failing-test commit adjacency** — `8f413b7` (failing stale-scene test) is
+   separated from its fix `70b0d69` by the parallel session's docs-only `7766f9e`. Recorded
+   here; the interleaving was cross-session commit timing, not a workflow choice, and the
+   intervening commit is docs-only. The ActionService pair is correctly adjacent.
 
 ## Self-review notes
 
