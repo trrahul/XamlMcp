@@ -365,17 +365,17 @@ public async Task Selecting_A_TabItem_Should_Switch_The_Visible_Page()
 
 **Files:** Modify `LiveControlMatrixTests.cs`. Tabs: `treeTab` / `textTab`.
 
-- [ ] Cell: TreeViewItem expand/collapse — `expand` on `docsNode` → `Prop("docsNode","IsExpanded") == "True"`; nested `reportsNode` expand; `collapse` reverses.
-- [ ] Cell: TreeViewItem select — `select` on `picturesNode` → `IsSelected == "True"`.
-- [ ] Cell: Expander — `expand` on `detailsExpander` → `IsExpanded == "True"`; collapse back. (Discover-and-pin: if the Expander peer lacks the provider, pin the typed error and record the gap.)
-- [ ] Cell: ToggleSwitch — `toggle` flips `IsChecked` `False→True→False`.
-- [ ] Cell: RadioButton — `select` (or discovered pattern) on `sizeLarge` → `IsChecked == "True"` and `sizeSmall` `False`.
-- [ ] Cell: tri-state CheckBox — three `toggle`s cycle `IsChecked` `True→<null/indeterminate>→False` (pin the wire text for the indeterminate state).
-- [ ] Cell: Slider rangeValue (Basics tab) — `Action("volumeSlider","rangeValue","60")` → `Prop Value == "60"`.
-- [ ] Cell: NumericUpDown — `rangeValue 5` (or discovered path: `value` on the inner TextBox) → `Value == "5"`.
-- [ ] Cell: multi-line TextBox — `input type` `"line1"` after focusing via click → `Text` contains `line1`; `set-prop Text` round-trip equivalence.
-- [ ] Cell: password box discipline — `set-prop Text` works, then **record in the findings doc what `props` returns for `Text`** (if the secret comes back in clear text, flag it prominently at the T8 gate as a design question — do not silently pin).
-- [ ] Both legs green; commit `test(matrix): toggle, range, and text family cells`.
+- [x] Cell: TreeViewItem expand/collapse — `expand` on `docsNode` → `Prop("docsNode","IsExpanded") == "True"`; nested `reportsNode` expand; `collapse` reverses. Deviation: `action expand` on a TreeViewItem is a documented `cannot-execute` gap (peer has no `IExpandCollapseProvider`, confirmed live) — pinned the typed error, then drove the actual expand/collapse via `set-prop IsExpanded`, matching the plan's own discover-and-pin rule. Findings row added.
+- [x] Cell: TreeViewItem select — `select` on `picturesNode` → `IsSelected == "True"`. Deviation: same peer gap as above (`select` also `cannot-execute`); pinned + `set-prop IsSelected` as the working path. Findings row added.
+- [x] Cell: Expander — `expand` on `detailsExpander` → `IsExpanded == "True"`; collapse back. No gap: `ExpanderAutomationPeer` does implement `IExpandCollapseProvider` (confirmed live and in `_reference/Avalonia-11`) — passes as desired, no findings row needed.
+- [x] Cell: ToggleSwitch — `toggle` flips `IsChecked` `False→True→False`. Passed as desired.
+- [x] Cell: RadioButton — `select` on `sizeLarge` → `IsChecked == "True"` and `sizeSmall` `False`. No gap: `select` works directly (`RadioButtonAutomationPeer` implements `ISelectionItemProvider`) — the plan's speculative `toggle` fallback was not needed.
+- [x] Cell: tri-state CheckBox — three `toggle`s cycle `IsChecked` `False→True→<indeterminate>→False` (plan text said `True→<null>→False`; confirmed live the actual starting value is `False` since XAML never sets `IsChecked` on `triCheck`, so the full 3-toggle cycle is `False→True→null→False`). Indeterminate's wire text is `""` (`ValueKind.Null`, `text` omitted per the null-omitting profile) — pinned as predicted.
+- [x] Cell: Slider rangeValue (Basics tab) — `Action("volumeSlider","rangeValue","60")` → `Prop Value == "60"`; reset to `25` after. Passed as desired.
+- [x] Cell: NumericUpDown — discovered path used: `rangeValue 5` is a documented `cannot-execute` gap (11.3.18 has no dedicated NumericUpDown automation peer); `set-prop Value` (not the inner-TextBox `value` pattern the plan suggested as the alternative) is the working path, and is simpler/more direct. Findings row added.
+- [x] Cell: multi-line TextBox — `input type` `"line1"` after focusing via click → `Text` contains `line1`; `set-prop Text` (owner `TextBlock`) round-trip to `"reset"` confirmed. Passed as desired; findings row added noting `input type` requires an explicit node ref (a ref-less call targets the root TopLevel, not keyboard focus) as a usage note for manual driving.
+- [x] Cell: password box discipline — `set-prop Text` round-trips functionally (asserted); **recorded in the findings doc**: `props`/`search` read-back of `Text` on the `PasswordChar` box returns **plain clear text**, unmasked — flagged prominently as "REVIEW AT T8 GATE: masked-read discipline", no assertion blesses it.
+- [x] Both legs green; commit `test(matrix): toggle, range, and text family cells`. Deviation: also discovered and fixed an infrastructure gap — expanding both `docsNode` and its nested `reportsNode` permanently deepens the real Avalonia visual tree (item realization isn't undone by collapse), which crashes the shared `Find()` helper's bare `tree` call server-side (`JsonException`, depth > System.Text.Json's default 64) for the rest of the shared live SampleApp's lifetime. Rewrote `LiveControlMatrixTests.Find()` to resolve nodes via `search` (flat response, immune to the depth cap) instead of bare `tree`, protecting every cell in the file, not just T4's. Recorded as its own findings row. Commit staged only the files this task touched (`tests/XamlMcp.Tests/EndToEnd/LiveControlMatrixTests.cs`, `docs/specs/2026-07-19-control-matrix-findings.md`) rather than a blanket `git add tests docs`, since the working tree had unrelated concurrent-session changes under `docs/` (other milestones) at commit time.
 
 ---
 
