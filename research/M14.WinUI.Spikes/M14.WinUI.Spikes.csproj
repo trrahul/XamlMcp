@@ -21,6 +21,7 @@
     <Manifest Include="$(ApplicationManifest)" />
     <AssemblyMetadata Include="WindowsAppSdkPackageVersion" Value="$(WindowsAppSdkPackageVersion)" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="$(WindowsAppSdkPackageVersion)" />
+    <ProjectReference Include="..\..\src\XamlMcp.Agent.Hosting\XamlMcp.Agent.Hosting.csproj" />
   </ItemGroup>
 
   <ItemGroup>

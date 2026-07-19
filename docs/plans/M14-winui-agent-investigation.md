@@ -434,26 +434,26 @@ development.
 - Produces: settle/quiescence verdict, top-level journal design, fingerprint sources, attach API
   requirements, and a yes/no hosting reuse decision.
 
-- [ ] **Step 1: Add observation sequence assertions**
+- [x] **Step 1: Add observation sequence assertions**
 
 Exercise add/remove, property change, render-only change, popup open/close inside one settle window,
 window activate/show/close, continual animation, settle 0/default/max, cancellation, and shutdown.
 Assert ordered top-level journal entries and bounded fingerprints.
 
-- [ ] **Step 2: Implement the smallest honest settle-domain experiment**
+- [x] **Step 2: Implement the smallest honest settle-domain experiment**
 
 Use the app `DispatcherQueue`, render completion, and explicit window/popup journals. Record whether
 one in-process WinUI app can provide the same meaning as version-1 `observe`; if quiescence cannot be
 bounded honestly, specify the exact version/capability change required.
 
-- [ ] **Step 3: Compile-check the hosting boundary without building an agent**
+- [x] **Step 3: Compile-check the hosting boundary without building an agent**
 
 Reference `XamlMcp.Agent.Hosting` only from a research case, implement a fake WinUI endpoint, start
 the named-pipe host, authenticate, call `getCapabilities`, and stop. No UI service implementation
 belongs in Hosting. Expected: reuse passes unchanged or the findings name the exact framework-free
 hosting change M13 must expose.
 
-- [ ] **Step 4: Verify and commit the observation/hosting slice**
+- [x] **Step 4: Verify and commit the observation/hosting slice**
 
 Run:
 

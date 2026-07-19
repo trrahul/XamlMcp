@@ -41,6 +41,8 @@ public partial class App : Application
             new Cases.InputCase(),
             new Cases.AutomationAndCommandsCase(),
             new Cases.AssetsCase(),
+            new Cases.ObservationCase(),
+            new Cases.HostingBoundaryCase(),
         ]);
         var exitCode = await runner.RunAsync(
             caseId,

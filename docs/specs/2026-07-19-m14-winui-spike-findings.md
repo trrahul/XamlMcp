@@ -355,3 +355,52 @@ contain the app XBF/PRI payload and launch outside the build directory. Shipping
 for Windows App SDK; it still carries the normal .NET self-contained size and servicing tradeoffs.
 Packaged/MSIX distribution is deferred because initial development and agent attachment are
 unpackaged.
+
+## 12. Observation
+
+### Finding O1: v1 observation is a bounded sample, not a quiescence guarantee
+
+The executable cycle captured a structural/effective-property fingerprint, performed a mutation,
+waited a clamped `0..5000` ms settle period, yielded through `DispatcherQueue`, and captured again.
+It detected add, remove, and opacity changes. A separately requested `RenderTargetBitmap` hash
+detected a brush-only visual change that the structural fingerprint intentionally omitted.
+
+A forever-repeating animation changed effective opacity throughout the settle interval. There is no
+stable public framework signal that means every animation, composition update, application task,
+and external mutation has become globally quiet. Waiting for that condition would be unbounded.
+This does not break v1: the shipping implementations already use a fixed delay plus one dispatcher
+flush, and `ChangeDigestDto.SettleMs` reports the actual bounded interval.
+
+**Verdict:** `observe=true`. WinUI preserves the existing correlated-not-causal meaning: fingerprint
+before, mutate, wait the bounded settle interval, flush accepted UI work, fingerprint after. It does
+not claim global quiescence. `settleMs=0`, the 250 ms default, the 5000 ms ceiling, and caller
+cancellation retain their v1 meanings.
+
+### Finding O2: transient top levels require an explicit ordered journal
+
+An open popup followed by close had the same final popup set as the baseline. Subscribing to
+`Popup.Opened` and `Popup.Closed` retained both ordered events. A secondary window similarly
+produced shown/activated/closed entries while the explicit window registry removed its root after
+close. Fingerprints alone cannot recover either transient sequence.
+
+**Verdict:** the agent keeps a bounded monotonic journal for popup opened/closed and registered
+window shown/activated/closed events. An observation records the journal version before mutation and
+diffs entries afterward; totals come from the version delta even if retained entries are capped.
+Window and popup hooks are attached by the explicit registries established in Task 3. Dispatcher or
+application shutdown is never initiated by observation cleanup.
+
+## 13. Desktop hosting
+
+### Finding H1: XamlMcp.Agent.Hosting is reusable unchanged
+
+The research project referenced `XamlMcp.Agent.Hosting` and implemented an `IAgentEndpoint` whose
+capabilities identified `frameworkId=winui`. It started `DesktopAgentServer`, connected over the
+current-user named pipe, authenticated with the per-launch token, called `getCapabilities`, then
+disposed and removed discovery state. The Hosting assembly references `XamlMcp.Protocol` but no
+WinUI, Avalonia, or WPF presentation assembly.
+
+**Verdict:** reuse Hosting unchanged. The future unpackaged WinUI adapter owns its UI-thread endpoint,
+explicit window registry, service composition, and `DispatcherQueue` wrapper. Application startup
+calls `DesktopAgentServer.Start(endpoint)` after WinUI initialization; window activation refreshes
+the discovery title; application shutdown disposes the server. No WinUI service or dispatcher type
+belongs in Hosting, and M14 does not need to wait for a WPF-specific implementation detail.
