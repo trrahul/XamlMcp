@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Windows.Input;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -15,6 +16,9 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        commandButton.Command = new SampleCommand(
+            parameter => commandStatus.Text = $"ran:{parameter}");
+        commandButton.CommandParameter = "sample-42";
         AppWindow.GetFromWindowId(
             Win32Interop.GetWindowIdFromWindow(WindowNative.GetWindowHandle(this)))
             .Resize(new SizeInt32(1100, 800));
@@ -45,5 +49,18 @@ public sealed partial class MainWindow : Window
         _ = sender;
         _ = args;
         counterText.Text = (++_count).ToString(CultureInfo.InvariantCulture);
+    }
+
+    private sealed class SampleCommand(Action<object?> execute) : ICommand
+    {
+        public event EventHandler? CanExecuteChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public bool CanExecute(object? parameter) => true;
+
+        public void Execute(object? parameter) => execute(parameter);
     }
 }

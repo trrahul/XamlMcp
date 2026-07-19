@@ -207,7 +207,7 @@ git commit -m "feat(winui): expand the public sample gallery"
 - Consumes: named controls from Task 2 and MCP action/props/set-prop.
 - Produces: visible state transitions for all eleven advertised action verbs.
 
-- [ ] **Step 1: Write failing action assertions**
+- [x] **Step 1: Write failing action assertions**
 
 ~~~csharp
 await Action("incrementButton", "invoke");
@@ -233,11 +233,11 @@ await AssertProperty("commandStatus", "Text", "ran:sample-42");
 Add typed negative assertions for disabledButton, addToSelection on a ComboBox item, an out-of-range
 slider value, and invoke on renderProbe.
 
-- [ ] **Step 2: Run and verify RED**
+- [x] **Step 2: Run and verify RED**
 
 Expected: failure because commandButton does not expose the required command state.
 
-- [ ] **Step 3: Implement observable handlers and command**
+- [x] **Step 3: Implement observable handlers and command**
 
 ~~~csharp
 private void Increment_Click(object sender, RoutedEventArgs args)
@@ -251,14 +251,14 @@ private sealed class SampleCommand(Action<object?> execute) : ICommand
 }
 ~~~
 
-Initialize RunCommand before InitializeComponent, then assign it and sample-42 to commandButton.
+Assign the command and sample-42 parameter to commandButton after InitializeComponent.
 Use public control state only; add no test-only API.
 
-- [ ] **Step 4: Run the action matrix twice**
+- [x] **Step 4: Run the action matrix twice**
 
 Run the focused fact twice. Expected: both runs pass, proving clean process setup and no stale IDs.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ~~~powershell
 git add -- samples/WinUiSampleApp/MainWindow.xaml.cs tests/XamlMcp.WinUI.Tests/Live/LiveWinUiSampleTests.cs

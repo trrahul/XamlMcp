@@ -103,6 +103,65 @@ public sealed class LiveWinUiSampleTests(WinUiSampleMcpFixture fixture)
         }
     }
 
+    [WinUiSampleFact]
+    public async Task Gallery_Should_Execute_Every_Advertised_Action_Verb()
+    {
+        await ActionAsync("incrementButton", "invoke");
+        Assert.Equal("1", await PropAsync("counterText", "Text"));
+
+        await ActionAsync("triStateToggle", "toggle");
+        Assert.Equal("true", await PropAsync("triStateToggle", "IsChecked"), ignoreCase: true);
+        await ActionAsync("triStateToggle", "toggle");
+        Assert.Equal("", await PropAsync("triStateToggle", "IsChecked"));
+
+        await ActionAsync("editableText", "value", "changed through MCP");
+        Assert.Equal("changed through MCP", await PropAsync("editableText", "Text"));
+
+        await ActionAsync("rangeSlider", "rangeValue", "75");
+        Assert.Equal("75", await PropAsync("rangeSlider", "Value"));
+
+        await ActionAsync("choiceCombo", "expand");
+        Assert.Equal("true", await PropAsync("choiceCombo", "IsDropDownOpen"), ignoreCase: true);
+        var unsupportedMultiSelect = await TryActionAsync("choiceAlpha", "addToSelection");
+        Assert.True(unsupportedMultiSelect.IsError, unsupportedMultiSelect.Text);
+        Assert.Contains("cannot-execute", unsupportedMultiSelect.Text, StringComparison.OrdinalIgnoreCase);
+        await ActionAsync("choiceCombo", "collapse");
+        Assert.Equal("false", await PropAsync("choiceCombo", "IsDropDownOpen"), ignoreCase: true);
+
+        await ActionAsync("singleAlpha", "select");
+        Assert.Equal("true", await PropAsync("singleAlpha", "IsSelected"), ignoreCase: true);
+        await ActionAsync("multiRed", "select");
+        await ActionAsync("multiBlue", "addToSelection");
+        Assert.Equal("true", await PropAsync("multiRed", "IsSelected"), ignoreCase: true);
+        Assert.Equal("true", await PropAsync("multiBlue", "IsSelected"), ignoreCase: true);
+        await ActionAsync("multiRed", "removeFromSelection");
+        Assert.Equal("false", await PropAsync("multiRed", "IsSelected"), ignoreCase: true);
+        Assert.Equal("true", await PropAsync("multiBlue", "IsSelected"), ignoreCase: true);
+
+        await ActionAsync("detailsExpander", "expand");
+        Assert.Equal("true", await PropAsync("detailsExpander", "IsExpanded"), ignoreCase: true);
+        await ActionAsync("detailsExpander", "collapse");
+        Assert.Equal("false", await PropAsync("detailsExpander", "IsExpanded"), ignoreCase: true);
+
+        await ActionAsync("sampleScroll", "scroll", vertical: 80);
+        Assert.NotEqual("0", await PropAsync("sampleScroll", "VerticalOffset"));
+
+        await ActionAsync("commandButton", "command", commandProperty: "Command");
+        Assert.Equal("ran:sample-42", await PropAsync("commandStatus", "Text"));
+
+        var disabled = await TryActionAsync("disabledButton", "invoke");
+        Assert.True(disabled.IsError, disabled.Text);
+        Assert.Contains("cannot-execute", disabled.Text, StringComparison.OrdinalIgnoreCase);
+
+        var invalidRange = await TryActionAsync("rangeSlider", "rangeValue", "101");
+        Assert.True(invalidRange.IsError, invalidRange.Text);
+        Assert.Contains("invalid-query", invalidRange.Text, StringComparison.OrdinalIgnoreCase);
+
+        var unsupported = await TryActionAsync("renderProbe", "invoke");
+        Assert.True(unsupported.IsError, unsupported.Text);
+        Assert.Contains("cannot-execute", unsupported.Text, StringComparison.OrdinalIgnoreCase);
+    }
+
     private Task<string> Call(string tool, Dictionary<string, object?>? arguments = null)
         => LiveWinUiMcpTests.CallText(fixture.Client, tool, arguments);
 
@@ -112,6 +171,66 @@ public sealed class LiveWinUiSampleTests(WinUiSampleMcpFixture fixture)
         var root = document.RootElement;
         var match = Assert.Single(root.GetProperty("matches").EnumerateArray());
         return new NodeTarget(root.GetProperty("snapshotId").GetInt64(), match.GetProperty("nodeId").GetInt32());
+    }
+
+    private async Task<string> PropAsync(string name, string property)
+    {
+        var target = await FindAsync(name);
+        using var document = JsonDocument.Parse(await Call(
+            "props", Ref(target, new() { ["filter"] = property })));
+        foreach (var row in document.RootElement.GetProperty("properties").EnumerateArray())
+        {
+            if (row.GetProperty("name").GetString() == property)
+            {
+                return row.GetProperty("value").TryGetProperty("text", out var text)
+                    ? text.GetString() ?? ""
+                    : "";
+            }
+        }
+        return "<missing>";
+    }
+
+    private async Task ActionAsync(
+        string name,
+        string pattern,
+        string? args = null,
+        double? vertical = null,
+        string? commandProperty = null)
+    {
+        var target = await FindAsync(name);
+        await Call("action", Ref(target, ActionArguments(pattern, args, vertical, commandProperty)));
+    }
+
+    private async Task<(bool IsError, string Text)> TryActionAsync(
+        string name,
+        string pattern,
+        string? args = null)
+    {
+        var target = await FindAsync(name);
+        var result = await fixture.Client.CallToolAsync(
+            "action", Ref(target, ActionArguments(pattern, args, null, null)));
+        var text = string.Join(
+            "\n",
+            result.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Select(block => block.Text));
+        return (result.IsError == true, text);
+    }
+
+    private static Dictionary<string, object?> ActionArguments(
+        string pattern,
+        string? args,
+        double? vertical,
+        string? commandProperty)
+    {
+        var result = new Dictionary<string, object?>
+        {
+            ["pattern"] = pattern,
+            ["observe"] = false,
+            ["settleMs"] = 0,
+        };
+        if (args is not null) result["args"] = args;
+        if (vertical is not null) result["scrollVertical"] = vertical;
+        if (commandProperty is not null) result["commandProperty"] = commandProperty;
+        return result;
     }
 
     private static Dictionary<string, object?> Ref(
