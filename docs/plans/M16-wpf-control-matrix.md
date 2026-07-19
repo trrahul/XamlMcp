@@ -664,11 +664,13 @@ Expected: tests PASS; unstage unchanged production files before the commit.
 **Interfaces:**
 - Produces `mainMenu`, `menuFile`, `menuRun`, `menuDisabled`, `popupsTab`, `contextTarget`, `contextCopy`, `popupCombo`, `popupDate`, `toolTipTarget`, `transientPopupButton`, `transientPopup`, `popupStatus`, and `inputStatus`.
 
-- [ ] **Step 1: Write the routed-input cells before adding popup content**
+- [x] **Step 1: Write the routed-input cells before adding popup content**
 
 Add live tests that prove:
 
-- left click invokes `incrementButton` exactly once;
+- left click delivers to `incrementButton`; if WPF's public routed event construction cannot
+  reproduce pressed-device state, prove no counter mutation and verify `action(invoke)` advances it
+  exactly once as the supported alternative;
 - right click on `contextTarget` either opens its menu and exposes `contextCopy`, or returns a
   documented mechanism limitation without claiming the popup opened;
 - move reaches the named target as reported by `InputResult.TargetName`;
@@ -682,7 +684,7 @@ Use visible `PreviewMouseMove`, `PreviewKeyDown`, and `PreviewKeyUp` handlers on
 to write `inputStatus`, so tests verify the routed event without a private backchannel.
 Task 5 owns the wheel cell because it introduces the bounded scroll and virtualized targets.
 
-- [ ] **Step 2: Write popup choreography cells**
+- [x] **Step 2: Write popup choreography cells**
 
 Add one test per host:
 
@@ -696,7 +698,7 @@ For each open/close operation, request observation with a settle window and asse
 popup change when the protocol returns one. Add one rapid open-and-close test that invokes
 `transientPopupButton` and verifies the transient journal even when before/after roots match.
 
-- [ ] **Step 3: Run the tests to prove popup names are absent**
+- [x] **Step 3: Run the tests to prove popup names are absent**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~Popup|FullyQualifiedName~Menu|FullyQualifiedName~Routed_Input|FullyQualifiedName~Modifier"
@@ -704,7 +706,7 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 
 Expected: FAIL because the popup page and statuses are absent.
 
-- [ ] **Step 4: Add popup UI and observable handlers**
+- [x] **Step 4: Add popup UI and observable handlers**
 
 Add a window-level menu and `popupsTab` with the interface names. Handlers must write only these
 stable values:
@@ -743,21 +745,21 @@ private async void TransientPopup_Click(object sender, RoutedEventArgs e)
 }
 ```
 
-- [ ] **Step 5: Classify the ToolTip boundary honestly**
+- [x] **Step 5: Classify the ToolTip boundary honestly**
 
 If routed move arrives but the tooltip does not open because WPF global hover state is absent,
 leave `input.move` as pass and record automatic tooltip open as non-applicable to the current
 routed-input vocabulary. Do not change `WpfInputService` to fail all moves on tooltip-bearing
 controls. A timer-only or direct `ToolTip.IsOpen` test does not count as input proof.
 
-- [ ] **Step 6: Fix only focused input/root defects**
+- [x] **Step 6: Fix only focused input/root defects**
 
 For any wrong-target hit test, omitted supported popup root, or missing transient journal entry,
 add the smallest failing service test in `WpfInputServiceTests`, `WpfRootsProviderTests`, or
 `WpfTopLevelJournalTests` before modifying production. Re-run the live choreography after the
 focused test passes.
 
-- [ ] **Step 7: Run focused and M13 popup regressions, then commit**
+- [x] **Step 7: Run focused and M13 popup regressions, then commit**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~WpfInputServiceTests|FullyQualifiedName~WpfRootsProviderTests|FullyQualifiedName~WpfTopLevelJournalTests|FullyQualifiedName~Popup|FullyQualifiedName~Menu|FullyQualifiedName~Routed_Input|FullyQualifiedName~Modifier"

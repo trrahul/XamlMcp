@@ -75,6 +75,10 @@ public sealed class WpfInputService(WpfNodeRegistry nodes, IWpfRootsProvider roo
         var (target, attributed) = ResolvePointerTarget(request);
         RaisePointerEvent(target, new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
         {
+            RoutedEvent = Mouse.PreviewMouseMoveEvent,
+        });
+        RaisePointerEvent(target, new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
+        {
             RoutedEvent = Mouse.MouseMoveEvent,
         });
         return Describe(request.Kind, attributed);
@@ -127,11 +131,27 @@ public sealed class WpfInputService(WpfNodeRegistry nodes, IWpfRootsProvider roo
                 Environment.TickCount,
                 key)
             {
+                RoutedEvent = Keyboard.PreviewKeyDownEvent,
+            });
+            target.RaiseEvent(new KeyEventArgs(
+                Keyboard.PrimaryDevice,
+                source,
+                Environment.TickCount,
+                key)
+            {
                 RoutedEvent = Keyboard.KeyDownEvent,
             });
         }
         if (request.Direction is "up" or "press")
         {
+            target.RaiseEvent(new KeyEventArgs(
+                Keyboard.PrimaryDevice,
+                source,
+                Environment.TickCount,
+                key)
+            {
+                RoutedEvent = Keyboard.PreviewKeyUpEvent,
+            });
             target.RaiseEvent(new KeyEventArgs(
                 Keyboard.PrimaryDevice,
                 source,
@@ -147,8 +167,16 @@ public sealed class WpfInputService(WpfNodeRegistry nodes, IWpfRootsProvider roo
     private InputResult TypeText(InputRequest request)
     {
         var target = ResolveDirectTarget(request);
-        var composition = new TextComposition(InputManager.Current, target, request.Text ?? "");
-        target.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, composition)
+        var text = request.Text ?? "";
+        target.RaiseEvent(new TextCompositionEventArgs(
+            Keyboard.PrimaryDevice,
+            new TextComposition(InputManager.Current, target, text))
+        {
+            RoutedEvent = TextCompositionManager.PreviewTextInputEvent,
+        });
+        target.RaiseEvent(new TextCompositionEventArgs(
+            Keyboard.PrimaryDevice,
+            new TextComposition(InputManager.Current, target, text))
         {
             RoutedEvent = TextCompositionManager.TextInputEvent,
         });
@@ -167,9 +195,11 @@ public sealed class WpfInputService(WpfNodeRegistry nodes, IWpfRootsProvider roo
                 ?? throw Invalid("The target presentation source has no UIElement root.");
             var center = target.TransformToAncestor(root)
                 .Transform(new Point(target.RenderSize.Width / 2, target.RenderSize.Height / 2));
-            var hit = root.InputHitTest(center) as DependencyObject
-                ?? throw Invalid($"Nothing hit-testable at ({center.X}, {center.Y}).");
-            return (hit, target);
+            if (root.InputHitTest(center) is not DependencyObject)
+            {
+                throw Invalid($"Nothing hit-testable at ({center.X}, {center.Y}).");
+            }
+            return (target, target);
         }
 
         var primary = roots.GetRoots().OfType<UIElement>().FirstOrDefault()

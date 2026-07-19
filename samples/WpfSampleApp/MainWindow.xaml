@@ -4,7 +4,10 @@
         Title="XamlMcp WPF Sample" Width="900" Height="700" Background="White">
   <DockPanel>
     <Menu x:Name="mainMenu" DockPanel.Dock="Top">
-      <MenuItem Header="_File" IsEnabled="False" />
+      <MenuItem x:Name="menuFile" Header="_File">
+        <MenuItem x:Name="menuRun" Header="_Run" Click="MenuRun_Click" />
+        <MenuItem x:Name="menuDisabled" Header="_Disabled" IsEnabled="False" />
+      </MenuItem>
     </Menu>
     <TextBlock x:Name="matrixStatus" DockPanel.Dock="Bottom" Margin="16,6"
                Text="Ready for MCP interaction" />
@@ -171,6 +174,76 @@
                   <Calendar x:Name="selectionCalendar" Margin="0,8,0,0"
                             DisplayDate="2026-07-19" SelectedDate="2026-07-19" />
                 </StackPanel>
+              </GroupBox>
+            </UniformGrid>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem x:Name="popupsTab" Header="Input and popups">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="20">
+            <TextBlock FontSize="22" Text="Routed input, menus, and transient roots" />
+            <UniformGrid Columns="2" Margin="0,12,0,0">
+              <GroupBox Header="Routed input" Margin="4">
+                <StackPanel Margin="10">
+                  <TextBlock Text="Editable target" />
+                  <TextBox x:Name="inputTarget" Text=""
+                           PreviewMouseMove="InputTarget_MouseMove"
+                           PreviewKeyDown="InputTarget_KeyDown"
+                           PreviewKeyUp="InputTarget_KeyUp"
+                           PreviewTextInput="InputTarget_TextInput" />
+                  <TextBlock Margin="0,8,0,0" Text="Read-only delivery target" />
+                  <TextBox x:Name="inputReadOnly" Text="read-only" IsReadOnly="True"
+                           PreviewTextInput="InputTarget_TextInput" />
+                  <TextBlock x:Name="inputStatus" Margin="0,8,0,0" Text="input:ready" />
+                </StackPanel>
+              </GroupBox>
+              <GroupBox Header="Context and tooltip" Margin="4">
+                <StackPanel Margin="10">
+                  <Border x:Name="contextTarget" Padding="12" Background="LightSteelBlue">
+                    <Border.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem x:Name="contextCopy" Header="Copy" Click="ContextCopy_Click" />
+                      </ContextMenu>
+                    </Border.ContextMenu>
+                    <TextBlock Text="Right-click for the context menu" />
+                  </Border>
+                  <Border x:Name="toolTipTarget" Margin="0,12,0,0" Padding="12"
+                          Background="Moccasin" ToolTip="Automatic tooltip"
+                          ToolTipService.ShowDuration="5000"
+                          PreviewMouseMove="InputTarget_MouseMove">
+                    <TextBlock Text="Move here to test tooltip hover" />
+                  </Border>
+                </StackPanel>
+              </GroupBox>
+              <GroupBox Header="Popup controls" Margin="4">
+                <StackPanel Margin="10">
+                  <ComboBox x:Name="popupCombo">
+                    <ComboBoxItem Content="Apple" />
+                    <ComboBoxItem Content="Banana" />
+                    <ComboBoxItem Content="Cherry" />
+                  </ComboBox>
+                  <DatePicker x:Name="popupDate" Margin="0,10,0,0"
+                              SelectedDate="2026-07-19" />
+                </StackPanel>
+              </GroupBox>
+              <GroupBox Header="Transient popup" Margin="4">
+                <Grid Margin="10">
+                  <StackPanel>
+                    <Button x:Name="transientPopupButton" Click="TransientPopup_Click">
+                      Open and close popup
+                    </Button>
+                    <TextBlock x:Name="popupStatus" Margin="0,8,0,0" Text="popup:ready" />
+                  </StackPanel>
+                  <Popup x:Name="transientPopup"
+                         PlacementTarget="{Binding ElementName=transientPopupButton}"
+                         Placement="Bottom" StaysOpen="True">
+                    <Border Padding="12" Background="LightYellow" BorderBrush="Goldenrod"
+                            BorderThickness="1">
+                      <TextBlock Text="Brief transient popup" />
+                    </Border>
+                  </Popup>
+                </Grid>
               </GroupBox>
             </UniformGrid>
           </StackPanel>

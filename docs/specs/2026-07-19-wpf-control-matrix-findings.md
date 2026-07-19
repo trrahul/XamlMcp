@@ -47,6 +47,16 @@ explain a result but never substitutes for an STA or live MCP test.
 
 | Control/state | Interaction | Outcome | Evidence and working alternative |
 |---|---|---|---|
+| requested `Button` ref | routed left click | delivery pass; activation non-applicable | Mouse down/up arrive at the requested Button and preserve `mechanism: routed`, but the counter does not advance. Public `MouseButtonEventArgs` reads the real device's released state, so `ButtonBase` cannot complete a synthetic click. `action(invoke)` advances the counter exactly once. |
+| editable `TextBox` | routed `move`, `type`, key `A` | pass | Live handlers prove preview move, ordered text mutation, preview/bubble text delivery, and final `input:key-up:A`; the focused service test pins preview-before-bubble ordering. |
+| read-only `TextBox` | routed `type` | delivery pass; mutation rejected by control | Preview text delivery records `input:type:blocked`; public `Text` remains unchanged. |
+| any routed target | non-empty `control` modifiers | typed gap | `unsupported-capability` is returned before delivery; both text and status remain unchanged. |
+| top-level `MenuItem` and leaf | `expand`, fresh search, `invoke` | pass | Observed expand reports `popup-opened`; fresh search finds `menuRun`; invoke writes `menu:run`. |
+| `ContextMenu` host | routed right click | non-applicable to automatic open | Delivery targets `contextTarget`, but no popup root or status mutation occurs. `ContextMenuService` depends on global mouse gesture state that routed event construction does not reproduce. |
+| independent `ComboBox` | `expand`, fresh select, `collapse` | pass | The popup item is a searchable presentation-source root; Banana selection persists after collapse. |
+| independent `DatePicker` | `expand`, fresh Calendar discovery, `collapse` | pass | Exactly one Calendar root is visible while the DatePicker popup is open. |
+| tooltip-bearing target | routed move | delivery pass; automatic open non-applicable | `input:move` is recorded, but no ToolTip root appears because global hover state is absent. The input service does not misreport move as unsupported. |
+| short-lived `Popup` | observed `action(invoke)` | pass | The public handler opens for 25 ms and closes; one digest retains both `popup-opened` and `popup-closed` even though before/after root sets match. |
 
 ## Virtualization and identity cells
 
@@ -101,6 +111,23 @@ failed as provider unavailable. M16 now asks the owning container peer for its p
 matches `ItemAutomationPeer.Item` to the exact container item, and otherwise follows the wrapper's
 public `EventsSource`. Both pattern discovery and dispatch use the resolved peer. The focused STA
 and five live selection tests now pass.
+
+### Ref pointer routing could disappear into text content
+
+Center hit testing may return a `Run` after public inline traversal materializes text content. For
+an explicit node ref, raising pointer events on that deepest content hit could bypass the requested
+control's class handlers. M16 now uses the center hit only to validate that the target is
+hit-testable, then raises on the requested `UIElement`; position-based input still uses the deepest
+`UIElement`, `ContentElement`, or `UIElement3D` hit. The focused tests separately pin both paths.
+
+### Routed construction omitted the preview half of safe event pairs
+
+The original input service raised only bubbling move, key, and text events. Normal WPF input
+exposes preview then bubble, so controls listening at the preview boundary saw nothing. M16 now
+raises preview then bubble for move, key, and text with distinct public event args. It deliberately
+does not fabricate separate preview mouse-button or wheel args: WPF's real input manager shares
+state across those routes, and independent synthetic args changed gesture behavior. Focused and
+live tests pin the narrower, honest mechanism.
 
 ## Verification
 

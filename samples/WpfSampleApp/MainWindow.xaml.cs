@@ -18,6 +18,14 @@ public partial class MainWindow : Window
             _ => false);
         InitializeComponent();
         DataContext = this;
+        incrementButton.AddHandler(
+            Mouse.MouseDownEvent,
+            new MouseButtonEventHandler(Increment_MouseDown),
+            handledEventsToo: true);
+        incrementButton.AddHandler(
+            Mouse.MouseUpEvent,
+            new MouseButtonEventHandler(Increment_MouseUp),
+            handledEventsToo: true);
     }
 
     public ICommand RunCommand { get; }
@@ -27,6 +35,12 @@ public partial class MainWindow : Window
     private void Increment_Click(object sender, RoutedEventArgs e)
         => counterText.Text = (++_count).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+    private void Increment_MouseDown(object sender, MouseButtonEventArgs e)
+        => matrixStatus.Text = $"input:pointer-down:{e.ChangedButton}";
+
+    private void Increment_MouseUp(object sender, MouseButtonEventArgs e)
+        => matrixStatus.Text = $"input:pointer-up:{e.ChangedButton}";
+
     private void Repeat_Click(object sender, RoutedEventArgs e)
         => repeatStatus.Text = $"repeat:{++_repeatCount}";
 
@@ -35,6 +49,32 @@ public partial class MainWindow : Window
 
     private void Password_Changed(object sender, RoutedEventArgs e)
         => passwordStatus.Text = $"password:{((System.Windows.Controls.PasswordBox)sender).Password.Length}";
+
+    private void MenuRun_Click(object sender, RoutedEventArgs e)
+        => popupStatus.Text = "menu:run";
+
+    private void ContextCopy_Click(object sender, RoutedEventArgs e)
+        => popupStatus.Text = "context:copy";
+
+    private void InputTarget_MouseMove(object sender, MouseEventArgs e)
+        => inputStatus.Text = "input:move";
+
+    private void InputTarget_KeyDown(object sender, KeyEventArgs e)
+        => inputStatus.Text = $"input:key-down:{e.Key}";
+
+    private void InputTarget_KeyUp(object sender, KeyEventArgs e)
+        => inputStatus.Text = $"input:key-up:{e.Key}";
+
+    private void InputTarget_TextInput(object sender, TextCompositionEventArgs e)
+        => inputStatus.Text = $"input:type:{e.Text}";
+
+    private async void TransientPopup_Click(object sender, RoutedEventArgs e)
+    {
+        transientPopup.IsOpen = true;
+        await Task.Delay(25);
+        transientPopup.IsOpen = false;
+        popupStatus.Text = "popup:transient-closed";
+    }
 
     private void OpenDialog_Click(object sender, RoutedEventArgs e)
     {

@@ -191,6 +191,133 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
                 System.Globalization.CultureInfo.InvariantCulture));
     }
 
+    [Fact]
+    public async Task Routed_Input_Click_Should_Deliver_But_Not_Claim_Button_Invoke()
+    {
+        await SelectTab("basicsTab");
+        var before = int.Parse(await Prop("counterText", "Text"),
+            System.Globalization.CultureInfo.InvariantCulture);
+
+        var result = await Input("incrementButton", "click");
+
+        Assert.Equal("incrementButton", result.GetProperty("targetName").GetString());
+        Assert.Equal("input:pointer-up:Left", await Prop("matrixStatus", "Text"));
+        Assert.Equal(
+            before.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            await Prop("counterText", "Text"));
+
+        await Action("incrementButton", "invoke");
+
+        Assert.Equal(
+            (before + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            await Prop("counterText", "Text"));
+    }
+
+    [Fact]
+    public async Task Routed_Input_Move_Type_And_Key_Should_Be_Observable()
+    {
+        await SelectTab("popupsTab");
+        var move = await Input("inputTarget", "move");
+        Assert.Equal("inputTarget", move.GetProperty("targetName").GetString());
+        Assert.Equal("input:move", await Prop("inputStatus", "Text"));
+
+        await SetProp("inputTarget", "TextBox", "Text", "");
+        await Input("inputTarget", "type", "abc");
+        Assert.Equal("abc", await Prop("inputTarget", "Text"));
+        Assert.Equal("input:type:abc", await Prop("inputStatus", "Text"));
+
+        await Input("inputTarget", "key", key: "A");
+        Assert.Equal("input:key-up:A", await Prop("inputStatus", "Text"));
+
+        var readOnlyBefore = await Prop("inputReadOnly", "Text");
+        await Input("inputReadOnly", "type", "blocked");
+        Assert.Equal(readOnlyBefore, await Prop("inputReadOnly", "Text"));
+        Assert.Equal("input:type:blocked", await Prop("inputStatus", "Text"));
+    }
+
+    [Fact]
+    public async Task Modifier_Should_Return_A_Typed_Gap_Without_Delivery_Or_Mutation()
+    {
+        await SelectTab("popupsTab");
+        var textBefore = await Prop("inputTarget", "Text");
+        var statusBefore = await Prop("inputStatus", "Text");
+
+        var result = await TryInput("inputTarget", "type", "modified", "control");
+
+        Assert.True(result.IsError);
+        Assert.Contains("unsupported-capability", result.Text, StringComparison.Ordinal);
+        Assert.Equal(textBefore, await Prop("inputTarget", "Text"));
+        Assert.Equal(statusBefore, await Prop("inputStatus", "Text"));
+    }
+
+    [Fact]
+    public async Task Menu_Popup_Should_Expose_A_Fresh_Leaf_And_Invoke_It()
+    {
+        await SelectTab("popupsTab");
+        var opened = await ObservedAction("menuFile", "expand", settleMs: 100);
+        Assert.True(HasTopLevelChange(opened, "popup-opened"));
+        _ = await Find("menuRun");
+
+        await Action("menuRun", "invoke");
+
+        Assert.Equal("menu:run", await Prop("popupStatus", "Text"));
+    }
+
+    [Fact]
+    public async Task ContextMenu_Routed_Right_Click_Should_Not_Claim_Global_Gesture_State()
+    {
+        await SelectTab("popupsTab");
+        await SetProp("popupStatus", "TextBlock", "Text", "popup:reset");
+
+        var result = await Input("contextTarget", "click", button: "right", settleMs: 100);
+
+        Assert.Equal("contextTarget", result.GetProperty("targetName").GetString());
+        Assert.False(HasTopLevelChange(result, "popup-opened"));
+        Assert.Equal(0, await CountName("contextCopy"));
+        Assert.Equal("popup:reset", await Prop("popupStatus", "Text"));
+    }
+
+    [Fact]
+    public async Task Popup_Combo_And_DatePicker_Should_Expose_Separate_Roots()
+    {
+        await SelectTab("popupsTab");
+        await Action("popupCombo", "expand");
+        var (comboSnapshot, comboNode) = await SearchExact("ComboBoxItem", "Banana");
+        await CallText(_fixture.Client, "action", ActionArguments(
+            comboSnapshot, comboNode, "select", null, null, null, null));
+        await Action("popupCombo", "collapse");
+        Assert.Contains("Banana", await Prop("popupCombo", "SelectionBoxItem"),
+            StringComparison.Ordinal);
+
+        await Action("popupDate", "expand");
+        Assert.Equal(1, await CountExactType("Calendar"));
+        await Action("popupDate", "collapse");
+    }
+
+    [Fact]
+    public async Task Routed_Move_Should_Not_Claim_Automatic_ToolTip_Hover_State()
+    {
+        await SelectTab("popupsTab");
+
+        await Input("toolTipTarget", "move", settleMs: 100);
+
+        Assert.Equal("input:move", await Prop("inputStatus", "Text"));
+        Assert.Equal(0, await CountExactType("ToolTip"));
+    }
+
+    [Fact]
+    public async Task Popup_Transient_Open_Close_Should_Survive_Equal_Before_After_Roots()
+    {
+        await SelectTab("popupsTab");
+
+        var result = await ObservedAction("transientPopupButton", "invoke", settleMs: 100);
+
+        Assert.True(HasTopLevelChange(result, "popup-opened"));
+        Assert.True(HasTopLevelChange(result, "popup-closed"));
+        Assert.Equal("popup:transient-closed", await Prop("popupStatus", "Text"));
+        Assert.Equal(0, await CountExactType("PopupRoot"));
+    }
+
     private async Task<(long SnapshotId, int NodeId)> Find(string name)
     {
         var result = JsonDocument.Parse(await CallText(_fixture.Client, "search",
@@ -217,6 +344,20 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
             }
         }
         throw new InvalidOperationException($"No {type} has exact text '{text}'.");
+    }
+
+    private async Task<int> CountExactType(string type)
+    {
+        var result = JsonDocument.Parse(await CallText(_fixture.Client, "search",
+            new() { ["type"] = type, ["typeMatch"] = "exact" })).RootElement;
+        return result.GetProperty("totalMatches").GetInt32();
+    }
+
+    private async Task<int> CountName(string name)
+    {
+        var result = JsonDocument.Parse(await CallText(_fixture.Client, "search",
+            new() { ["name"] = name })).RootElement;
+        return result.GetProperty("totalMatches").GetInt32();
     }
 
     private async Task<string> Prop(string name, string property)
@@ -287,7 +428,8 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
         string button = "left",
         double deltaY = 0,
         string? key = null,
-        string modifiers = "")
+        string modifiers = "",
+        int settleMs = 0)
     {
         var (snapshotId, nodeId) = await Find(name);
         var arguments = new Dictionary<string, object?>
@@ -298,7 +440,7 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
             ["button"] = button,
             ["deltaY"] = deltaY,
             ["modifiers"] = modifiers,
-            ["settleMs"] = 0,
+            ["settleMs"] = settleMs,
         };
         if (text is not null) arguments["text"] = text;
         if (key is not null) arguments["key"] = key;
@@ -327,6 +469,23 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
 
     private Task SelectTab(string name)
         => SetProp(name, null, "IsSelected", "true", "boolean");
+
+    private async Task<JsonElement> ObservedAction(
+        string name,
+        string pattern,
+        int settleMs)
+    {
+        var (snapshotId, nodeId) = await Find(name);
+        var arguments = ActionArguments(snapshotId, nodeId, pattern, null, null, null, null);
+        arguments["settleMs"] = settleMs;
+        return JsonDocument.Parse(await CallText(_fixture.Client, "action", arguments))
+            .RootElement.Clone();
+    }
+
+    private static bool HasTopLevelChange(JsonElement result, string kind)
+        => result.TryGetProperty("digest", out var digest)
+           && digest.GetProperty("topLevelChanges").EnumerateArray()
+               .Any(change => change.GetProperty("kind").GetString() == kind);
 
     private async Task SetProp(
         string name,
