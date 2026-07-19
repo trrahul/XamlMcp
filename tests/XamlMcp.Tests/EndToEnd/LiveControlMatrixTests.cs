@@ -388,6 +388,107 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         Assert.Contains("cannot-execute", timeText);
     }
 
+    // ---- Scroll + virtualization family (T6): scrollTab ----
+
+    // ScrollViewerAutomationPeer.SetScrollPercent writes Owner.Offset directly (confirmed in
+    // _reference/Avalonia-11/.../ScrollViewerAutomationPeer.cs) - the wire shape is percent-based
+    // (0..100 on the scrollVertical/scrollHorizontal action args), not a pixel/line delta as the
+    // plan speculated. scrollTail sits in a plain (non-virtualizing) StackPanel, so it stays in
+    // the visual tree at every offset - visual-tree membership is not the same thing as viewport
+    // visibility.
+    [Fact]
+    public async Task Scrolling_The_ScrollHost_Vertically_Should_Change_Offset()
+    {
+        await SelectTab("scrollTab");
+
+        var before = await Prop("scrollHost", "Offset");
+        await ActionScroll("scrollHost", scrollVertical: 100);
+        var after = await Prop("scrollHost", "Offset");
+
+        Assert.NotEqual(before, after);
+        await Find("scrollTail"); // still resolvable via search regardless of scroll position.
+
+        await ActionScroll("scrollHost", scrollVertical: 0); // leave it clean for reruns.
+    }
+
+    // Discover-and-pin (product bug found and fixed): action scroll on bigList itself is a typed
+    // cannot-execute, not the plan's speculated "one scrollVertical:100 call". ListBox is
+    // ItemsControl-backed, and ItemsControlAutomationPeer.Scroll/SetScrollPercent
+    // (_reference/Avalonia{-11}/.../ItemsControlAutomationPeer.cs, both lines) forward through a
+    // private _scroller field that only the class's own dead Scroller property would populate -
+    // so it silently no-oped (confirmed live before this fix: offset never moved, no error).
+    // Fixed in ActionService.Scroll to report cannot-execute for any ItemsControlAutomationPeer
+    // instead (see ActionServiceTests' matching in-proc pin). input wheel is the working
+    // alternative: it raises a real PointerWheelChanged that ScrollViewer's own event handler
+    // processes, independent of the broken automation-peer forwarding.
+    //
+    // bigList's default ItemsPanel is a VirtualizingStackPanel (ItemsControl's DefaultPanel), so
+    // an unrealized item's ListBoxItem container genuinely does not exist in the visual tree -
+    // search (which walks the live tree, not the ItemsSource) finds zero matches for it until the
+    // panel realizes it. A single large wheel delta clamps straight to the list's bottom, which
+    // realizes only the last few rows (its viewport height / row height, not the whole tail) -
+    // "Item 999" (the very last item) is the one text guaranteed to land in that realized window.
+    [Fact]
+    public async Task Scrolling_The_Virtualized_List_Should_Realize_A_Previously_Unrealized_Item()
+    {
+        await SelectTab("scrollTab");
+
+        var (scrollIsError, scrollText) = await TryAction("bigList", "scroll", args: null);
+        Assert.True(scrollIsError);
+        Assert.Contains("cannot-execute", scrollText, StringComparison.Ordinal);
+
+        var before = JsonDocument.Parse(await CallText(_fx.Client, "search",
+            new() { ["type"] = "ListBoxItem", ["text"] = "Item 999" })).RootElement;
+        Assert.Equal(0, before.GetProperty("totalMatches").GetInt32());
+
+        await WheelScroll("bigList", -100_000);
+
+        var after = JsonDocument.Parse(await CallText(_fx.Client, "search",
+            new() { ["type"] = "ListBoxItem", ["text"] = "Item 999" })).RootElement;
+        Assert.True(after.GetProperty("totalMatches").GetInt32() > 0);
+
+        await WheelScroll("bigList", 100_000); // leave it clean for reruns.
+    }
+
+    // Discover-and-pin: NodeRegistry.Resolve (src/XamlMcp.Avalonia/Nodes/NodeRegistry.cs) checks
+    // nodeRef.SnapshotId against a single monotonic CurrentSnapshotId BEFORE ever looking at the
+    // node id, so the registry's actual guarantee is stronger than "recycled containers might
+    // silently resolve to the wrong item": ANY later tree/search call anywhere invalidates EVERY
+    // earlier (snapshot, node) pair, deterministically, regardless of whether the underlying
+    // visual (recycled or not) is still alive. Reusing a pre-scroll id after a later search is
+    // therefore always a typed stale-snapshot error, never a silent wrong-item read - the fresh
+    // (snapshot, node) pair from the later search resolves normally and reads the recycled
+    // container's current (post-scroll) content.
+    [Fact]
+    public async Task Reusing_A_PreScroll_Node_Id_After_A_Later_Search_Should_Fail_As_Stale_Snapshot()
+    {
+        await SelectTab("scrollTab");
+        await WheelScroll("bigList", 100_000); // start from a known top-of-list state.
+
+        var (oldSnap, oldNode) = await SearchExact("ListBoxItem", "Item 0");
+
+        await WheelScroll("bigList", -100_000);
+
+        // This search is the "later search" that mints a fresh snapshot and invalidates oldSnap.
+        var (newSnap, newNode) = await SearchExact("ListBoxItem", "Item 999");
+        Assert.NotEqual(oldSnap, newSnap);
+
+        var result = await _fx.Client.CallToolAsync("props", new Dictionary<string, object?>
+        {
+            ["snapshotId"] = oldSnap,
+            ["nodeId"] = oldNode,
+        });
+        var text = result.Content.OfType<TextContentBlock>().FirstOrDefault()?.Text ?? "";
+        Assert.True(result.IsError == true);
+        Assert.Contains("stale-snapshot", text, StringComparison.Ordinal);
+
+        // The fresh ref from the later search resolves fine and reads the recycled container's
+        // live (post-scroll) content, not stale data.
+        Assert.Equal("Item 999", await PropAt(newSnap, newNode, "Content"));
+
+        await WheelScroll("bigList", 100_000); // leave it clean for reruns.
+    }
+
     // ---- shared drive helpers (consumed by every family below) ----
 
     // T4 discovered gap (recorded in docs/specs/2026-07-19-control-matrix-findings.md): once a
@@ -448,6 +549,53 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         }
 
         await CallText(_fx.Client, "action", call);
+    }
+
+    /// <summary>
+    /// Invokes the scroll pattern; scrollVertical/scrollHorizontal are percent 0..100 (the
+    /// wire args ScrollViewerAutomationPeer.SetScrollPercent consumes), not a pixel/line delta.
+    /// </summary>
+    private async Task ActionScroll(string name, double? scrollVertical = null, double? scrollHorizontal = null)
+    {
+        var (snap, node) = await Find(name);
+        var call = new Dictionary<string, object?>
+        {
+            ["snapshotId"] = snap,
+            ["nodeId"] = node,
+            ["pattern"] = "scroll",
+            ["settleMs"] = 0,
+        };
+        if (scrollVertical is not null)
+        {
+            call["scrollVertical"] = scrollVertical;
+        }
+
+        if (scrollHorizontal is not null)
+        {
+            call["scrollHorizontal"] = scrollHorizontal;
+        }
+
+        await CallText(_fx.Client, "action", call);
+    }
+
+    /// <summary>
+    /// Scrolls a node via a real synthesized wheel event (ScrollViewer's own PointerWheelChanged
+    /// handler) instead of the scroll action pattern - the working alternative for
+    /// ItemsControl-backed peers (ListBox, TreeView, ...), where action scroll is a documented
+    /// cannot-execute (see the ItemsControlAutomationPeer gap noted above). Negative deltaY
+    /// scrolls down; a large magnitude clamps straight to an extreme (top or bottom) in one call.
+    /// </summary>
+    private async Task WheelScroll(string name, double deltaY)
+    {
+        var (snap, node) = await Find(name);
+        await CallText(_fx.Client, "input", new()
+        {
+            ["snapshotId"] = snap,
+            ["nodeId"] = node,
+            ["kind"] = "wheel",
+            ["deltaY"] = deltaY,
+            ["settleMs"] = 0,
+        });
     }
 
     private Task Click(string name) => Input(name, "click");
