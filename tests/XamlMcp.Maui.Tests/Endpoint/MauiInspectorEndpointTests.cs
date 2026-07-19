@@ -86,6 +86,7 @@ public sealed class MauiInspectorEndpointTests
                 Ref = reference,
                 Name = nameof(Button.Text),
                 Value = new ValueDto(ValueKind.String, "Changed", null, null, false),
+                Observe = new ObserveOptionsDto { Enabled = false },
             }),
             CancellationToken.None));
         Assert.Equal("Changed", set.EffectiveValue.Text);
@@ -96,7 +97,12 @@ public sealed class MauiInspectorEndpointTests
         Assert.Contains(resources.Resources, row => row.Key == "accent");
 
         Assert.IsType<ActionResult>(await endpoint.HandleAsync(
-            Request("invokeAction", new ActionRequest { Ref = reference, Pattern = "command" }),
+            Request("invokeAction", new ActionRequest
+            {
+                Ref = reference,
+                Pattern = "command",
+                Observe = new ObserveOptionsDto { Enabled = false },
+            }),
             CancellationToken.None));
         Assert.Equal("from-button", command.LastParameter);
     }
@@ -143,6 +149,23 @@ public sealed class MauiInspectorEndpointTests
                 CancellationToken.None));
 
         Assert.Equal(InspectorErrorCode.InvalidQuery, exception.Code);
+    }
+
+    [Theory]
+    [InlineData("setProp")]
+    [InlineData("invokeAction")]
+    public async Task Calling_A_Mutator_Without_Explicitly_Disabling_Observation_Should_Be_Rejected(
+        string method)
+    {
+        var endpoint = CreateEndpoint(new Button());
+
+        var exception = await Assert.ThrowsAsync<InspectorRpcException>(() => endpoint.HandleAsync(
+            Request(method, method == "setProp"
+                ? (object)new SetPropRequest()
+                : new ActionRequest()),
+            CancellationToken.None));
+
+        Assert.Equal(InspectorErrorCode.UnsupportedCapability, exception.Code);
     }
 
     private static MauiInspectorEndpoint CreateEndpoint(IVisualTreeElement root)

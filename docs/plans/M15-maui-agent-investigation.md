@@ -371,7 +371,7 @@ claiming cross-platform MAUI support. Run placeholder/false-claim scans, stage e
 - Modify: `docs/plans/M15-maui-agent-investigation.md`
 - Modify: `docs/roadmap.md`
 
-- [ ] **Step 1: Run focused and full verification**
+- [x] **Step 1: Run focused and full verification**
 
 ```powershell
 dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj
@@ -381,16 +381,37 @@ dotnet test
 dotnet test -p:AvaloniaTestVersion=12.1.0
 ```
 
-- [ ] **Step 2: Run a fresh-template package gate**
+- [x] **Step 2: Run a fresh-template package gate**
 
 Create a temporary MAUI 10 Windows app outside the repository, add the packed nupkg from a local
 source, call `UseXamlMcp()` in Debug, publish unpackaged `win-x64`, launch, attach, and complete one
 logical tree call. Remove only the validated temporary directory afterward.
 
-- [ ] **Step 3: Review the cumulative M15 diff**
+**Verification evidence (2026-07-19):** Before review fixes, MAUI unit/contract tests passed 70
+with two opt-in live tests skipped; the live Agent and MCP run then passed 2/2. After review fixes,
+the combined unit and live run passed 74/74. The package packed both target
+frameworks, and the Release solution build completed with zero warnings and errors. The committed
+tree at `1359399` passed the default and Avalonia 12.1 matrices in an isolated detached worktree:
+661 passed and five opt-in desktop tests skipped on each leg. The main shared worktree could not run
+the same Debug command because two pre-existing `XamlMcp.Server --enable-driver` processes locked
+its output and concurrent uncommitted M17 tests were present; neither state exists in the committed
+tree used by the gate. A fresh Windows-only MAUI template pinned to the documented 10.0.80 floor
+consumed the three local nupkgs, published unpackaged `win-x64`, launched, authenticated, and
+returned one logical root. Both temporary verification directories were removed afterward.
+
+- [x] **Step 3: Review the cumulative M15 diff**
 
 Run repository verification and both review workflows over `m14..HEAD` restricted to M15 paths.
 Record each finding and its fix/rejection beneath this task. Re-run affected tests after fixes.
+
+**Review findings:** The independent review found two Important issues and no Critical or Minor
+issues. First, a dispatcher callback could still execute after cancellation or a pre-entry timeout;
+the fix adds an atomic pending/entered/abandoned guard and regression tests that release the queued
+callback after the error. Second, mutators silently ignored default/enabled observation even though
+`observe=false` was advertised; `setProp` and `invokeAction` now require explicit disabled
+observation and otherwise return `unsupported-capability`. Endpoint, direct live, MCP live, and
+README usage were updated. Re-review confirmed both findings resolved; 19 focused tests and the
+complete 74-test MAUI run passed.
 
 - [ ] **Step 4: Close and tag**
 

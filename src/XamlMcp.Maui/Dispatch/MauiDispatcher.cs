@@ -38,10 +38,16 @@ public sealed class MauiDispatcher
 
         var completion = new TaskCompletionSource<T>(
             TaskCreationOptions.RunContinuationsAsynchronously);
-        var started = 0;
+        const int pending = 0;
+        const int entered = 1;
+        const int abandoned = 2;
+        var state = pending;
         var accepted = _dispatcher.Dispatch(() =>
         {
-            Interlocked.Exchange(ref started, 1);
+            if (Interlocked.CompareExchange(ref state, entered, pending) != pending)
+            {
+                return;
+            }
             try
             {
                 completion.TrySetResult(callback());
@@ -65,8 +71,9 @@ public sealed class MauiDispatcher
             return await completion.Task.ConfigureAwait(false);
         }
 
+        var stateAtDeadline = Interlocked.CompareExchange(ref state, abandoned, pending);
         cancellationToken.ThrowIfCancellationRequested();
-        var code = Volatile.Read(ref started) == 0
+        var code = stateAtDeadline == pending
             ? InspectorErrorCode.AppUnresponsive
             : InspectorErrorCode.OutcomeIndeterminate;
         throw new InspectorRpcException(

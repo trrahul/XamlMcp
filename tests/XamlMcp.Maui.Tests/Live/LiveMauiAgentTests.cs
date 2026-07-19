@@ -30,6 +30,7 @@ public sealed class LiveMauiAgentTests
             Ref = new NodeRef(snapshotId, entryId),
             Name = "Text",
             Value = new ValueDto(ValueKind.String, "live-maui", null, null, false),
+            Observe = new ObserveOptionsDto { Enabled = false },
         });
         Assert.Equal("live-maui", written.GetProperty("effectiveValue").GetProperty("text").GetString());
         await host.CallResultAsync("setProp", new SetPropRequest
@@ -37,6 +38,7 @@ public sealed class LiveMauiAgentTests
             Ref = new NodeRef(snapshotId, entryId),
             Name = "Text",
             Value = new ValueDto(ValueKind.Unset, null, null, null, false),
+            Observe = new ObserveOptionsDto { Enabled = false },
         });
 
         var resources = await host.CallResultAsync(
@@ -50,6 +52,7 @@ public sealed class LiveMauiAgentTests
         {
             Ref = new NodeRef(snapshotId, buttonId),
             Pattern = "command",
+            Observe = new ObserveOptionsDto { Enabled = false },
         });
         var props = await host.CallResultAsync("getProps", new PropsRequest
         {

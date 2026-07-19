@@ -223,6 +223,8 @@ Two things AI-client authors should know:
   `CanExecute`.
 - Styles, pseudo-classes, screenshots, routed/raw input, non-command actions, assets, observation,
   and native nodes return `unsupported-capability`.
+- Pass `observe: false` to MAUI `set-prop` and `action` calls. Omitted observation options mean
+  enabled-by-default in protocol v1 and are therefore rejected by the MAUI endpoint.
 
 ## Native dialogs & window management (Windows, opt-in)
 

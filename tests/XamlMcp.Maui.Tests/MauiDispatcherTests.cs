@@ -45,11 +45,16 @@ public sealed class MauiDispatcherTests
     public async Task Timing_Out_Before_Callback_Entry_Should_Return_App_Unresponsive()
     {
         var dispatcher = new FakeDispatcher(isDispatchRequired: true) { HoldDispatch = true };
+        var calls = 0;
 
         var exception = await Assert.ThrowsAsync<InspectorRpcException>(
-            () => new MauiDispatcher(dispatcher).RunAsync(() => 42, TimeSpan.FromMilliseconds(10)));
+            () => new MauiDispatcher(dispatcher).RunAsync(
+                () => { calls++; return 42; },
+                TimeSpan.FromMilliseconds(10)));
 
         Assert.Equal(InspectorErrorCode.AppUnresponsive, exception.Code);
+        dispatcher.Release();
+        Assert.Equal(0, calls);
     }
 
     [Fact]
@@ -57,12 +62,17 @@ public sealed class MauiDispatcherTests
     {
         var dispatcher = new FakeDispatcher(isDispatchRequired: true) { HoldDispatch = true };
         using var cancellation = new CancellationTokenSource();
+        var calls = 0;
+
+        var operation = new MauiDispatcher(dispatcher).RunAsync(
+            () => { calls++; return 42; },
+            cancellationToken: cancellation.Token);
         cancellation.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => new MauiDispatcher(dispatcher).RunAsync(
-                () => 42,
-                cancellationToken: cancellation.Token));
+            () => operation);
+        dispatcher.Release();
+        Assert.Equal(0, calls);
     }
 
     [Fact]
@@ -83,6 +93,7 @@ public sealed class MauiDispatcherTests
         public bool HoldDispatch { get; init; }
         public int DispatchCount { get; private set; }
         public bool IsDispatchRequired { get; } = isDispatchRequired;
+        private Action? PendingAction { get; set; }
 
         public bool Dispatch(Action action)
         {
@@ -95,7 +106,18 @@ public sealed class MauiDispatcherTests
             {
                 action();
             }
+            else
+            {
+                PendingAction = action;
+            }
             return true;
+        }
+
+        public void Release()
+        {
+            var action = PendingAction;
+            PendingAction = null;
+            action?.Invoke();
         }
 
         public bool DispatchDelayed(TimeSpan delay, Action action) => Dispatch(action);

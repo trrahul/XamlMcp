@@ -44,16 +44,14 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
                 () => _tree.GetAncestors(Params<NodeRef>(request)), cancellationToken)),
             ["getProps"] = Enabled("props", (request, cancellationToken) => Dispatch(
                 () => _properties.GetProps(Params<PropsRequest>(request)), cancellationToken)),
-            ["setProp"] = Enabled("set-prop", (request, cancellationToken) => Dispatch(
-                () => _properties.SetProp(Params<SetPropRequest>(request)), cancellationToken)),
+            ["setProp"] = Enabled("set-prop", HandleSetProp),
             ["getStyles"] = Disabled("styles"),
             ["getResources"] = Enabled("resources", (request, cancellationToken) => Dispatch(
                 () => _resources.GetResources(Params<ResourcesRequest>(request)), cancellationToken)),
             ["screenshot"] = Disabled("screenshot"),
             ["pseudoClass"] = Disabled("pseudo-class"),
             ["input"] = Disabled("input"),
-            ["invokeAction"] = Enabled("action", (request, cancellationToken) => Dispatch(
-                () => _commands.InvokeAction(Params<ActionRequest>(request)), cancellationToken)),
+            ["invokeAction"] = Enabled("action", HandleAction),
             ["getAssets"] = Disabled("assets"),
             ["openAsset"] = Disabled("open-asset"),
         }.ToFrozenDictionary(StringComparer.Ordinal);
@@ -108,6 +106,34 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
 
     private Task<object?> Dispatch(Func<object?> callback, CancellationToken cancellationToken)
         => _dispatcher.RunAsync(callback, cancellationToken: cancellationToken);
+
+    private Task<object?> HandleSetProp(
+        JsonRpcRequest request,
+        CancellationToken cancellationToken)
+    {
+        var parameters = Params<SetPropRequest>(request);
+        RequireObservationDisabled(parameters.Observe);
+        return Dispatch(() => _properties.SetProp(parameters), cancellationToken);
+    }
+
+    private Task<object?> HandleAction(
+        JsonRpcRequest request,
+        CancellationToken cancellationToken)
+    {
+        var parameters = Params<ActionRequest>(request);
+        RequireObservationDisabled(parameters.Observe);
+        return Dispatch(() => _commands.InvokeAction(parameters), cancellationToken);
+    }
+
+    private static void RequireObservationDisabled(ObserveOptionsDto? options)
+    {
+        if (options is null || options.Enabled)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.UnsupportedCapability,
+                "MAUI observation is unavailable; explicitly disable observation for this mutation.");
+        }
+    }
 
     private static MethodEntry Enabled(
         string capabilityKey,
