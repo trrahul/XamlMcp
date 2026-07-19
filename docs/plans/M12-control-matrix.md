@@ -496,6 +496,40 @@ Accepted/no-change:
    here; the interleaving was cross-session commit timing, not a workflow choice, and the
    intervening commit is docs-only. The ActionService pair is correctly adjacent.
 
+### T8 review disposition (`/codex-review`, M12-scoped diff)
+
+Verdict FAIL → all findings triaged; fixed items landed failing-test-first.
+
+Fixed:
+
+1. **[HIGH] `props` advertised `scroll` that dispatch always rejects** — the T6 dead-scroller
+   guard broke Amendment A2's round trip and its peer-type check falsely blocked custom peers
+   forwarding a working `IScrollProvider`. Fixed: the predicate is single-sourced in
+   `ActionPatterns.ResolveWorkingScrollProvider`, keyed on the resolved provider object; `props`
+   omits `scroll` for dead providers; dispatch keeps the typed `cannot-execute` for callers
+   ignoring `props`. `ControlPatternMatrixTests` pins updated (ItemsControl-backed types drop
+   `scroll`); new pins `A_Dead_ItemsControl_Scroll_Provider_Should_Not_Be_Advertised` and
+   `A_Custom_Peer_With_A_Working_Scroll_Provider_Should_Advertise_And_Dispatch_Scroll`.
+   Codex's alternative (forward to the template's real ScrollViewer peer) is recorded in the
+   findings ledger as a future enhancement — a mid-gate capability addition would need a design
+   amendment first (change control).
+2. **[MEDIUM] Raw-only rejections ran after the flush's ref resolution** — `mechanism:"raw"`
+   capability and raw-wheel rejections now precede the flush, so a detached/stale ref cannot
+   mask `unsupported-capability` (and doomed requests no longer pay a compositor wait). Pinned
+   by `Calling_Raw_Wheel_With_A_Bad_Ref_Should_Report_Unsupported_Before_Ref_Resolution`.
+3. **[MEDIUM] `SampleAppFixture` leak paths** — an `InitializeAsync` failure after
+   `Process.Start` now cleans up (xunit skips `DisposeAsync` when init throws), and
+   `DisposeAsync` kills/disposes the app and deletes the discovery directory in `finally`
+   blocks so a client-dispose fault cannot leak the child process.
+
+Rejected:
+
+4. **[NIT] Injectable commit-wait seam for testing the 500 ms flush fallback** — rejected: an
+   injection seam in `InputService` exists only for a hypothetical fake compositor; the
+   timeout path is a two-line best-effort guard whose failure mode (degrade to pre-fix
+   behavior) is exactly the shipped m11 behavior, and the fault-observation is covered by the
+   `ContinueWith` being unconditional. Complexity outweighs the risk retired.
+
 ## Self-review notes
 
 - Spec coverage vs the roadmap's M12 section: selection ✓ (T3 + tabs in T2), expand/collapse ✓
