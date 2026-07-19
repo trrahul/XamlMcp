@@ -401,13 +401,13 @@ internal interface IMauiActionBackend
 internal to the target assembly. It verifies handler identity/attachment on creation and again
 immediately before mutation, then releases strong references at the operation boundary.
 
-- [ ] **Step 1: Add failing composition and target-shape tests**
+- [x] **Step 1: Add failing composition and target-shape tests**
 
   Assert the three TFMs, Android API floor, no platform assembly references from neutral output,
   one public `UseXamlMcp`, fake-adapter composition, capability/route parity, unsupported-platform
   fallback, idempotent lifecycle, and pre-entry/post-entry dispatcher outcomes.
 
-- [ ] **Step 2: Verify RED and confirm the Android workload**
+- [x] **Step 2: Verify RED and confirm the Android workload**
 
   ```powershell
   dotnet workload list
@@ -418,25 +418,25 @@ immediately before mutation, then releases strong references at the operation bo
   Expected: the tests fail before contracts exist. If the Android workload is absent, install the
   workload version selected by the repository SDK before continuing and record it in setup docs.
 
-- [ ] **Step 3: Add target-specific compile item boundaries**
+- [x] **Step 3: Add target-specific compile item boundaries**
 
   Target the three frameworks, set Android `SupportedOSPlatformVersion=26.0`, and include
   `Platforms/Windows/**` only for Windows, `Platforms/Android/**` only for Android, and
   `Platforms/Unsupported/**` only for neutral. Keep `Microsoft.Maui.Controls` pinned to 10.0.80.
 
-- [ ] **Step 4: Compose endpoint services from one immutable descriptor table**
+- [x] **Step 4: Compose endpoint services from one immutable descriptor table**
 
   Replace constructor-owned service creation with `MauiInspectorComposition`. Each route entry
   owns method, capability key, enabled state, and handler. Derive `CapabilitiesDto.Tools` from that
   table and assert no enabled route lacks a composed service.
 
-- [ ] **Step 5: Replace Windows-only startup conditionals with target composition**
+- [x] **Step 5: Replace Windows-only startup conditionals with target composition**
 
   Keep `UseXamlMcp` public and unconditional. Each target registers its lifecycle adapter; neutral
   composition remains inert and advertises no platform capability. Keep start/refresh/stop
   idempotent across repeated window/activity callbacks.
 
-- [ ] **Step 6: Run focused and desktop regression gates**
+- [x] **Step 6: Run focused and desktop regression gates**
 
   ```powershell
   dotnet test tests/XamlMcp.Maui.Tests
@@ -445,7 +445,15 @@ immediately before mutation, then releases strong references at the operation bo
   dotnet build XamlMcp.slnx -c Release
   ```
 
-- [ ] **Step 7: Commit**
+  Verification: the deterministic MAUI suite passed 81 tests with its two documented live lanes
+  skipped, and the MAUI package built all three targets in Release with zero warnings or errors.
+  A clean archive of `cca40d4` passed the full default and Avalonia 12.1 Debug matrices: 428 shared,
+  47 Driver, 87 WPF, 55 WinUI, and 81 MAUI tests passed on each line, with only documented opt-in
+  lanes skipped. The clean full Release solution build also completed with zero warnings or errors.
+  The shared working tree's concurrent WinUI work separately failed its live select action; that
+  unrelated failure is excluded from the clean commit evidence above.
+
+- [x] **Step 7: Commit**
 
   ```powershell
   git commit -m "refactor(maui): compose a multiplatform inspector core"
