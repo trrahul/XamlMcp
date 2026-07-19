@@ -45,7 +45,11 @@ public class ToolContractTests
 
         var app = apps[0];
         var propertyNames = app.EnumerateObject().Select(p => p.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray();
-        var expected = new[] { "frameworkId", "frameworkVersion", "mainWindowTitle", "pid", "processName", "startedUtc" }
+        var expected = new[]
+        {
+            "frameworkId", "frameworkVersion", "instanceId", "mainWindowTitle", "pid",
+            "platform", "processName", "startedUtc",
+        }
             .OrderBy(n => n, StringComparer.Ordinal).ToArray();
         Assert.Equal(expected, propertyNames);
 
@@ -75,6 +79,47 @@ public class ToolContractTests
         var tools_ = root.GetProperty("tools");
         Assert.True(tools_.GetProperty("tree").GetBoolean());
         Assert.False(tools_.GetProperty("styles").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Attach_Should_Accept_The_Opaque_Instance_Id_From_ListApps()
+    {
+        using var temp = new TempDiscoveryDirectory();
+
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
+
+        await using var session = new AgentSession(temp.Path);
+        var tools = new AppTools(session);
+        using var list = JsonDocument.Parse(tools.ListApps());
+        var instanceId = list.RootElement.GetProperty("apps")[0]
+            .GetProperty("instanceId").GetString();
+
+        var json = await tools.Attach(
+            instanceId,
+            pid: null,
+            cancellationToken: CancellationToken.None);
+
+        using var document = JsonDocument.Parse(json);
+        Assert.Equal("XamlMcp.Avalonia", document.RootElement.GetProperty("product").GetString());
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("instance", 123)]
+    public async Task Attach_Should_Require_Exactly_One_Selector(string? instanceId, int? pid)
+    {
+        using var temp = new TempDiscoveryDirectory();
+        await using var session = new AgentSession(temp.Path);
+        var tools = new AppTools(session);
+
+        var exception = await Assert.ThrowsAsync<McpException>(() => tools.Attach(
+            instanceId,
+            pid,
+            CancellationToken.None));
+
+        Assert.Equal("Attach requires exactly one of instanceId or pid.", exception.Message);
     }
 
     [Fact]

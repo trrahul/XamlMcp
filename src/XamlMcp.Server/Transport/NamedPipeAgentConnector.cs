@@ -15,7 +15,7 @@ internal sealed class NamedPipeAgentConnector(string pipeName, int processId) : 
 
     public string Kind => "named-pipe";
 
-    public bool IsLocalWindowsProcess => true;
+    public bool IsLocalWindowsProcess => OperatingSystem.IsWindows();
 
     public async ValueTask<Stream> ConnectAsync(CancellationToken cancellationToken)
     {

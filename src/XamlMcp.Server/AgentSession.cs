@@ -1,6 +1,7 @@
 using ModelContextProtocol;
 using XamlMcp.Driver.Contracts;
 using XamlMcp.Protocol;
+using XamlMcp.Server.Catalog;
 
 namespace XamlMcp.Server;
 
@@ -9,10 +10,12 @@ public sealed class AgentSession : IAsyncDisposable
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly IDriverHost _driver;
+    private readonly CompositeAgentCatalog _catalog;
 
     // volatile: read lock-free here and in Require while writes happen only under _gate - do
     // not remove it just because writes are already gated, or reads can observe a stale value.
     private volatile AgentClient? _current;
+    private AgentCatalogItem? _currentItem;
 
     /// <summary>Set only under <see cref="_gate"/>; safe as a plain <c>bool</c>.</summary>
     private bool _disposed;
@@ -22,6 +25,15 @@ public sealed class AgentSession : IAsyncDisposable
     {
         DirectoryOverride = directoryOverride;
         _driver = driver ?? new NullDriverHost("no driver configured");
+        _catalog = new CompositeAgentCatalog([
+            new DesktopDiscoveryCatalogSource(directoryOverride),
+        ]);
+    }
+
+    internal AgentSession(CompositeAgentCatalog catalog, IDriverHost? driver = null)
+    {
+        _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
+        _driver = driver ?? new NullDriverHost("no driver configured");
     }
 
     /// <summary>The discovery directory override passed to the constructor, if any.</summary>
@@ -30,10 +42,31 @@ public sealed class AgentSession : IAsyncDisposable
     /// <summary>The currently attached client, or null if the session is detached.</summary>
     public AgentClient? Current => _current;
 
+    internal ValueTask<IReadOnlyList<AgentCatalogItem>> ListAppsAsync(
+        CancellationToken cancellationToken = default)
+        => _catalog.ListAsync(cancellationToken);
+
     /// <summary>Attaches to pid, replacing a previously attached client; a failed lookup leaves it untouched.</summary>
     /// <exception cref="McpException">Unknown pid, mismatched protocol version, or the session is disposed.</exception>
     public async Task<CapabilitiesDto> AttachAsync(int pid, CancellationToken cancellationToken = default)
+        => await AttachAsync(new AttachSelector(null, pid), cancellationToken).ConfigureAwait(false);
+
+    /// <summary>Attaches by opaque instance id from list-apps.</summary>
+    public async Task<CapabilitiesDto> AttachAsync(
+        string instanceId,
+        CancellationToken cancellationToken = default)
+        => await AttachAsync(new AttachSelector(instanceId, null), cancellationToken).ConfigureAwait(false);
+
+    internal async Task<CapabilitiesDto> AttachAsync(
+        AttachSelector selector,
+        CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(selector);
+        if ((selector.InstanceId is null) == (selector.Pid is null))
+        {
+            throw new McpException("Attach requires exactly one of instanceId or pid.");
+        }
+
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -42,18 +75,42 @@ public sealed class AgentSession : IAsyncDisposable
                 throw new McpException("The server is shutting down.");
             }
 
-            var instance = AppCatalog.ListLive(DirectoryOverride).FirstOrDefault(i => i.Pid == pid);
-            if (instance is null)
+            var items = await _catalog.ListAsync(cancellationToken).ConfigureAwait(false);
+            AgentCatalogItem? item;
+            if (selector.InstanceId is { } instanceId)
             {
+                item = items.FirstOrDefault(candidate =>
+                    string.Equals(candidate.InstanceId, instanceId, StringComparison.Ordinal));
+            }
+            else
+            {
+                var matches = items.Where(candidate => candidate.LocalProcessId == selector.Pid).ToArray();
+                if (matches.Length > 1)
+                {
+                    throw new McpException(
+                        $"More than one running app has pid {selector.Pid}; attach by instanceId.");
+                }
+                item = matches.SingleOrDefault();
+            }
+
+            if (item is null)
+            {
+                var selected = selector.InstanceId is { } missingId
+                    ? $"instanceId '{missingId}'"
+                    : $"pid {selector.Pid}";
                 throw new McpException(
-                    $"No running app with pid {pid}. Call list-apps to see running apps.");
+                    $"No running app with {selected}. Call list-apps to see running apps.");
             }
 
             // The agent's pipe serves one connection at a time: connecting the replacement
             // before releasing the old one would deadlock on a same-pid reattach.
-            await DetachCurrentLockedAsync().ConfigureAwait(false);
+            var detachedPrevious = await DetachCurrentLockedAsync().ConfigureAwait(false);
 
-            var client = await AgentClient.ConnectAsync(instance, cancellationToken).ConfigureAwait(false);
+            var client = await AgentClient.ConnectAsync(
+                item.Connector,
+                item.Token,
+                $"agent '{item.InstanceId}'",
+                cancellationToken).ConfigureAwait(false);
 
             if (ProtocolInfo.DescribeMismatch(client.Capabilities.ProtocolVersion) is { } mismatch)
             {
@@ -62,7 +119,17 @@ public sealed class AgentSession : IAsyncDisposable
             }
 
             _current = client;
-            _driver.OnAttached(instance.Pid, instance.ProcessStartedUtc);
+            _currentItem = item;
+            if (item.Connector.IsLocalWindowsProcess
+                && item.LocalProcessId is { } localPid
+                && item.LocalProcessStartedUtc is { } localStarted)
+            {
+                _driver.OnAttached(localPid, localStarted);
+            }
+            else if (!detachedPrevious)
+            {
+                _driver.OnDetached();
+            }
             return client.Capabilities;
         }
         finally
@@ -111,14 +178,17 @@ public sealed class AgentSession : IAsyncDisposable
     }
 
     // Caller must hold _gate: clears the published client, disposes it, and notifies the driver.
-    private async ValueTask DetachCurrentLockedAsync()
+    private async ValueTask<bool> DetachCurrentLockedAsync()
     {
         if (_current is { } previous)
         {
             _current = null;
+            _currentItem = null;
             await previous.DisposeAsync().ConfigureAwait(false);
             _driver.OnDetached();
+            return true;
         }
+        return false;
     }
 
     /// <summary>Detaches and marks the session shut down so later attach calls fail fast.</summary>
