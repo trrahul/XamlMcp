@@ -1,33 +1,33 @@
-using System.IO.Pipes;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ModelContextProtocol;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.Framing;
 using XamlMcp.Protocol.JsonRpc;
+using XamlMcp.Server.Transport;
 
 namespace XamlMcp.Server;
 
-/// <summary>One authenticated named-pipe JSON-RPC session to an agent; failure or timeout marks it dead.</summary>
+/// <summary>One authenticated stream JSON-RPC session to an agent; failure or timeout marks it dead.</summary>
 public sealed class AgentClient : IAsyncDisposable
 {
     /// <summary>Cap on a response frame's body: 16 MiB.</summary>
     public const int MaxResponseFrameBytes = 16 * 1024 * 1024;
 
-    private static readonly TimeSpan s_connectDeadline = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan s_authenticationDeadline = TimeSpan.FromSeconds(5);
 
-    private readonly NamedPipeClientStream _pipe;
+    private readonly Stream _stream;
     private readonly FrameReader _reader;
     private readonly FrameWriter _writer;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private int _nextId;
     private volatile bool _isDead;
 
-    private AgentClient(NamedPipeClientStream pipe)
+    private AgentClient(Stream stream)
     {
-        _pipe = pipe;
-        _reader = new FrameReader(pipe, () => MaxResponseFrameBytes);
-        _writer = new FrameWriter(pipe);
+        _stream = stream;
+        _reader = new FrameReader(stream, () => MaxResponseFrameBytes);
+        _writer = new FrameWriter(stream);
     }
 
     /// <summary>The agent's self-description, captured from the authenticate response.</summary>
@@ -39,41 +39,43 @@ public sealed class AgentClient : IAsyncDisposable
     /// <summary>How long a single call may run before timing out; defaults to 30 s.</summary>
     public TimeSpan CallTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
-    /// <summary>Connects to the instance's pipe and authenticates with its token, under a 5 s deadline.</summary>
+    /// <summary>Connects to the instance's pipe and authenticates with its token.</summary>
     /// <exception cref="McpException">Connect timed out or the agent rejected the token.</exception>
     public static async Task<AgentClient> ConnectAsync(
         DiscoveryInstanceDto instance, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(instance);
+        return await ConnectAsync(
+            new NamedPipeAgentConnector(instance.PipeName, instance.Pid),
+            instance.Token,
+            $"agent (pid {instance.Pid})",
+            cancellationToken).ConfigureAwait(false);
+    }
 
-        // CurrentUserOnly guards against a squatted same-named pipe from another user: it forces
-        // same-user ownership checks before the discovery token, sent as the first frame, goes out.
-        var pipe = new NamedPipeClientStream(
-            ".", instance.PipeName, PipeDirection.InOut,
-            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+    /// <summary>Connects through a transport adapter and authenticates over its duplex stream.</summary>
+    internal static async Task<AgentClient> ConnectAsync(
+        IAgentConnector connector,
+        string token,
+        string sanitizedDisplayName,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connector);
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sanitizedDisplayName);
+
+        Stream? stream = null;
         try
         {
-            // Without this deadline, ConnectAsync(int) could hang forever on a half-dead pipe.
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            deadline.CancelAfter(s_connectDeadline);
-
-            try
-            {
-                await pipe.ConnectAsync(Timeout.Infinite, deadline.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                // pid only - never PipeName/Token; those must never cross the MCP boundary.
-                throw new McpException($"Timed out connecting to the agent (pid {instance.Pid}).");
-            }
-
-            var client = new AgentClient(pipe);
+            stream = await connector.ConnectAsync(cancellationToken).ConfigureAwait(false);
+            var client = new AgentClient(stream);
             AuthenticateResult authenticated;
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(s_authenticationDeadline);
             try
             {
                 var result = await client.ExecuteAsync(
                     JsonRpcConnection.AuthenticateMethod,
-                    new AuthenticateRequest(instance.Token),
+                    new AuthenticateRequest(token),
                     deadline.Token,
                     cancellationToken).ConfigureAwait(false);
 
@@ -99,7 +101,7 @@ public sealed class AgentClient : IAsyncDisposable
             }
             catch (AgentTimeoutException)
             {
-                throw new McpException("Timed out authenticating with the agent.");
+                throw new McpException($"Timed out authenticating with {sanitizedDisplayName}.");
             }
             catch (InspectorRpcException ex)
             {
@@ -115,7 +117,10 @@ public sealed class AgentClient : IAsyncDisposable
         }
         catch
         {
-            await pipe.DisposeAsync().ConfigureAwait(false);
+            if (stream is not null)
+            {
+                await stream.DisposeAsync().ConfigureAwait(false);
+            }
             throw;
         }
     }
@@ -259,14 +264,14 @@ public sealed class AgentClient : IAsyncDisposable
             : new AgentDisconnectedException(message, innerException);
     }
 
-    /// <summary>Marks the client dead and disposes the underlying pipe.</summary>
+    /// <summary>Marks the client dead and disposes the underlying stream.</summary>
     public async ValueTask DisposeAsync()
     {
         _isDead = true;
 
         // _gate is deliberately not disposed: disposing it would race an in-flight CallAsync's
         // `finally { _gate.Release(); }`, throwing ObjectDisposedException and masking the real outcome.
-        await _pipe.DisposeAsync().ConfigureAwait(false);
+        await _stream.DisposeAsync().ConfigureAwait(false);
     }
 
     /// <summary>Write-side request shape: Id is always a monotonically increasing integer.</summary>

@@ -180,14 +180,14 @@ internal sealed class AgentClient : IAsyncDisposable
 The client owns and disposes the returned duplex stream. The connector owns only resources needed
 to establish or tear down that stream.
 
-- [ ] **Step 1: Add failing stream-contract tests**
+- [x] **Step 1: Add failing stream-contract tests**
 
   Use a paired in-memory duplex stream fixture to prove authentication, serialized calls,
   malformed/oversized responses, caller cancellation before I/O, cancellation after I/O, deadline
   death, disconnect, and disposal without any named-pipe type. Add a reflection assertion that
   `AgentClient` fields and constructors contain `Stream`, not `NamedPipeClientStream`.
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
   ```powershell
   dotnet test tests/XamlMcp.Tests --filter "FullyQualifiedName~AgentClientStreamTests|FullyQualifiedName~NamedPipeAgentConnectorTests"
@@ -195,14 +195,14 @@ to establish or tear down that stream.
 
   Expected: compile failures for `IAgentConnector` and the stream-based overload.
 
-- [ ] **Step 3: Extract named-pipe connection policy and generalize AgentClient**
+- [x] **Step 3: Extract named-pipe connection policy and generalize AgentClient**
 
   Move `PipeOptions.CurrentUserOnly`, the five-second connect deadline, and sanitized PID timeout
   wording to `NamedPipeAgentConnector`. Keep framing, authentication, call ordering, response caps,
   fatal-stream rules, and protocol parsing in `AgentClient`. Never include token or endpoint data in
   exception text.
 
-- [ ] **Step 4: Run transport and desktop compatibility gates**
+- [x] **Step 4: Run transport and desktop compatibility gates**
 
   ```powershell
   dotnet test tests/XamlMcp.Tests --filter "FullyQualifiedName~AgentClient|FullyQualifiedName~AppCatalog|FullyQualifiedName~ToolContractTests|FullyQualifiedName~LiveAttachTests|FullyQualifiedName~LiveMcpTests"
@@ -212,7 +212,12 @@ to establish or tear down that stream.
 
   Expected: all existing named-pipe behavior remains green.
 
-- [ ] **Step 5: Commit**
+  Verification: 49 focused client/catalog/MCP/live tests passed in Debug; WPF live passed 2 with
+  its opt-in Driver cell skipped; WinUI live passed 7 with its opt-in Driver/package cells skipped.
+  The server Release build completed with zero warnings and errors. WPF/WinUI live hosts were run
+  in Debug because their public attach calls are intentionally compiled out of Release consumers.
+
+- [x] **Step 5: Commit**
 
   ```powershell
   git commit -m "refactor(server): authenticate agents over duplex streams"
