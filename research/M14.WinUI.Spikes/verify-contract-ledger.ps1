@@ -56,16 +56,23 @@ $endpointSources = @(
     (Join-Path $repoRoot "src/XamlMcp.Avalonia/InspectorService.cs"),
     (Join-Path $repoRoot "src/XamlMcp.Wpf/WpfInspectorEndpoint.cs")
 )
+$rpcNames = @(
+    'getTree', 'search', 'getAncestors', 'getProps', 'setProp', 'getStyles', 'getResources',
+    'screenshot', 'pseudoClass', 'input', 'invokeAction', 'getAssets', 'openAsset'
+)
 foreach ($sourcePath in $endpointSources) {
     $source = Get-Content $sourcePath -Raw
-    foreach ($match in [regex]::Matches($source, '(?:Enabled|Disabled|new)\("(?<name>[a-z][a-z.\-]+)"')) {
+    foreach ($match in [regex]::Matches($source, '(?:Enabled|Disabled|new)\("(?<name>[a-z][A-Za-z0-9.\-]+)"')) {
         [void]$inventory.Add("capability:$($match.Groups['name'].Value)")
     }
-    foreach ($match in [regex]::Matches($source, 'tools\["(?<name>[a-z][a-z.\-]+)"\]')) {
+    foreach ($match in [regex]::Matches($source, 'tools\["(?<name>[a-z][A-Za-z0-9.\-]+)"\]')) {
         [void]$inventory.Add("capability:$($match.Groups['name'].Value)")
     }
-    foreach ($match in [regex]::Matches($source, '\["(?<name>(?:get|open|invoke|search|screenshot|input)[A-Za-z]*)"\]\s*=')) {
-        [void]$inventory.Add("rpc:$($match.Groups['name'].Value)")
+    foreach ($match in [regex]::Matches($source, '\["(?<name>[a-z][A-Za-z0-9]*)"\]\s*=')) {
+        $name = $match.Groups['name'].Value
+        if ($rpcNames -contains $name) {
+            [void]$inventory.Add("rpc:$name")
+        }
     }
 }
 [void]$inventory.Add("rpc:authenticate")
