@@ -1,7 +1,8 @@
 # M14 WinUI spike findings
 
 - **Date:** 2026-07-19
-- **Status:** in progress; lifecycle, root, popup, visual-tree, and dispatcher slices verified
+- **Status:** in progress; lifecycle, tree, dispatcher, property, style, resource, theme, and
+  visual-state slices verified
 - **Harness:** `research/M14.WinUI.Spikes`, Windows App SDK 2.3.1, unpackaged self-contained x64
 - **Machine:** Windows build 26200, .NET SDK 10.0.301
 
@@ -23,6 +24,8 @@ Documentation links below were accessed on 2026-07-19.
 | `lifecycle-windows` | same runner with `-Cases lifecycle-windows` | Pass; two live windows have two `XamlRoot` identities; closing the second removes it | Window discovery requires an explicit agent-owned registry; attach cannot depend on an application-global window collection |
 | `tree-popup` | same runner with `-Cases tree-popup` | Pass; two nested popups discovered, then one and zero after close | Visual roots and popup roots are enumerable per `XamlRoot`; popup content is not reached by walking only the ordinary visual root |
 | `dispatcher` | same runner with `-Cases dispatcher` | Pass; 300 ms blocker held later work past a 100 ms probe; started 300 ms work also exceeded its 100 ms probe | Pre-start cancellation must be implemented by a callback guard; work that has started and times out is outcome-indeterminate |
+| `dependency-properties` | same runner with `-Cases dependency-properties` | Pass; known properties enumerated; local set/read/clear round-tripped; styled and default values were both only `non-local` | Known-property reads and writes are full; enumeration and source priority are degraded on stable public APIs |
+| `styles-resources-states` | same runner with `-Cases styles-resources-states` | Pass; nearest/app/merged resources, Light/Dark theme values, style setters, and visual-state transitions verified | Resources have a public path; styles are reconstructive/degraded; visual states warrant a separate feature and never map to pseudo-classes |
 
 ## 3. Application and window lifecycle
 
@@ -134,3 +137,103 @@ shutdown; the framework controls last-window-close behavior
 
 **Verdict:** disposing XamlMcp stops only the desktop agent server, subscriptions, and registries.
 It never calls dispatcher shutdown. Application/window lifecycle owns process exit.
+
+## 6. Dependency properties and value sources
+
+### Finding P1: known dependency properties support public read, set, and clear
+
+The public contract exposes `GetValue`, `SetValue`, `ClearValue`, and `ReadLocalValue`, while
+`DependencyProperty.UnsetValue` marks an empty local slot
+(`microsoft-ui-xaml@3cae15f`,
+`dxaml/xcp/dxaml/idl/winrt/core/microsoft.ui.xaml.coretypes.idl:1654-1671`). Microsoft documents the
+same local-value test and clear pattern:
+[DependencyProperty.UnsetValue](https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.dependencyproperty.unsetvalue).
+
+The case discovered `WidthProperty` and `ContentProperty` through public static projected members,
+observed a styled width of 222 with no local slot, set a local width of 123, then cleared it and
+restored the styled value of 222. It also proved an inherited `DataContext`, a one-way binding, a
+timed animation, and rejection when `SetValue` targeted read-only `ActualWidthProperty`. CLR setter
+presence plus an attempted-write guard supplies the read-only classification for catalogued
+properties.
+
+**Verdict:** `getProps` and `setProp` have a full path for dependency properties present in the
+agent's catalog. `ValueKind.Unset` retains its version-1 meaning: clear the local slot.
+
+### Finding P2: stable public APIs do not enumerate the complete runtime property set
+
+Walking public static `DependencyProperty` members across an element's type hierarchy found its
+built-in and custom type-owned properties. An attached property owned by an unrelated type was set
+locally on the same element but did not appear in that type-local catalog. `DependencyObject` has no
+public `GetLocalValueEnumerator` equivalent.
+
+The agent can expand the catalog by scanning public static dependency-property owners in loaded
+assemblies and by including known framework attached-property owners. That remains a catalog, not a
+proof that every dynamically registered or unreferenced attached property is present.
+
+**Verdict:** property enumeration is degraded. The production design must say that results contain
+catalogued dependency properties, preserve owner/name identity, and never claim exhaustive runtime
+registration coverage. An additive `props.complete=false` capability detail is preferable to
+silently presenting the list as complete.
+
+### Finding P3: public source fidelity is local versus non-local
+
+`ReadLocalValue` distinguished a value set by `SetValue` from an unset local slot. It could not
+distinguish a style-provided effective width from a default-provided effective opacity: both were
+`non-local`. Inherited `DataContext` and animated opacity also appeared non-local. A binding occupied
+the local slot, but `ReadLocalValue` alone did not identify that slot as a binding source. The
+framework internally tracks `BaseValueSource` and exposes it to its diagnostics
+components, but that path is not part of the stable WinUI projection
+(`microsoft-ui-xaml@3cae15f`,
+`dxaml/xcp/components/xamlDiagnostics/inc/RuntimeProperty.h:29-49` and
+`dxaml/xcp/dxaml/lib/InternalDebugInterop.cpp:1108-1179`).
+
+**Verdict:** WinUI reports normalized priority `local` or `non-local`; it does not fabricate
+`style`, `theme`, `visual-state`, `binding`, `animation`, or `default`. Because `PropertyInfoDto`
+already carries a string priority, this is a degraded result rather than a wire-shape break.
+
+## 7. Styles, resources, themes, and visual states
+
+### Finding S1: public style inspection is useful but reconstructive
+
+The effective `TextBlock.Style` exposed its `Style.Setters` collection and retained each setter's
+dependency-property identity. Public APIs do not expose a complete applied cascade or the internal
+value-source chain, and visual-state setters are stored outside `Style.Setters`. See
+[Style](https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.style).
+
+**Verdict:** `styles` can be enabled only with `StylesResult.Degraded=true`. It walks explicit
+`Style`, `BasedOn`, setters, templates, and visual-state metadata where public, while the degradation
+reason states that the result is not a complete active cascade.
+
+### Finding R1: resource scopes, merged dictionaries, and theme dictionaries are public
+
+`FrameworkElement.Resources` and `Application.Resources` are enumerable dictionaries. The case
+resolved the nearest element value ahead of an application value, fell back to an application-only
+value, and resolved a merged dictionary. The public IDL exposes both `MergedDictionaries` and
+`ThemeDictionaries` (`microsoft-ui-xaml@3cae15f`,
+`dxaml/xcp/dxaml/idl/winrt/core/microsoft.ui.xaml.coretypes.idl:2043-2051`). Microsoft documents
+primary-before-merged lookup and the `Light`, `Dark`, and fallback theme dictionaries:
+[MergedDictionaries](https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.resourcedictionary.mergeddictionaries),
+[ThemeDictionaries](https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.resourcedictionary.themedictionaries).
+
+Switching a fixture control between Light and Dark updated a `{ThemeResource}` string to the
+matching dictionary value.
+
+**Verdict:** `resources` has a full bounded enumeration path. Rows name element/ancestor/application,
+merged-dictionary position, and theme key explicitly; the agent does not collapse all definitions
+into one apparent dictionary.
+
+### Finding V1: visual states are public, active, and not pseudo-classes
+
+`VisualStateManager.GetVisualStateGroups` exposes groups and states; `GoToState` transitioned a
+`UserControl` from `Normal` to `Active`, updated `CurrentState`, applied an opacity setter, and
+restored the style value on return. The public IDL includes group enumeration
+(`microsoft-ui-xaml@3cae15f`,
+`dxaml/xcp/dxaml/idl/winrt/core/microsoft.ui.xaml.coretypes2.idl:907-914`). See
+[VisualStateManager](https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.visualstatemanager).
+
+`FrameworkElement` exposes no Avalonia-style `Classes` collection. State groups, transitions, and
+setters carry semantics that version-1 pseudo-class request/result DTOs cannot represent.
+
+**Verdict:** `pseudo-class`, `search.pseudoClass`, and `search.styleClass` remain false. Evidence is
+strong enough to justify a separate cross-framework `visual-state` feature design after M14; M14
+does not add or implement that wire surface.

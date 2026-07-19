@@ -34,6 +34,8 @@ public partial class App : Application
             new Cases.LifecycleAndWindowsCase(),
             new Cases.TreeAndPopupCase(),
             new Cases.DispatcherCase(),
+            new Cases.DependencyPropertiesCase(),
+            new Cases.StylesResourcesStatesCase(),
         ]);
         var exitCode = await runner.RunAsync(
             caseId,

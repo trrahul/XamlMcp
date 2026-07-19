@@ -291,27 +291,27 @@ the findings document contains no claim without a case or source citation.
 - Produces: exact property enumeration/mutation path, honest source-fidelity verdict, resource
   precedence, style degradation, and an explicit visual-state non-alias decision.
 
-- [ ] **Step 1: Add fixture states and failing source-category assertions**
+- [x] **Step 1: Add fixture states and failing source-category assertions**
 
 Cover default, local, style, theme, inherited-like, binding/expression, animation, attached,
 read-only, and cleared values. Require the proposed mapping to distinguish only categories the
 public API and proof can establish; the first run must fail where WPF-style source detail was
 assumed.
 
-- [ ] **Step 2: Implement the public-API property inventory and mutation proof**
+- [x] **Step 2: Implement the public-API property inventory and mutation proof**
 
 Enumerate the dependency properties reachable through stable metadata APIs, retain owner/name
 identity, call `ReadLocalValue` where relevant, set and clear writable values, and record omissions.
 Expected: round trips pass for the shared `ValueKind` vocabulary; unavailable source categories
 produce a deterministic degraded label rather than a fabricated priority.
 
-- [ ] **Step 3: Prove resource, theme, style, and visual-state behavior**
+- [x] **Step 3: Prove resource, theme, style, and visual-state behavior**
 
 Exercise element, ancestor, application, merged, and theme resources; active and inactive visual
 states; setters and theme changes. Assert that pseudo-class capabilities remain false and record
 whether a future additive `visual-state` feature deserves a separate design.
 
-- [ ] **Step 4: Verify and commit the property-system slice**
+- [x] **Step 4: Verify and commit the property-system slice**
 
 Run:
 

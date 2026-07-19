@@ -5,6 +5,45 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="XamlMcp M14 WinUI Spikes">
     <Grid x:Name="Root">
-        <TextBlock x:Name="StatusText" Text="M14 spike harness" />
+        <Grid.Resources>
+            <ResourceDictionary>
+                <x:String x:Key="ScopeValue">root</x:String>
+                <Style x:Key="ProbeStyle" TargetType="TextBlock">
+                    <Setter Property="Opacity" Value="0.75" />
+                </Style>
+                <ResourceDictionary.ThemeDictionaries>
+                    <ResourceDictionary x:Key="Light">
+                        <x:String x:Key="ThemeGreeting">light</x:String>
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="Dark">
+                        <x:String x:Key="ThemeGreeting">dark</x:String>
+                    </ResourceDictionary>
+                    <ResourceDictionary x:Key="Default">
+                        <x:String x:Key="ThemeGreeting">default</x:String>
+                    </ResourceDictionary>
+                </ResourceDictionary.ThemeDictionaries>
+            </ResourceDictionary>
+        </Grid.Resources>
+        <UserControl x:Name="StateHost">
+            <Grid x:Name="StateLayout">
+                <VisualStateManager.VisualStateGroups>
+                    <VisualStateGroup x:Name="ProbeStates">
+                        <VisualState x:Name="Normal" />
+                        <VisualState x:Name="Active">
+                            <VisualState.Setters>
+                                <Setter Target="StatusText.Opacity" Value="0.5" />
+                            </VisualState.Setters>
+                        </VisualState>
+                    </VisualStateGroup>
+                </VisualStateManager.VisualStateGroups>
+                <StackPanel>
+                    <TextBlock
+                        x:Name="StatusText"
+                        Style="{StaticResource ProbeStyle}"
+                        Text="{StaticResource ScopeValue}" />
+                    <TextBlock x:Name="ThemeText" Text="{ThemeResource ThemeGreeting}" />
+                </StackPanel>
+            </Grid>
+        </UserControl>
     </Grid>
 </Window>
