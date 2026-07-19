@@ -93,13 +93,13 @@ capability table. Work proceeds in test-first vertical slices so each commit is 
 `WinUiXamlMcpSession.RegisterWindow(Window)`, `DisposeAsync`, and
 `WinUiInspectorEndpoint : IAgentEndpoint`.
 
-- [ ] **Step 1: Test dispatcher acceptance, queued cancellation, started timeout, and serialization**
-- [ ] **Step 2: Verify RED, then implement a CAS entry guard around `TryEnqueue`**
-- [ ] **Step 3: Test registration idempotence, one-queue rejection, close/unregister, and restart**
-- [ ] **Step 4: Implement registry/session subscriptions and lazy `DesktopAgentServer` lifecycle**
-- [ ] **Step 5: Test the immutable capability table and every disabled method/detail key**
-- [ ] **Step 6: Implement endpoint routing with all future handlers disabled except capabilities**
-- [ ] **Step 7: Run focused tests and commit `feat(winui): attach windows and route capabilities`**
+- [x] **Step 1: Test dispatcher acceptance, queued cancellation, started timeout, and serialization**
+- [x] **Step 2: Verify RED, then implement a CAS entry guard around `TryEnqueue`**
+- [x] **Step 3: Test registration idempotence, one-queue rejection, close/unregister, and restart**
+- [x] **Step 4: Implement registry/session subscriptions and lazy `DesktopAgentServer` lifecycle**
+- [x] **Step 5: Test the immutable capability table and every disabled method/detail key**
+- [x] **Step 6: Implement endpoint routing with all future handlers disabled except capabilities**
+- [x] **Step 7: Run focused tests and commit `feat(winui): attach windows and route capabilities`**
 
 ---
 

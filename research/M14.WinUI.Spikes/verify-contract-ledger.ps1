@@ -60,7 +60,8 @@ Add-AssemblyInventory $inventory $hosting "hosting:"
 
 $endpointSources = @(
     (Join-Path $repoRoot "src/XamlMcp.Avalonia/InspectorService.cs"),
-    (Join-Path $repoRoot "src/XamlMcp.Wpf/WpfInspectorEndpoint.cs")
+    (Join-Path $repoRoot "src/XamlMcp.Wpf/WpfInspectorEndpoint.cs"),
+    (Join-Path $repoRoot "src/XamlMcp.WinUI/WinUiInspectorEndpoint.cs")
 )
 $rpcNames = @(
     'getTree', 'search', 'getAncestors', 'getProps', 'setProp', 'getStyles', 'getResources',
@@ -106,6 +107,7 @@ foreach ($toolFile in $toolFiles) {
 $hashedFiles = @(
     "src/XamlMcp.Avalonia/InspectorService.cs",
     "src/XamlMcp.Wpf/WpfInspectorEndpoint.cs",
+    "src/XamlMcp.WinUI/WinUiInspectorEndpoint.cs",
     "src/XamlMcp.Driver.Contracts/IDriverHost.cs",
     "src/XamlMcp.Driver.Contracts/DriverResults.cs",
     "src/XamlMcp.Driver.Contracts/DriverException.cs",
