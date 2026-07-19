@@ -26,6 +26,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M15 | MAUI agent investigation + design | inline | plan written (2026-07-19) |
 | M16 | WPF control-interaction matrix | — | not started |
 | M17 | WinUI agent implementation | inline | not started |
+| M18 | Packaging, release & distribution | mixed | plan written — may run ahead of M15–M17 (precedent: M11) |
 
 Status values: `not started` → `plan written` → `in progress` → `gates` → `done (YYYY-MM-DD)`.
 
