@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="SampleApp.MainWindow"
-        Width="450" Height="350" Title="XamlMcp Sample">
+        Width="700" Height="520" Title="XamlMcp Sample">
   <Window.Resources>
     <SolidColorBrush x:Key="AccentBrush" Color="#FF6A5ACD" />
   </Window.Resources>
@@ -9,29 +9,120 @@
     <Style Selector="TextBlock.status">
       <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
     </Style>
+    <Style Selector="TabItem">
+      <Setter Property="FontSize" Value="14" />
+    </Style>
   </Window.Styles>
-  <StackPanel Margin="16" Spacing="8">
-    <TextBlock x:Name="heading" Classes="status" Text="XamlMcp sample - drive me from an AI client" />
-    <StackPanel Orientation="Horizontal" Spacing="8">
-      <Button x:Name="incrementButton" Content="Increment" Click="OnIncrement" />
-      <TextBlock x:Name="counterText" Text="0" VerticalAlignment="Center" />
-    </StackPanel>
-    <TextBox x:Name="inputBox" Watermark="Type here (input tool: kind=type)" />
-    <CheckBox x:Name="optionCheck" Content="Toggle me (action tool: toggle)" />
-    <Slider x:Name="volumeSlider" Minimum="0" Maximum="100" Value="25" />
-    <ListBox x:Name="fruitList" SelectionMode="Single">
-      <ListBoxItem Content="Apple" />
-      <ListBoxItem Content="Banana" />
-      <ListBoxItem Content="Cherry" />
-    </ListBox>
-    <Button x:Name="flyoutButton" Content="Open flyout (popup journal)" Click="OnFlyout">
-      <FlyoutBase.AttachedFlyout>
-        <Flyout>
-          <TextBlock x:Name="flyoutContent" Text="A transient popup" />
-        </Flyout>
-      </FlyoutBase.AttachedFlyout>
-    </Button>
-    <Button x:Name="commandButton" Content="Run command" Command="{Binding RunCommand}" CommandParameter="sample-42" />
-    <TextBlock x:Name="commandStatus" Text="(command not run)" />
-  </StackPanel>
+  <DockPanel>
+    <Menu x:Name="mainMenu" DockPanel.Dock="Top">
+      <MenuItem x:Name="menuFile" Header="_File">
+        <MenuItem x:Name="menuFileNew" Header="_New note" Click="OnMenuNew" />
+        <MenuItem x:Name="menuFileExit" Header="E_xit" IsEnabled="False" />
+      </MenuItem>
+      <MenuItem x:Name="menuHelp" Header="_Help">
+        <MenuItem x:Name="menuHelpAbout" Header="_About" Click="OnMenuAbout" />
+      </MenuItem>
+    </Menu>
+    <TextBlock x:Name="menuStatus" DockPanel.Dock="Bottom" Margin="16,4" Text="(menu not used)" />
+    <TabControl x:Name="sections" Margin="8">
+      <TabItem x:Name="basicsTab" Header="Basics">
+        <StackPanel Margin="8" Spacing="8">
+          <TextBlock x:Name="heading" Classes="status" Text="XamlMcp sample - drive me from an AI client" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button x:Name="incrementButton" Content="Increment" Click="OnIncrement" />
+            <TextBlock x:Name="counterText" Text="0" VerticalAlignment="Center" />
+          </StackPanel>
+          <TextBox x:Name="inputBox" Watermark="Type here (input tool: kind=type)" />
+          <CheckBox x:Name="optionCheck" Content="Toggle me (action tool: toggle)" />
+          <Slider x:Name="volumeSlider" Minimum="0" Maximum="100" Value="25" />
+          <ListBox x:Name="fruitList" SelectionMode="Single">
+            <ListBoxItem Content="Apple" />
+            <ListBoxItem Content="Banana" />
+            <ListBoxItem Content="Cherry" />
+          </ListBox>
+          <Button x:Name="flyoutButton" Content="Open flyout (popup journal)" Click="OnFlyout">
+            <FlyoutBase.AttachedFlyout>
+              <Flyout>
+                <TextBlock x:Name="flyoutContent" Text="A transient popup" />
+              </Flyout>
+            </FlyoutBase.AttachedFlyout>
+          </Button>
+          <Button x:Name="commandButton" Content="Run command" Command="{Binding RunCommand}" CommandParameter="sample-42" />
+          <TextBlock x:Name="commandStatus" Text="(command not run)" />
+        </StackPanel>
+      </TabItem>
+      <TabItem x:Name="selectionTab" Header="Selection">
+        <StackPanel Margin="8" Spacing="8">
+          <TextBlock Text="Selection patterns: select / addToSelection / removeFromSelection" />
+          <ComboBox x:Name="fruitCombo" PlaceholderText="Pick a fruit">
+            <ComboBoxItem Content="Apple" />
+            <ComboBoxItem Content="Banana" />
+            <ComboBoxItem Content="Cherry" />
+          </ComboBox>
+          <ListBox x:Name="multiList" SelectionMode="Multiple">
+            <ListBoxItem Content="Red" />
+            <ListBoxItem Content="Green" />
+            <ListBoxItem Content="Blue" />
+            <ListBoxItem Content="Yellow" />
+          </ListBox>
+        </StackPanel>
+      </TabItem>
+      <TabItem x:Name="treeTab" Header="Tree &amp; toggles">
+        <StackPanel Margin="8" Spacing="8">
+          <TreeView x:Name="folderTree">
+            <TreeViewItem x:Name="docsNode" Header="Documents">
+              <TreeViewItem x:Name="reportsNode" Header="Reports">
+                <TreeViewItem Header="Q1.pdf" />
+                <TreeViewItem Header="Q2.pdf" />
+              </TreeViewItem>
+            </TreeViewItem>
+            <TreeViewItem x:Name="picturesNode" Header="Pictures" />
+          </TreeView>
+          <Expander x:Name="detailsExpander" Header="Details">
+            <TextBlock x:Name="detailsText" Text="Hidden until expanded" />
+          </Expander>
+          <ToggleSwitch x:Name="darkSwitch" OnContent="Dark" OffContent="Light" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <RadioButton x:Name="sizeSmall" GroupName="size" Content="Small" IsChecked="True" />
+            <RadioButton x:Name="sizeLarge" GroupName="size" Content="Large" />
+          </StackPanel>
+          <CheckBox x:Name="triCheck" Content="Tri-state" IsThreeState="True" />
+        </StackPanel>
+      </TabItem>
+      <TabItem x:Name="textTab" Header="Text &amp; numbers">
+        <StackPanel Margin="8" Spacing="8">
+          <TextBox x:Name="notesBox" AcceptsReturn="True" Height="70" Watermark="Multi-line notes" />
+          <TextBox x:Name="secretBox" PasswordChar="*" Watermark="Password" />
+          <AutoCompleteBox x:Name="searchBox" Watermark="Search a country" />
+          <NumericUpDown x:Name="quantityBox" Minimum="0" Maximum="10" Value="1" />
+        </StackPanel>
+      </TabItem>
+      <TabItem x:Name="pickersTab" Header="Pickers">
+        <StackPanel Margin="8" Spacing="8">
+          <Border x:Name="contextTarget" Background="#22000000" Padding="12" CornerRadius="4">
+            <Border.ContextMenu>
+              <ContextMenu>
+                <MenuItem x:Name="contextCopy" Header="Copy" Click="OnContextCopy" />
+              </ContextMenu>
+            </Border.ContextMenu>
+            <TextBlock Text="Right-click me (context menu)" />
+          </Border>
+          <DatePicker x:Name="datePicker" />
+          <TimePicker x:Name="timePicker" />
+        </StackPanel>
+      </TabItem>
+      <TabItem x:Name="scrollTab" Header="Scroll">
+        <Grid RowDefinitions="*,*" Margin="8">
+          <ScrollViewer x:Name="scrollHost" Grid.Row="0" Height="120">
+            <StackPanel>
+              <TextBlock Text="Top of the scroll host" />
+              <Border Height="600" />
+              <TextBlock x:Name="scrollTail" Text="Bottom of the scroll host" />
+            </StackPanel>
+          </ScrollViewer>
+          <ListBox x:Name="bigList" Grid.Row="1" Height="140" />
+        </Grid>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
 </Window>

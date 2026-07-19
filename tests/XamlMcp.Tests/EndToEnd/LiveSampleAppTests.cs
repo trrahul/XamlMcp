@@ -96,12 +96,13 @@ public class LiveSampleAppTests : IDisposable
             var resources = await CallText(client, "resources", Ref(snapshotId, headingId));
             Assert.Contains("AccentBrush", resources, StringComparison.Ordinal);
 
-            // set-prop + read-back. No owner: "Text" is unambiguous on a TextBox (its
-            // TextProperty is an AddOwner of TextBlock's - the registered owner identity
-            // stays TextBlock, so owner:"TextBox" would match nothing).
+            // set-prop + read-back. owner: TextBlock — TextBox.Text is an AddOwner of
+            // TextBlock's property, and since the M12 pages loaded TextSearch's statics its
+            // attached Text is also applicable, making the bare name ambiguous by design.
             await CallText(client, "set-prop", Ref(snapshotId, inputBoxId, new()
             {
                 ["name"] = "Text",
+                ["owner"] = "TextBlock",
                 ["value"] = "sample-e2e",
                 ["settleMs"] = 0,
             }));

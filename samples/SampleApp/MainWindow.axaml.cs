@@ -21,6 +21,9 @@ public partial class MainWindow : Window
 
         InitializeComponent();
 
+        searchBox.ItemsSource = new[] { "Austria", "Australia", "Belgium", "Brazil", "Canada" };
+        bigList.ItemsSource = Enumerable.Range(0, 1000).Select(i => $"Item {i}").ToList();
+
         DataContext = this;
     }
 
@@ -29,6 +32,12 @@ public partial class MainWindow : Window
     private void OnIncrement(object? sender, RoutedEventArgs e) => counterText.Text = (++_count).ToString();
 
     private void OnFlyout(object? sender, RoutedEventArgs e) => FlyoutBase.ShowAttachedFlyout(flyoutButton);
+
+    private void OnMenuNew(object? sender, RoutedEventArgs e) => menuStatus.Text = "menu:new";
+
+    private void OnMenuAbout(object? sender, RoutedEventArgs e) => menuStatus.Text = "menu:about";
+
+    private void OnContextCopy(object? sender, RoutedEventArgs e) => menuStatus.Text = "menu:copy";
 }
 
 /// <summary>Minimal ICommand for the command-slot demo; always executable (same tiny
