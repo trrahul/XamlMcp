@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Windows.Graphics;
 using WinRT.Interop;
 
@@ -16,7 +17,27 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         AppWindow.GetFromWindowId(
             Win32Interop.GetWindowIdFromWindow(WindowNative.GetWindowHandle(this)))
-            .Resize(new SizeInt32(720, 560));
+            .Resize(new SizeInt32(1100, 800));
+        folderTree.Loaded += PopulateFolderTree;
+        suggestText.ItemsSource = new[] { "Austria", "Australia", "Belgium", "Brazil", "Canada" };
+        editableCombo.ItemsSource = new[] { "Alpha", "Beta", "Gamma" };
+    }
+
+    private void PopulateFolderTree(object sender, RoutedEventArgs args)
+    {
+        folderTree.Loaded -= PopulateFolderTree;
+        var reports = new TreeViewNode
+        {
+            Content = "Reports",
+        };
+        var documents = new TreeViewNode
+        {
+            Content = "Documents",
+            IsExpanded = true,
+        };
+        documents.Children.Add(reports);
+        folderTree.RootNodes.Add(documents);
+        folderTree.UpdateLayout();
     }
 
     private void Increment_Click(object sender, RoutedEventArgs args)

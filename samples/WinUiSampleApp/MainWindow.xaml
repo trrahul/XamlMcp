@@ -4,17 +4,117 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="XamlMcp WinUI Sample">
-    <Grid Background="#FFF7F8FC">
-        <StackPanel Width="420" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
-            <TextBlock FontSize="28" Text="XamlMcp WinUI sample" />
-            <TextBlock TextWrapping="Wrap"
-                       Text="In Debug builds this unpackaged app explicitly attaches XamlMcp and registers its Window." />
-            <Button x:Name="incrementButton" Content="Increment" Click="Increment_Click" />
-            <TextBlock x:Name="counterText" FontSize="22" Text="0" />
-            <TextBox x:Name="editableText" Header="Editable through set-prop or action/value"
-                     Text="Inspect me" />
-            <CheckBox x:Name="sampleToggle" Content="Semantic toggle target" />
-            <Border Height="80" CornerRadius="8" Background="#FF365CF5" />
-        </StackPanel>
+    <Grid x:Name="Root" Background="#FFF3F5FA">
+        <Grid.Resources>
+            <SolidColorBrush x:Key="WindowAccentBrush" Color="#FF2563EB" />
+        </Grid.Resources>
+        <ScrollViewer x:Name="sampleScroll" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="28" Spacing="4">
+                <TextBlock FontSize="30" FontWeight="SemiBold" Text="XamlMcp WinUI control lab" />
+                <TextBlock Margin="0,0,0,20" Foreground="#FF475569" TextWrapping="Wrap"
+                           Text="Inspect and drive these named controls through the real XamlMcp server." />
+
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <Border Style="{StaticResource GalleryCardStyle}">
+                            <StackPanel Spacing="10">
+                                <TextBlock FontSize="20" FontWeight="SemiBold" Text="Basics" />
+                                <TextBlock Text="Invoke, edit, command, and disabled-state targets." />
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Button x:Name="incrementButton" Content="Increment" Click="Increment_Click" />
+                                    <TextBlock x:Name="counterText" VerticalAlignment="Center" FontSize="20" Text="0" />
+                                </StackPanel>
+                                <TextBox x:Name="editableText" Header="Editable text" Text="Inspect me" />
+                                <Button x:Name="disabledButton" Content="Disabled action" IsEnabled="False" />
+                                <Button x:Name="commandButton" Content="Run command" />
+                                <TextBlock x:Name="commandStatus" Text="command-idle" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource GalleryCardStyle}">
+                            <StackPanel Spacing="10">
+                                <TextBlock FontSize="20" FontWeight="SemiBold" Text="Toggle and range" />
+                                <CheckBox x:Name="sampleToggle" Content="Two-state toggle" />
+                                <CheckBox x:Name="triStateToggle" Content="Three-state toggle" IsThreeState="True" />
+                                <ToggleSwitch x:Name="modeSwitch" Header="Mode" OffContent="Light" OnContent="Dark" />
+                                <Slider x:Name="rangeSlider" Header="Volume" Minimum="0" Maximum="100" Value="25" />
+                                <NumberBox x:Name="quantityBox" Header="Quantity" Minimum="0" Maximum="10" Value="1" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource GalleryCardStyle}">
+                            <StackPanel Spacing="10">
+                                <TextBlock FontSize="20" FontWeight="SemiBold" Text="Text" />
+                                <TextBox x:Name="notesText" Header="Notes" AcceptsReturn="True" Height="90"
+                                         Text="Line one&#x0a;Line two" />
+                                <AutoSuggestBox x:Name="suggestText" Header="Country" Text="Search a country" />
+                                <ComboBox x:Name="editableCombo" Header="Editable choice" IsEditable="True"
+                                          Text="Editable choice" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1">
+                        <Border Style="{StaticResource GalleryCardStyle}">
+                            <StackPanel Spacing="10">
+                                <TextBlock FontSize="20" FontWeight="SemiBold" Text="Selection and expansion" />
+                                <ComboBox x:Name="choiceCombo" Header="Single choice" SelectedIndex="0">
+                                    <ComboBoxItem x:Name="choiceAlpha" Content="Alpha" />
+                                    <ComboBoxItem x:Name="choiceBeta" Content="Beta" />
+                                </ComboBox>
+                                <TextBlock Text="Single selection" />
+                                <ListBox x:Name="singleList" Height="92">
+                                    <ListBoxItem x:Name="singleAlpha" Content="Alpha" />
+                                    <ListBoxItem x:Name="singleBeta" Content="Beta" />
+                                </ListBox>
+                                <TextBlock Text="Multiple selection" />
+                                <ListBox x:Name="multiList" Height="92" SelectionMode="Multiple">
+                                    <ListBoxItem x:Name="multiRed" Content="Red" />
+                                    <ListBoxItem x:Name="multiBlue" Content="Blue" />
+                                </ListBox>
+                                <Expander x:Name="detailsExpander" Header="Expandable details">
+                                    <TextBlock Margin="8" Text="This content enters the visual tree when expanded." />
+                                </Expander>
+                                <TreeView x:Name="folderTree" Height="150" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Style="{StaticResource GalleryCardStyle}">
+                            <Border.Resources>
+                                <SolidColorBrush x:Key="LocalAccentBrush" Color="#FFDC2626" />
+                            </Border.Resources>
+                            <StackPanel x:Name="resourceScope" Spacing="10">
+                                <TextBlock FontSize="20" FontWeight="SemiBold" Text="Styles and resources" />
+                                <TextBlock x:Name="styledStatus" Style="{StaticResource GalleryStatusStyle}"
+                                           Text="Explicit style target" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Border Width="56" Height="32" Background="{StaticResource LocalAccentBrush}" />
+                                    <Border Width="56" Height="32" Background="{StaticResource WindowAccentBrush}" />
+                                    <Border Width="56" Height="32" Background="{StaticResource MergedAccentBrush}" />
+                                    <Border Width="56" Height="32" Background="{StaticResource AppAccentBrush}" />
+                                </StackPanel>
+                                <Border x:Name="renderProbe" Width="180" Height="82" HorizontalAlignment="Left"
+                                        CornerRadius="12" Background="#CC2563EB">
+                                    <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Foreground="White" Text="Render probe" />
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+
+                <Border Height="420" Style="{StaticResource GalleryCardStyle}">
+                    <Grid>
+                        <TextBlock VerticalAlignment="Top" Text="Scrollable spacer" />
+                        <TextBlock x:Name="scrollTail" VerticalAlignment="Bottom" Text="Bottom of the sample scroll host" />
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
     </Grid>
 </Window>

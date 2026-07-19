@@ -133,7 +133,7 @@ git commit -m "test(winui): launch the public sample through MCP"
 - Consumes: WinUiSampleMcpFixture.TreeAsync and production tree/search/ancestors/props/styles/resources tools.
 - Produces: the stable named targets defined by the approved design.
 
-- [ ] **Step 1: Write the failing gallery contract test**
+- [x] **Step 1: Write the failing gallery contract test**
 
 Require every name below from a flattened visual tree:
 
@@ -143,7 +143,7 @@ string[] required =
     "incrementButton", "counterText", "editableText", "disabledButton", "commandButton", "commandStatus",
     "sampleToggle", "triStateToggle", "modeSwitch", "rangeSlider", "quantityBox",
     "choiceCombo", "singleList", "singleAlpha", "multiList", "multiRed", "multiBlue",
-    "detailsExpander", "folderTree", "docsNode", "reportsNode",
+    "detailsExpander", "folderTree",
     "notesText", "suggestText", "editableCombo", "resourceScope", "styledStatus",
     "renderProbe", "sampleScroll", "scrollTail"
 ];
@@ -152,13 +152,14 @@ foreach (var name in required) Assert.True(nodes.ContainsKey(name), $"Missing sa
 
 Call search by name, type, and text; ancestors on counterText; props for TextBlock.Text; styles for
 styledStatus; and resources for LocalAccentBrush, WindowAccentBrush, MergedAccentBrush, and
-AppAccentBrush.
+AppAccentBrush. Search by text for the generated `Documents` and `Reports` TreeView items because
+WinUI owns their container names.
 
-- [ ] **Step 2: Run and verify RED**
+- [x] **Step 2: Run and verify RED**
 
 Expected: failure naming disabledButton as the first absent target.
 
-- [ ] **Step 3: Implement the gallery**
+- [x] **Step 3: Implement the gallery**
 
 Create one scrollable two-column card gallery. Keep all sections loaded. The representative
 declarations must include:
@@ -179,7 +180,7 @@ Populate suggestions and scroll content in the constructor. Define distinct appl
 window, and local resource values. Give styledStatus an explicit style and renderProbe deterministic
 dimensions/colors. Resize the AppWindow to 1100 x 800.
 
-- [ ] **Step 4: Run inspection test and both builds**
+- [x] **Step 4: Run inspection test and both builds**
 
 ~~~powershell
 dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj -c Debug --no-restore --filter "FullyQualifiedName~LiveWinUiSampleTests"
@@ -187,7 +188,7 @@ dotnet build samples/WinUiSampleApp/WinUiSampleApp.csproj -c Debug --no-restore
 dotnet build samples/WinUiSampleApp/WinUiSampleApp.csproj -c Release --no-restore
 ~~~
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ~~~powershell
 git add -- samples/WinUiSampleApp tests/XamlMcp.WinUI.Tests/Live/LiveWinUiSampleTests.cs

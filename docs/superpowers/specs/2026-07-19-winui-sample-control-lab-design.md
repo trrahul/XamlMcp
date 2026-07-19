@@ -55,7 +55,9 @@ language.
 - `singleList` demonstrates exclusive selection.
 - `multiList` demonstrates select, add-to-selection, and remove-from-selection.
 - `detailsExpander` demonstrates expand/collapse with content that enters the visual tree.
-- `folderTree` provides nested, named `TreeViewItem` nodes for traversal and expansion.
+- `folderTree` provides nested `TreeViewNode` data for traversal and expansion. WinUI generates the
+  `TreeViewItem` containers, so tests locate the `Documents` and `Reports` items by text rather than
+  assigning unsupported stable names to generated containers.
 
 ### Text
 

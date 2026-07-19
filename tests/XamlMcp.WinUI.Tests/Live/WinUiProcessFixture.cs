@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text.Json;
@@ -9,18 +10,30 @@ namespace XamlMcp.WinUI.Tests.Live;
 internal sealed class WinUiProcessFixture : IAsyncDisposable
 {
     private NamedPipeClientStream? _pipe;
+    private readonly ConcurrentQueue<string> _standardError;
+    private readonly ConcurrentQueue<string> _standardOutput;
+    private bool _disposed;
     private int _requestId;
 
-    private WinUiProcessFixture(Process process, string discoveryDirectory, DiscoveryInstanceDto instance)
+    private WinUiProcessFixture(
+        Process process,
+        string discoveryDirectory,
+        DiscoveryInstanceDto instance,
+        ConcurrentQueue<string> standardOutput,
+        ConcurrentQueue<string> standardError)
     {
         Process = process;
         DiscoveryDirectory = discoveryDirectory;
         Instance = instance;
+        _standardOutput = standardOutput;
+        _standardError = standardError;
     }
 
     public Process Process { get; }
     public string DiscoveryDirectory { get; }
     public DiscoveryInstanceDto Instance { get; }
+    public string StandardError => string.Join(Environment.NewLine, _standardError);
+    public string StandardOutput => string.Join(Environment.NewLine, _standardOutput);
 
     public static async Task<WinUiProcessFixture> StartAsync(
         bool connect = true, string? hostPath = null, bool hidden = true,
@@ -43,12 +56,23 @@ internal sealed class WinUiProcessFixture : IAsyncDisposable
         }
         var process = Process.Start(info)
             ?? throw new InvalidOperationException("Failed to start WinUiTestHost.");
+        var standardOutput = new ConcurrentQueue<string>();
+        var standardError = new ConcurrentQueue<string>();
+        process.OutputDataReceived += (_, args) =>
+        {
+            if (args.Data is { } line) { standardOutput.Enqueue(line); }
+        };
+        process.ErrorDataReceived += (_, args) =>
+        {
+            if (args.Data is { } line) { standardError.Enqueue(line); }
+        };
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         try
         {
             var instance = await PollForDiscoveryAsync(discoveryDirectory, process.Id);
-            var fixture = new WinUiProcessFixture(process, discoveryDirectory, instance);
+            var fixture = new WinUiProcessFixture(
+                process, discoveryDirectory, instance, standardOutput, standardError);
             if (connect) { await fixture.ConnectAsync(); }
             return fixture;
         }
@@ -109,6 +133,8 @@ internal sealed class WinUiProcessFixture : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        if (_disposed) { return; }
+        _disposed = true;
         if (_pipe is not null) { await _pipe.DisposeAsync(); }
         TryKill(Process);
         await Process.WaitForExitAsync();

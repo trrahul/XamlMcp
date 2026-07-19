@@ -37,10 +37,15 @@ public sealed class WinUiSampleMcpFixture : IAsyncLifetime
         }
         catch (Exception exception)
         {
+            var sampleDiagnostics = _host is null
+                ? "Sample process was not created."
+                : $"Sample exited: {_host.Process.HasExited}.{Environment.NewLine}" +
+                  $"Sample stdout:{Environment.NewLine}{_host.StandardOutput}{Environment.NewLine}" +
+                  $"Sample stderr:{Environment.NewLine}{_host.StandardError}";
             await DisposeAsync();
             throw new InvalidOperationException(
                 $"WinUI sample MCP startup failed. Server stderr:{Environment.NewLine}" +
-                string.Join(Environment.NewLine, serverErrors),
+                string.Join(Environment.NewLine, serverErrors) + Environment.NewLine + sampleDiagnostics,
                 exception);
         }
     }
