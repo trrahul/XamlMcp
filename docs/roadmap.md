@@ -27,6 +27,9 @@ done*. Update the status table in the same commit that completes the work it des
 | M16 | WPF control-interaction matrix | — | not started |
 | M17 | WinUI agent implementation | inline | not started |
 | M18 | Packaging, release & distribution | mixed | plan written — may run ahead of M15–M17 (precedent: M11) |
+| M19 | MAUI Android attach and logical backend | — | not started |
+| M20 | MAUI iOS attach and logical backend | — | not started |
+| M21 | MAUI Mac Catalyst attach and logical backend | — | not started |
 
 Status values: `not started` → `plan written` → `in progress` → `gates` → `done (YYYY-MM-DD)`.
 
@@ -90,7 +93,8 @@ A milestone moves to `done` only when all of the following hold, in order:
 Dependencies are explicit rather than strictly numeric. Each milestone or plan names its
 prerequisites; independent work may be pulled ahead. M12 is independent of M10, while the
 future-framework investigations follow M10 → M13 → M14 → M15. M16 depends on M13. M17 depends
-on completed M13 and M14, and is independent of M15/M16.
+on completed M13 and M14, and is independent of M15/M16. M19–M21 depend on M15 and the relevant
+platform transport/security proof; they may follow M18 packaging work.
 
 ### M1 — Scaffold, Protocol, JSON-RPC framing
 Solution + `Directory.Build.props` (guidelines settings), `Protocol` project with the full DTO
@@ -281,3 +285,24 @@ publishes self-contained unpackaged output, and launches outside `bin`; the WinU
 window Driver smoke passes; all Avalonia 11.3/12.x and WPF suites remain green. MSIX, certificates,
 Store distribution, multiple UI threads, XAML Islands, and exhaustive control certification remain
 out of scope.
+
+### M19 — MAUI Android attach and logical backend
+
+Reuses M15's logical services behind an Android lifecycle and authenticated loopback transport
+reached through explicit `adb forward`. It does not expose native Android views.
+**Exit:** emulator and physical-device package, authentication, suspend/reconnect, and real MCP
+workflows pass before any Android capability is advertised.
+
+### M20 — MAUI iOS attach and logical backend
+
+Reuses the logical services only after an encrypted trusted forwarding path is proven on macOS.
+Native UIKit nodes remain out of protocol v1.
+**Exit:** simulator and physical-device lifecycle, credential, package, reconnect, and real MCP
+gates pass without tokens entering logs, commands, discovery output, or MCP responses.
+
+### M21 — MAUI Mac Catalyst attach and logical backend
+
+Adds the Mac Catalyst lifecycle and transport after M20's Apple trust design is proven. Native
+UIKit/AppKit-boundary inspection remains deferred.
+**Exit:** a packaged and unpackaged decision is recorded, the desktop lifecycle and transport pass
+on macOS, and a real MCP logical workflow plus fresh-template consumption gate is green.

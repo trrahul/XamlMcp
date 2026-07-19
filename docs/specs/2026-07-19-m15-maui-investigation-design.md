@@ -1,9 +1,15 @@
 # M15 — MAUI logical agent and Windows backend
 
 - **Date:** 2026-07-19
-- **Status:** Amendment A1 approved; implementation in progress
+- **Status:** Implemented; final gates in progress
 - **Execution:** Windows-first production slice with direct executable evidence
 - **Depends on:** M14 WinUI findings for the MAUI Windows backend
+
+The landed architecture, final platform classifications, and transport decision are recorded in
+the [agent design](2026-07-19-m15-maui-agent-design.md),
+[platform matrix](2026-07-19-m15-maui-platform-matrix.md), and
+[transport/security decision](2026-07-19-m15-maui-transport-security.md). Those documents replace
+the unresolved `investigate` cells in this original charter.
 
 ## Amendment A1 — Direct Windows-first implementation
 

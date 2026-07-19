@@ -339,13 +339,13 @@ the desktop test environment.
 - Modify: `docs/roadmap.md`
 - Modify: `README.md`
 
-- [ ] **Step 1: Record the landed Windows architecture**
+- [x] **Step 1: Record the landed Windows architecture**
 
 Document exact package/service boundaries, public attach API, logical identity, v1 decision,
 capabilities, degraded property enumeration, error mapping, unit/live tests, package floor, and
 fresh-template consumption. Every enabled capability names its passing test.
 
-- [ ] **Step 2: Complete the four-platform matrix and threat model**
+- [x] **Step 2: Complete the four-platform matrix and threat model**
 
 Classify every charter cell. Windows logical features become shipped only from live evidence;
 Windows native and all mobile/Apple cells stay explicit planned/deferred/unsupported states. Select
@@ -353,13 +353,13 @@ named pipes for M15 and specify authenticated loopback behind `adb forward` as A
 candidate. Apple device transport remains deferred until an encrypted trusted forwarding path has
 a physical-device proof.
 
-- [ ] **Step 3: Add bounded implementation stages**
+- [x] **Step 3: Add bounded implementation stages**
 
 Add M19 Android, M20 iOS, and M21 Mac Catalyst stages after packaging M18. Each stage requires
 simulator/emulator and physical-device live proofs before enabling platform capabilities; native
 node exposure separately requires protocol v2 design approval.
 
-- [ ] **Step 4: Update user-facing support claims and commit**
+- [x] **Step 4: Update user-facing support claims and commit**
 
 Document installation/attach and enabled/disabled tools in README; update the feature matrix without
 claiming cross-platform MAUI support. Run placeholder/false-claim scans, stage exact docs, and commit

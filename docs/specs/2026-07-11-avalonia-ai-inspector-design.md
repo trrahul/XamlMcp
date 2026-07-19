@@ -581,3 +581,16 @@ remain typed capability gaps.
 The package reuses desktop Hosting and its authenticated named-pipe discovery. Android, iOS, and
 Mac Catalyst require later platform stages with device transport, security, simulator/emulator,
 physical-device, package, and live MCP gates before they can ship.
+
+## Amendment A6 (adopted 2026-07-19): MAUI Windows architecture landed
+
+M15 retained protocol version 1 and shipped the logical-only boundary described by A5. The
+authoritative outputs are the [landed architecture](2026-07-19-m15-maui-agent-design.md),
+[four-platform matrix](2026-07-19-m15-maui-platform-matrix.md), and
+[transport/security decision](2026-07-19-m15-maui-transport-security.md).
+
+Windows uses `MauiAppBuilder.UseXamlMcp()`, one MAUI dispatcher, `Application.Windows`, and the
+shared authenticated named-pipe host. Public `BindableProperty` discovery is explicitly degraded;
+only command actions are enabled. Android M19, iOS M20, and Mac Catalyst M21 own later transport,
+package, emulator/simulator, physical-device, and live MCP gates. Native node exposure remains a
+separate protocol-v2 design decision.

@@ -5,9 +5,9 @@ drive a running app you build: walk the visual/logical tree, read and write prop
 styles and resources, take screenshots, synthesize input, invoke commands and automation
 patterns, and observe what changed — over a local named pipe.
 
-**Status: early preview.** Avalonia and modern .NET WPF agents ship. Protocol version 1 is stable
-for desktop, in-process agents with one supported UI dispatcher; the WinUI and MAUI investigations
-may still require version 2 for different identity, run-loop, device, or transport models.
+**Status: early preview.** Avalonia, modern .NET WPF, and a Windows-only logical .NET MAUI agent
+ship. Protocol version 1 is stable for desktop, in-process agents with one supported UI dispatcher.
+Native MAUI nodes and device transports require later work and may require protocol version 2.
 
 See the [framework feature and tool matrix](docs/framework-feature-matrix.md) for per-tool support,
 capability limits, and milestone evidence.
@@ -18,6 +18,7 @@ capability limits, and milestone evidence.
 |---|---|
 | `XamlMcp.Avalonia` | In-process agent for Avalonia apps (net8.0, Avalonia 11.3.18+ and 12.x) |
 | `XamlMcp.Wpf` | In-process agent for modern .NET WPF apps (net8.0-windows) |
+| `XamlMcp.Maui` | Windows-first logical agent for .NET MAUI 10.0.80 (`net10.0-windows10.0.19041.0`) |
 | `XamlMcp.Agent.Hosting` | Framework-neutral desktop discovery, authentication, and named-pipe host used by both agents |
 | `XamlMcp.Protocol` | Shared JSON-RPC contract — DTOs and framing; no UI-framework dependency |
 | `XamlMcp.Server` | Stdio MCP server: a `dotnet tool` named `xamlmcp` that connects AI clients to running agents |
@@ -33,6 +34,7 @@ Add the agent for the framework you want to inspect (all packages are previews f
 ```
 dotnet add package XamlMcp.Avalonia --prerelease
 dotnet add package XamlMcp.Wpf --prerelease
+dotnet add package XamlMcp.Maui --prerelease
 ```
 
 The agent's floor is **Avalonia 11.3.18**. If your project pins older references (the
@@ -107,6 +109,30 @@ The WPF method is `[Conditional("DEBUG")]`, so the call site disappears from the
 Release build. There is no environment-enabled WPF overload. M13 supports modern .NET WPF and the
 `Application.Dispatcher` that performs attachment. Windows and controls owned by secondary WPF UI
 threads are deliberately excluded.
+
+## Attach the .NET MAUI agent on Windows
+
+Call `UseXamlMcp()` while building the MAUI app, inside the consuming application's debug gate:
+
+```csharp
+using XamlMcp.Maui;
+
+public static MauiApp CreateMauiApp()
+{
+    var builder = MauiApp.CreateBuilder()
+        .UseMauiApp<App>();
+
+#if DEBUG
+    builder.UseXamlMcp();
+#endif
+
+    return builder.Build();
+}
+```
+
+M15 supports unpackaged Windows MAUI applications on MAUI 10.0.80. The package does not inspect
+the consumer's configuration, so the caller must own the `#if DEBUG` or equivalent development
+gate. Android, iOS, and Mac Catalyst attach are not shipped.
 
 When attached, the agent writes a discovery file under `%LOCALAPPDATA%/XamlMcp/instances/`
 (override the directory with `XAML_MCP_DIR`) and serves JSON-RPC 2.0 on the named pipe
@@ -184,6 +210,20 @@ Two things AI-client authors should know:
   compiler convention—WPF has no public package-resource enumeration API—and ordinary copied
   `Content` files are not advertised.
 
+### .NET MAUI capability notes
+
+- `tree` must use `scope: "logical"`. Node refs identify MAUI `IVisualTreeElement` objects only;
+  native handler `PlatformView` objects are never returned.
+- Type/name/text search, ancestors, bindable properties, resources, and command actions are
+  enabled and live-verified on Windows.
+- Property enumeration uses public static `BindableProperty` fields and is incomplete by design.
+  Scalar, enum, color, thickness, rectangle, and point writes are supported where the target type
+  permits them; complex object writes return typed errors.
+- The only action verb is `command`, discovered from public `ICommand` properties and guarded by
+  `CanExecute`.
+- Styles, pseudo-classes, screenshots, routed/raw input, non-command actions, assets, observation,
+  and native nodes return `unsupported-capability`.
+
 ## Native dialogs & window management (Windows, opt-in)
 
 Native file pickers and message boxes are separate Win32 windows — invisible to `tree` and
@@ -236,6 +276,13 @@ control-interaction matrix suite drives end-to-end. Run it and drive it:
 
 ```
 XAML_MCP=1 dotnet run --project samples/SampleApp
+```
+
+[`samples/MauiSampleApp`](samples/MauiSampleApp) is the Windows MAUI fixture. It is already
+debug-gated and runs unpackaged:
+
+```powershell
+dotnet run --project samples/MauiSampleApp -f net10.0-windows10.0.19041.0
 ```
 
 (PowerShell: `$env:XAML_MCP="1"; dotnet run --project samples/SampleApp`.)
