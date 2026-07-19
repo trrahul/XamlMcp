@@ -5,6 +5,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Input;
+using System.Windows.Threading;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Wpf;
@@ -18,7 +20,7 @@ namespace XamlMcp.Wpf.Tests.Endpoint;
 public sealed class WpfInspectorEndpointTests
 {
     [Fact]
-    public async Task Value_Slice_Capabilities_Should_Enable_Tree_And_Value_Routes()
+    public async Task Interaction_Slice_Capabilities_Should_Enable_Input_And_Action_Routes()
     {
         await using var fixture = new WpfStaFixture();
         var endpoint = new WpfInspectorEndpoint(new WpfDispatcher(fixture.Dispatcher));
@@ -45,11 +47,15 @@ public sealed class WpfInspectorEndpointTests
         Assert.True(capabilities.Tools["screenshot"]);
         Assert.True(capabilities.Tools["assets"]);
         Assert.True(capabilities.Tools["open-asset"]);
+        Assert.True(capabilities.Tools["input"]);
+        Assert.True(capabilities.Tools["action"]);
+        Assert.True(capabilities.Tools["action.command"]);
         Assert.All(
             capabilities.Tools.Where(capability =>
                 capability.Key is not "tree" and not "search" and not "ancestors"
                     and not "props" and not "set-prop" and not "styles" and not "resources"
-                    and not "screenshot" and not "assets" and not "open-asset"),
+                    and not "screenshot" and not "assets" and not "open-asset"
+                    and not "input" and not "action" and not "action.command"),
             capability => Assert.False(capability.Value));
     }
 
@@ -202,6 +208,64 @@ public sealed class WpfInspectorEndpointTests
             var opened = Assert.IsType<OpenAssetResult>(await endpoint.HandleAsync(
                 Request("openAsset", new OpenAssetRequest { Uri = uri }), CancellationToken.None));
             Assert.Equal(payload, opened.Data);
+        }
+        finally
+        {
+            await fixture.InvokeAsync(() =>
+            {
+                source?.Dispose();
+                return 0;
+            });
+        }
+    }
+
+    [Fact]
+    public async Task Enabled_Interaction_Routes_Should_Input_Act_And_Advertise_From_Props()
+    {
+        await using var fixture = new WpfStaFixture();
+        HwndSource? source = null;
+        var routed = false;
+        var clicked = false;
+        try
+        {
+            var root = await fixture.InvokeAsync(() =>
+            {
+                var button = new Button { Name = "go", Width = 30, Height = 20, Content = "Go" };
+                button.AddHandler(Mouse.MouseDownEvent,
+                    new MouseButtonEventHandler((_, _) => routed = true), handledEventsToo: true);
+                button.Click += (_, _) => clicked = true;
+                source = new HwndSource(new HwndSourceParameters("endpoint-interaction")
+                {
+                    Width = 30,
+                    Height = 20,
+                    WindowStyle = 0,
+                }) { RootVisual = button };
+                button.Measure(new Size(30, 20));
+                button.Arrange(new Rect(0, 0, 30, 20));
+                return button;
+            });
+            var endpoint = new WpfInspectorEndpoint(
+                new WpfDispatcher(fixture.Dispatcher),
+                new StaticRoots(root));
+            var tree = Assert.IsType<TreeResult>(await endpoint.HandleAsync(
+                Request("getTree", new TreeRequest()), CancellationToken.None));
+            var nodeRef = new NodeRef(tree.SnapshotId, tree.Roots[0].NodeId);
+
+            Assert.IsType<InputResult>(await endpoint.HandleAsync(
+                Request("input", new InputRequest { Ref = nodeRef, Kind = "click" }),
+                CancellationToken.None));
+            Assert.IsType<ActionResult>(await endpoint.HandleAsync(
+                Request("invokeAction", new ActionRequest { Ref = nodeRef, Pattern = "invoke" }),
+                CancellationToken.None));
+            var props = Assert.IsType<PropsResult>(await endpoint.HandleAsync(
+                Request("getProps", new PropsRequest { Ref = nodeRef }), CancellationToken.None));
+
+            Assert.True(routed);
+            Assert.Contains("invoke", props.Patterns);
+            Assert.Contains("command", props.Patterns);
+            await fixture.Dispatcher.InvokeAsync(
+                () => Assert.True(clicked),
+                DispatcherPriority.ApplicationIdle).Task;
         }
         finally
         {

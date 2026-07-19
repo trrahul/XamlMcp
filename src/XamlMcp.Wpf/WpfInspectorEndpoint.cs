@@ -6,6 +6,7 @@ using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Wpf.Assets;
 using XamlMcp.Wpf.Dispatch;
+using XamlMcp.Wpf.Interaction;
 using XamlMcp.Wpf.Nodes;
 using XamlMcp.Wpf.Values;
 
@@ -21,6 +22,8 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
     private readonly WpfResourceService _resources;
     private readonly WpfScreenshotService _screenshots;
     private readonly WpfAssetService _assets;
+    private readonly WpfInputService _input;
+    private readonly WpfActionService _actions;
     private readonly IReadOnlyDictionary<string, MethodEntry> _methods;
 
     private sealed record MethodEntry(
@@ -43,6 +46,8 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
         _resources = new WpfResourceService(nodes);
         _screenshots = new WpfScreenshotService(nodes, effectiveRoots);
         _assets = assets ?? new WpfAssetService();
+        _input = new WpfInputService(nodes, effectiveRoots);
+        _actions = new WpfActionService(nodes);
         _methods = new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
         {
             ["getTree"] = Enabled("tree", (request, cancellationToken) =>
@@ -78,8 +83,14 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
                     () => _screenshots.Capture(Params<ScreenshotRequest>(request)),
                     cancellationToken: cancellationToken)),
             ["pseudoClass"] = Disabled("pseudo-class"),
-            ["input"] = Disabled("input"),
-            ["invokeAction"] = Disabled("action"),
+            ["input"] = Enabled("input", (request, cancellationToken) =>
+                _dispatcher.RunAsync<object?>(
+                    () => _input.Input(Params<InputRequest>(request)),
+                    cancellationToken: cancellationToken)),
+            ["invokeAction"] = Enabled("action", (request, cancellationToken) =>
+                _dispatcher.RunAsync<object?>(
+                    () => _actions.InvokeAction(Params<ActionRequest>(request)),
+                    cancellationToken: cancellationToken)),
             ["getAssets"] = Enabled("assets", (_, cancellationToken) =>
                 _dispatcher.RunAsync<object?>(
                     _assets.GetAssets,
@@ -103,7 +114,7 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
         tools["search.styleClass"] = false;
         tools["search.pseudoClass"] = false;
         tools["input-raw"] = false;
-        tools["action.command"] = false;
+        tools["action.command"] = true;
         tools["observe"] = false;
 
         return new CapabilitiesDto(

@@ -1,6 +1,7 @@
 using System.Windows;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
+using XamlMcp.Wpf.Interaction;
 using XamlMcp.Wpf.Nodes;
 
 namespace XamlMcp.Wpf.Values;
@@ -18,7 +19,13 @@ public sealed class WpfPropertyService(WpfNodeRegistry nodes)
                 || entry.Property.Name.Contains(request.Filter, StringComparison.OrdinalIgnoreCase))
             .Select(entry => Row(node, entry))
             .ToArray();
-        return new PropsResult(rows, [], []);
+        var patterns = node is UIElement element
+            ? WpfActionPatterns.Discover(element)
+            : [];
+        var commandSlots = WpfCommandSlots.Discover(node)
+            .Select(slot => WpfCommandSlots.Describe(node, slot))
+            .ToArray();
+        return new PropsResult(rows, patterns, commandSlots);
     }
 
     /// <summary>Writes or clears one unambiguous dependency property.</summary>

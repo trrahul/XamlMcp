@@ -547,7 +547,7 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
 - Produces routed `InputResult`, provider-backed `ActionResult`, command slots, exact advertised
   pattern verbs, and evidence-selected `input-raw` state.
 
-- [ ] **Step 1: Pin the key vocabulary**
+- [x] **Step 1: Pin the key vocabulary**
 
   Build the 223-name vocabulary from the M10 ledger's checked-in immutable names. In WPF tests,
   assert 223 defined names, 202 mappings, and the ledger's exact 21 unavailable names. In the
@@ -555,34 +555,41 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
   parses. Test case-insensitivity, numeric-string rejection, and `invalid-query` versus
   `unsupported-capability`.
 
-- [ ] **Step 2: Write routed input tests, then implement**
+- [x] **Step 2: Write routed input tests, then implement**
 
   Test click/move/wheel hit testing and center coordinates; direct key down/up/press; Unicode text;
   button/click-count/delta/modifier parsing; no-ref primary-root coordinates; actual target type/name;
   and focus/capture/`Mouse.DirectlyOver` limitations. Construct public WPF event args and raise them
   on the resolved route; return mechanism `routed` and never claim OS input.
 
-- [ ] **Step 3: Write action/provider tests, then implement**
+- [x] **Step 3: Write action/provider tests, then implement**
 
   Create/retrieve `UIElementAutomationPeer`, call `GetPattern`, and map exactly invoke, toggle,
   value, rangeValue, expand/collapse, select/add/remove, and scroll provider interfaces. Assert
   provider absence/read-only/bounds/cannot-execute failures. `props.patterns` must equal the verbs
   dispatch accepts.
 
-- [ ] **Step 4: Implement public command-slot discovery**
+- [x] **Step 4: Implement public command-slot discovery**
 
   Discover `ICommand` properties plus matching parameter properties through descriptors, return
   deterministic owner/property order, require owner/property selection on ambiguity, convert an
   explicit argument through `ValueDto`, recheck `CanExecute`, then execute.
 
-- [ ] **Step 5: Run the raw-input experiment outside production source**
+- [x] **Step 5: Run the raw-input experiment outside production source**
 
   Build a disposable WPF host exercising `InputManager.ProcessInput` for click, move, key, and text.
   Record event order, focus, hit target, modifiers, coordinates, capture, and state change. Only if
   all minimum cells pass add the raw implementation and advertise `input-raw`; otherwise keep false.
   Commit the findings document either way. Raw wheel remains false unless separately proved.
 
-- [ ] **Step 6: Run gates and commit**
+  Proof evidence (2026-07-19, SDK 10.0.301): public `InputManager.ProcessInput` delivered all six
+  submitted routed events and triggered one button click, but mouse coordinates followed the
+  physical cursor, mouse-down reported `Released`, `Mouse.DirectlyOver` stayed false, requested
+  modifiers could not be injected, and the semantic click reordered after the later move. The
+  minimum matrix therefore failed; `input-raw` remains false. Full evidence is in
+  `docs/specs/2026-07-19-wpf-raw-input-proof-findings.md`.
+
+- [x] **Step 6: Run gates and commit**
 
   Enable `input`, `action`, and `action.command`; select `input-raw` from evidence. Run WPF focused/
   full tests, both Avalonia legs, Release, then commit:

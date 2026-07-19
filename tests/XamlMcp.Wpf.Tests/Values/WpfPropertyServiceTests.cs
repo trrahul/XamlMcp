@@ -27,8 +27,11 @@ public sealed class WpfPropertyServiceTests
                 row.OwnerType == nameof(FrameworkElement) && row.Name == nameof(FrameworkElement.Width));
             Assert.Contains(result.Properties, row =>
                 row.OwnerType == nameof(Grid) && row.Name == "Row" && row.Value.Text == "3");
-            Assert.Empty(result.Patterns);
-            Assert.Empty(result.CommandSlots);
+            Assert.Contains("invoke", result.Patterns);
+            Assert.Contains("command", result.Patterns);
+            Assert.Contains(result.CommandSlots, slot =>
+                slot.OwnerType == nameof(System.Windows.Controls.Primitives.ButtonBase)
+                && slot.CommandProperty == nameof(System.Windows.Controls.Primitives.ButtonBase.Command));
             Assert.Equal(
                 result.Properties.Count,
                 result.Properties.Select(row => (row.OwnerType, row.Name)).Distinct().Count());
