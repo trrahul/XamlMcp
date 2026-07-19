@@ -1,7 +1,7 @@
 # M15 — MAUI logical agent and Windows backend
 
 - **Date:** 2026-07-19
-- **Status:** Implemented; final gates in progress
+- **Status:** Done (2026-07-19)
 - **Execution:** Windows-first production slice with direct executable evidence
 - **Depends on:** M14 WinUI findings for the MAUI Windows backend
 

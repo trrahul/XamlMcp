@@ -387,17 +387,16 @@ Create a temporary MAUI 10 Windows app outside the repository, add the packed nu
 source, call `UseXamlMcp()` in Debug, publish unpackaged `win-x64`, launch, attach, and complete one
 logical tree call. Remove only the validated temporary directory afterward.
 
-**Verification evidence (2026-07-19):** Before review fixes, MAUI unit/contract tests passed 70
-with two opt-in live tests skipped; the live Agent and MCP run then passed 2/2. After review fixes,
-the combined unit and live run passed 74/74. The package packed both target
-frameworks, and the Release solution build completed with zero warnings and errors. The committed
-tree at `1359399` passed the default and Avalonia 12.1 matrices in an isolated detached worktree:
-661 passed and five opt-in desktop tests skipped on each leg. The main shared worktree could not run
-the same Debug command because two pre-existing `XamlMcp.Server --enable-driver` processes locked
-its output and concurrent uncommitted M17 tests were present; neither state exists in the committed
-tree used by the gate. A fresh Windows-only MAUI template pinned to the documented 10.0.80 floor
-consumed the three local nupkgs, published unpackaged `win-x64`, launched, authenticated, and
-returned one logical root. Both temporary verification directories were removed afterward.
+**Verification evidence (2026-07-19):** The reviewed MAUI unit and live run passed 74/74. The
+package packed both target frameworks, and the Release solution build completed with zero warnings
+and errors. The reviewed committed tree at `c43213a` passed the default and Avalonia 12.1 matrices
+in an isolated detached worktree: 670 passed and five opt-in desktop tests skipped on each leg. The
+main shared worktree could not run the same Debug command because two pre-existing
+`XamlMcp.Server --enable-driver` processes locked its output and concurrent uncommitted M17 tests
+were present; neither state exists in the committed tree used by the gate. A final fresh
+Windows-only MAUI template pinned to the documented 10.0.80 floor consumed the three local nupkgs,
+published unpackaged `win-x64`, launched, authenticated, and returned one logical root. Both final
+temporary verification directories were removed afterward.
 
 - [x] **Step 3: Review the cumulative M15 diff**
 
@@ -413,7 +412,7 @@ observation and otherwise return `unsupported-capability`. Endpoint, direct live
 README usage were updated. Re-review confirmed both findings resolved; 19 focused tests and the
 complete 74-test MAUI run passed.
 
-- [ ] **Step 4: Close and tag**
+- [x] **Step 4: Close and tag**
 
 Check every box, set M15 and its charter to `done (2026-07-19)`, record final counts, and run:
 
