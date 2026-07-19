@@ -13,8 +13,8 @@ objects remain outside node identity. Framework services mirror the proven WPF b
 MAUI public APIs, and `MauiInspectorEndpoint` capability-gates every unimplemented native feature.
 `MauiAppBuilder.UseXamlMcp()` starts the shared desktop host after the first Windows window exists.
 
-**Tech Stack:** .NET SDK 10.0.301+, .NET MAUI 10.0.80,
-`net10.0-windows10.0.19041.0`, C# 14, `IVisualTreeElement`, `BindableObject`, `ResourceDictionary`,
+**Tech Stack:** .NET SDK 10.0.301+, .NET MAUI 10.0.80, neutral `net10.0` logical core plus
+`net10.0-windows10.0.19041.0` backend, C# 14, `IVisualTreeElement`, `BindableObject`, `ResourceDictionary`,
 `ICommand`, `IDispatcher`, `XamlMcp.Agent.Hosting`, protocol v1, xUnit, and ModelContextProtocol 1.4.1.
 
 ## Global Constraints
@@ -46,7 +46,7 @@ MAUI public APIs, and `MauiInspectorEndpoint` capability-gates every unimplement
 
 ### Package
 
-- `src/XamlMcp.Maui/XamlMcp.Maui.csproj` — packable Windows MAUI class library pinned to 10.0.80.
+- `src/XamlMcp.Maui/XamlMcp.Maui.csproj` — packable logical/Windows MAUI library pinned to 10.0.80.
 - `src/XamlMcp.Maui/Dispatch/MauiDispatcher.cs` — timeout/cancellation-aware `IDispatcher` wrapper.
 - `src/XamlMcp.Maui/Nodes/` — roots provider, weak snapshot registry, logical traversal, text, and
   search.
@@ -151,14 +151,14 @@ git commit -m "feat(m15): scaffold MAUI agent and dispatcher"
 - `MauiTreeService.GetTree(TreeRequest)`, `Search(SearchRequest)`, and
   `GetAncestors(NodeRef)` return existing protocol DTOs.
 
-- [ ] **Step 1: Write failing logical traversal tests**
+- [x] **Step 1: Write failing logical traversal tests**
 
 Use real MAUI `Grid`, `Label`, `Button`, and `ContentView` controls behind a fake roots provider.
 Prove logical-only scope, depth/node caps, cycle defense, snapshot staleness, exact/substring type,
 name/text search, paging, disabled style/pseudo predicates, nearest-first ancestors, `AutomationId`
 name, and bounded key text. Run the class and confirm missing service types cause red.
 
-- [ ] **Step 2: Implement the bounded logical service**
+- [x] **Step 2: Implement the bounded logical service**
 
 Walk only `IVisualTreeElement.GetVisualChildren()` and `GetVisualParent()`. Root from
 `Application.Windows`. Treat `Element.AutomationId` as `Name`; extract text from `Label.Text`,
@@ -166,7 +166,7 @@ Walk only `IVisualTreeElement.GetVisualChildren()` and `GetVisualParent()`. Root
 `TreeRequest.MaximumDepth`, a 10,000 traversal ceiling, reference-equality cycle defense, and the
 same typed query/size errors as WPF.
 
-- [ ] **Step 3: Run focused tests and commit**
+- [x] **Step 3: Run focused tests and commit**
 
 ```powershell
 dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj --filter "FullyQualifiedName~MauiTreeServiceTests"
@@ -174,6 +174,11 @@ git add src/XamlMcp.Maui/Nodes tests/XamlMcp.Maui.Tests/Nodes
 git diff --cached --check
 git commit -m "feat(m15): add MAUI logical tree inspection"
 ```
+
+**Recorded deviation:** A plain Windows xUnit host selects MAUI's Windows assembly, whose
+`ViewHandler` initializes WinUI before an application and fails with `REGDB_E_CLASSNOTREG`. MAUI's
+own logical unit tests use its neutral target. The package now multi-targets neutral `net10.0` plus
+Windows; logical tests run against neutral MAUI, while Task 6 owns real Windows activation.
 
 ### Task 4: Implement bindable properties, resources, and command actions
 
