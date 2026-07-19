@@ -19,6 +19,23 @@ $caseIds = $Cases |
     ForEach-Object { $_.Trim() } |
     Where-Object { $_ }
 
+if ($caseIds -contains 'all') {
+    $caseIds = @(
+        'harness-smoke',
+        'lifecycle-windows',
+        'tree-popup',
+        'dispatcher',
+        'dependency-properties',
+        'styles-resources-states',
+        'rendering',
+        'input',
+        'automation-commands',
+        'assets',
+        'observation',
+        'hosting-boundary'
+    )
+}
+
 function Assert-ArtifactPath([string] $Path) {
     $resolved = [System.IO.Path]::GetFullPath($Path)
     $prefix = $artifactsRoot.TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
