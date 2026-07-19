@@ -102,12 +102,12 @@ MAUI public APIs, and `MauiInspectorEndpoint` capability-gates every unimplement
 - Produces `MauiNodeRegistry.BeginSnapshot()`, `Record(IVisualTreeElement)`,
   `Resolve(NodeRef)`, and `MauiDispatcher.RunAsync<T>(Func<T>, TimeSpan?, CancellationToken)`.
 
-- [ ] **Step 1: Remove only the superseded generated template**
+- [x] **Step 1: Remove only the superseded generated template**
 
 Resolve `research/M15.Maui.Spikes`, verify it starts with the repository's `research` directory,
 then remove that exact untracked directory. Do not touch any other research project.
 
-- [ ] **Step 2: Write registry and dispatcher tests before package code**
+- [x] **Step 2: Write registry and dispatcher tests before package code**
 
 Tests must prove stable object ids across snapshots, stale snapshot/node errors, `Record` before
 `BeginSnapshot` rejection, inline dispatcher execution, dispatched execution, timeout, cancellation,
@@ -119,7 +119,7 @@ dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj --no-restore
 
 Expected red: missing `XamlMcp.Maui.Nodes` and `.Dispatch` types.
 
-- [ ] **Step 3: Add minimal package and implementations**
+- [x] **Step 3: Add minimal package and implementations**
 
 The package references Protocol and Agent.Hosting and pins `Microsoft.Maui.Controls` 10.0.80.
 `MauiNodeRegistry` copies WPF's weak/snapshot semantics for `IVisualTreeElement`.
@@ -128,7 +128,7 @@ callback and races it against a 5-second default timeout and caller cancellation
 or a timeout before callback entry throws `AppUnresponsive`; a timeout after callback entry throws
 `OutcomeIndeterminate`.
 
-- [ ] **Step 4: Run green tests and commit**
+- [x] **Step 4: Run green tests and commit**
 
 ```powershell
 dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj

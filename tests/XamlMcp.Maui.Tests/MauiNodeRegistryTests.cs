@@ -1,0 +1,66 @@
+using Microsoft.Maui;
+using XamlMcp.Maui.Nodes;
+using XamlMcp.Protocol;
+using XamlMcp.Protocol.JsonRpc;
+using Xunit;
+
+namespace XamlMcp.Maui.Tests;
+
+public sealed class MauiNodeRegistryTests
+{
+    [Fact]
+    public void Recording_Before_A_Snapshot_Should_Be_Rejected()
+    {
+        var registry = new MauiNodeRegistry();
+
+        var exception = Assert.Throws<InvalidOperationException>(() => registry.Record(new FakeNode()));
+
+        Assert.Contains(nameof(MauiNodeRegistry.BeginSnapshot), exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Recording_The_Same_Object_Across_Snapshots_Should_Keep_Its_Node_Id()
+    {
+        var registry = new MauiNodeRegistry();
+        var node = new FakeNode();
+
+        registry.BeginSnapshot();
+        var first = registry.Record(node);
+        registry.BeginSnapshot();
+        var second = registry.Record(node);
+
+        Assert.Equal(first, second);
+    }
+
+    [Fact]
+    public void Resolving_A_Previous_Snapshot_Should_Return_Stale_Snapshot()
+    {
+        var registry = new MauiNodeRegistry();
+        registry.BeginSnapshot();
+        var id = registry.Record(new FakeNode());
+        registry.BeginSnapshot();
+
+        var exception = Assert.Throws<InspectorRpcException>(
+            () => registry.Resolve(new NodeRef(1, id)));
+
+        Assert.Equal(InspectorErrorCode.StaleSnapshot, exception.Code);
+    }
+
+    [Fact]
+    public void Resolving_An_Unrecorded_Current_Id_Should_Return_Stale_Node()
+    {
+        var registry = new MauiNodeRegistry();
+        var snapshot = registry.BeginSnapshot();
+
+        var exception = Assert.Throws<InspectorRpcException>(
+            () => registry.Resolve(new NodeRef(snapshot, 42)));
+
+        Assert.Equal(InspectorErrorCode.StaleNode, exception.Code);
+    }
+
+    private sealed class FakeNode : IVisualTreeElement
+    {
+        public IReadOnlyList<IVisualTreeElement> GetVisualChildren() => [];
+        public IVisualTreeElement? GetVisualParent() => null;
+    }
+}
