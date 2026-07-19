@@ -22,7 +22,7 @@ support; runtime capabilities remain authoritative for one process.
 
 | Framework | Product state | Milestone evidence | Supported execution model |
 |---|---|---|---|
-| Avalonia 11.3.x and 12.x | **S** | M1–M9; M12 expands per-control evidence | In-process desktop agent; cross-platform framework, with platform limits per tool |
+| Avalonia 11.3.x and 12.x | **S** | M1–M9; M12 control × interaction evidence in the [findings ledger](specs/2026-07-19-control-matrix-findings.md) | In-process desktop agent; cross-platform framework, with platform limits per tool |
 | WPF on modern .NET | **P** | [M10 ledger](specs/2026-07-19-m10-contract-ledger.md), [v1 recommendation](specs/2026-07-19-m10-protocol-recommendation.md), [M13 implementation](specs/2026-07-19-m13-wpf-agent-design.md), M16 control matrix | Windows desktop, one supported WPF UI dispatcher per process |
 | WinUI 3 | **I** | [M14 investigation](specs/2026-07-19-m14-winui-investigation-design.md) | Windows desktop; exact model selected by M14 |
 | .NET MAUI | **I** | [M15 investigation](specs/2026-07-19-m15-maui-investigation-design.md) | Logical-tree-first; platform backends and device transport selected by M15 |
@@ -80,9 +80,12 @@ These tools run in `XamlMcp.Server`, not in a framework UI service.
 | `scroll` | **C** | **P** | **I** | **I** | Percent/no-scroll semantics must map honestly |
 | `command` | **C** | **P** | **I** | **I** | Public command-slot discovery only |
 
-Avalonia's representative tool coverage shipped before M12. M12 provides its exhaustive
-control × interaction evidence. M13 will provide representative WPF coverage; M16 will provide the
-WPF control × interaction matrix.
+Avalonia's representative tool coverage shipped before M12. M12 provided the exhaustive
+control × interaction evidence ([findings ledger](specs/2026-07-19-control-matrix-findings.md)):
+every applicable cell passes or is a documented typed gap, and two silent no-op bugs were fixed
+(stale-scene pointer hit-testing; `scroll` on `ItemsControlAutomationPeer`-backed nodes).
+M13 will provide representative WPF coverage; M16 will provide the WPF control × interaction
+matrix.
 
 ## Observation detail
 

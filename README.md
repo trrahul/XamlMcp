@@ -184,7 +184,9 @@ Scope and safety:
 
 [`samples/SampleApp`](https://github.com/trrahul/AvaloniaAiInspector/tree/master/samples/SampleApp)
 is a small Avalonia app wired with
-`.AttachXamlMcp()` and something for every tool to touch. Run it and drive it:
+`.AttachXamlMcp()` and something for every tool to touch: a menu bar plus tabbed pages covering
+selection, tree, toggle, text, picker, and scroll/virtualization controls — the same pages the
+control-interaction matrix suite drives end-to-end. Run it and drive it:
 
 ```
 XAML_MCP=1 dotnet run --project samples/SampleApp
