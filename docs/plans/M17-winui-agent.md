@@ -138,12 +138,12 @@ visual-root provider over registered Windows/open popups, and `GetTree/Search/Ge
 **Interfaces:** Produces bounded protocol values; known/local dependency-property reads and
 set/clear; explicitly degraded style rows; bounded element/ancestor/application resource rows.
 
-- [ ] **Step 1: Test every protocol value kind, truncation, invalid conversion, and unsupported type**
-- [ ] **Step 2: Implement codec/catalog and verify GREEN**
-- [ ] **Step 3: Test known/local/read-only/attached DP rows, source fidelity, set, and clear**
-- [ ] **Step 4: Implement property service and enable props/set-prop**
-- [ ] **Step 5: Test Style/BasedOn/setters degradation and resource precedence/theme/caps**
-- [ ] **Step 6: Implement styles/resources, enable them, and commit `feat(winui): inspect properties and resources`**
+- [x] **Step 1: Test every protocol value kind, truncation, invalid conversion, and unsupported type**
+- [x] **Step 2: Implement codec/catalog and verify GREEN**
+- [x] **Step 3: Test known/local/read-only/attached DP rows, source fidelity, set, and clear**
+- [x] **Step 4: Implement property service and enable props/set-prop**
+- [x] **Step 5: Test Style/BasedOn/setters degradation and resource precedence/theme/caps**
+- [x] **Step 6: Implement styles/resources, enable them, and commit `feat(winui): inspect properties and resources`**
 
 ---
 

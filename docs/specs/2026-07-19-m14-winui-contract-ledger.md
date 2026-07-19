@@ -28,7 +28,7 @@ the current source rather than copied from the pre-M13 tree.
 | Version/JSON-RPC | `ProtocolInfo.ProtocolVersion`, `DiscoverySchemaVersion`, `DescribeMismatch`; `JsonRpcRequest.JsonRpc`, `Id`, `Method`, `Params`; `JsonRpcError.Code`, `Message`, `Data`; success/error envelope fields |
 | Transport helpers | `InspectorJson.Options`; `FrameReader.MaxHeaderBytes`, constructor, `ReadFrameAsync`; `FrameWriter` constructor, `WriteFrameAsync`; framing exceptions and `FrameTooLargeException.DeclaredLength`, `MaxFrameBytes`; `JsonRpcConnection.PreAuthMaxFrameBytes`, `MaxFrameBytes`, `AuthenticateMethod`, constructor, `IsAuthenticated`, `PreAuthReadTimeout`, `RunAsync`; `InspectorRpcException.Code`; `InspectorErrorCodeNames.Name`; `ProtocolKeyVocabulary.Names`, `Contains`; all public constants/methods of `ProtocolText`, `ProtocolDigestRules`, and `ProtocolValueRules` |
 | Authentication/discovery | `AuthenticateRequest.Token`; `AuthenticateResult.Capabilities`; all `DiscoveryInstanceDto` fields; `DiscoveryEntry.Path`, `Instance`; `DiscoveryPaths.ResolveDirectory`; `DiscoveryReader.TryRead`; `DiscoveryCatalog.Read`, `ReadEntries` |
-| Capabilities | all `CapabilitiesDto` fields; `tree`, `search`, `ancestors`, `props`, `set-prop`, `styles`, `resources`, `screenshot`, `pseudo-class`, `input`, `action`, `assets`, `open-asset`, `search.styleClass`, `search.pseudoClass`, `input-raw`, `action.command`, `observe` |
+| Capabilities | all `CapabilitiesDto` fields; `tree`, `tree.logical`, `search`, `ancestors`, `props`, `props.complete`, `set-prop`, `styles`, `resources`, `screenshot`, `pseudo-class`, `input`, `action`, `assets`, `open-asset`, `search.styleClass`, `search.pseudoClass`, `input-raw`, `action.command`, `observe` |
 | Agent RPC methods | `authenticate`, `getCapabilities`, `getTree`, `search`, `getAncestors`, `getProps`, `setProp`, `getStyles`, `getResources`, `screenshot`, `pseudoClass`, `input`, `invokeAction`, `getAssets`, `openAsset` |
 | Node/tree/search | `NodeRef.SnapshotId`, `NodeId`; every field of `TreeRequest`, `TreeNodeDto`, `TreeResult`, `SearchRequest`, `SearchResult`, `AncestorsResult` |
 | Properties/values/styles/resources | every field of `PropsRequest`, `PropertyInfoDto`, `PropsResult`, `SetPropRequest`, `SetPropResult`, `ValueDto`, `StyleSetterDto`, `StyleFrameDto`, `StylesResult`, `ResourcesRequest`, `ResourceInfoDto`, `ResourcesResult`; every `ValueKind` value |
@@ -46,7 +46,7 @@ The coverage scan is deliberately source-shaped: DTO fields are grouped only whe
 the group has the same WinUI verdict. A new member in any listed source family must be added to this
 index and one classification row before M17 review can pass.
 
-<!-- contract-inventory-sha256: 5f2668a052c6ddae8e8fe40d82b7057da8dcfe65dfc4cacc84179e95be4661ac -->
+<!-- contract-inventory-sha256: a043667adeabfdb4396143b40b32160515517d326c6f6a4e3725bec8ae94f704 -->
 
 Run `pwsh -File research/M14.WinUI.Spikes/verify-contract-ledger.ps1`. It reflects the shipping
 Protocol and Hosting assemblies, extracts capability/RPC/MCP members, fingerprints the endpoint,

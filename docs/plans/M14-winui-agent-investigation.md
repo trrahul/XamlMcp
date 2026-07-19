@@ -670,7 +670,8 @@ pre-existing non-M14 changes remain preserved and uncommitted unless their owner
   RPC cannot bypass the ledger gate, and each native `dotnet build` exit code is checked before
   reflection can load an old assembly. Successful spike runs remove their unique publish payload;
   failed runs keep it for diagnosis, and mixed `all,<unknown>` input is rejected.
-- M17 reconciliation: adding the classified WinUI endpoint raised the current inventory to **668**
-  entries; after enabling its classified visual-tree handlers the SHA-256 is
-  `5f2668a052c6ddae8e8fe40d82b7057da8dcfe65dfc4cacc84179e95be4661ac`.
+- M17 reconciliation: adding the classified WinUI endpoint and its explicit `tree.logical` and
+  `props.complete` detail flags raised the current inventory to **670** entries; after enabling its
+  classified visual-tree, property, style, and resource handlers the SHA-256 is
+  `a043667adeabfdb4396143b40b32160515517d326c6f6a4e3725bec8ae94f704`.
   Its source is extracted and fingerprinted alongside the Avalonia and WPF endpoints.

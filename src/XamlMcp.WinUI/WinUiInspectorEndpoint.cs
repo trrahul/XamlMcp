@@ -7,6 +7,7 @@ using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.WinUI.Dispatch;
 using XamlMcp.WinUI.Nodes;
+using XamlMcp.WinUI.Values;
 using XamlMcp.WinUI.Windows;
 
 namespace XamlMcp.WinUI;
@@ -16,6 +17,9 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
 {
     private readonly WinUiDispatcher? _dispatcher;
     private readonly WinUiTreeService? _tree;
+    private readonly WinUiPropertyService? _properties;
+    private readonly WinUiStyleService? _styles;
+    private readonly WinUiResourceService? _resources;
     private readonly FrozenDictionary<string, MethodEntry> _methods;
 
     /// <summary>Creates the endpoint with production services disabled until their slices are composed.</summary>
@@ -41,32 +45,52 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
         _dispatcher = dispatcher;
         if (dispatcher is not null && windows is not null)
         {
+            var nodes = new WinUiNodeRegistry(dispatcher.Queue);
             _tree = new WinUiTreeService(
-                new WinUiNodeRegistry(dispatcher.Queue),
+                nodes,
                 new WinUiPopupRegistry(windows));
+            _properties = new WinUiPropertyService(nodes);
+            _styles = new WinUiStyleService(nodes);
+            _resources = new WinUiResourceService(nodes);
         }
 
         _methods = new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
         {
             ["getTree"] = TreeMethod(
                 "tree",
-                (request, cancellationToken) => DispatchTree(
+                (request, cancellationToken) => Dispatch(
                     () => _tree!.GetTree(Params<TreeRequest>(request)),
                     cancellationToken)),
             ["search"] = TreeMethod(
                 "search",
-                (request, cancellationToken) => DispatchTree(
+                (request, cancellationToken) => Dispatch(
                     () => _tree!.Search(Params<SearchRequest>(request)),
                     cancellationToken)),
             ["getAncestors"] = TreeMethod(
                 "ancestors",
-                (request, cancellationToken) => DispatchTree(
+                (request, cancellationToken) => Dispatch(
                     () => _tree!.GetAncestors(Params<NodeRef>(request)),
                     cancellationToken)),
-            ["getProps"] = Disabled("props"),
-            ["setProp"] = Disabled("set-prop"),
-            ["getStyles"] = Disabled("styles"),
-            ["getResources"] = Disabled("resources"),
+            ["getProps"] = ServiceMethod(
+                "props",
+                _properties,
+                (request, cancellationToken) => Dispatch(
+                    () => _properties!.GetProps(Params<PropsRequest>(request)), cancellationToken)),
+            ["setProp"] = ServiceMethod(
+                "set-prop",
+                _properties,
+                (request, cancellationToken) => Dispatch(
+                    () => _properties!.SetProp(Params<SetPropRequest>(request)), cancellationToken)),
+            ["getStyles"] = ServiceMethod(
+                "styles",
+                _styles,
+                (request, cancellationToken) => Dispatch(
+                    () => _styles!.GetStyles(Params<NodeRef>(request)), cancellationToken)),
+            ["getResources"] = ServiceMethod(
+                "resources",
+                _resources,
+                (request, cancellationToken) => Dispatch(
+                    () => _resources!.GetResources(Params<ResourcesRequest>(request)), cancellationToken)),
             ["screenshot"] = Disabled("screenshot"),
             ["pseudoClass"] = Disabled("pseudo-class"),
             ["input"] = Disabled("input"),
@@ -76,13 +100,21 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
         }.ToFrozenDictionary(StringComparer.Ordinal);
     }
 
-    private Task<object?> DispatchTree(Func<object?> operation, CancellationToken cancellationToken)
+    private Task<object?> Dispatch(Func<object?> operation, CancellationToken cancellationToken)
         => _dispatcher!.RunAsync(operation, cancellationToken: cancellationToken);
 
     private MethodEntry TreeMethod(
         string capabilityKey,
         Func<JsonRpcRequest, CancellationToken, Task<object?>> handler)
         => _tree is null
+            ? Disabled(capabilityKey)
+            : new MethodEntry(capabilityKey, Enabled: true, handler);
+
+    private static MethodEntry ServiceMethod(
+        string capabilityKey,
+        object? service,
+        Func<JsonRpcRequest, CancellationToken, Task<object?>> handler)
+        => service is null
             ? Disabled(capabilityKey)
             : new MethodEntry(capabilityKey, Enabled: true, handler);
 
@@ -93,8 +125,10 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
             entry => entry.CapabilityKey,
             entry => entry.Enabled,
             StringComparer.Ordinal);
+        tools["tree.logical"] = false;
         tools["search.styleClass"] = false;
         tools["search.pseudoClass"] = false;
+        tools["props.complete"] = false;
         tools["input-raw"] = false;
         tools["action.command"] = false;
         tools["observe"] = false;

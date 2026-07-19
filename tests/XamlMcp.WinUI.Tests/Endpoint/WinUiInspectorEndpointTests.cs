@@ -23,7 +23,7 @@ public sealed class WinUiInspectorEndpointTests
         Assert.Equal("XamlMcp.WinUI", capabilities.Product);
         Assert.Equal("winui", capabilities.FrameworkId);
         Assert.Equal(ProtocolInfo.ProtocolVersion, capabilities.ProtocolVersion);
-        Assert.Equal(18, capabilities.Tools.Count);
+        Assert.Equal(20, capabilities.Tools.Count);
         Assert.All(capabilities.Tools, pair => Assert.False(pair.Value, pair.Key));
     }
 
@@ -82,6 +82,12 @@ public sealed class WinUiInspectorEndpointTests
             Assert.True(capabilities.Tools["tree"]);
             Assert.True(capabilities.Tools["search"]);
             Assert.True(capabilities.Tools["ancestors"]);
+            Assert.True(capabilities.Tools["props"]);
+            Assert.True(capabilities.Tools["set-prop"]);
+            Assert.True(capabilities.Tools["styles"]);
+            Assert.True(capabilities.Tools["resources"]);
+            Assert.False(capabilities.Tools["tree.logical"]);
+            Assert.False(capabilities.Tools["props.complete"]);
             Assert.False(capabilities.Tools["search.styleClass"]);
 
             var result = await endpoint.HandleAsync(
@@ -97,6 +103,65 @@ public sealed class WinUiInspectorEndpointTests
             return true;
         });
     }
+
+    [Fact]
+    public async Task Composed_Endpoint_Should_Route_Value_Methods_Through_The_Tree_Snapshot()
+    {
+        await WinUiDispatcherFixture.Shared.InvokeAsync(async window =>
+        {
+            var root = Assert.IsType<Microsoft.UI.Xaml.Controls.Grid>(window.Content);
+            var button = new Microsoft.UI.Xaml.Controls.Button { Name = "endpointValueButton" };
+            root.Children.Add(button);
+            var windows = new WinUiWindowRegistry(window.DispatcherQueue);
+            using var registration = windows.Register(window);
+            try
+            {
+                var endpoint = new WinUiInspectorEndpoint(
+                    new WinUiDispatcher(window.DispatcherQueue),
+                    windows);
+                var search = Assert.IsType<SearchResult>(await endpoint.HandleAsync(
+                    Request("search", new SearchRequest { Name = "endpointValueButton" }),
+                    CancellationToken.None));
+                var match = Assert.Single(search.Matches);
+                var nodeRef = new NodeRef(search.SnapshotId, match.NodeId);
+
+                var props = Assert.IsType<PropsResult>(await endpoint.HandleAsync(
+                    Request("getProps", new PropsRequest { Ref = nodeRef, Filter = "Width" }),
+                    CancellationToken.None));
+                Assert.Contains(props.Properties, row => row.Name == "Width");
+
+                var set = Assert.IsType<SetPropResult>(await endpoint.HandleAsync(
+                    Request("setProp", new SetPropRequest
+                    {
+                        Ref = nodeRef,
+                        Name = "Width",
+                        Value = new ValueDto(ValueKind.Number, "72", null, null, false),
+                    }),
+                    CancellationToken.None));
+                Assert.Equal("72", set.EffectiveValue.Text);
+
+                var styles = Assert.IsType<StylesResult>(await endpoint.HandleAsync(
+                    Request("getStyles", nodeRef), CancellationToken.None));
+                Assert.True(styles.Degraded);
+                var resources = Assert.IsType<ResourcesResult>(await endpoint.HandleAsync(
+                    Request("getResources", new ResourcesRequest { Ref = nodeRef }),
+                    CancellationToken.None));
+                Assert.NotNull(resources.Resources);
+            }
+            finally
+            {
+                root.Children.Remove(button);
+            }
+            return true;
+        });
+    }
+
+    private static JsonRpcRequest Request<T>(string method, T parameters)
+        => new()
+        {
+            Method = method,
+            Params = System.Text.Json.JsonSerializer.SerializeToElement(parameters, InspectorJson.Options),
+        };
 
     public static IEnumerable<object[]> DisabledMethodData()
         => DisabledMethods.Select(method => new object[] { method });
