@@ -21,10 +21,15 @@ public sealed class ObservationService(
     private const int MaxHashSidePixels = ResponseLimits.MaxSidePixels;
     private const int MaxHashTotalPixels = ResponseLimits.MaxTotalPixels;
 
+    /// <summary>Sync-mutation overload of the observe cycle.</summary>
+    public Task<(T Result, ChangeDigestDto? Digest, ObservedSnapshotDto? Snapshot)>
+        RunObservedAsync<T>(ObserveOptionsDto? options, NodeRef? scope, Func<T> mutate)
+        => RunObservedAsync(options, scope, () => Task.FromResult(mutate()));
+
     /// <summary>Runs <paramref name="mutate"/> under the observe cycle; digest/snapshot are null when observation is off.</summary>
     /// <exception cref="InspectorRpcException">Unknown snapshot option, or a stale scope.</exception>
     public async Task<(T Result, ChangeDigestDto? Digest, ObservedSnapshotDto? Snapshot)>
-        RunObservedAsync<T>(ObserveOptionsDto? options, NodeRef? scope, Func<T> mutate)
+        RunObservedAsync<T>(ObserveOptionsDto? options, NodeRef? scope, Func<Task<T>> mutate)
     {
         // Garbage options are rejected even when observation is disabled - fail fast on what
         // the caller actually sent, consistent with every other option validation.
@@ -38,7 +43,7 @@ public sealed class ObservationService(
 
         if (options is { Enabled: false })
         {
-            return (mutate(), null, null);
+            return (await mutate(), null, null);
         }
 
         // Resolve the scope before mutating: the mutation may detach/remove the node, and a stale
@@ -56,7 +61,7 @@ public sealed class ObservationService(
         var hashesBefore = options is { PixelHash: true } ? HashRoots(rootsBefore) : null;
         var journalVersion = popups.JournalVersion;
 
-        var result = mutate();
+        var result = await mutate();
 
         // Do not simplify to Dispatcher.AwaitWithPriority: DispatcherPriorityAwaitable is a class
         // on 11.x but a struct on 12.x, so an 11.3.18-compiled await of it throws TypeLoadException at 12.x runtime.

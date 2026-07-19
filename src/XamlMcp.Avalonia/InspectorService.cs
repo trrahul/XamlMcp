@@ -88,9 +88,9 @@ public sealed class InspectorService
                     (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
                     ct)),
             ["input"] = new("input", true, (request, ct) =>
-                RunObserved<InputRequest, InputResult>(
+                RunObservedAsync<InputRequest, InputResult>(
                     request, r => r.Observe, r => r.Ref,
-                    r => _input.Input(r),
+                    r => _input.InputAsync(r),
                     (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
                     ct)),
             ["invokeAction"] = new("action", true, (request, ct) =>
@@ -170,6 +170,16 @@ public sealed class InspectorService
         Func<TRequest, ObserveOptionsDto?> observe,
         Func<TRequest, NodeRef?> scope,
         Func<TRequest, TResult> mutate,
+        Func<TResult, ChangeDigestDto?, ObservedSnapshotDto?, TResult> attach,
+        CancellationToken cancellationToken) where TRequest : new()
+        => RunObservedAsync(request, observe, scope,
+            r => Task.FromResult(mutate(r)), attach, cancellationToken);
+
+    private Task<object?> RunObservedAsync<TRequest, TResult>(
+        JsonRpcRequest request,
+        Func<TRequest, ObserveOptionsDto?> observe,
+        Func<TRequest, NodeRef?> scope,
+        Func<TRequest, Task<TResult>> mutate,
         Func<TResult, ChangeDigestDto?, ObservedSnapshotDto?, TResult> attach,
         CancellationToken cancellationToken) where TRequest : new()
     {

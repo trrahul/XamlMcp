@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Rendering.Composition;
 using XamlMcp.Avalonia.Compat;
 using XamlMcp.Avalonia.Nodes;
 using XamlMcp.Protocol;
@@ -12,15 +13,41 @@ namespace XamlMcp.Avalonia.Interaction;
 /// <summary>Implements the input RPC via routed injection (default) or raw injection through the compat shim.</summary>
 public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, AvaloniaCompat compat)
 {
+    // Bound on the pre-hit-test scene flush: a stalled render loop degrades pointer input to
+    // the old stale-scene behavior instead of hanging the RPC.
+    private static readonly TimeSpan SceneFlushTimeout = TimeSpan.FromMilliseconds(500);
+
     /// <summary>Executes one synthesized input and reports the mechanism and element used.</summary>
-    public InputResult Input(InputRequest request)
-        => request.Mechanism switch
+    public async Task<InputResult> InputAsync(InputRequest request)
+    {
+        if (request.Kind is "click" or "move" or "wheel")
+        {
+            // Pointer input hit-tests the compositor's SERVER-side scene, which lags the UI
+            // thread until a commit is applied. A mutation followed immediately by a click (the
+            // documented settleMs:0 rapid sequence) would hit-test the pre-mutation scene and
+            // silently route the click to a stale element - flush before aiming.
+            await FlushSceneAsync(ResolveRawRoot(request));
+        }
+
+        return request.Mechanism switch
         {
             "routed" => RoutedInput(request),
             "raw" => RawInput(request),
             _ => throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
                 $"Unknown input mechanism '{request.Mechanism}'; expected 'routed' or 'raw'."),
         };
+    }
+
+    // Synchronous layout pass so the commit carries current bounds, then await the commit batch
+    // being applied. Both APIs are Tier P on 11.3.18 and 12.x.
+    private static async Task FlushSceneAsync(TopLevel root)
+    {
+        root.UpdateLayout();
+        if (ElementComposition.GetElementVisual(root)?.Compositor is { } compositor)
+        {
+            await Task.WhenAny(compositor.RequestCommitAsync(), Task.Delay(SceneFlushTimeout));
+        }
+    }
 
     /// <summary>Throws when raw input is unavailable on this Avalonia line's compat shim.</summary>
     public static void EnsureRawInputAvailable(CompatCapabilities capabilities)
@@ -117,7 +144,7 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
         }
     }
 
-    /// <summary>The TopLevel to route raw events through - the ref'd node's TopLevel, or the primary root.</summary>
+    /// <summary>The request's TopLevel (raw routing, scene flush) - the ref'd node's TopLevel, or the primary root.</summary>
     private TopLevel ResolveRawRoot(InputRequest request)
     {
         if (request.Ref is { } nodeRef)

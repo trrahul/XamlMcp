@@ -38,7 +38,7 @@ public class InputServiceTests
     [Fact]
     public async Task Calling_Input_Click_On_A_Button_Ref_Should_Raise_Click()
     {
-        var (clicks, result) = await HeadlessFixture.Dispatch(() =>
+        var (clicks, result) = await HeadlessFixture.Dispatch(async () =>
         {
             var button = new Button { Width = 120, Height = 32, Content = "go" };
             var seen = 0;
@@ -48,7 +48,7 @@ public class InputServiceTests
             RenderTick();
 
             var (service, registry) = CreateService(window);
-            var response = service.Input(new InputRequest
+            var response = await service.InputAsync(new InputRequest
             {
                 Ref = Snapshot(registry, button),
                 Kind = "click",
@@ -66,7 +66,7 @@ public class InputServiceTests
     [Fact]
     public async Task Calling_Input_Type_On_A_TextBox_Should_Insert_Text()
     {
-        var text = await HeadlessFixture.Dispatch(() =>
+        var text = await HeadlessFixture.Dispatch(async () =>
         {
             var textBox = new TextBox { Width = 160 };
             var window = new Window { Width = 200, Height = 100, Content = textBox };
@@ -75,7 +75,7 @@ public class InputServiceTests
             textBox.Focus();
 
             var (service, registry) = CreateService(window);
-            service.Input(new InputRequest
+            await service.InputAsync(new InputRequest
             {
                 Ref = Snapshot(registry, textBox),
                 Kind = "type",
@@ -93,7 +93,7 @@ public class InputServiceTests
     [Fact]
     public async Task Calling_Input_Click_By_Position_Should_Hit_Test_The_Root()
     {
-        var (clicks, result) = await HeadlessFixture.Dispatch(() =>
+        var (clicks, result) = await HeadlessFixture.Dispatch(async () =>
         {
             var button = new Button { Content = "go" }; // fills the window content area
             var seen = 0;
@@ -103,7 +103,7 @@ public class InputServiceTests
             RenderTick();
 
             var (service, _) = CreateService(window);
-            var response = service.Input(new InputRequest { Kind = "click", X = 100, Y = 50 });
+            var response = await service.InputAsync(new InputRequest { Kind = "click", X = 100, Y = 50 });
 
             window.Close();
             return (seen, response);
@@ -125,7 +125,7 @@ public class InputServiceTests
     [Fact]
     public async Task Calling_Input_Click_After_An_Unsettled_Visual_Change_Should_Hit_The_Fresh_Scene()
     {
-        var (staleClicks, freshClicks) = await HeadlessFixture.Dispatch(() =>
+        var (staleClicks, freshClicks) = await HeadlessFixture.Dispatch(async () =>
         {
             var staleButton = new Button { Content = "stale" };
             var freshButton = new Button { Content = "fresh", IsVisible = false };
@@ -150,7 +150,7 @@ public class InputServiceTests
             global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
             var (service, registry) = CreateService(window);
-            service.Input(new InputRequest
+            await service.InputAsync(new InputRequest
             {
                 Ref = Snapshot(registry, freshButton),
                 Kind = "click",
@@ -167,7 +167,7 @@ public class InputServiceTests
     [Fact]
     public async Task Calling_Input_Key_Press_Should_Raise_KeyDown_And_KeyUp()
     {
-        var (downs, ups) = await HeadlessFixture.Dispatch(() =>
+        var (downs, ups) = await HeadlessFixture.Dispatch(async () =>
         {
             var textBox = new TextBox { Width = 160 };
             var seenDowns = new List<global::Avalonia.Input.Key>();
@@ -179,7 +179,7 @@ public class InputServiceTests
             RenderTick();
 
             var (service, registry) = CreateService(window);
-            service.Input(new InputRequest
+            await service.InputAsync(new InputRequest
             {
                 Ref = Snapshot(registry, textBox),
                 Kind = "key",
@@ -198,14 +198,14 @@ public class InputServiceTests
     [Fact]
     public async Task Calling_Input_Key_On_A_Detached_Node_Should_Report_Invalid_Query()
     {
-        var exception = await HeadlessFixture.Dispatch(() =>
+        var exception = await HeadlessFixture.Dispatch(async () =>
         {
             var window = new Window { Width = 200, Height = 100 };
             window.Show();
             var detached = new TextBox(); // never attached to any TopLevel
 
             var (service, registry) = CreateService(window);
-            var thrown = Record.Exception(() => service.Input(new InputRequest
+            var thrown = await Record.ExceptionAsync(() => service.InputAsync(new InputRequest
             {
                 Ref = Snapshot(registry, detached),
                 Kind = "key",
@@ -225,14 +225,14 @@ public class InputServiceTests
     {
         // Enum.TryParse accepts any numeric string ("999") even when no such Key exists -
         // undefined values must not reach the routed/raw pipelines.
-        var exception = await HeadlessFixture.Dispatch(() =>
+        var exception = await HeadlessFixture.Dispatch(async () =>
         {
             var textBox = new TextBox { Width = 160 };
             var window = new Window { Width = 200, Height = 100, Content = textBox };
             window.Show();
 
             var (service, registry) = CreateService(window);
-            var thrown = Record.Exception(() => service.Input(new InputRequest
+            var thrown = await Record.ExceptionAsync(() => service.InputAsync(new InputRequest
             {
                 Ref = Snapshot(registry, textBox),
                 Kind = "key",
@@ -250,14 +250,14 @@ public class InputServiceTests
     [Fact]
     public async Task Calling_Input_With_An_Unknown_Kind_Should_Report_Invalid_Query()
     {
-        var exception = await HeadlessFixture.Dispatch(() =>
+        var exception = await HeadlessFixture.Dispatch(async () =>
         {
             var window = new Window { Width = 200, Height = 100 };
             window.Show();
 
             var (service, _) = CreateService(window);
-            var thrown = Record.Exception(
-                () => service.Input(new InputRequest { Kind = "hover", X = 10, Y = 10 }));
+            var thrown = await Record.ExceptionAsync(
+                () => service.InputAsync(new InputRequest { Kind = "hover", X = 10, Y = 10 }));
 
             window.Close();
             return thrown;
@@ -270,7 +270,7 @@ public class InputServiceTests
     [Fact]
     public async Task Calling_Input_Move_Should_Raise_PointerMoved_On_The_Hit_Element()
     {
-        var moves = await HeadlessFixture.Dispatch(() =>
+        var moves = await HeadlessFixture.Dispatch(async () =>
         {
             var button = new Button { Content = "go" }; // fills the window content area
             var seen = 0;
@@ -280,7 +280,7 @@ public class InputServiceTests
             RenderTick();
 
             var (service, registry) = CreateService(window);
-            var result = service.Input(new InputRequest
+            var result = await service.InputAsync(new InputRequest
             {
                 Ref = Snapshot(registry, button),
                 Kind = "move",
@@ -297,7 +297,7 @@ public class InputServiceTests
     [Fact]
     public async Task Calling_Input_Wheel_Should_Raise_PointerWheelChanged_With_The_Delta()
     {
-        var deltas = await HeadlessFixture.Dispatch(() =>
+        var deltas = await HeadlessFixture.Dispatch(async () =>
         {
             var button = new Button { Content = "go" };
             var seen = new List<global::Avalonia.Vector>();
@@ -307,7 +307,7 @@ public class InputServiceTests
             RenderTick();
 
             var (service, registry) = CreateService(window);
-            service.Input(new InputRequest
+            await service.InputAsync(new InputRequest
             {
                 Ref = Snapshot(registry, button),
                 Kind = "wheel",
@@ -324,7 +324,7 @@ public class InputServiceTests
     [Fact]
     public async Task Calling_Raw_Click_Should_Go_Through_The_Real_Input_Pipeline()
     {
-        var (clicks, result) = await HeadlessFixture.Dispatch(() =>
+        var (clicks, result) = await HeadlessFixture.Dispatch(async () =>
         {
             var button = new Button { Content = "go" }; // fills the window content area
             var seen = 0;
@@ -334,7 +334,7 @@ public class InputServiceTests
             RenderTick();
 
             var (service, _) = CreateService(window);
-            var response = service.Input(new InputRequest
+            var response = await service.InputAsync(new InputRequest
             {
                 Kind = "click",
                 X = 100,
@@ -354,7 +354,7 @@ public class InputServiceTests
     [Fact]
     public async Task Calling_Raw_Type_Should_Insert_Text_Via_The_Real_Pipeline()
     {
-        var text = await HeadlessFixture.Dispatch(() =>
+        var text = await HeadlessFixture.Dispatch(async () =>
         {
             var textBox = new TextBox { Width = 160 };
             var window = new Window { Width = 200, Height = 100, Content = textBox };
@@ -363,7 +363,7 @@ public class InputServiceTests
             textBox.Focus();
 
             var (service, registry) = CreateService(window);
-            service.Input(new InputRequest
+            await service.InputAsync(new InputRequest
             {
                 Ref = Snapshot(registry, textBox),
                 Kind = "type",
@@ -382,13 +382,13 @@ public class InputServiceTests
     [Fact]
     public async Task Calling_Raw_Wheel_Should_Report_Unsupported_Capability()
     {
-        var exception = await HeadlessFixture.Dispatch(() =>
+        var exception = await HeadlessFixture.Dispatch(async () =>
         {
             var window = new Window { Width = 200, Height = 100 };
             window.Show();
 
             var (service, _) = CreateService(window);
-            var thrown = Record.Exception(() => service.Input(new InputRequest
+            var thrown = await Record.ExceptionAsync(() => service.InputAsync(new InputRequest
             {
                 Kind = "wheel",
                 X = 10,
@@ -420,14 +420,14 @@ public class InputServiceTests
     [Fact]
     public async Task Calling_Input_By_Position_Without_Coordinates_Should_Report_Invalid_Query()
     {
-        var exception = await HeadlessFixture.Dispatch(() =>
+        var exception = await HeadlessFixture.Dispatch(async () =>
         {
             var window = new Window { Width = 200, Height = 100 };
             window.Show();
 
             var (service, _) = CreateService(window);
-            var thrown = Record.Exception(
-                () => service.Input(new InputRequest { Kind = "click" }));
+            var thrown = await Record.ExceptionAsync(
+                () => service.InputAsync(new InputRequest { Kind = "click" }));
 
             window.Close();
             return thrown;
