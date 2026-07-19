@@ -1,9 +1,37 @@
-# M15 — MAUI agent investigation and design
+# M15 — MAUI logical agent and Windows backend
 
 - **Date:** 2026-07-19
-- **Status:** approved charter; milestone not started
-- **Execution:** investigation and design; no production agent
+- **Status:** Amendment A1 approved; implementation in progress
+- **Execution:** Windows-first production slice with direct executable evidence
 - **Depends on:** M14 WinUI findings for the MAUI Windows backend
+
+## Amendment A1 — Direct Windows-first implementation
+
+The user approved this amendment on 2026-07-19. It supersedes §§1, 11–14 where they restrict M15
+to research and design. M15 now ships a production `XamlMcp.Maui` vertical slice for .NET MAUI
+10.0.80 on Windows. Production unit, endpoint, attach, and live MCP tests replace the standalone
+research spike; Android, iOS, and Mac Catalyst remain evidence-backed follow-on stages.
+
+The first slice exposes MAUI logical objects only. It includes authenticated desktop discovery and
+attach, logical tree/search/ancestors, bindable-property read/write/clear, resource inspection, and
+command actions. It returns typed `unsupported-capability` for native-node inspection, styles,
+pseudo-classes, screenshots, routed/raw input, non-command automation actions, assets, and
+observation. The feature matrix cannot mark a capability shipped until its unit and live gate pass.
+
+Protocol version 1 remains unchanged. `tree` requires `scope: "logical"`; search and node refs also
+refer only to logical MAUI objects. Native `PlatformView` objects never enter the registry. A later
+native-node surface requires a new exact-match protocol version with an explicit layer
+discriminator.
+
+`MauiAppBuilder.UseXamlMcp()` provides the attach seam. Consumers call it only in debug builds or
+gate it with `XAML_MCP=1`. The agent reuses `XamlMcp.Agent.Hosting` named pipes, per-launch tokens,
+discovery schema v1, and process cleanup. The first package targets
+`net10.0-windows10.0.19041.0`; device transports and platform packages stay outside this milestone.
+
+M15 closes when the package builds and packs, focused tests pass, a Windows MAUI sample completes a
+real MCP inspect/mutate/command workflow, all unsupported methods fail with typed errors, the full
+existing solution remains green, the platform matrix contains explicit later-stage classifications,
+and the final architecture records Android and Apple transport/security gates.
 
 ## 1. Purpose
 
@@ -206,9 +234,8 @@ M15 closes when:
 
 ## 14. Non-goals
 
-M15 excludes:
+Subject to Amendment A1, M15 excludes:
 
-- production `XamlMcp.Maui` code;
 - a promise of identical native fidelity across platforms;
 - support for platforms no longer supported by Microsoft when M15 starts;
 - third-party MAUI control suites;

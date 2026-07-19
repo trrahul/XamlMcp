@@ -564,3 +564,20 @@ The cross-framework decisions are:
 - visual states are not pseudo-classes and targeted input remains disabled when no honest public path exists;
 - opaque asset IDs do not depend on package identity; initial development and shipping proof are unpackaged;
 - M17 owns production implementation and must keep Avalonia, WPF, Server, Protocol, and Driver green.
+
+## Amendment A5 (adopted 2026-07-19): direct MAUI Windows implementation
+
+The user approved replacing M15's standalone investigation spike with a production Windows-first
+vertical slice. The amended [M15 design](2026-07-19-m15-maui-investigation-design.md) supersedes
+Amendment A3's statement that M15 cannot ship production code.
+
+M15 ships `XamlMcp.Maui` on .NET MAUI 10.0.80 for Windows. The initial agent registers only MAUI
+logical objects and retains protocol version 1: `tree` requires logical scope, and native handler
+`PlatformView` objects remain outside node identity. The enabled surface is desktop attach,
+tree/search/ancestors, bindable-property read/write/clear, resources, and command actions. Native
+inspection, screenshots, platform input, non-command automation actions, assets, and observation
+remain typed capability gaps.
+
+The package reuses desktop Hosting and its authenticated named-pipe discovery. Android, iOS, and
+Mac Catalyst require later platform stages with device transport, security, simulator/emulator,
+physical-device, package, and live MCP gates before they can ship.

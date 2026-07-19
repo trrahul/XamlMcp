@@ -23,7 +23,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M12 | Control-interaction matrix over SampleApp | mixed | done (2026-07-19) — every applicable (control × pattern) cell passes or is a documented typed gap ([findings ledger](specs/2026-07-19-control-matrix-findings.md)); two silent no-op product bugs found and fixed (stale-scene pointer hit-testing, dead ItemsControl scroll provider); tree-depth untyped error resolved in M13 |
 | M13 | WPF agent implementation + desktop protocol stabilization | inline | done (2026-07-19) |
 | M14 | WinUI agent investigation + design | inline | done (2026-07-19) |
-| M15 | MAUI agent investigation + design | inline | in progress (2026-07-19) |
+| M15 | MAUI logical agent + Windows backend | inline | in progress (2026-07-19) — scope amended from investigation to direct production slice |
 | M16 | WPF control-interaction matrix | — | not started |
 | M17 | WinUI agent implementation | inline | not started |
 | M18 | Packaging, release & distribution | mixed | plan written — may run ahead of M15–M17 (precedent: M11) |
@@ -245,14 +245,15 @@ and desktop hosting. Disposable spikes may prove risky mappings; no production a
 mappings have executable evidence; support floor, package shape, test strategy, protocol impact,
 and a bounded implementation milestone are approved.
 
-### M15 — MAUI agent investigation and design
-Designs a logical-tree-first `XamlMcp.Maui` agent across all Microsoft-supported MAUI platforms at
-milestone start. The MAUI object model defines the baseline; handler/native-view capabilities vary
-by platform. Covers logical/native identity, properties, resources, commands, observation,
-screenshots, input, assets, device discovery, transport, security, packaging, and CI.
-**Exit:** the logical contract ledger and platform matrix contain no unresolved cells; the first
-implementation platform and transport are selected; security and testing have live-proof paths;
-implementation is decomposed into bounded platform stages.
+### M15 — MAUI logical agent and Windows backend
+Implements a Windows-first `XamlMcp.Maui` package on MAUI 10.0.80. The production slice reuses
+desktop Hosting and exposes logical tree/search/ancestors, bindable properties, resources, and
+command actions over protocol v1. Native nodes, screenshots, platform input/actions, assets,
+observation, and mobile transports remain typed gaps assigned to bounded follow-on stages.
+**Exit:** package and sample build/pack; focused and live real-MCP tests prove attach, inspect,
+mutate, resource, and command workflows; every disabled method returns `unsupported-capability`;
+all existing test legs stay green; the complete platform matrix and transport/security design name
+the Android and Apple implementation gates.
 
 ### M16 — WPF control-interaction matrix
 Extends `WpfSampleApp` with a presentable matrix of WPF control families and drives every applicable
