@@ -29,6 +29,8 @@
                       ReferenceOutputAssembly="false" BuildReference="false" Private="false" />
     <ProjectReference Include="..\WinUiTestHost\WinUiTestHost.csproj"
                       ReferenceOutputAssembly="false" BuildReference="false" Private="false" />
+    <ProjectReference Include="..\..\samples\WinUiSampleApp\WinUiSampleApp.csproj"
+                      ReferenceOutputAssembly="false" BuildReference="false" Private="false" />
   </ItemGroup>
   <Target Name="BuildLiveWinUiDependencies"
           BeforeTargets="Build"
@@ -37,6 +39,9 @@
              Targets="Build"
              Properties="Configuration=$(Configuration)" />
     <MSBuild Projects="$(MSBuildThisFileDirectory)..\WinUiTestHost\WinUiTestHost.csproj"
+             Targets="Build"
+             Properties="Configuration=$(Configuration)" />
+    <MSBuild Projects="$(MSBuildThisFileDirectory)..\..\samples\WinUiSampleApp\WinUiSampleApp.csproj"
              Targets="Build"
              Properties="Configuration=$(Configuration)" />
   </Target>

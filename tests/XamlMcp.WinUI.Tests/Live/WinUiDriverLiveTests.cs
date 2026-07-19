@@ -12,15 +12,7 @@ public sealed class WinUiDriverLiveTests
     [WinUiDesktopFact]
     public async Task Driver_Should_Control_The_WinUi_Window_And_Cancel_Its_Native_Dialog()
     {
-        var signal = Path.Combine(Path.GetTempPath(), "xamlmcp-winui-dialog-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-        await using var host = await WinUiProcessFixture.StartAsync(
-            connect: false, hidden: false,
-            environment: new Dictionary<string, string?>
-            {
-                ["XAMLMCP_WINUI_DIALOG_SIGNAL"] = signal,
-            });
+        await using var host = await WinUiProcessFixture.StartSampleAsync(hidden: false);
         var transport = new StdioClientTransport(new StdioClientTransportOptions
         {
             Name = "xamlmcp-winui-driver-live",
@@ -46,7 +38,7 @@ public sealed class WinUiDriverLiveTests
         {
             var windows = JsonDocument.Parse(await CallText(client, "window-list")).RootElement;
             window = windows.EnumerateArray().FirstOrDefault(candidate =>
-                candidate.GetProperty("title").GetString() == "XamlMcp WinUI Test Host");
+                candidate.GetProperty("title").GetString() == "XamlMcp WinUI Sample");
             if (window.ValueKind != JsonValueKind.Undefined) break;
             await Task.Delay(100);
         } while (DateTime.UtcNow < deadline);
@@ -59,12 +51,17 @@ public sealed class WinUiDriverLiveTests
         {
             ["windowRef"] = windowRef, ["action"] = "activate",
         })).RootElement.GetProperty("state").GetString());
-        Assert.Equal("ok", JsonDocument.Parse(await CallText(client, "window-act", new()
+        var targetX = window.GetProperty("x").GetInt32() + 10;
+        var targetY = window.GetProperty("y").GetInt32() + 10;
+        var moved = JsonDocument.Parse(await CallText(client, "window-act", new()
         {
             ["windowRef"] = windowRef, ["action"] = "move",
-            ["x"] = window.GetProperty("x").GetInt32() + 10,
-            ["y"] = window.GetProperty("y").GetInt32() + 10,
-        })).RootElement.GetProperty("state").GetString());
+            ["x"] = targetX,
+            ["y"] = targetY,
+        })).RootElement;
+        Assert.Equal("ok", moved.GetProperty("state").GetString());
+        Assert.InRange(moved.GetProperty("x").GetInt32(), targetX - 2, targetX + 2);
+        Assert.InRange(moved.GetProperty("y").GetInt32(), targetY - 2, targetY + 2);
         var resized = JsonDocument.Parse(await CallText(client, "window-act", new()
         {
             ["windowRef"] = windowRef, ["action"] = "resize",
@@ -83,10 +80,14 @@ public sealed class WinUiDriverLiveTests
             ["pattern"] = "invoke", ["settleMs"] = 0,
         }));
 
-        await File.WriteAllTextAsync(signal, "open");
-        var signalDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
-        while (File.Exists(signal) && DateTime.UtcNow < signalDeadline) await Task.Delay(50);
-        Assert.False(File.Exists(signal), "The WinUI fixture did not consume the dialog signal.");
+        var dialogTree = JsonDocument.Parse(await CallText(client, "tree")).RootElement.Clone();
+        var dialogSnapshotId = dialogTree.GetProperty("snapshotId").GetInt64();
+        var openDialogButton = FindNodeId(dialogTree, "openDialogButton")
+            ?? throw new InvalidOperationException("openDialogButton was not found.");
+        var openDialog = CallText(client, "action", Ref(dialogSnapshotId, openDialogButton, new()
+        {
+            ["pattern"] = "invoke", ["observe"] = false, ["settleMs"] = 0,
+        }));
         var wait = JsonDocument.Parse(await CallText(client, "dialog-wait", new()
         {
             ["timeoutMs"] = 15_000,
@@ -103,6 +104,7 @@ public sealed class WinUiDriverLiveTests
         };
         var cancelled = await client.CallToolAsync("dialog-act", cancelArguments);
         Assert.NotEqual(true, cancelled.IsError);
+        _ = await openDialog;
 
         var staleDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
         var staleObserved = false;
@@ -129,13 +131,6 @@ public sealed class WinUiDriverLiveTests
         })).RootElement;
         Assert.Contains(closed.GetProperty("state").GetString(),
             new[] { "closed", "target-exited" });
-        }
-        finally
-        {
-            try { File.Delete(signal); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
     }
 
     private static int? FindNodeId(JsonElement element, string name)

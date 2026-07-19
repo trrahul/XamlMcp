@@ -673,6 +673,6 @@ pre-existing non-M14 changes remain preserved and uncommitted unless their owner
 - M17 reconciliation: adding the classified WinUI endpoint and its explicit `tree.logical` and
   `props.complete` detail flags raised the current inventory to **670** entries; after enabling its
   classified visual-tree, property, style, resource, rendering, action, asset, and observation
-  handlers the SHA-256 is `c20cc7a83a86ebaa020615e5140366a66eeea30de6d0549e6747fdf8a26f51dd`
+  handlers the SHA-256 is `f8b465f8824ee5e83229ca3be9bf7e676e57aa3a0d090abe70802f58d635bec5`
   after the M17 review reconciliation and additive M19 catalog helper.
   Its source is extracted and fingerprinted alongside the Avalonia and WPF endpoints.

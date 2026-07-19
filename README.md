@@ -363,12 +363,44 @@ is the WPF playground. Its Debug build attaches automatically:
 dotnet run --project samples/WpfSampleApp
 ```
 
-[`samples/WinUiSampleApp`](samples/WinUiSampleApp) is the self-contained unpackaged WinUI sample.
-Its agent calls are inside `#if DEBUG`:
+[`samples/WinUiSampleApp`](samples/WinUiSampleApp) is the self-contained, unpackaged WinUI control
+lab. It exposes stable names for inspection, styles and resources, every supported action pattern,
+observation digests, screenshots, popup and secondary-window roots, text and binary assets, and a
+native file dialog for Driver. Agent attachment remains inside `#if DEBUG`.
 
 ```powershell
-dotnet run --project samples/WinUiSampleApp -p:Platform=x64
+dotnet run --project samples/WinUiSampleApp -c Debug -p:Platform=x64
 ```
+
+For unattended inspection, pass the sample's off-screen launch switch:
+
+```powershell
+dotnet run --project samples/WinUiSampleApp -c Debug -p:Platform=x64 -- --hidden
+```
+
+Run its real-process MCP coverage with:
+
+```powershell
+dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj -c Debug --filter FullyQualifiedName~LiveWinUiSampleTests
+```
+
+The interactive Driver fact is opt-in because it opens a native desktop dialog:
+
+```powershell
+$env:XAMLMCP_DESKTOP_TESTS = "1"
+dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj -c Debug --filter FullyQualifiedName~WinUiDriverLiveTests
+```
+
+To verify the deployable unpackaged output, publish Release to a fresh directory:
+
+```powershell
+$publishDir = "artifacts/winui-sample/$([Guid]::NewGuid().ToString('N'))"
+dotnet publish samples/WinUiSampleApp/WinUiSampleApp.csproj -c Release -r win-x64 `
+  --self-contained true -p:Platform=x64 -p:WindowsPackageType=None -o $publishDir
+```
+
+The output must contain `WinUiSampleApp.exe`, `WinUiSampleApp.pri`, the generated `.xbf` files,
+and both `Assets/fixture.txt` and `Assets/fixture.bin`.
 
 ## Building from source
 

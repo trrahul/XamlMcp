@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="WinUiSampleApp.SecondaryWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="XamlMcp WinUI Secondary Window">
+    <Grid x:Name="secondaryRoot" Width="480" Height="260" Padding="28" Background="#FFF8FAFC">
+        <StackPanel Spacing="14">
+            <TextBlock FontSize="24" FontWeight="SemiBold" Text="Secondary inspection root" />
+            <TextBlock x:Name="secondaryStatus" Text="secondary-ready" />
+            <Button x:Name="closeSecondaryButton" HorizontalAlignment="Left" Content="Close"
+                    Click="CloseSecondary_Click" />
+        </StackPanel>
+    </Grid>
+</Window>
