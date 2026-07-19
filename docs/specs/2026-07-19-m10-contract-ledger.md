@@ -1,7 +1,7 @@
 # M10 contract ledger
 
 - **Date:** 2026-07-19
-- **Status:** in progress
+- **Status:** completed
 - **Source baseline:** `e39c995` plus the shipping source inventory below
 - **Purpose:** classify the complete XamlMcp contract against WPF before M13 implementation
 

@@ -364,13 +364,13 @@ Review from the parent of the plan commit through HEAD for:
 
 Record each finding and disposition in a `## Review disposition` section of this plan.
 
-- [ ] **Step 3: Close the milestone**
+- [x] **Step 3: Close the milestone**
 
 Check all plan boxes. Set the M10 roadmap row to `done (2026-07-19)`. Change the M10 design status
 to `completed`. State that M13 is the next dependent milestone and that M12 may continue
 independently.
 
-- [ ] **Step 4: Commit and tag**
+- [x] **Step 4: Commit and tag**
 
 ```powershell
 git add docs/roadmap.md docs/plans/M10-wpf-contract-architecture.md docs/specs/2026-07-19-m10-*.md
@@ -378,7 +378,7 @@ git commit -m "docs(m10): close WPF contract design milestone"
 git tag m10
 ```
 
-- [ ] **Step 5: Verify closeout evidence**
+- [x] **Step 5: Verify closeout evidence**
 
 ```powershell
 git status --short
@@ -420,3 +420,6 @@ Verification evidence:
   XamlMcp tests and 47 Driver tests, with the two opt-in Driver live tests skipped;
 - the ordinary working-tree run failed only the two tests currently being edited in the unstaged
   M12 `LiveControlMatrixTests.cs`; M10 did not stage, modify, or claim those concurrent changes.
+
+M13 is the next milestone that depends on M10. M12 remains independent and may continue in
+parallel; its working files and status are not part of this closeout.

@@ -1,7 +1,7 @@
 # M10 — WPF contract validation and architecture design
 
 - **Date:** 2026-07-19
-- **Status:** completed evidence; closeout review pending
+- **Status:** completed
 - **Execution:** inline, documentation only
 
 ## 1. Decision
