@@ -198,7 +198,7 @@ and airspace caveat gates.
 Set WPF `search.styleClass`, `search.pseudoClass`, and `pseudo-class` to unsupported. State that
 visual states are not aliases. Assign typed `unsupported-capability` tests.
 
-- [ ] **Step 5: Commit the inspection/value mapping**
+- [x] **Step 5: Commit the inspection/value mapping**
 
 ```powershell
 git add docs/specs/2026-07-19-m10-contract-ledger.md
@@ -213,32 +213,32 @@ git commit -m "docs(m10): map WPF inspection and value contracts"
 
 **Interfaces produced:** mappings for every post-M5.5 surface omitted from the original WPF spike.
 
-- [ ] **Step 1: Map routed/raw input and normalized keys**
+- [x] **Step 1: Map routed/raw input and normalized keys**
 
 Document routed-event construction, focus/coordinate limitations, `InputManager` raw candidate,
 modifier mapping, and synthetic mechanism attribution. Inventory every Avalonia `Key` enum name
 accepted by today's parser and compare it with WPF `System.Windows.Input.Key` names. Put the exact
 intersection, Avalonia-only names, and WPF-only names in the ledger appendix.
 
-- [ ] **Step 2: Map automation actions and commands**
+- [x] **Step 2: Map automation actions and commands**
 
 Cite `UIElementAutomationPeer`, the provider interfaces for every advertised verb, and `ICommand`.
 Assign one representative M13 live proof per verb and M16 as the exhaustive per-control gate.
 
-- [ ] **Step 3: Prove or reject WPF asset enumeration**
+- [x] **Step 3: Prove or reject WPF asset enumeration**
 
 Use WPF source to document public known-URI opening and the absence of public enumeration. Inspect
 SDK-style `*.g.resources` generation through `ResourceManager`; record the convention and exact M13
 fresh-template proof. Classification is conditional: both asset tools become true only when the
 proof passes, otherwise false.
 
-- [ ] **Step 4: Map observation fields and assumptions**
+- [x] **Step 4: Map observation fields and assumptions**
 
 For every `ObserveOptionsDto` and digest field, record the WPF fingerprint source, single-dispatcher
 settle assumption, popup/window journal candidate, pixel-hash path, truncation limit, and scoped
 snapshot behavior. Assign live proofs for transient popup open/close and timeout attribution.
 
-- [ ] **Step 5: Map MCP-local and Driver surfaces**
+- [x] **Step 5: Map MCP-local and Driver surfaces**
 
 Classify `list-apps`/`attach` as desktop discovery/handshake behavior. Classify the four Driver
 tools as Windows framework-agnostic candidates and record M13's WPF window plus native-dialog

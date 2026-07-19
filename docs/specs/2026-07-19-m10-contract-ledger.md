@@ -279,3 +279,56 @@ M13 uses `Application.Windows` and the application's dispatcher as one consisten
 not promise to touch an object on a secondary dispatcher. The package documentation must state this
 non-goal next to the general rule that all supported WPF object access occurs on its owning
 dispatcher.
+
+### 14.2 Input and action mechanisms
+
+In this table, `.../I*Provider.cs` expands to
+`UIAutomation/UIAutomationProvider/System/Windows/Automation/Provider/I*Provider.cs`.
+
+| Claim | Public WPF path | Required M13 proof |
+|---|---|---|
+| Routed input event construction | `PresentationCore/System/Windows/Input/MouseEventArgs.cs:21`, `MouseButtonEventArgs.cs:23,48`, `MouseWheelEventArgs.cs:23`, `KeyEventArgs.cs:27`, `TextCompositionEventArgs.cs:27`; route through `UIElement.RaiseEvent` | Click/move/wheel/key/type reach the intended control with exact reported mechanism and attribution |
+| Raw-pipeline candidate | `PresentationCore/System/Windows/Input/InputManager.cs:506` — public `ProcessInput(InputEventArgs)` | Prove that the constructed event traverses the genuine WPF input pipeline and preserves focus/hit-test/capture semantics; otherwise `input-raw` remains false |
+| Synthetic-input limitations | WPF constructors accept devices, timestamps, sources, and keys, but event construction alone does not establish `Keyboard.FocusedElement`, `Mouse.DirectlyOver`, capture, or operating-system state | Live checks compare focus, `DirectlyOver`, capture, routed handlers, and control state; mechanism attribution never claims operating-system input |
+| Peer creation and pattern discovery | `PresentationCore/System/Windows/Automation/Peers/UIElementAutomationPeer.cs:41`; `AutomationPeer.cs:270,2365-2380` — `CreatePeerForElement` and `GetPattern` mappings | Create peers on demand; absence is reported as an unsupported pattern, not inferred from control type |
+| `invoke` | `UIAutomation/UIAutomationProvider/System/Windows/Automation/Provider/IInvokeProvider.cs:26` | Button live action changes app state |
+| `toggle` | `.../IToggleProvider.cs:19` | ToggleButton live state cycle |
+| `value` | `.../IValueProvider.cs:19` | TextBox live set/readback |
+| `rangeValue` | `.../IRangeValueProvider.cs:36` | Slider live set/readback and bounds |
+| `expand`/`collapse` | `.../IExpandCollapseProvider.cs:33` | Expander or ComboBox live state |
+| `select`/`addToSelection`/`removeFromSelection` | `.../ISelectionItemProvider.cs:22` | Single- and multi-selection live behavior |
+| `scroll` | `.../IScrollProvider.cs:33` | ScrollViewer horizontal/vertical percentage behavior |
+| `command` | `System.Windows.Input.ICommand` plus dependency-property/property descriptors for command and optional parameter slots | `CanExecute` false/true, parameter conversion, zero/one/multiple slots |
+
+The provider interfaces above establish a public path, not per-control parity. M13 proves one
+representative control per verb. M16 owns the exhaustive WPF control-interaction matrix because
+WPF peers are created on demand and controls expose patterns inconsistently.
+
+### 14.3 Pack-resource assets
+
+| Claim | Public WPF path or convention | Required M13 proof |
+|---|---|---|
+| Open a known resource | `PresentationFramework/System/Windows/Application.cs:555-574` documents resources inside `$(AssemblyName).g.resources` and exposes `Application.GetResourceStream(Uri)` | Open a known `.xaml`, image, text, and binary pack URI; verify media type, bytes, and cap |
+| Construct pack URIs | `PresentationBuildTasks/MS/Internal/MarkupCompiler/MarkupCompiler.cs:2630` and its generated `InitializeComponent` path construct `/{Assembly};component/{resourceId}` | Returned URIs round-trip through `GetResourceStream` for app and referenced resource assembly |
+| Enumerate resources | There is no public WPF “list pack resources” API. `PresentationFramework/System/Windows/SystemResources.cs:897` constructs `ResourceManager($"{assemblyName}.g", assembly)`, and build output uses the compiler convention above | Create a fresh SDK-style WPF template with Resource/Page/Content items; enumerate the manifest `ResourceSet`; compare exactly with expected logical names on supported target frameworks |
+
+The enumeration row is intentionally weaker than the other mappings: it relies on a stable build
+convention, not a public enumeration contract. M13 records the convention in code and package docs.
+If the fresh-template proof fails or cannot produce stable absolute pack URIs, WPF advertises both
+`assets` and `open-asset` false. Public known-URI opening does not justify advertising an asset tool
+whose only legal request URI is normally discovered through `assets`.
+
+### 14.4 Observation and Driver
+
+| Claim | Public/framework-independent path | Required M13 proof |
+|---|---|---|
+| Top-level journal candidates | `PresentationCore/System/Windows/PresentationSource.cs:112,369` — source-change handling/current sources; `Popup.cs:1006,1016` — `Opened`/`Closed`; `Window.cs:1633,1660,1683` — activation/location/closed plus inherited size/visibility events | Brief popup opened and closed inside one settle window still emits both journal entries; window show/hide/close ordering is deterministic |
+| Structural/property fingerprints | Same bounded visual/logical traversal and normalized dependency-property values as §§14.1–14.2 | Add/remove/property changes have stable paths/counts and bounded truncation |
+| Pixel hash | Same `RenderTargetBitmap` path as screenshots, evaluated per supported window | Render-only change identifies the changed window; software-render/airspace caveat remains explicit |
+| Settle semantics | One serialized application dispatcher plus bounded `DispatcherTimer`/operation scheduling | Settle 0/default/max, continual animation, queued-before-start timeout, and begun-before-timeout attribution |
+| Driver process/window boundary | `XamlMcp.Driver` enumerates Win32 top-level windows by attached pid/start time and uses UIA adapters; it does not reference Avalonia | WPF `window-list` → move → resize → activate sequence through MCP |
+| Driver native-dialog boundary | `DialogMatcher`, `DialogAdapters`, `FlaUiSurface`, and the baseline recorded by every mutating `InteractionTools.Forward` call | WPF sample opens a native file dialog; `dialog-wait` describes it; allowed-path set/cancel or accept completes; stale/ownership/privacy assertions pass |
+
+Observation support is scoped to the same single-dispatcher model as node identity. “Settled” means
+the configured quiet-window heuristic completed; it does not mean the compositor, another UI
+thread, a native child HWND, or an asynchronous external operation reached global quiescence.
