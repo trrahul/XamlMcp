@@ -64,6 +64,10 @@ internal static class WpfActionPatterns
     /// <summary>Creates the actionable public peer for either visual or content nodes.</summary>
     internal static AutomationPeer? CreatePeer(DependencyObject element)
     {
+        if (element is DataGridCell { DataContext: { } cellItem, Column: { } column })
+        {
+            return new DataGridCellItemAutomationPeer(cellItem, column);
+        }
         var peer = element switch
         {
             UIElement ui => UIElementAutomationPeer.CreatePeerForElement(ui),

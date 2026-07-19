@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
+using System.Windows.Controls;
 using System.Windows.Input;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
@@ -98,9 +99,27 @@ public sealed class WpfActionService(WpfNodeRegistry nodes)
         {
             throw Cannot(WpfActionPatterns.Value, element, "provider is read-only");
         }
-        provider.SetValue(request.Args?.Text ?? "");
+        var requested = request.Args?.Text ?? "";
+        var before = EffectiveTextValue(element, provider);
+        provider.SetValue(requested);
+        var after = EffectiveTextValue(element, provider);
+        if (!string.Equals(requested, before, StringComparison.Ordinal)
+            && string.Equals(after, before, StringComparison.Ordinal))
+        {
+            throw Cannot(WpfActionPatterns.Value, element, "provider did not change value");
+        }
         return new ActionResult(WpfActionPatterns.Value, WpfValueCodec.Encode(provider.Value));
     }
+
+    private static string EffectiveTextValue(DependencyObject element, IValueProvider provider)
+        => element switch
+        {
+            PasswordBox passwordBox => passwordBox.Password,
+            TextBox textBox => textBox.Text,
+            ComboBox comboBox => comboBox.Text,
+            DatePicker datePicker => datePicker.Text,
+            _ => provider.Value,
+        };
 
     private static ActionResult SetRangeValue(
         AutomationPeer peer,

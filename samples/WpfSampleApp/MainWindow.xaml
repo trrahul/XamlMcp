@@ -275,6 +275,7 @@
               <GroupBox Header="Virtualized DataGrid" Margin="4">
                 <DataGrid x:Name="matrixGrid" Height="220" AutoGenerateColumns="False"
                           EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                          IsReadOnly="True"
                           SelectionUnit="CellOrRowHeader" LoadingRow="MatrixGrid_LoadingRow">
                   <DataGrid.CellStyle>
                     <Style TargetType="DataGridCell">

@@ -24,7 +24,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M13 | WPF agent implementation + desktop protocol stabilization | inline | done (2026-07-19) |
 | M14 | WinUI agent investigation + design | inline | done (2026-07-19) |
 | M15 | MAUI logical agent + Windows backend | inline | in progress (2026-07-19) — scope amended from investigation to direct production slice |
-| M16 | WPF control-interaction matrix | — | not started |
+| M16 | WPF control-interaction matrix | inline | done (2026-07-19) — 27 live MCP control cells plus provider/state, Driver, solution, and both-Avalonia-line gates pass; see the [findings ledger](specs/2026-07-19-wpf-control-matrix-findings.md) |
 | M17 | WinUI agent implementation | inline | not started |
 | M18 | Packaging, release & distribution | mixed | plan written — may run ahead of M15–M17 (precedent: M11) |
 | M19 | MAUI Android attach and logical backend | — | not started |
@@ -264,6 +264,11 @@ Extends `WpfSampleApp` with a presentable matrix of WPF control families and dri
 automation-provider verb, routed-input kind, popup path, virtualization case, and text/toggle/range
 interaction through the real MCP stack. This is the WPF counterpart to M12: M13 proves the tool
 surface and representative controls; M16 proves per-control semantics.
+
+**Documents:** [design](specs/2026-07-19-m16-wpf-control-matrix-design.md),
+[implementation plan](plans/M16-wpf-control-matrix.md), and
+[verified findings](specs/2026-07-19-wpf-control-matrix-findings.md).
+
 **Exit:** every applicable WPF control × interaction cell passes or is asserted as a documented
 typed capability gap; no silent no-ops; the sample remains public-facing rather than a test rig.
 

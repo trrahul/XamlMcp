@@ -958,7 +958,7 @@ Expected: PASS.
 **Interfaces:**
 - Produces completed M16 ledger, current framework matrix, roadmap status, cumulative review record, and tag `m16`.
 
-- [ ] **Step 1: Audit every design cell against executable evidence**
+- [x] **Step 1: Audit every design cell against executable evidence**
 
 Build a final ledger table containing every row from design section 3.2 and each relevant state
 variant. For every row, include the exact test method that proves the result. Search for an
@@ -970,7 +970,7 @@ rg -n "T[B]D|T[O]DO|unclassified|investigate|expected result" docs/specs/2026-07
 
 Expected: no matches. A missing row blocks closure.
 
-- [ ] **Step 2: Verify advertisement/dispatch equality mechanically**
+- [x] **Step 2: Verify advertisement/dispatch equality mechanically**
 
 Run the complete in-process matrix and inspect every theory row:
 
@@ -981,7 +981,7 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 Expected: PASS; no advertised verb lacks either a successful semantic assertion or an explicit
 state-dependent typed failure.
 
-- [ ] **Step 3: Run the complete live WPF matrix**
+- [x] **Step 3: Run the complete live WPF matrix**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~LiveWpfControlMatrixTests" --logger "console;verbosity=detailed"
@@ -989,7 +989,7 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 
 Expected: PASS through a real `McpClient`, stdio server, named pipe, WPF agent, and sample process.
 
-- [ ] **Step 4: Re-run all M13 WPF and MCP regressions**
+- [x] **Step 4: Re-run all M13 WPF and MCP regressions**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName!~WpfDriverLiveTests"
@@ -997,7 +997,7 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 
 Expected: PASS with only the environment-gated Driver test skipped.
 
-- [ ] **Step 5: Run the interactive Driver choreography**
+- [x] **Step 5: Run the interactive Driver choreography**
 
 On an interactive Windows desktop:
 
@@ -1009,7 +1009,7 @@ Remove-Item Env:XAMLMCP_DESKTOP_TESTS
 
 Expected: PASS for window activation/move/resize, dialog discovery, cancel, and stale dialog ref.
 
-- [ ] **Step 6: Run solution and cross-framework compatibility gates**
+- [x] **Step 6: Run solution and cross-framework compatibility gates**
 
 ```powershell
 dotnet test XamlMcp.slnx
@@ -1020,7 +1020,7 @@ Expected: PASS for the default Avalonia line, WPF, Driver, protocol/server tests
 12.1.0 compatibility. Environment-gated desktop tests may report their documented skips outside
 an interactive session.
 
-- [ ] **Step 7: Run the public sample manually**
+- [x] **Step 7: Run the public sample manually**
 
 ```powershell
 dotnet run --project samples/WpfSampleApp/WpfSampleApp.csproj
@@ -1030,7 +1030,7 @@ Verify at 900x700 that all six pages are navigable, labels are readable, scroll 
 bounded, statuses are user-visible, the native dialog still opens, and the sample looks like a
 gallery rather than a dense test fixture. Close the sample normally.
 
-- [ ] **Step 8: Update living documentation from the ledger**
+- [x] **Step 8: Update living documentation from the ledger**
 
 In `docs/framework-feature-matrix.md`, link the M16 findings from the WPF interaction note and
 change a WPF cell only when its final evidence changes the existing conditional state. Keep action
@@ -1042,7 +1042,7 @@ In `docs/roadmap.md`, set M16 to `done (2026-07-19)` and link the design, plan, 
 the M16 section. In the design, change status to `implemented and verified (2026-07-19)` only after
 all gates above pass.
 
-- [ ] **Step 9: Run documentation and diff checks**
+- [x] **Step 9: Run documentation and diff checks**
 
 ```powershell
 rg -n "M16|WPF control-interaction|wpf-control-matrix" docs/roadmap.md docs/framework-feature-matrix.md docs/specs/2026-07-19-m16-wpf-control-matrix-design.md docs/specs/2026-07-19-wpf-control-matrix-findings.md
@@ -1053,7 +1053,7 @@ git status --short
 Expected: links and statuses agree; no whitespace errors; only intentional M16 paths are staged or
 modified.
 
-- [ ] **Step 10: Perform cumulative correctness review**
+- [x] **Step 10: Perform cumulative correctness review**
 
 Review the full range from the design commit through `HEAD`:
 
@@ -1065,7 +1065,7 @@ Check every silent-success path, advertisement predicate, error code, stale-ref 
 cleanup path, popup reset, and ledger claim. Fix each finding with a focused regression and rerun
 the affected gate. Record the review result in the findings document.
 
-- [ ] **Step 11: Commit closure documentation and any review fixes**
+- [x] **Step 11: Commit closure documentation and any review fixes**
 
 ```powershell
 git add -- samples/WpfSampleApp src/XamlMcp.Wpf tests/XamlMcp.Wpf.Tests docs/roadmap.md docs/framework-feature-matrix.md docs/specs/2026-07-19-m16-wpf-control-matrix-design.md docs/specs/2026-07-19-wpf-control-matrix-findings.md
@@ -1075,7 +1075,7 @@ git commit -m "docs(m16): close the WPF control matrix"
 
 Ensure unrelated WinUI and local configuration files are not staged.
 
-- [ ] **Step 12: Tag the verified milestone**
+- [x] **Step 12: Tag the verified milestone**
 
 ```powershell
 git status --short

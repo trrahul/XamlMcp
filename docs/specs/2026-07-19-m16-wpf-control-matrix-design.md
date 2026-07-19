@@ -1,7 +1,7 @@
 # M16 — WPF control-interaction matrix
 
 - **Date:** 2026-07-19
-- **Status:** approved design; implementation not started
+- **Status:** implemented and verified (2026-07-19)
 - **Depends on:** completed M13 WPF agent implementation
 
 ## 1. Decision

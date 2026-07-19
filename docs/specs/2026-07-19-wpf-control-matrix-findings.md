@@ -1,7 +1,7 @@
 # M16 — WPF control-interaction matrix findings
 
 - **Date:** 2026-07-19
-- **Status:** evidence collection in progress
+- **Status:** implemented and verified (2026-07-19)
 - **Design:** [M16 WPF control-interaction matrix](2026-07-19-m16-wpf-control-matrix-design.md)
 - **Plan:** [M16 implementation plan](../plans/M16-wpf-control-matrix.md)
 
@@ -13,6 +13,30 @@ assertion. `non-applicable` records why the existing vocabulary cannot express t
 `product defect fixed` cites the failing regression and the verified correction. WPF source may
 explain a result but never substitutes for an STA or live MCP test.
 
+## Design coverage audit
+
+This table maps every family in design section 3.2 to executable evidence. Method names are exact
+so future changes can locate the owning gate without relying on prose.
+
+| Design family | Primary executable evidence |
+|---|---|
+| Invoke | `Invoke_And_Command_Cells_Should_Have_Observable_Postconditions`; `Hyperlink_Should_Advertise_And_Dispatch_Its_Public_Invoke_Provider`; `ReadOnly_And_Disabled_Providers_Should_Return_CannotExecute_Without_Mutation` |
+| Commands | `Invoke_And_Command_Cells_Should_Have_Observable_Postconditions`; `ReadOnly_And_Disabled_Providers_Should_Reject_Without_Mutation` |
+| Toggle | `Toggle_Controls_Should_Expose_Their_Distinct_Wpf_Semantics`; `Inbox_Control_Peers_Should_Advertise_The_Protocol_Vocabulary_They_Expose` |
+| Exclusive choice | `Toggle_Controls_Should_Expose_Their_Distinct_Wpf_Semantics`; `Invoke_Selection_And_Scroll_Should_Use_Public_Automation_Providers` |
+| Editable value | `Value_And_Range_Providers_Should_Mutate_Editable_Controls`; `Value_Action_Should_Reject_A_Provider_Silent_NoOp`; `Routed_Input_Move_Type_And_Key_Should_Be_Observable` |
+| Read-only value | `ReadOnly_And_Disabled_Providers_Should_Reject_Without_Mutation`; `ReadOnly_And_Disabled_Providers_Should_Return_CannotExecute_Without_Mutation` |
+| Range | `Value_And_Range_Providers_Should_Mutate_Editable_Controls`; `ReadOnly_And_Disabled_Providers_Should_Reject_Without_Mutation`; `Provider_Actions_Should_Mutate_Common_Wpf_Controls` |
+| Expand/collapse | `Invoke_And_Command_Cells_Should_Have_Observable_Postconditions`; `Tree_Selection_Should_Use_Fresh_Descendants_After_Expand`; `Popup_Combo_And_DatePicker_Should_Expose_Separate_Roots`; `Menu_Popup_Should_Expose_A_Fresh_Leaf_And_Invoke_It` |
+| Flat selection | `Selection_Items_Should_Respect_MultiSelect_Container_State`; `Selection_Combo_Should_Discover_And_Select_An_Opened_Item`; `TabItem_Selection_Action_Should_Switch_The_Visible_Page`; `Selection_Provider_State_Rules_Should_Be_Typed_And_Mutate_Containers` |
+| Hierarchical selection | `Tree_Selection_Should_Use_Fresh_Descendants_After_Expand`; `Selection_Provider_State_Rules_Should_Be_Typed_And_Mutate_Containers` |
+| Calendar selection | `Calendar_Should_Select_A_Realized_Day_Through_Its_Public_Peer`; `Selector_And_Calendar_Wrappers_Should_Use_Their_Public_Item_Peers` |
+| Grid selection | `DataGrid_Should_Realize_And_Select_The_Last_Row_After_Scroll`; `DataGrid_Wrappers_Should_Use_Resolvable_Public_Item_Peers` |
+| Scrolling | `ScrollViewer_Should_Advertise_And_Execute_Bounded_Scroll`; `Routed_Wheel_Should_Move_The_Bounded_ScrollViewer`; `Forwarding_Scroll_Providers_Should_Scroll_Only_When_Their_Extent_Requires_It`; `Virtual_List_Should_Realize_The_Last_Item_Only_After_Scroll`; `Virtual_Tree_Should_Expose_Deep_Children_Only_After_Expand`; `DataGrid_Should_Realize_And_Select_The_Last_Row_After_Scroll` |
+| Rich/document text | `RichText_And_DocumentViewer_Should_Keep_Text_Outside_The_Value_Vocabulary`; `RichText_And_DocumentViewer_Scroll_Should_Have_Public_Postconditions`; `RichText_And_DocumentViewer_Should_Expose_Only_Usable_Protocol_Verbs` |
+| Popup hosts | `Menu_Popup_Should_Expose_A_Fresh_Leaf_And_Invoke_It`; `ContextMenu_Routed_Right_Click_Should_Not_Claim_Global_Gesture_State`; `Popup_Combo_And_DatePicker_Should_Expose_Separate_Roots`; `Routed_Move_Should_Not_Claim_Automatic_ToolTip_Hover_State`; `Popup_Transient_Open_Close_Should_Survive_Equal_Before_After_Roots` |
+| Static boundaries | `Inbox_Control_Peers_Should_Advertise_The_Protocol_Vocabulary_They_Expose`; `ReadOnly_And_Disabled_Providers_Should_Return_CannotExecute_Without_Mutation` |
+
 ## Provider and action cells
 
 | Control/state | Interaction | Advertised | Outcome | Evidence and working alternative |
@@ -22,15 +46,19 @@ explain a result but never substitutes for an STA or live MCP test.
 | ButtonBase controls with public `Command` property | `command` | yes, even when the current value is null | pass/typed by state | Live command execution passes `sample-42`; disabled command returns `cannot-execute` without changing status. Provider discovery and command-slot discovery remain separate. |
 | `ToggleButton` / two-state `CheckBox` | `toggle` | yes | pass | STA truth table plus live `Toggle_Controls_Should_Expose_Their_Distinct_Wpf_Semantics`. |
 | three-state `CheckBox` | `toggle` three times | yes | pass | Live state cycle is `False -> True -> null -> False`; JSON null has no `value.text`, so the helper reports an empty string. |
-| `RadioButton` | `select`, `addToSelection`, `removeFromSelection`; no `toggle` | yes | pass for `select` | Live selection checks the target and clears its group peer. Container-specific add/remove behavior is adjudicated in Task 3. |
-| editable `TextBox` | `value`, `scroll` | yes | pass for `value` | Live value action changes `Text`; scroll effectiveness is adjudicated in Task 5. |
+| `RadioButton` | `select`, `addToSelection`, `removeFromSelection`; no `toggle` | yes | pass | Live selection checks the target and clears its group peer; STA provider actions pin add/remove state. |
+| editable `TextBox` | `value`, `scroll` | yes | pass / typed by state | Live value action changes `Text`; the focused forwarding-provider matrix returns `cannot-execute` for a non-scrollable instance without mutation. |
 | read-only `TextBox` | `value`, `scroll` | yes | typed gap for `value` | Both STA and live tests assert `cannot-execute` and unchanged text. |
-| `PasswordBox` | `value`, `scroll` | yes | pass for `value` | Live action changes the password; only a user-visible character-count status is asserted. The secret itself is not copied into status text. Scroll is adjudicated in Task 5. |
-| editable `ComboBox` | `value`, `expand`, `collapse`, `scroll` | yes | pass for `value` | Live action changes `Text`; popup and scroll verbs are adjudicated in Tasks 4 and 5. |
-| `DatePicker` | `value`, `expand`, `collapse` | yes | pass for `value` | Live ISO-date input changes its public `Text`; popup verbs are adjudicated in Task 4. |
+| `PasswordBox` | `value`, `scroll` | yes | pass / typed by state | Live action changes the password; only a user-visible character-count status is asserted. A non-scrollable instance returns `cannot-execute`; the secret is never copied into status text. |
+| editable `ComboBox` | `value`, `expand`, `collapse`, `scroll` | yes | pass / typed by state | Live value and popup actions pass. The focused closed, non-scrollable instance returns `cannot-execute` for scroll without mutation. |
+| `DatePicker` | `value`, `expand`, `collapse` | yes | pass / typed by value | Live ISO-date input changes public `Text`; invalid text returns `cannot-execute` after the M16 no-op fix. Popup expand/collapse passes through a separate Calendar root. |
 | `Slider` / `ScrollBar` | `rangeValue` | yes | pass | Live actions change each public `Value` to the requested in-range number. |
 | enabled `ProgressBar` | `rangeValue` | yes | typed gap | WPF exposes a read-only range provider. STA and live tests assert `cannot-execute` and unchanged value. |
 | `TextBlock` / `Label` / `Border` | action verbs | no | non-applicable | `Inbox_Control_Peers_Should_Advertise_The_Protocol_Vocabulary_They_Expose` asserts an empty action vocabulary. |
+| disabled `MenuItem` | `invoke` | yes | typed gap | Both STA and live tests return `cannot-execute` and preserve public state. The parent menu is opened before the live leaf search. |
+| non-editable `ComboBox` | `value` | provider is read-only | typed gap | STA and live tests return `cannot-execute`; the selected item remains unchanged. |
+| out-of-range `Slider` | `rangeValue` | yes | typed gap | Live MCP returns `invalid-query` for 101 outside 0..100 and preserves `Value`. |
+| `DatePicker`, invalid text | `value` | yes | product defect fixed; typed gap | `Value_Action_Should_Reject_A_Provider_Silent_NoOp` and the live value test prove `cannot-execute` with unchanged `Text` and `SelectedDate`. |
 
 ## Selection, hierarchy, and calendar cells
 
@@ -41,13 +69,14 @@ explain a result but never substitutes for an STA or live MCP test.
 | `TabItem` | `select`, `addToSelection`, `removeFromSelection` | yes after M16 fix | pass for `select` | Direct `action(select)` switches from Selection to Basics and a fresh search finds `incrementButton`; test navigation still uses `set-prop` so other cells do not depend on the behavior under test. |
 | non-leaf `TreeViewItem` | `expand`, `collapse`, selection-item verbs | yes | pass | Documents expands, Reports is found only afterward, Reports selects, and Documents collapses through live MCP. |
 | leaf `TreeViewItem` | `expand`, `collapse` | yes | typed state gap | WPF advertises `IExpandCollapseProvider`, reports `LeafNode`, and throws for expansion. The agent returns `cannot-execute`; `IsExpanded` remains false. |
-| realized Calendar day wrapper | `invoke`, selection-item verbs, `command` slot | yes after M16 fix | pass for `select` | The agent sees a `CalendarDayButton`, resolves its public `DateTimeAutomationPeer`, selects July 20, and a fresh snapshot proves both day `IsSelected` and `Calendar.SelectedDate`. |
+| realized Calendar day wrapper | `invoke`, selection-item verbs, `command` slot | yes after M16 fix | pass for invoke/select; typed null-command gap | Live selection proves day 20 and `Calendar.SelectedDate`. The STA matrix invokes day 20 after an idle dispatcher turn, then asserts null `Command` returns `cannot-execute` without changing the date. |
 
 ## Routed input and popup cells
 
 | Control/state | Interaction | Outcome | Evidence and working alternative |
 |---|---|---|---|
 | requested `Button` ref | routed left click | delivery pass; activation non-applicable | Mouse down/up arrive at the requested Button and preserve `mechanism: routed`, but the counter does not advance. Public `MouseButtonEventArgs` reads the real device's released state, so `ButtonBase` cannot complete a synthetic click. `action(invoke)` advances the counter exactly once. |
+| bounded `ScrollViewer` | routed wheel down | pass | `Routed_Wheel_Should_Move_The_Bounded_ScrollViewer` resets to zero, delivers `mechanism: routed`, and requires a positive owner-qualified offset through live MCP. |
 | editable `TextBox` | routed `move`, `type`, key `A` | pass | Live handlers prove preview move, ordered text mutation, preview/bubble text delivery, and final `input:key-up:A`; the focused service test pins preview-before-bubble ordering. |
 | read-only `TextBox` | routed `type` | delivery pass; mutation rejected by control | Preview text delivery records `input:type:blocked`; public `Text` remains unchanged. |
 | any routed target | non-empty `control` modifiers | typed gap | `unsupported-capability` is returned before delivery; both text and status remain unchanged. |
@@ -64,10 +93,10 @@ explain a result but never substitutes for an STA or live MCP test.
 |---|---|---|---|
 | bounded `ScrollViewer` | `scroll` to 100%, then 0% | pass | Live MCP reads the owner-qualified `ScrollViewer.VerticalOffset`: it advances from 0 to 640 and returns to 0. The focused STA test proves the action completes public layout before returning. |
 | scrollable `ListBox`, expanded `TreeView`, and `DataGrid` | forwarding `scroll` provider | pass | The STA matrix requires each advertised provider to change its internal viewer offset. Live tests independently realize list item 0999, tree item 199, grid row 499, and its named Name cell. |
-| non-scrollable `ListBox`, `TreeView`, and `DataGrid` | forwarding `scroll` provider | typed state gap | WPF still exposes the forwarding provider, but a requested vertical percentage returns `cannot-execute` and offset remains zero. Discovery is honest about provider availability; execution is honest about current state. |
+| non-scrollable `ListBox`, `TreeView`, `DataGrid`, `TextBox`, `PasswordBox`, and editable `ComboBox` | forwarding `scroll` provider | typed state gap | WPF still exposes the forwarding provider, but a requested vertical percentage returns `cannot-execute` and offset remains zero. Discovery is honest about provider availability; execution is honest about current state. |
 | recycling `ListBox` | old item ref after container reuse | pass | A focused regression proves the same `ListBoxItem` object and node id can represent item 0999 after recycling. The old snapshot returns `stale-snapshot` for both `props` and `select`; a newly recorded ref selects only the current item. |
 | collapsed/virtualized `TreeView` | expand, search, scroll | pass after M16 fix | Item 199 is absent while the root is collapsed. Expansion exposes item 000 and scrolling realizes named item 199. `HeaderedItemsControl.Header` was added to searchable text extraction so `TreeViewItem` text queries reflect the public header. |
-| virtualized `DataGridRow` and `DataGridCell` wrappers | realize and select row 499 | pass | Neither named wrapper exists initially. After grid scroll, both are searchable; selecting the resolvable row wrapper changes public `IsSelected` to true. No support is inferred from an unreachable logical peer. |
+| virtualized read-only `DataGridRow` and `DataGridCell` wrappers | realize/select row and cell 499; reject cell value | pass / typed by verb after M16 fix | Neither named wrapper exists initially. After grid scroll, both are searchable; direct cell and row selection set public `IsSelected`. The cell advertises read-only `value`, omits `invoke`, and returns `cannot-execute` without changing visible text. `DataGrid_Wrappers_Should_Use_Resolvable_Public_Item_Peers` pins the same behavior without prior automation calls. |
 
 ## Rich text and document cells
 
@@ -159,10 +188,50 @@ handled the latter only, so a realized tree item with a public string header cou
 but not by exact type-plus-text. `Search_Should_Match_Headered_Items_Control_Text` and the live
 virtual-tree test now pin public header search for this control family.
 
+### DatePicker could report success after rejecting invalid provider text
+
+WPF's public `DatePickerAutomationPeer` accepts a string through `IValueProvider.SetValue`, but the
+control may reject invalid text and preserve its prior effective value. The agent previously
+returned success based only on method completion. `WpfActionService` now compares the public
+effective before/after value for known text controls and returns `cannot-execute` when a requested
+change is a no-op. PasswordBox uses its public `Password` only for internal effect verification;
+the action result retains the provider's privacy-preserving empty read-back.
+
+### DataGridCell pattern discovery depended on prior automation-tree activity
+
+A visual `DataGridCellAutomationPeer` is a wrapper and exposes no action patterns. WPF's actionable
+`DataGridCellItemAutomationPeer` is public and keyed by the realized cell's current data item and
+column. Before M16 closure, a cell could gain an `EventsSource` only as a side effect of unrelated
+automation calls, so direct `props.patterns` was order-dependent. The agent now constructs the
+public cell-item peer for a resolvable `DataGridCell`; focused and live tests prove identical
+read-only value and selection behavior from a fresh state.
+
 ## Verification
 
-Task 1 passed the new live sample smoke test plus the M13 live agent and MCP gates. Task 2 passed
-its focused provider, content traversal, routed-input, and live MCP tests; the full non-Driver WPF
-gate passed 98 tests. Tasks 3 through 6 passed their focused provider, routed-input, popup,
-virtualization, recycling-identity, rich-text, and document-viewer gates. The Driver,
-solution, Avalonia 12.1.0, and manual sample gates remain pending until M16 closure.
+The final closure run passed:
+
+- 11 focused provider/action-guard tests, including direct DataGrid cell discovery and the
+  DatePicker no-op regression;
+- 27 live control-matrix tests through `McpClient`, server, named pipe, WPF agent, and sample;
+- 130 complete non-Driver WPF tests;
+- 1 opt-in interactive WPF Driver choreography test;
+- the full solution with 704 passes and 5 documented opt-in skips; and
+- the Avalonia 12.1.0 compatibility leg with 418 passes and 2 Driver skips.
+
+The public sample also built without warnings, launched at 900x700, and was inspected across all
+six tabs. Labels, bounded scroll regions, status text, virtualized controls, RichTextBox, and the
+two-page DocumentViewer were visible and usable. The interactive Driver gate separately reopened
+and cancelled the native dialog, then proved its stale reference behavior.
+
+## Cumulative correctness review
+
+The final review covered the full M16 range from the design baseline through closure, including
+advertisement predicates, dispatch paths, typed errors, stale references, popup reset, process
+cleanup, and every ledger claim. It found one missing live wheel cell and two late product defects:
+
+- invalid DatePicker text could report a successful no-op; and
+- direct DataGridCell pattern discovery depended on earlier automation-tree activity.
+
+Focused regressions were added before both fixes. The complete provider, live, WPF, Driver,
+solution, and Avalonia compatibility gates were rerun afterward. No unresolved correctness,
+security, test, or documentation finding remains.

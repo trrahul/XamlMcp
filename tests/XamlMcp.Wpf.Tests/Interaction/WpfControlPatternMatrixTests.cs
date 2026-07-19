@@ -3,6 +3,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
+using System.Windows.Data;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -79,6 +80,14 @@ public sealed class WpfControlPatternMatrixTests
             AssertNonScrollableControl(CreateTree(1));
             AssertScrollableControl(CreateGrid(100));
             AssertNonScrollableControl(CreateGrid(1));
+            AssertNonScrollableControl(new TextBox { Height = 100, Text = "short" });
+            AssertNonScrollableControl(new PasswordBox { Height = 100, Password = "short" });
+            AssertNonScrollableControl(new ComboBox
+            {
+                Height = 100,
+                IsEditable = true,
+                Items = { "one", "two" },
+            });
             return 0;
         });
     }
@@ -322,6 +331,90 @@ public sealed class WpfControlPatternMatrixTests
             Assert.Equal(
                 ["invoke", "select", "addToSelection", "removeFromSelection", "command"],
                 Patterns(day!));
+            var dayRef = new NodeRef(snapshotId, nodes.Record(day!));
+            var actions = new WpfActionService(nodes);
+            actions.InvokeAction(new ActionRequest { Ref = dayRef, Pattern = "invoke" });
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            calendar.UpdateLayout();
+            Assert.Equal(new DateTime(2026, 7, 20), calendar.SelectedDate);
+            AssertCannot(() => actions.InvokeAction(new ActionRequest
+            {
+                Ref = dayRef,
+                Pattern = "command",
+                CommandProperty = "Command",
+            }));
+            Assert.Equal(new DateTime(2026, 7, 20), calendar.SelectedDate);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task DataGrid_Wrappers_Should_Use_Resolvable_Public_Item_Peers()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(() =>
+        {
+            var rows = Enumerable.Range(0, 100)
+                .Select(index => new { Id = index, Name = $"Row {index}" })
+                .ToArray();
+            var grid = new DataGrid
+            {
+                Height = 180,
+                AutoGenerateColumns = false,
+                IsReadOnly = true,
+                SelectionUnit = DataGridSelectionUnit.CellOrRowHeader,
+                ItemsSource = rows,
+            };
+            grid.Columns.Add(new DataGridTextColumn
+            {
+                Header = "Id",
+                Binding = new Binding("Id"),
+            });
+            grid.Columns.Add(new DataGridTextColumn
+            {
+                Header = "Name",
+                Binding = new Binding("Name"),
+            });
+            using var source = Host(grid);
+            Layout(grid);
+            var scrollNodes = new WpfNodeRegistry();
+            var scrollSnapshotId = scrollNodes.BeginSnapshot();
+            new WpfActionService(scrollNodes).InvokeAction(new ActionRequest
+            {
+                Ref = new NodeRef(scrollSnapshotId, scrollNodes.Record(grid)),
+                Pattern = "scroll",
+                ScrollVertical = 100,
+            });
+            grid.UpdateLayout();
+            var row = Assert.IsType<DataGridRow>(
+                grid.ItemContainerGenerator.ContainerFromIndex(99));
+            var cell = Assert.IsType<DataGridCell>(FindVisual<DataGridCell>(row, _ => true));
+
+            var nodes = new WpfNodeRegistry();
+            var snapshotId = nodes.BeginSnapshot();
+            var properties = new WpfPropertyService(nodes);
+            NodeRef Ref(DependencyObject target)
+                => new(snapshotId, nodes.Record(target));
+            string[] Patterns(DependencyObject target)
+                => properties.GetProps(new PropsRequest { Ref = Ref(target) }).Patterns.ToArray();
+
+            Assert.Contains("select", Patterns(row));
+            var cellPatterns = Patterns(cell);
+            Assert.DoesNotContain("invoke", cellPatterns);
+            Assert.Contains("value", cellPatterns);
+            Assert.Contains("select", cellPatterns);
+            var actions = new WpfActionService(nodes);
+            AssertCannot(() => actions.InvokeAction(new ActionRequest
+            {
+                Ref = Ref(cell),
+                Pattern = "value",
+                Args = StringValue("replacement"),
+            }));
+            Assert.Equal("Row 99", rows[99].Name);
+            actions.InvokeAction(new ActionRequest { Ref = Ref(cell), Pattern = "select" });
+            Assert.True(cell.IsSelected);
+            actions.InvokeAction(new ActionRequest { Ref = Ref(row), Pattern = "select" });
+            Assert.True(row.IsSelected);
             return 0;
         });
     }
@@ -381,9 +474,11 @@ public sealed class WpfControlPatternMatrixTests
             var text = new TextBox { Text = "fixed", IsReadOnly = true };
             var progress = new ProgressBar { Minimum = 0, Maximum = 100, Value = 25 };
             var button = new Button { Content = "Disabled", IsEnabled = false };
+            var menuItem = new MenuItem { Header = "Disabled", IsEnabled = false };
+            var combo = new ComboBox { Items = { "Fixed" }, SelectedIndex = 0 };
             var clicks = 0;
             button.Click += (_, _) => clicks++;
-            var root = new StackPanel { Children = { text, progress, button } };
+            var root = new StackPanel { Children = { text, progress, button, menuItem, combo } };
             using var source = Host(root);
             Layout(root);
 
@@ -393,6 +488,8 @@ public sealed class WpfControlPatternMatrixTests
             var textRef = new NodeRef(snapshotId, nodes.Record(text));
             var progressRef = new NodeRef(snapshotId, nodes.Record(progress));
             var buttonRef = new NodeRef(snapshotId, nodes.Record(button));
+            var menuRef = new NodeRef(snapshotId, nodes.Record(menuItem));
+            var comboRef = new NodeRef(snapshotId, nodes.Record(combo));
 
             AssertCannot(() => service.InvokeAction(new ActionRequest
             {
@@ -411,10 +508,22 @@ public sealed class WpfControlPatternMatrixTests
                 Ref = buttonRef,
                 Pattern = "invoke",
             }));
+            AssertCannot(() => service.InvokeAction(new ActionRequest
+            {
+                Ref = menuRef,
+                Pattern = "invoke",
+            }));
+            AssertCannot(() => service.InvokeAction(new ActionRequest
+            {
+                Ref = comboRef,
+                Pattern = "value",
+                Args = StringValue("replacement"),
+            }));
 
             Assert.Equal("fixed", text.Text);
             Assert.Equal(25, progress.Value);
             Assert.Equal(0, clicks);
+            Assert.Equal("Fixed", combo.SelectedItem);
             return 0;
         });
     }

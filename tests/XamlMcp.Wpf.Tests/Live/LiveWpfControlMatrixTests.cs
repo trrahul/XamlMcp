@@ -58,6 +58,11 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
         Assert.Equal("Custom value", await Prop("editableCombo", "Text"));
         await Action("datePicker", "value", "2026-07-19");
         Assert.Contains("2026", await Prop("datePicker", "Text"), StringComparison.Ordinal);
+        var dateBefore = await Prop("datePicker", "Text");
+        var invalidDate = await TryAction("datePicker", "value", "not-a-date");
+        Assert.True(invalidDate.IsError);
+        Assert.Contains("cannot-execute", invalidDate.Text, StringComparison.Ordinal);
+        Assert.Equal(dateBefore, await Prop("datePicker", "Text"));
         await Action("valueSlider", "rangeValue", "60");
         Assert.Equal("60", await Prop("valueSlider", "Value"));
         await Action("valueScrollBar", "rangeValue", "40");
@@ -81,12 +86,25 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
         Assert.Contains("cannot-execute", progress.Text, StringComparison.Ordinal);
         Assert.Equal(progressBefore, await Prop("progressBar", "Value"));
 
+        var sliderBefore = await Prop("valueSlider", "Value");
+        var outOfRange = await TryAction("valueSlider", "rangeValue", "101");
+        Assert.True(outOfRange.IsError);
+        Assert.Contains("invalid-query", outOfRange.Text, StringComparison.Ordinal);
+        Assert.Equal(sliderBefore, await Prop("valueSlider", "Value"));
+
         await SelectTab("basicsTab");
         var commandBefore = await Prop("commandStatus", "Text");
         var command = await TryAction("disabledCommandButton", "command");
         Assert.True(command.IsError);
         Assert.Contains("cannot-execute", command.Text, StringComparison.Ordinal);
         Assert.Equal(commandBefore, await Prop("commandStatus", "Text"));
+
+        await SelectTab("selectionTab");
+        var comboBefore = await Prop("selectionCombo", "SelectionBoxItem");
+        var nonEditable = await TryAction("selectionCombo", "value", "replacement");
+        Assert.True(nonEditable.IsError);
+        Assert.Contains("cannot-execute", nonEditable.Text, StringComparison.Ordinal);
+        Assert.Equal(comboBefore, await Prop("selectionCombo", "SelectionBoxItem"));
     }
 
     [Fact]
@@ -107,6 +125,19 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
 
         await Action("commandButton", "command", commandProperty: "Command");
         Assert.Equal("command:sample-42", await Prop("commandStatus", "Text"));
+
+        await Action("detailsExpander", "expand");
+        Assert.Equal("True", await Prop("detailsExpander", "IsExpanded"));
+        await Action("detailsExpander", "collapse");
+        Assert.Equal("False", await Prop("detailsExpander", "IsExpanded"));
+
+        await Action("menuFile", "expand");
+        var disabledMenuBefore = await Prop("menuDisabled", "IsSubmenuOpen");
+        var disabledMenu = await TryAction("menuDisabled", "invoke");
+        Assert.True(disabledMenu.IsError);
+        Assert.Contains("cannot-execute", disabledMenu.Text, StringComparison.Ordinal);
+        Assert.Equal(disabledMenuBefore, await Prop("menuDisabled", "IsSubmenuOpen"));
+        await Action("menuFile", "collapse");
     }
 
     [Fact]
@@ -211,6 +242,10 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
         Assert.Equal(
             (before + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
             await Prop("counterText", "Text"));
+
+        var commandBefore = await Prop("commandStatus", "Text");
+        _ = await Input("disabledCommandButton", "click");
+        Assert.Equal(commandBefore, await Prop("commandStatus", "Text"));
     }
 
     [Fact]
@@ -337,6 +372,21 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
     }
 
     [Fact]
+    public async Task Routed_Wheel_Should_Move_The_Bounded_ScrollViewer()
+    {
+        await SelectTab("dataTab");
+        await Action("scrollHost", "scroll", vertical: 0);
+
+        var result = await Input("scrollHost", "wheel", deltaY: -120);
+
+        Assert.Equal("routed", result.GetProperty("mechanism").GetString());
+        var offset = double.Parse(
+            await Prop("scrollHost", "VerticalOffset", "ScrollViewer"),
+            System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(offset > 0, $"offset={offset}");
+    }
+
+    [Fact]
     public async Task Stale_Virtual_Item_Ref_Should_Fail_After_A_Fresh_Snapshot()
     {
         await SelectTab("dataTab");
@@ -391,6 +441,16 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
         await Action("matrixGrid", "scroll", vertical: 100);
         _ = await Find("gridRow499");
         _ = await Find("gridCell499Name");
+        var cellPatterns = await Patterns("gridCell499Name");
+        Assert.DoesNotContain("invoke", cellPatterns);
+        Assert.Contains("value", cellPatterns);
+        Assert.Contains("select", cellPatterns);
+        var cellValue = await TryAction("gridCell499Name", "value", "replacement");
+        Assert.True(cellValue.IsError);
+        Assert.Contains("cannot-execute", cellValue.Text, StringComparison.Ordinal);
+        Assert.Equal(1, await CountExact("TextBlock", "Grid item 499"));
+        await Action("gridCell499Name", "select");
+        Assert.Equal("True", await Prop("gridCell499Name", "IsSelected"));
         await Action("gridRow499", "select");
 
         Assert.Equal("True", await Prop("gridRow499", "IsSelected"));
