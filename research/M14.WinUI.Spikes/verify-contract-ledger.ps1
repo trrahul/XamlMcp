@@ -117,7 +117,11 @@ $hashedFiles = @(
     "src/XamlMcp.Server/Tools/DriverTools.cs"
 )
 foreach ($relativePath in $hashedFiles) {
-    $hash = (Get-FileHash (Join-Path $repoRoot $relativePath) -Algorithm SHA256).Hash.ToLowerInvariant()
+    $sourceText = [IO.File]::ReadAllText((Join-Path $repoRoot $relativePath))
+    $normalizedText = $sourceText.Replace("`r`n", "`n").Replace("`r", "`n")
+    $sourceBytes = [Text.UTF8Encoding]::new($false).GetBytes($normalizedText)
+    $hash = [Convert]::ToHexString(
+        [Security.Cryptography.SHA256]::HashData($sourceBytes)).ToLowerInvariant()
     [void]$inventory.Add("source:$relativePath=$hash")
 }
 
