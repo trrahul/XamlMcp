@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
@@ -391,6 +392,57 @@ public class ActionServiceTests
         });
 
         var rpcException = Assert.IsType<InspectorRpcException>(exception);
+        Assert.Equal(InspectorErrorCode.CannotExecute, rpcException.Code);
+    }
+
+    // M12 discovery: ItemsControlAutomationPeer.VerticallyScrollable/HorizontallyScrollable/
+    // Scroll/SetScrollPercent (_reference/Avalonia{-11}/src/Avalonia.Controls/Automation/Peers/
+    // ItemsControlAutomationPeer.cs, both lines) all read a private _scroller field that is only
+    // ever populated by the class's own Scroller property - and nothing in Avalonia's source
+    // calls that property. So scroll is a silent no-op for every ItemsControl-backed peer
+    // (ListBox, TreeView, ComboBox's popup list, ...), regardless of whether the control is
+    // actually scrollable - confirmed here by proving the real inner ScrollViewer IS scrollable
+    // (Extent > Viewport) yet InvokeAction leaves its Offset untouched. A no-op that also throws
+    // nothing is exactly the case the M12 plan calls a bug to fix, not pin: ActionService.Scroll
+    // must report a typed cannot-execute for this case instead.
+    [Fact]
+    public async Task Calling_Scroll_On_A_ListBox_Should_Report_Cannot_Execute_Instead_Of_Silently_No_Opping()
+    {
+        var (offsetBefore, offsetAfter, thrown) = await HeadlessFixture.Dispatch(() =>
+        {
+            var listBox = new ListBox
+            {
+                Width = 100,
+                Height = 100,
+                ItemsSource = Enumerable.Range(0, 1000).Select(i => $"Item {i}").ToList(),
+            };
+            var window = new Window { Width = 200, Height = 200, Content = listBox };
+            window.Show();
+            for (var i = 0; i < 10; i++)
+            {
+                global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                global::Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            }
+
+            var scrollViewer = (ScrollViewer)listBox.GetValue(ListBox.ScrollProperty)!;
+            Assert.True(scrollViewer.Extent.Height > scrollViewer.Viewport.Height); // genuinely scrollable
+            var before = scrollViewer.Offset;
+
+            var (service, registry) = CreateService();
+            var caught = Record.Exception(() => service.InvokeAction(new ActionRequest
+            {
+                Ref = Snapshot(registry, listBox),
+                Pattern = "scroll",
+                ScrollVertical = 100,
+            }));
+
+            var after = scrollViewer.Offset;
+            window.Close();
+            return (before, after, caught);
+        });
+
+        Assert.Equal(offsetBefore, offsetAfter); // the underlying no-op, still true post-fix
+        var rpcException = Assert.IsType<InspectorRpcException>(thrown);
         Assert.Equal(InspectorErrorCode.CannotExecute, rpcException.Code);
     }
 
