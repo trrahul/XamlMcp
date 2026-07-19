@@ -58,13 +58,19 @@ public sealed class WinUiSampleMcpFixture : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        if (Client is not null)
+        try
         {
-            await Client.DisposeAsync();
+            if (Client is not null)
+            {
+                await Client.DisposeAsync();
+            }
         }
-        if (_host is not null)
+        finally
         {
-            await _host.DisposeAsync();
+            if (_host is not null)
+            {
+                await _host.DisposeAsync();
+            }
         }
     }
 }

@@ -136,10 +136,26 @@ internal sealed class WinUiProcessFixture : IAsyncDisposable
         if (_disposed) { return; }
         _disposed = true;
         if (_pipe is not null) { await _pipe.DisposeAsync(); }
-        TryKill(Process);
-        await Process.WaitForExitAsync();
-        Process.Dispose();
-        TryDelete(DiscoveryDirectory);
+        var discoveryPath = Path.Combine(DiscoveryDirectory, $"{Process.Id}.json");
+        var graceful = await TryCloseAsync(Process);
+        if (!graceful)
+        {
+            TryKill(Process);
+            await Process.WaitForExitAsync();
+        }
+        try
+        {
+            if (graceful && File.Exists(discoveryPath))
+            {
+                throw new InvalidOperationException(
+                    $"WinUI process exited normally but left discovery credential '{discoveryPath}'.");
+            }
+        }
+        finally
+        {
+            Process.Dispose();
+            TryDelete(DiscoveryDirectory);
+        }
     }
 
     private async Task<JsonElement> ConnectAndAuthenticateAsync(string token)
@@ -250,17 +266,8 @@ internal sealed class WinUiProcessFixture : IAsyncDisposable
             "net10.0", "XamlMcp.Server.dll");
     }
 
-    public static string SampleAssetsPath()
-    {
-#if DEBUG
-        const string configuration = "Debug";
-#else
-        const string configuration = "Release";
-#endif
-        return Path.Combine(
-            RepoRoot(), "samples", "WinUiSampleApp", "bin", configuration,
-            "net10.0-windows10.0.26100.0", "win-x64", "Assets");
-    }
+    public static string SampleSourceAssetsPath()
+        => Path.Combine(RepoRoot(), "samples", "WinUiSampleApp", "Assets");
 
     private static string RepoRoot()
     {
@@ -277,6 +284,27 @@ internal sealed class WinUiProcessFixture : IAsyncDisposable
     {
         try { if (!process.HasExited) { process.Kill(entireProcessTree: true); } }
         catch (InvalidOperationException) { }
+    }
+
+    private static async Task<bool> TryCloseAsync(Process process)
+    {
+        try
+        {
+            if (process.HasExited) { return true; }
+            process.Refresh();
+            if (process.MainWindowHandle == IntPtr.Zero || !process.CloseMainWindow())
+            {
+                return false;
+            }
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            try { await process.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException) { return false; }
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            return process.HasExited;
+        }
     }
 
     private static void TryDelete(string path)

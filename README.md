@@ -372,6 +372,12 @@ native file dialog for Driver. Agent attachment remains inside `#if DEBUG`.
 dotnet run --project samples/WinUiSampleApp -c Debug -p:Platform=x64
 ```
 
+For unattended inspection, pass the sample's off-screen launch switch:
+
+```powershell
+dotnet run --project samples/WinUiSampleApp -c Debug -p:Platform=x64 -- --hidden
+```
+
 Run its real-process MCP coverage with:
 
 ```powershell
@@ -384,6 +390,17 @@ The interactive Driver fact is opt-in because it opens a native desktop dialog:
 $env:XAMLMCP_DESKTOP_TESTS = "1"
 dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj -c Debug --filter FullyQualifiedName~WinUiDriverLiveTests
 ```
+
+To verify the deployable unpackaged output, publish Release to a fresh directory:
+
+```powershell
+$publishDir = "artifacts/winui-sample/$([Guid]::NewGuid().ToString('N'))"
+dotnet publish samples/WinUiSampleApp/WinUiSampleApp.csproj -c Release -r win-x64 `
+  --self-contained true -p:Platform=x64 -p:WindowsPackageType=None -o $publishDir
+```
+
+The output must contain `WinUiSampleApp.exe`, `WinUiSampleApp.pri`, the generated `.xbf` files,
+and both `Assets/fixture.txt` and `Assets/fixture.bin`.
 
 ## Building from source
 

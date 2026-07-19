@@ -7,6 +7,7 @@
     <Grid x:Name="Root" Background="#FFF3F5FA">
         <Grid.Resources>
             <SolidColorBrush x:Key="WindowAccentBrush" Color="#FF2563EB" />
+            <SolidColorBrush x:Key="SharedAccentBrush" Color="#FF2563EB" />
         </Grid.Resources>
         <ScrollViewer x:Name="sampleScroll" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="28" Spacing="4">
@@ -88,10 +89,11 @@
                         </Border>
 
                         <Border Style="{StaticResource GalleryCardStyle}">
-                            <Border.Resources>
-                                <SolidColorBrush x:Key="LocalAccentBrush" Color="#FFDC2626" />
-                            </Border.Resources>
                             <StackPanel x:Name="resourceScope" Spacing="10">
+                                <StackPanel.Resources>
+                                    <SolidColorBrush x:Key="LocalAccentBrush" Color="#FFDC2626" />
+                                    <SolidColorBrush x:Key="SharedAccentBrush" Color="#FF16A34A" />
+                                </StackPanel.Resources>
                                 <TextBlock FontSize="20" FontWeight="SemiBold" Text="Styles and resources" />
                                 <TextBlock x:Name="styledStatus" Style="{StaticResource GalleryStatusStyle}"
                                            Text="Explicit style target" />
@@ -100,6 +102,7 @@
                                     <Border Width="56" Height="32" Background="{StaticResource WindowAccentBrush}" />
                                     <Border Width="56" Height="32" Background="{StaticResource MergedAccentBrush}" />
                                     <Border Width="56" Height="32" Background="{StaticResource AppAccentBrush}" />
+                                    <Border Width="56" Height="32" Background="{StaticResource SharedAccentBrush}" />
                                 </StackPanel>
                                 <Border x:Name="renderProbe" Width="180" Height="82" HorizontalAlignment="Left"
                                         CornerRadius="12" Background="#CC2563EB">

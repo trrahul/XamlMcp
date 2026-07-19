@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Xunit;
 
@@ -91,20 +93,42 @@ public sealed class LiveWinUiSampleTests(WinUiSampleMcpFixture fixture)
             StringComparison.Ordinal);
 
         var counter = await FindAsync("counterText");
-        Assert.Contains("ancestors", await Call("ancestors", Ref(counter)), StringComparison.Ordinal);
-        Assert.Contains("\"name\":\"Text\"",
-            (await Call("props", Ref(counter, new() { ["filter"] = "Text" }))).Replace(" ", ""),
-            StringComparison.Ordinal);
+        using var ancestorsDocument = JsonDocument.Parse(await Call("ancestors", Ref(counter)));
+        var ancestorNames = ancestorsDocument.RootElement.GetProperty("ancestors").EnumerateArray()
+            .Select(row => row.TryGetProperty("name", out var name) ? name.GetString() : null)
+            .Where(name => !string.IsNullOrEmpty(name))
+            .ToArray();
+        Assert.Contains("sampleScroll", ancestorNames);
+        Assert.Contains("Root", ancestorNames);
+
+        using var propsDocument = JsonDocument.Parse(await Call(
+            "props", Ref(counter, new() { ["filter"] = "Text" })));
+        var textProperty = Assert.Single(
+            propsDocument.RootElement.GetProperty("properties").EnumerateArray(),
+            row => row.GetProperty("name").GetString() == "Text");
+        Assert.Equal("TextBlock", textProperty.GetProperty("ownerType").GetString());
+        Assert.Equal("string", textProperty.GetProperty("value").GetProperty("kind").GetString());
 
         var status = await FindAsync("styledStatus");
-        Assert.Contains("degraded", await Call("styles", Ref(status)), StringComparison.OrdinalIgnoreCase);
+        using var stylesDocument = JsonDocument.Parse(await Call("styles", Ref(status)));
+        var styles = stylesDocument.RootElement;
+        Assert.True(styles.GetProperty("degraded").GetBoolean());
+        Assert.False(string.IsNullOrWhiteSpace(styles.GetProperty("degradationReason").GetString()));
+        var styleFrame = Assert.Single(styles.GetProperty("frames").EnumerateArray());
+        var styleSetters = styleFrame.GetProperty("setters").EnumerateArray()
+            .ToDictionary(row => row.GetProperty("property").GetString()!, row => row);
+        Assert.Contains("Foreground", styleSetters.Keys);
+        Assert.Contains("FontWeight", styleSetters.Keys);
 
         var resourceScope = await FindAsync("resourceScope");
-        var resources = await Call("resources", Ref(resourceScope));
-        foreach (var key in new[] { "LocalAccentBrush", "WindowAccentBrush", "MergedAccentBrush", "AppAccentBrush" })
-        {
-            Assert.Contains(key, resources, StringComparison.Ordinal);
-        }
+        using var resourcesDocument = JsonDocument.Parse(await Call("resources", Ref(resourceScope)));
+        var resources = resourcesDocument.RootElement.GetProperty("resources").EnumerateArray()
+            .ToDictionary(row => row.GetProperty("key").GetString()!, row => row.Clone());
+        AssertResource(resources, "LocalAccentBrush", "StackPanel", "#FFDC2626");
+        AssertResource(resources, "SharedAccentBrush", "StackPanel", "#FF16A34A");
+        AssertResource(resources, "WindowAccentBrush", "Grid", "#FF2563EB");
+        AssertResource(resources, "MergedAccentBrush", "Application", "#FF0F766E");
+        AssertResource(resources, "AppAccentBrush", "Application", "#FF7C3AED");
     }
 
     [WinUiSampleFact]
@@ -164,6 +188,39 @@ public sealed class LiveWinUiSampleTests(WinUiSampleMcpFixture fixture)
         var unsupported = await TryActionAsync("renderProbe", "invoke");
         Assert.True(unsupported.IsError, unsupported.Text);
         Assert.Contains("cannot-execute", unsupported.Text, StringComparison.OrdinalIgnoreCase);
+
+        var readOnly = await TryActionAsync("counterText", "value", "blocked");
+        Assert.True(readOnly.IsError, readOnly.Text);
+        Assert.Contains("cannot-execute", readOnly.Text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [WinUiSampleFact]
+    public async Task Gallery_Should_Write_Clear_And_Observe_A_Dependency_Property()
+    {
+        var before = await PropAsync("editableText", "Text");
+        var written = await SetPropAsync(
+            "editableText", "TextBox", "Text", "written through set-prop", observe: true);
+        var textChange = Assert.Single(
+            written.GetProperty("digest").GetProperty("propertyChanges").EnumerateArray(),
+            change => string.Equals(
+                change.GetProperty("property").GetString(), "Text", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("editableText", textChange.GetProperty("node").GetProperty("name").GetString());
+        Assert.Equal(before, textChange.GetProperty("oldValue").GetString());
+        Assert.Equal("written through set-prop", textChange.GetProperty("newValue").GetString());
+        Assert.Equal("written through set-prop", await PropAsync("editableText", "Text"));
+
+        _ = await SetPropAsync("editableText", "TextBox", "Text", unset: true);
+        Assert.Equal("", await PropAsync("editableText", "Text"));
+
+        var probe = await FindAsync("renderProbe");
+        await AssertToolErrorAsync("set-prop", "not-settable", Ref(probe, new()
+        {
+            ["owner"] = "FrameworkElement",
+            ["name"] = "ActualWidth",
+            ["value"] = "42",
+            ["valueKind"] = "number",
+            ["settleMs"] = 0,
+        }));
     }
 
     [WinUiSampleFact]
@@ -197,14 +254,22 @@ public sealed class LiveWinUiSampleTests(WinUiSampleMcpFixture fixture)
     [WinUiSampleFact]
     public async Task Gallery_Should_Capture_The_Window_Element_And_Open_Popup_As_Png()
     {
-        await AssertPngAsync();
+        var root = await FindRootAsync("Root");
+        var windowShot = await PngAsync(Ref(root));
 
         var probe = await FindAsync("renderProbe");
-        await AssertPngAsync(Ref(probe));
+        var probeShot = await PngAsync(Ref(probe));
 
-        await ActionAsync("openFlyoutButton", "invoke");
+        _ = await ObservedActionAsync("openFlyoutButton", pixelHash: false);
         var popup = await FindAsync("sampleFlyoutContent");
-        await AssertPngAsync(Ref(popup));
+        var popupShot = await PngAsync(Ref(popup));
+
+        Assert.True(windowShot.Width > probeShot.Width && windowShot.Height > probeShot.Height);
+        Assert.True(windowShot.Width > popupShot.Width && windowShot.Height > popupShot.Height);
+        Assert.NotEqual((windowShot.Width, windowShot.Height), (probeShot.Width, probeShot.Height));
+        Assert.NotEqual((windowShot.Width, windowShot.Height), (popupShot.Width, popupShot.Height));
+        Assert.NotEqual(windowShot.Hash, probeShot.Hash);
+        Assert.NotEqual(windowShot.Hash, popupShot.Hash);
     }
 
     [WinUiSampleFact]
@@ -223,7 +288,7 @@ public sealed class LiveWinUiSampleTests(WinUiSampleMcpFixture fixture)
         Assert.Contains(
             textAsset.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>(),
             block => block.Text == File.ReadAllText(
-                Path.Combine(WinUiProcessFixture.SampleAssetsPath(), "fixture.txt")));
+                Path.Combine(WinUiProcessFixture.SampleSourceAssetsPath(), "fixture.txt")));
 
         var binaryAsset = await fixture.Client.CallToolAsync(
             "open-asset", new Dictionary<string, object?> { ["uri"] = binaryUri });
@@ -288,12 +353,27 @@ public sealed class LiveWinUiSampleTests(WinUiSampleMcpFixture fixture)
     private Task<string> Call(string tool, Dictionary<string, object?>? arguments = null)
         => LiveWinUiMcpTests.CallText(fixture.Client, tool, arguments);
 
-    private async Task<NodeTarget> FindAsync(string name)
+    private async Task<NodeTarget> FindAsync(string name, string? type = null)
     {
-        using var document = JsonDocument.Parse(await Call("search", new() { ["name"] = name }));
+        var arguments = new Dictionary<string, object?> { ["name"] = name };
+        if (type is not null)
+        {
+            arguments["type"] = type;
+            arguments["typeMatch"] = "exact";
+        }
+        using var document = JsonDocument.Parse(await Call("search", arguments));
         var root = document.RootElement;
         var match = Assert.Single(root.GetProperty("matches").EnumerateArray());
         return new NodeTarget(root.GetProperty("snapshotId").GetInt64(), match.GetProperty("nodeId").GetInt32());
+    }
+
+    private async Task<NodeTarget> FindRootAsync(string name)
+    {
+        var tree = await fixture.TreeAsync();
+        var match = Assert.Single(
+            tree.GetProperty("roots").EnumerateArray(),
+            root => root.TryGetProperty("name", out var rootName) && rootName.GetString() == name);
+        return new NodeTarget(tree.GetProperty("snapshotId").GetInt64(), match.GetProperty("nodeId").GetInt32());
     }
 
     private async Task<string> PropAsync(string name, string property)
@@ -349,18 +429,57 @@ public sealed class LiveWinUiSampleTests(WinUiSampleMcpFixture fixture)
         return document.RootElement.Clone();
     }
 
+    private async Task<JsonElement> SetPropAsync(
+        string name,
+        string owner,
+        string property,
+        string value = "",
+        bool unset = false,
+        bool observe = false)
+    {
+        var target = await FindAsync(name);
+        var arguments = Ref(target, new()
+        {
+            ["owner"] = owner,
+            ["name"] = property,
+            ["value"] = value,
+            ["valueKind"] = "string",
+            ["unset"] = unset,
+            ["observe"] = observe,
+            ["settleMs"] = 0,
+        });
+        using var document = JsonDocument.Parse(await Call("set-prop", arguments));
+        return document.RootElement.Clone();
+    }
+
     private static bool HasTopLevelChange(JsonElement result, string kind)
         => result.GetProperty("digest").GetProperty("topLevelChanges").EnumerateArray()
             .Any(change => change.GetProperty("kind").GetString() == kind);
 
-    private async Task AssertPngAsync(Dictionary<string, object?>? arguments = null)
+    private async Task<PngCapture> PngAsync(Dictionary<string, object?> arguments)
     {
         var result = await fixture.Client.CallToolAsync("screenshot", arguments);
         Assert.NotEqual(true, result.IsError);
         var image = Assert.Single(
             result.Content.OfType<ModelContextProtocol.Protocol.ImageContentBlock>());
         Assert.Equal("image/png", image.MimeType);
-        Assert.Equal(new byte[] { 0x89, 0x50, 0x4e, 0x47 }, image.DecodedData.ToArray()[..4]);
+        var bytes = image.DecodedData.ToArray();
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4e, 0x47 }, bytes[..4]);
+        return new PngCapture(
+            BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(16, 4)),
+            BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(20, 4)),
+            Convert.ToHexString(SHA256.HashData(bytes)));
+    }
+
+    private static void AssertResource(
+        IReadOnlyDictionary<string, JsonElement> resources,
+        string key,
+        string definedIn,
+        string value)
+    {
+        Assert.True(resources.TryGetValue(key, out var row), $"Missing resource {key}.");
+        Assert.Equal(definedIn, row.GetProperty("definedIn").GetString());
+        Assert.Equal(value, row.GetProperty("value").GetProperty("text").GetString());
     }
 
     private async Task AssertToolErrorAsync(
@@ -433,6 +552,7 @@ public sealed class LiveWinUiSampleTests(WinUiSampleMcpFixture fixture)
     }
 
     private sealed record NodeTarget(long SnapshotId, int NodeId);
+    private sealed record PngCapture(int Width, int Height, string Hash);
 
     private static async Task<bool> WaitForOffScreenAsync(int processId)
     {

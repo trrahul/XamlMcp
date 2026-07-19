@@ -10,6 +10,7 @@
                 <ResourceDictionary Source="ms-appx:///Resources/GalleryResources.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <SolidColorBrush x:Key="AppAccentBrush" Color="#FF7C3AED" />
+            <SolidColorBrush x:Key="SharedAccentBrush" Color="#FF9333EA" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

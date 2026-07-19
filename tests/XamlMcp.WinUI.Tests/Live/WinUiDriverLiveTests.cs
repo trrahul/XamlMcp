@@ -51,12 +51,17 @@ public sealed class WinUiDriverLiveTests
         {
             ["windowRef"] = windowRef, ["action"] = "activate",
         })).RootElement.GetProperty("state").GetString());
-        Assert.Equal("ok", JsonDocument.Parse(await CallText(client, "window-act", new()
+        var targetX = window.GetProperty("x").GetInt32() + 10;
+        var targetY = window.GetProperty("y").GetInt32() + 10;
+        var moved = JsonDocument.Parse(await CallText(client, "window-act", new()
         {
             ["windowRef"] = windowRef, ["action"] = "move",
-            ["x"] = window.GetProperty("x").GetInt32() + 10,
-            ["y"] = window.GetProperty("y").GetInt32() + 10,
-        })).RootElement.GetProperty("state").GetString());
+            ["x"] = targetX,
+            ["y"] = targetY,
+        })).RootElement;
+        Assert.Equal("ok", moved.GetProperty("state").GetString());
+        Assert.InRange(moved.GetProperty("x").GetInt32(), targetX - 2, targetX + 2);
+        Assert.InRange(moved.GetProperty("y").GetInt32(), targetY - 2, targetY + 2);
         var resized = JsonDocument.Parse(await CallText(client, "window-act", new()
         {
             ["windowRef"] = windowRef, ["action"] = "resize",
