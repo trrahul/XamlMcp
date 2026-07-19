@@ -331,25 +331,25 @@ git commit -m "feat(winui): add observable sample surfaces"
 - Consumes: unpackaged assets, native Win32 file dialog, MCP disabled-capability gates, Driver tools.
 - Produces: exact text/binary asset proof and public sample Driver target.
 
-- [ ] **Step 1: Write failing asset, typed-gap, and Driver assertions**
+- [x] **Step 1: Write failing asset, typed-gap, and Driver assertions**
 
 Require fixture.txt and fixture.bin, compare exact bytes, and exercise missing, traversal,
 low-byte-cap, and unsupported-scheme errors. Assert UnsupportedCapability for logical tree,
 pseudo-class, style-class search, input, and input-raw. Point the opt-in Driver test at
 WinUiProcessFixture.StartSampleAsync and target openDialogButton.
 
-- [ ] **Step 2: Run and verify RED**
+- [x] **Step 2: Run and verify RED**
 
 Expected: asset test fails because fixture.bin is absent; Driver target lookup fails because
 openDialogButton is absent.
 
-- [ ] **Step 3: Add deterministic assets and native dialog**
+- [x] **Step 3: Add deterministic assets and native dialog**
 
 Add an eight-byte binary fixture: 00 01 02 03 FC FD FE FF. Reuse the bounded GetOpenFileNameW
 pattern from WinUiTestHost, owned by the sample HWND. Update dialogStatus to dialog-opening, the
 selected path, or dialog-cancelled:<code>.
 
-- [ ] **Step 4: Document and verify a fresh publish**
+- [x] **Step 4: Document and verify a fresh publish**
 
 Document visible launch and focused test commands:
 
@@ -362,7 +362,11 @@ Publish to a fresh GUID directory under artifacts/winui-sample. Assert the execu
 Assets/fixture.txt, and Assets/fixture.bin; launch only the published executable. Delete the fresh
 publish directory after success and retain it on failure.
 
-- [ ] **Step 5: Run final verification and commit**
+The accepted proof uses a Release, unpackaged, self-contained `win-x64` publish with
+`-p:Platform=x64 -p:WindowsPackageType=None`. Debug MCP behavior is exercised from the unpacked
+development output by the live sample suite.
+
+- [x] **Step 5: Run final verification and commit**
 
 ~~~powershell
 dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj -c Debug --no-restore

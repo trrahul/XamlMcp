@@ -250,6 +250,18 @@ internal sealed class WinUiProcessFixture : IAsyncDisposable
             "net10.0", "XamlMcp.Server.dll");
     }
 
+    public static string SampleAssetsPath()
+    {
+#if DEBUG
+        const string configuration = "Debug";
+#else
+        const string configuration = "Release";
+#endif
+        return Path.Combine(
+            RepoRoot(), "samples", "WinUiSampleApp", "bin", configuration,
+            "net10.0-windows10.0.26100.0", "win-x64", "Assets");
+    }
+
     private static string RepoRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);

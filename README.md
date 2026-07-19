@@ -363,11 +363,26 @@ is the WPF playground. Its Debug build attaches automatically:
 dotnet run --project samples/WpfSampleApp
 ```
 
-[`samples/WinUiSampleApp`](samples/WinUiSampleApp) is the self-contained unpackaged WinUI sample.
-Its agent calls are inside `#if DEBUG`:
+[`samples/WinUiSampleApp`](samples/WinUiSampleApp) is the self-contained, unpackaged WinUI control
+lab. It exposes stable names for inspection, styles and resources, every supported action pattern,
+observation digests, screenshots, popup and secondary-window roots, text and binary assets, and a
+native file dialog for Driver. Agent attachment remains inside `#if DEBUG`.
 
 ```powershell
-dotnet run --project samples/WinUiSampleApp -p:Platform=x64
+dotnet run --project samples/WinUiSampleApp -c Debug -p:Platform=x64
+```
+
+Run its real-process MCP coverage with:
+
+```powershell
+dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj -c Debug --filter FullyQualifiedName~LiveWinUiSampleTests
+```
+
+The interactive Driver fact is opt-in because it opens a native desktop dialog:
+
+```powershell
+$env:XAMLMCP_DESKTOP_TESTS = "1"
+dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj -c Debug --filter FullyQualifiedName~WinUiDriverLiveTests
 ```
 
 ## Building from source

@@ -12,6 +12,7 @@ public sealed class WinUiSampleMcpFixture : IAsyncLifetime
     private WinUiProcessFixture? _host;
 
     public McpClient Client { get; private set; } = null!;
+    public JsonElement Capabilities { get; private set; }
     public int ProcessId => _host?.Process.Id
         ?? throw new InvalidOperationException("The WinUI sample has not started.");
 
@@ -33,7 +34,8 @@ public sealed class WinUiSampleMcpFixture : IAsyncLifetime
                 StandardErrorLines = line => serverErrors.Enqueue(line),
             });
             Client = await McpClient.CreateAsync(transport);
-            await LiveWinUiMcpTests.CallText(Client, "attach", new() { ["pid"] = _host.Process.Id });
+            Capabilities = JsonDocument.Parse(await LiveWinUiMcpTests.CallText(
+                Client, "attach", new() { ["pid"] = _host.Process.Id })).RootElement.Clone();
         }
         catch (Exception exception)
         {

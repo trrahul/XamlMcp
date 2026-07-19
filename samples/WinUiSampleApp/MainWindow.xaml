@@ -33,6 +33,9 @@
                                 <Button x:Name="disabledButton" Content="Disabled action" IsEnabled="False" />
                                 <Button x:Name="commandButton" Content="Run command" />
                                 <TextBlock x:Name="commandStatus" Text="command-idle" />
+                                <Button x:Name="openDialogButton" Content="Open native file dialog"
+                                        Click="OpenDialog_Click" />
+                                <TextBlock x:Name="dialogStatus" Text="dialog-idle" />
                             </StackPanel>
                         </Border>
 

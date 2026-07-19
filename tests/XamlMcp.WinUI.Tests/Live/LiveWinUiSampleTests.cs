@@ -53,6 +53,7 @@ public sealed class LiveWinUiSampleTests(WinUiSampleMcpFixture fixture)
         string[] required =
         [
             "incrementButton", "counterText", "editableText", "disabledButton", "commandButton", "commandStatus",
+            "openDialogButton", "dialogStatus",
             "sampleToggle", "triStateToggle", "modeSwitch", "rangeSlider", "quantityBox",
             "choiceCombo", "singleList", "singleAlpha", "multiList", "multiRed", "multiBlue",
             "detailsExpander", "folderTree",
@@ -206,6 +207,84 @@ public sealed class LiveWinUiSampleTests(WinUiSampleMcpFixture fixture)
         await AssertPngAsync(Ref(popup));
     }
 
+    [WinUiSampleFact]
+    public async Task Gallery_Should_RoundTrip_Text_And_Binary_Assets_With_Typed_Rejections()
+    {
+        using var assetsDocument = JsonDocument.Parse(await Call("assets"));
+        var assets = assetsDocument.RootElement.GetProperty("assets").EnumerateArray()
+            .Select(value => value.GetString()!)
+            .ToArray();
+        var textUri = Assert.Single(assets, uri => uri.EndsWith("fixture.txt", StringComparison.Ordinal));
+        var binaryUri = Assert.Single(assets, uri => uri.EndsWith("fixture.bin", StringComparison.Ordinal));
+
+        var textAsset = await fixture.Client.CallToolAsync(
+            "open-asset", new Dictionary<string, object?> { ["uri"] = textUri });
+        Assert.NotEqual(true, textAsset.IsError);
+        Assert.Contains(
+            textAsset.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>(),
+            block => block.Text == File.ReadAllText(
+                Path.Combine(WinUiProcessFixture.SampleAssetsPath(), "fixture.txt")));
+
+        var binaryAsset = await fixture.Client.CallToolAsync(
+            "open-asset", new Dictionary<string, object?> { ["uri"] = binaryUri });
+        Assert.NotEqual(true, binaryAsset.IsError);
+        using var binaryDocument = JsonDocument.Parse(
+            Assert.Single(binaryAsset.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>()).Text);
+        Assert.Equal("application/octet-stream",
+            binaryDocument.RootElement.GetProperty("contentType").GetString());
+        Assert.Equal(
+            new byte[] { 0x00, 0x01, 0x02, 0x03, 0xfc, 0xfd, 0xfe, 0xff },
+            Convert.FromBase64String(binaryDocument.RootElement.GetProperty("data").GetString()!));
+
+        await AssertToolErrorAsync("open-asset", "invalid-query", new()
+        {
+            ["uri"] = "xamlmcp-asset:///missing.txt",
+        });
+        await AssertToolErrorAsync("open-asset", "invalid-query", new()
+        {
+            ["uri"] = "xamlmcp-asset:///../fixture.txt",
+        });
+        await AssertToolErrorAsync("open-asset", "invalid-query", new()
+        {
+            ["uri"] = "file:///fixture.txt",
+        });
+        await AssertToolErrorAsync("open-asset", "too-large", new()
+        {
+            ["uri"] = binaryUri,
+            ["maxBytes"] = 4,
+        });
+    }
+
+    [WinUiSampleFact]
+    public async Task Gallery_Should_Report_Every_Advertised_Typed_Capability_Gap()
+    {
+        Assert.False(fixture.Capabilities.GetProperty("tools").GetProperty("input-raw").GetBoolean());
+
+        await AssertToolErrorAsync("tree", "unsupported-capability", new() { ["scope"] = "logical" });
+        await AssertToolErrorAsync("search", "unsupported-capability", new() { ["styleClass"] = "fixture" });
+
+        var probe = await FindAsync("renderProbe");
+        await AssertToolErrorAsync("pseudo-class", "unsupported-capability", Ref(probe, new()
+        {
+            ["name"] = ":checked",
+            ["on"] = true,
+            ["settleMs"] = 0,
+        }));
+        await AssertToolErrorAsync("input", "unsupported-capability", new()
+        {
+            ["kind"] = "key",
+            ["key"] = "Enter",
+            ["settleMs"] = 0,
+        });
+        await AssertToolErrorAsync("input", "unsupported-capability", new()
+        {
+            ["kind"] = "key",
+            ["key"] = "Enter",
+            ["mechanism"] = "raw",
+            ["settleMs"] = 0,
+        });
+    }
+
     private Task<string> Call(string tool, Dictionary<string, object?>? arguments = null)
         => LiveWinUiMcpTests.CallText(fixture.Client, tool, arguments);
 
@@ -282,6 +361,19 @@ public sealed class LiveWinUiSampleTests(WinUiSampleMcpFixture fixture)
             result.Content.OfType<ModelContextProtocol.Protocol.ImageContentBlock>());
         Assert.Equal("image/png", image.MimeType);
         Assert.Equal(new byte[] { 0x89, 0x50, 0x4e, 0x47 }, image.DecodedData.ToArray()[..4]);
+    }
+
+    private async Task AssertToolErrorAsync(
+        string tool,
+        string code,
+        Dictionary<string, object?> arguments)
+    {
+        var result = await fixture.Client.CallToolAsync(tool, arguments);
+        Assert.True(result.IsError == true, $"{tool} unexpectedly succeeded.");
+        var text = string.Join(
+            "\n",
+            result.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Select(block => block.Text));
+        Assert.Contains(code, text, StringComparison.OrdinalIgnoreCase);
     }
 
     private static Dictionary<string, object?> ActionArguments(

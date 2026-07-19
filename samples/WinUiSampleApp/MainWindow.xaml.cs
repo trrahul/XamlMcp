@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Windows.Input;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
@@ -116,6 +117,36 @@ public sealed partial class MainWindow : Window
         ((App)Application.Current).OpenSecondaryWindow();
     }
 
+    private void OpenDialog_Click(object sender, RoutedEventArgs args)
+    {
+        _ = sender;
+        _ = args;
+        const int capacity = 32_768;
+        var fileName = Marshal.AllocHGlobal(capacity * sizeof(char));
+        try
+        {
+            Marshal.Copy(new byte[capacity * sizeof(char)], 0, fileName, capacity * sizeof(char));
+            var dialog = new OpenFileName
+            {
+                StructSize = (uint)Marshal.SizeOf<OpenFileName>(),
+                Owner = WindowNative.GetWindowHandle(this),
+                Filter = "All files\0*.*\0\0",
+                File = fileName,
+                MaxFile = capacity,
+                Title = "XamlMcp WinUI sample picker",
+                Flags = 0x0008_0000u | 0x0000_0008u,
+            };
+            dialogStatus.Text = "dialog-opening";
+            dialogStatus.Text = GetOpenFileName(ref dialog)
+                ? Marshal.PtrToStringUni(fileName) ?? "dialog-selected"
+                : $"dialog-cancelled:{CommDlgExtendedError()}";
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(fileName);
+        }
+    }
+
     private void UpdateObservedItems()
         => observedItems.ItemsSource = Enumerable.Range(1, _observedItemCount)
             .Select(index => $"Observed item {index}")
@@ -132,5 +163,41 @@ public sealed partial class MainWindow : Window
         public bool CanExecute(object? parameter) => true;
 
         public void Execute(object? parameter) => execute(parameter);
+    }
+
+    [DllImport("comdlg32.dll", EntryPoint = "GetOpenFileNameW", CharSet = CharSet.Unicode,
+        SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetOpenFileName(ref OpenFileName dialog);
+
+    [DllImport("comdlg32.dll")]
+    private static extern uint CommDlgExtendedError();
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct OpenFileName
+    {
+        public uint StructSize;
+        public IntPtr Owner;
+        public IntPtr Instance;
+        public string? Filter;
+        public IntPtr CustomFilter;
+        public uint MaxCustomFilter;
+        public uint FilterIndex;
+        public IntPtr File;
+        public uint MaxFile;
+        public IntPtr FileTitle;
+        public uint MaxFileTitle;
+        public string? InitialDirectory;
+        public string? Title;
+        public uint Flags;
+        public ushort FileOffset;
+        public ushort FileExtension;
+        public string? DefaultExtension;
+        public IntPtr CustomData;
+        public IntPtr Hook;
+        public string? TemplateName;
+        public IntPtr Reserved;
+        public uint ReservedValue;
+        public uint ExtendedFlags;
     }
 }
