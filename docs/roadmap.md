@@ -20,6 +20,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M9 | SampleApp, end-to-end, packaging, docs | mixed | done (2026-07-18) — "e2e in CI" satisfied by the local both-leg matrix; CI lands with the future GitHub remote (see plan) |
 | M10 | WPF agent (XamlMcp.Wpf, net8.0-windows) | — | not started |
 | M11 | XamlMcp.Driver: native dialogs & window management | mixed | done (2026-07-19) — pulled ahead of M10; verified live against DedupAI (folder picker → scan) and via opt-in desktop choreography tests; spike Win10/locale cells remain open validation items |
+| M12 | Control-interaction matrix over SampleApp | mixed | not started — scoped at M11 close: M11's gates proved the tool surface, not per-control interaction semantics |
 
 Status values: `not started` → `plan written` → `in progress` → `gates` → `done (YYYY-MM-DD)`.
 
@@ -163,3 +164,33 @@ following only the README.
 `XamlMcp.Wpf` (net8.0-windows) speaking the existing protocol; spec written when M9 closes,
 against the [WPF contract spike](specs/2026-07-17-wpf-contract-spike.md). Protocol is
 provisional until this milestone validates it.
+
+### M12 — Control-interaction matrix over SampleApp
+M11's gates verified every *tool* end-to-end but only against a handful of control types;
+interaction semantics across the Avalonia control library are unproven — a control whose
+automation peer maps patterns differently surfaces as a runtime typed error or a silent no-op,
+never a test failure. M12 extends **SampleApp** (keeping it a presentable public sample —
+controls organized per page) with the missing control families and drives a
+(control × interaction) matrix through the real MCP stack on **both** Avalonia lines:
+
+- **Selection** — ListBox/ComboBox/TabControl items via `action` select/addToSelection/
+  removeFromSelection, including a multi-select model.
+- **Expand/collapse** — TreeView (nested), Expander, ComboBox dropdown open/close.
+- **Range** — Slider and NumericUpDown via `rangeValue`; ProgressBar read-only via `props`.
+- **Scroll** — ScrollViewer and a virtualized ItemsControl via `action` scroll; node identity
+  across realization/virtualization.
+- **Popup-hosted** — Menu/MenuItem, ContextMenu, DatePicker/TimePicker flyouts,
+  AutoCompleteBox suggestions: targets living in separate popup TopLevels (the historically
+  fragile path — popup registry + digest interplay).
+- **Text editing** — multi-line TextBox, watermark, password (masked read discipline),
+  `input type` vs `set-prop` Text equivalence.
+- **Toggle family** — ToggleSwitch, RadioButton groups, three-state CheckBox via
+  `action` toggle and pseudo-class assertions.
+- **DataGrid** (decide at plan time — separate `Avalonia.Controls.DataGrid` package; include
+  only if it doesn't bloat SampleApp's dependency story).
+
+Out of scope: drag-drop (unsupported by the agent — remains a documented non-goal),
+third-party control libraries (FluentAvalonia et al.), native dialogs (M11).
+**Exit:** every applicable (control × pattern) cell either passes or is a *documented*
+capability gap asserted as a typed error — no silent no-ops; suites green on both Avalonia
+lines; SampleApp still reads as a sample, not a test rig.
