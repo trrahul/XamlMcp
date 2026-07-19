@@ -22,7 +22,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M11 | XamlMcp.Driver: native dialogs & window management | mixed | done (2026-07-19) — pulled ahead of M10; verified live against DedupAI (folder picker → scan) and via opt-in desktop choreography tests; spike Win10/locale cells remain open validation items |
 | M12 | Control-interaction matrix over SampleApp | mixed | done (2026-07-19) — every applicable (control × pattern) cell passes or is a documented typed gap ([findings ledger](specs/2026-07-19-control-matrix-findings.md)); two silent no-op product bugs found and fixed (stale-scene pointer hit-testing, dead ItemsControl scroll provider); tree-depth untyped error resolved in M13 |
 | M13 | WPF agent implementation + desktop protocol stabilization | inline | done (2026-07-19) |
-| M14 | WinUI agent investigation + design | inline | in progress (2026-07-19) |
+| M14 | WinUI agent investigation + design | inline | done (2026-07-19) |
 | M15 | MAUI agent investigation + design | inline | not started |
 | M16 | WPF control-interaction matrix | — | not started |
 | M17 | WinUI agent implementation | inline | not started |

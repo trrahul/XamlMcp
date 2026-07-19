@@ -13,27 +13,27 @@ $ErrorActionPreference = 'Stop'
 $project = Join-Path $PSScriptRoot 'M14.WinUI.Spikes.csproj'
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $artifactsRoot = [System.IO.Path]::GetFullPath((Join-Path $repoRoot 'artifacts\m14'))
-$resolvedOutput = [System.IO.Path]::GetFullPath((Join-Path $repoRoot $OutputDirectory))
+$allCaseIds = @(
+    'harness-smoke',
+    'lifecycle-windows',
+    'tree-popup',
+    'dispatcher',
+    'dependency-properties',
+    'styles-resources-states',
+    'rendering',
+    'input',
+    'automation-commands',
+    'assets',
+    'observation',
+    'hosting-boundary'
+)
 $caseIds = $Cases |
     ForEach-Object { $_ -split ',' } |
     ForEach-Object { $_.Trim() } |
     Where-Object { $_ }
 
 if ($caseIds -contains 'all') {
-    $caseIds = @(
-        'harness-smoke',
-        'lifecycle-windows',
-        'tree-popup',
-        'dispatcher',
-        'dependency-properties',
-        'styles-resources-states',
-        'rendering',
-        'input',
-        'automation-commands',
-        'assets',
-        'observation',
-        'hosting-boundary'
-    )
+    $caseIds = $allCaseIds
 }
 
 function Assert-ArtifactPath([string] $Path) {
@@ -45,38 +45,57 @@ function Assert-ArtifactPath([string] $Path) {
     return $resolved
 }
 
-if ($caseIds -contains 'assets') {
-    $publishDirectory = Assert-ArtifactPath (Join-Path $artifactsRoot 'publish-unpackaged')
-    dotnet publish $project `
-        -c Release `
-        -r win-x64 `
-        --self-contained true `
-        -p:Platform=x64 `
-        -p:WindowsPackageType=None `
-        -p:WindowsAppSDKSelfContained=true `
-        -o $publishDirectory
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+if ($caseIds.Count -eq 0) {
+    throw 'At least one spike case is required.'
+}
 
-    foreach ($caseId in $caseIds) {
-        $output = Join-Path $resolvedOutput "$caseId.jsonl"
-        New-Item -ItemType Directory -Force -Path (Split-Path $output) | Out-Null
-        $process = Start-Process `
-            -FilePath (Join-Path $publishDirectory 'M14.WinUI.Spikes.exe') `
-            -ArgumentList @($caseId, $output, 'unpackaged') `
-            -WindowStyle Hidden `
-            -Wait `
-            -PassThru
+$unknownCaseIds = @($caseIds | Where-Object { $_ -notin $allCaseIds })
+if ($unknownCaseIds.Count -gt 0) {
+    throw "Unknown spike case(s): $($unknownCaseIds -join ', ')"
+}
+
+$resolvedOutput = Assert-ArtifactPath ([System.IO.Path]::GetFullPath((Join-Path $repoRoot $OutputDirectory)))
+$publishDirectory = Assert-ArtifactPath (Join-Path $artifactsRoot (Join-Path 'publish-unpackaged' ([Guid]::NewGuid().ToString('N'))))
+if (Test-Path -LiteralPath $publishDirectory) {
+    throw "Fresh publish directory already exists: $publishDirectory"
+}
+
+dotnet publish $project `
+    -c Release `
+    -r win-x64 `
+    --self-contained true `
+    -p:Platform=x64 `
+    -p:WindowsPackageType=None `
+    -p:WindowsAppSDKSelfContained=true `
+    -o $publishDirectory
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+foreach ($caseId in $caseIds) {
+    $output = Assert-ArtifactPath (Join-Path $resolvedOutput "$caseId.jsonl")
+    New-Item -ItemType Directory -Force -Path (Split-Path $output) | Out-Null
+    $process = Start-Process `
+        -FilePath (Join-Path $publishDirectory 'M14.WinUI.Spikes.exe') `
+        -ArgumentList @($caseId, $output, 'unpackaged') `
+        -WindowStyle Hidden `
+        -PassThru
+
+    if (!$process.WaitForExit(20000)) {
+        try {
+            $process.Kill($true)
+            $process.WaitForExit()
+        }
+        finally {
+            $process.Dispose()
+        }
+        throw "Spike case '$caseId' exceeded the 20-second process watchdog and was terminated."
+    }
+
+    try {
         if ($process.ExitCode -ne 0) {
             throw "Spike case '$caseId' failed with exit code $($process.ExitCode)."
         }
     }
-    exit 0
-}
-
-dotnet build $project -p:Platform=x64
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-foreach ($caseId in $caseIds) {
-    $output = Join-Path $resolvedOutput "$caseId.jsonl"
-    dotnet run --no-build --project $project -p:Platform=x64 -- $caseId $output unpackaged
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    finally {
+        $process.Dispose()
+    }
 }

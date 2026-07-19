@@ -1,8 +1,7 @@
 # M14 WinUI spike findings
 
 - **Date:** 2026-07-19
-- **Status:** in progress; lifecycle, tree, dispatcher, property, style, resource, theme, and
-  visual-state slices verified
+- **Status:** completed research evidence; production WinUI support remains unshipped
 - **Harness:** `research/M14.WinUI.Spikes`, Windows App SDK 2.3.1, unpackaged self-contained x64
 - **Machine:** Windows build 26200, .NET SDK 10.0.301
 
@@ -218,9 +217,10 @@ primary-before-merged lookup and the `Light`, `Dark`, and fallback theme diction
 Switching a fixture control between Light and Dark updated a `{ThemeResource}` string to the
 matching dictionary value.
 
-**Verdict:** `resources` has a full bounded enumeration path. Rows name element/ancestor/application,
-merged-dictionary position, and theme key explicitly; the agent does not collapse all definitions
-into one apparent dictionary.
+**Verdict:** `resources` has a viable full bounded-enumeration path. The spike proves public
+element/application lookup, merged dictionaries, and theme switching. M17 must prove the complete
+ancestor walk, precedence ordering, theme-row enumeration, and caps in the production service; rows
+must name element/ancestor/application, merged-dictionary position, and theme key explicitly.
 
 ### Finding V1: visual states are public, active, and not pseudo-classes
 
@@ -254,9 +254,9 @@ alpha. `BitmapEncoder` emitted a valid PNG from the captured buffer
 and [XamlRoot.RasterizationScale](https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.xamlroot.rasterizationscale).
 
 Collapsed content returned no supported non-empty image, and detached content rejected
-`RenderAsync`. The case also forced an encoded-byte cap below the fixture PNG size and verified that
-the cap is applied after encoding. Native HWND airspace is outside the XAML render target and was
-not promoted to supported coverage.
+`RenderAsync`. The encoded fixture exceeded a deliberately small byte cap, establishing the
+production rejection condition; M17 must prove that its encoder applies the cap after encoding.
+Native HWND airspace is outside the XAML render target and was not promoted to supported coverage.
 
 **Verdict:** `screenshot` is supported for live XAML content, including separately discovered popup
 children. The result is degraded for collapsed/detached elements and native-airspace descendants;
@@ -359,10 +359,11 @@ unpackaged.
 
 ### Finding O1: v1 observation is a bounded sample, not a quiescence guarantee
 
-The executable cycle captured a structural/effective-property fingerprint, performed a mutation,
-waited a clamped `0..5000` ms settle period, yielded through `DispatcherQueue`, and captured again.
-It detected add, remove, and opacity changes. A separately requested `RenderTargetBitmap` hash
-detected a brush-only visual change that the structural fingerprint intentionally omitted.
+The executable case captured structural/effective-property fingerprints around mutations and
+detected add, remove, and opacity changes. A separately requested `RenderTargetBitmap` hash detected
+a brush-only visual change that the structural fingerprint intentionally omitted. It also proves
+the `0..5000` ms clamp, 250 ms default, dispatcher yield, and cancellation primitives independently;
+M17 must integrate those pieces through the production observation operation.
 
 A forever-repeating animation changed effective opacity throughout the settle interval. There is no
 stable public framework signal that means every animation, composition update, application task,

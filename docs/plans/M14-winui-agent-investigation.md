@@ -15,7 +15,7 @@ Windows App SDK 2.x servicing line and explicitly compares the 1.8 maintenance l
 comparison can lower the support floor without weakening a required contract path.
 
 **Tech Stack:** .NET 10, C#, WinUI 3, Windows App SDK 2.3.1, Windows SDK
-`10.0.26100.0`, xUnit-free executable spike assertions, MSIX and unpackaged deployment,
+`10.0.26100.0`, xUnit-free executable spike assertions, self-contained unpackaged deployment,
 `DispatcherQueue`, Microsoft.UI.Xaml, UI Automation providers, JSON evidence files, PowerShell,
 and official Microsoft Learn/GitHub source.
 
@@ -32,11 +32,10 @@ and official Microsoft Learn/GitHub source.
 - Use the latest supported patch of the selected Windows App SDK line. At milestone start the
   current 2.x patch is `2.3.1`; the comparison maintenance patch is `1.8.260710003`.
 - Use `net10.0-windows10.0.26100.0` for research executables with
-  `SupportedOSPlatformVersion=10.0.17763.0`; record separately whether the eventual packable agent
+  `SupportedOSPlatformVersion=10.0.17763.0`; record separately whether the eventual production agent
   can remain `net8.0-windows10.0.26100.0` with the same runtime floor.
-- Test unpackaged and packaged execution separately. Unpackaged tests use
-  `<WindowsPackageType>None</WindowsPackageType>` and self-contained deployment; packaged tests use
-  a temporary developer certificate and never commit private-key material.
+- Test self-contained unpackaged execution with `<WindowsPackageType>None</WindowsPackageType>`.
+  MSIX/package identity and signing are not development or M14 gates.
 - Cite current official documentation by URL and access date. Cite source claims by repository,
   commit hash, file path, and line range. Cite executable claims by spike case id, command, OS
   build, package version, configuration, and captured result.
@@ -64,10 +63,8 @@ and official Microsoft Learn/GitHub source.
   output, and process exit code.
 - Create focused files under `research/M14.WinUI.Spikes/Cases/` for lifecycle/tree, dependency
   properties, rendering, input/actions, assets/deployment, and observation cases.
-- Create `research/M14.WinUI.Spikes/Package.appxmanifest` and
-  `research/M14.WinUI.Spikes/Packaging/` — disposable packaged-host inputs without committed keys.
-- Create `research/M14.WinUI.Spikes/run-spikes.ps1` — build and run the named unpackaged and
-  packaged case matrices.
+- Create `research/M14.WinUI.Spikes/run-spikes.ps1` — build, publish, and run the named unpackaged
+  case matrix.
 
 ### Evidence and design
 
@@ -80,7 +77,7 @@ and official Microsoft Learn/GitHub source.
 - Create `docs/specs/2026-07-19-m14-winui-agent-design.md` — final package, service, attach, hosting,
   capability, protocol, testing, and packaging design.
 - Modify `docs/specs/2026-07-19-m14-winui-investigation-design.md` — mark the charter completed and
-  link its outputs; do not rewrite historical scope.
+  link its outputs and record the unpackaged-only implementation decision.
 - Modify `docs/specs/2026-07-11-avalonia-ai-inspector-design.md` — add only decisions that amend the
   authoritative cross-framework design.
 - Modify `docs/framework-feature-matrix.md` — replace M14 investigation placeholders with the final
@@ -142,7 +139,7 @@ candidate agent TFM: net8.0-windows10.0.26100.0
 SupportedOSPlatformVersion: 10.0.17763.0
 OS API floor: Windows 10 version 1809 (build 17763)
 supported validation OS: Microsoft-supported Windows releases only
-deployment cells: packaged framework-dependent; unpackaged self-contained
+deployment cell: unpackaged self-contained
 ```
 
 Select the 2.x line as the default floor because it is the Current release through 2027-04-29.
@@ -210,7 +207,7 @@ contains one passing record, and the schema and case ordering match.
 
 - [x] **Step 5: Add the PowerShell matrix runner and commit**
 
-`run-spikes.ps1` accepts `-Cases`, `-Deployment unpackaged|packaged`, and `-OutputDirectory`; it
+`run-spikes.ps1` accepts `-Cases`, `-Deployment unpackaged`, and `-OutputDirectory`; it
 builds once, runs cases serially, and propagates a nonzero exit code. Then run:
 
 ```powershell
@@ -221,7 +218,7 @@ git diff --cached --check
 git commit -m "test(m14): add deterministic WinUI spike harness"
 ```
 
-Expected: smoke passes; no `bin`, `obj`, certificate, or result artifact is staged.
+Expected: smoke passes; no `bin`, `obj`, or result artifact is staged.
 
 ### Task 3: Prove lifecycle, dispatcher, window, popup, and tree semantics
 
@@ -479,26 +476,26 @@ Expected: both cases exit 0 with explicit full/degraded/version-breaking conclus
 - Produces: a row-complete WinUI classification, capability/degradation table, support-floor
   decision, and protocol version recommendation.
 
-- [ ] **Step 1: Generate the mechanical coverage index from the shipping source**
+- [x] **Step 1: Generate the mechanical coverage index from the shipping source**
 
 Inventory every public DTO field, enum value, error number/name, JSON-RPC method, capability key,
 MCP tool parameter, discovery field, hosting seam, and Driver boundary exactly as M10 §2 does.
 Diff the generated member list against the ledger rows; the command must exit nonzero for omissions.
 
-- [ ] **Step 2: Fill every ledger row from executable or official-source evidence**
+- [x] **Step 2: Fill every ledger row from executable or official-source evidence**
 
 Use columns `Contract member`, `Stable semantics`, `WinUI path`, `Classification`, `Fidelity`,
 `Protocol action`, `Production proof`, and `Evidence`. Separate Driver rows as Windows-framework
 independent. Never mark a spike as shipped support.
 
-- [ ] **Step 3: Decide version and support floor**
+- [x] **Step 3: Decide version and support floor**
 
 Keep protocol v1 only if all incompatible-looking cells can be represented by existing capability
 flags, degradation fields, or typed per-operation errors without changing stable meanings. Otherwise
 recommend protocol v2 and enumerate its exact DTO/capability changes. Finalize the Windows App SDK
 line after comparing the compile/runtime evidence with lifecycle support.
 
-- [ ] **Step 4: Run completeness and contradiction scans**
+- [x] **Step 4: Run completeness and contradiction scans**
 
 Run:
 
@@ -511,7 +508,7 @@ git diff --check
 Expected: the first command has no unresolved-result hits; terminology and conclusions agree across
 all documents.
 
-- [ ] **Step 5: Commit the completed evidence set**
+- [x] **Step 5: Commit the completed evidence set**
 
 ```powershell
 git add docs/specs/2026-07-19-m14-winui-contract-ledger.md docs/specs/2026-07-19-m14-winui-support-baseline.md docs/specs/2026-07-19-m14-winui-spike-findings.md
@@ -535,33 +532,34 @@ Expected: the ledger coverage index matches the shipping source inventory exactl
 - Produces: approved production package architecture, attach/data/error/test flows, and a bounded
   `M17` WinUI implementation milestone with acceptance criteria.
 
-- [ ] **Step 1: Write the production architecture**
+- [x] **Step 1: Write the production architecture**
 
 Specify `XamlMcp.WinUI -> XamlMcp.Agent.Hosting -> XamlMcp.Protocol ->
 Microsoft.WindowsAppSDK`; focused WinUI services; explicit window registration; node identity;
-dispatcher semantics; capability single-sourcing; attach lifecycle; error mapping; packaged and
-unpackaged integration. Reject a generic cross-framework UI object model unless the evidence found
+dispatcher semantics; capability single-sourcing; attach lifecycle; error mapping; and unpackaged
+integration. Reject a generic cross-framework UI object model unless the evidence found
 a concrete smaller seam already present across Avalonia, WPF, and WinUI.
 
-- [ ] **Step 2: Write the testing and packaging design**
+- [x] **Step 2: Write the testing and packaging design**
 
-Name the dispatcher-aware fixture, unit/live split, packaged/unpackaged gates, live host, public
-sample, MCP workflow, fresh-template gate, CI Windows image, certificate handling, package version,
-and one verification path for every enabled capability.
+Name the dispatcher-aware fixture, unit/live split, unpackaged build/publish gates, live host,
+public sample, MCP workflow, fresh-template gate, CI Windows image, NuGet package version, and one
+verification path for every enabled capability. MSIX and certificate handling are explicitly out of
+scope.
 
-- [ ] **Step 3: Add the bounded M17 proposal**
+- [x] **Step 3: Add the bounded M17 proposal**
 
 Add `M17 — WinUI agent implementation` to the roadmap with dependencies on completed M13 and M14.
 Its exit criteria must require every enabled tool's unit/live proof, typed errors for every disabled
-tool, packaged/unpackaged package gates, real MCP workflow, and no regression to Avalonia/WPF.
+tool, an unpackaged fresh-publish gate, real MCP workflow, and no regression to Avalonia/WPF.
 
-- [ ] **Step 4: Amend authoritative and living documentation**
+- [x] **Step 4: Amend authoritative and living documentation**
 
 Mark the M14 charter completed, link all four outputs, amend only cross-framework decisions in the
 authoritative design, and replace feature-matrix `I` placeholders with evidence-backed planned or
 unsupported classifications. Keep WinUI unshipped everywhere.
 
-- [ ] **Step 5: Self-review and commit the architecture set**
+- [x] **Step 5: Self-review and commit the architecture set**
 
 Run:
 
@@ -587,33 +585,32 @@ deliverable and every enabled capability has a named future proof.
 - Consumes: all M14 commits and the current worktree, including preserved concurrent work.
 - Produces: verified/reviewed milestone record, closing commit, and annotated `m14` tag.
 
-- [ ] **Step 1: Run the full M14 evidence matrix**
+- [x] **Step 1: Run the full M14 evidence matrix**
 
 ```powershell
 pwsh -File research/M14.WinUI.Spikes/run-spikes.ps1 -Cases all -Deployment unpackaged -OutputDirectory artifacts/m14/final-unpackaged
-pwsh -File research/M14.WinUI.Spikes/run-spikes.ps1 -Cases all -Deployment packaged -OutputDirectory artifacts/m14/final-packaged
 dotnet build XamlMcp.slnx -c Release
 dotnet test
 dotnet test -p:AvaloniaTestVersion=12.1.0
 ```
 
-Expected: all asserted spike verdicts pass; shipping solution builds; both Avalonia test legs pass.
+Expected: all asserted unpackaged spike verdicts pass; shipping solution builds; both Avalonia test legs pass.
 If concurrent M13 changes affect the full run, record the failure and verify M14 from a clean
 `git archive` extraction without modifying or stashing the concurrent files.
 
-- [ ] **Step 2: Run the real verification and review gates**
+- [x] **Step 2: Run the real verification and review gates**
 
-Exercise the packaged and unpackaged spike launch from fresh output directories. Review the
+Exercise the unpackaged spike launch from a fresh self-contained publish directory. Review the
 cumulative `m13..HEAD` M14 path diff with both repository review workflows. Record every finding in
 this plan as fixed or rejected with a concrete reason.
 
-- [ ] **Step 3: Check every task and exit criterion**
+- [x] **Step 3: Check every task and exit criterion**
 
 Confirm all plan boxes are checked; every stable member has a ledger verdict; all risky claims have
-executable evidence; package/OS floors are exact; attach, hosting, test, and packaging designs have
+executable evidence; package/OS floors are exact; attach, hosting, test, and deployment designs have
 no open choice; M17 is bounded.
 
-- [ ] **Step 4: Close and tag the milestone**
+- [x] **Step 4: Close and tag the milestone**
 
 Change the roadmap status to `done (2026-07-19)`, update this plan with final commands/results, then:
 
@@ -628,3 +625,43 @@ git status --short
 
 Expected: the closing commit contains only plan/roadmap closeout; tag `m14` points to it; all
 pre-existing non-M14 changes remain preserved and uncommitted unless their owner committed them.
+
+#### Gate record — 2026-07-19
+
+- After M13 landed, `verify-contract-ledger.ps1` passed against committed HEAD with **665** generated
+  contract entries and SHA-256 `11e59cf83a03f0ace2a797d336f1d3c560b9fced20c1cdd4f4f1a88a4438b5f6`.
+- The first `-Cases all` run exposed that the runner treated `all` as a literal case id. Commit
+  `a96864e` expands it to all 12 registered cases. The rerun published self-contained unpackaged
+  output and all 12 cases passed.
+- A clean `git archive` of `a96864e` built `XamlMcp.slnx -c Release` with zero warnings/errors. After
+  M13 landed as `3d212be`, the shared committed worktree Release build also passed with zero errors.
+- The clean default full test run passed Driver **47/47** and Avalonia/core **412 passed, 2 opt-in
+  skips**. WPF passed 84 with one opt-in skip but failed one M13 live assertion because the
+  committed text asset returned CRLF while the test expected LF. The Avalonia 12.1 core leg then
+  passed **412, 2 opt-in skips** independently.
+- The shared worktree build was not used as M14 evidence: concurrent M13/user tests reference
+  helpers not yet present and include an untracked protocol-rules test whose companion production
+  types are not yet present. No concurrent file was stashed, reverted, staged, or edited by M14.
+- Review finding F1 (fixed): complete-matrix selector did not expand `all` (`a96864e`).
+- Review finding F2 (fixed): the first ledger hash captured concurrent uncommitted tool-description
+  edits; clean-archive comparison caught it and the ledger now pins committed source only.
+- Review finding F3 (fixed): inventory regexes omitted camelCase detail keys and the `setProp` and
+  `pseudoClass` RPC names. The generator now covers all 18 capability keys and all 15 RPC methods.
+- Dependency reconciliation F4 (fixed): M13 added public `ProtocolText`, `ProtocolDigestRules`,
+  `ProtocolValueRules`, and `TreeRequest.MaximumDepth`. The ledger now classifies the shared rules
+  as full/common on WinUI and the inventory includes the landed source and tool descriptions.
+- Dependency blocker B1 (resolved): M13 commit `ee4da31` made the WPF asset assertion
+  checkout-neutral. The final Release build passed with zero warnings/errors. Both the default and
+  Avalonia 12.1 test legs passed: Driver **47/47**, WPF **87 passed with 1 opt-in skip**, and
+  Avalonia/core **418 passed with 2 opt-in skips**.
+- Review finding F5 (fixed): the runner now rejects unknown case ids and artifact paths outside
+  `artifacts/m14`, publishes to a fresh unique directory, and applies a 20-second outer process
+  watchdog to every case.
+- Review finding F6 (bounded to M17): implementing the complete dispatcher race wrapper, resource
+  precedence walker, screenshot cap path, and observation operation in the research app would
+  duplicate production work. The findings now distinguish the API proof from the named M17
+  integration proofs, which remain mandatory before each capability ships.
+- Review finding F7 (rejected for M14): a second checked-in copy of the generated contract inventory
+  would not classify its members and would duplicate the source-shaped coverage index. The existing
+  verifier covers **665** entries, pins their aggregate hash, and fails when shipping source changes;
+  M17 must update both the index and its classifications when that happens.
