@@ -1,0 +1,51 @@
+<Window x:Class="WpfTestHost.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="WpfTestHost" Width="640" Height="700"
+        Background="White">
+  <ScrollViewer x:Name="rootScroll" VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="20">
+      <TextBlock FontSize="24" Text="XamlMcp WPF live fixture" />
+      <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+        <Button x:Name="incrementButton" Width="120" Click="Increment_Click">Increment</Button>
+        <TextBlock x:Name="counterText" Margin="12,4" Text="0" />
+      </StackPanel>
+      <TextBox x:Name="inputText" Margin="0,12,0,0" Text="initial" />
+      <CheckBox x:Name="toggleCheck" Margin="0,12,0,0" Content="Toggle fixture" />
+      <Slider x:Name="rangeSlider" Margin="0,12,0,0" Minimum="0" Maximum="100" Value="25" />
+      <Expander x:Name="detailsExpander" Margin="0,12,0,0" Header="Details">
+        <TextBlock Text="Expanded content" />
+      </Expander>
+      <ListBox x:Name="choiceList" Margin="0,12,0,0" Height="80">
+        <ListBoxItem Content="Alpha" />
+        <ListBoxItem Content="Beta" />
+      </ListBox>
+      <Button x:Name="commandButton" Margin="0,12,0,0"
+              Command="{Binding RunCommand}" CommandParameter="42">Run command</Button>
+      <TextBlock x:Name="commandStatus" Margin="0,4" Text="not-run" />
+      <Button x:Name="popupButton" Margin="0,12,0,0" Click="Popup_Click">Open popup</Button>
+      <Popup x:Name="fixturePopup" PlacementTarget="{Binding ElementName=popupButton}"
+             Placement="Bottom" StaysOpen="False">
+        <Border Background="White" BorderBrush="Black" BorderThickness="1" Padding="10">
+          <TextBlock x:Name="popupText" Text="Popup content" />
+        </Border>
+      </Popup>
+      <Button x:Name="contextButton" Margin="0,12,0,0" Content="Context menu">
+        <Button.ContextMenu>
+          <ContextMenu><MenuItem Header="Fixture command" /></ContextMenu>
+        </Button.ContextMenu>
+      </Button>
+      <Button x:Name="openDialogButton" Margin="0,12,0,0" Click="OpenDialog_Click">Open file dialog</Button>
+      <TextBlock x:Name="dialogStatus" Margin="0,4" Text="dialog-not-opened" />
+      <Border Margin="0,12,0,0" Padding="8" Background="{StaticResource AccentBrush}">
+        <StackPanel Orientation="Horizontal">
+          <Image x:Name="resourceImage" Width="16" Height="16" Source="{StaticResource FixtureImage}" />
+          <TextBlock x:Name="resourceText" Margin="8,0" Foreground="White" Text="Resource-backed content" />
+        </StackPanel>
+      </Border>
+      <Border Height="500" Background="#FFF3F3F3" Margin="0,12,0,0">
+        <TextBlock Margin="8" Text="Scrollable tail" />
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</Window>

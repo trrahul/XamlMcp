@@ -11,11 +11,13 @@
   <Folder Name="/tests/">
     <Project Path="tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj" />
     <Project Path="tests/WpfAttachProbe/WpfAttachProbe.csproj" />
+    <Project Path="tests/WpfTestHost/WpfTestHost.csproj" />
     <Project Path="tests/XamlMcp.Tests/XamlMcp.Tests.csproj" />
     <Project Path="tests/TestHost/TestHost.csproj" />
     <Project Path="tests/XamlMcp.Driver.Tests/XamlMcp.Driver.Tests.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/SampleApp/SampleApp.csproj" />
+    <Project Path="samples/WpfSampleApp/WpfSampleApp.csproj" />
   </Folder>
 </Solution>

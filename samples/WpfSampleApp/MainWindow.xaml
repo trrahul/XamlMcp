@@ -1,0 +1,27 @@
+<Window x:Class="WpfSampleApp.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="XamlMcp WPF Sample" Width="640" Height="600" Background="White">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="24">
+      <TextBlock FontSize="26" Text="XamlMcp WPF Sample" />
+      <TextBlock Margin="0,4,0,16" Text="Inspect and mutate these controls through the MCP server." />
+      <Button x:Name="incrementButton" Click="Increment_Click">Increment counter</Button>
+      <TextBlock x:Name="counterText" Margin="0,8" FontSize="20" Text="0" />
+      <TextBox x:Name="inputText" Margin="0,8" Text="Editable text" />
+      <CheckBox x:Name="toggleCheck" Margin="0,8" Content="Toggle me" />
+      <Slider x:Name="rangeSlider" Margin="0,8" Minimum="0" Maximum="100" Value="25" />
+      <Expander x:Name="detailsExpander" Margin="0,8" Header="Expandable details">
+        <TextBlock Text="This content is in the logical and visual trees." />
+      </Expander>
+      <ListBox x:Name="choiceList" Height="90" Margin="0,8">
+        <ListBoxItem Content="Alpha" /><ListBoxItem Content="Beta" />
+      </ListBox>
+      <Button x:Name="openDialogButton" Margin="0,8" Click="OpenDialog_Click">Open native file dialog</Button>
+      <TextBlock x:Name="dialogStatus" Text="No dialog result" />
+      <Border Margin="0,16" Padding="10" Background="{StaticResource AccentBrush}">
+        <TextBlock Foreground="White" Text="Application resource" />
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</Window>

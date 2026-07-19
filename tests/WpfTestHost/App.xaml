@@ -1,0 +1,13 @@
+<Application x:Class="WpfTestHost.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             StartupUri="MainWindow.xaml">
+  <Application.Resources>
+    <SolidColorBrush x:Key="AccentBrush" Color="#3157A4" />
+    <DrawingImage x:Key="FixtureImage">
+      <DrawingImage.Drawing>
+        <GeometryDrawing Brush="#3157A4" Geometry="M 0,0 L 16,0 16,16 0,16 Z" />
+      </DrawingImage.Drawing>
+    </DrawingImage>
+  </Application.Resources>
+</Application>
