@@ -62,7 +62,7 @@ Source inventory: `src/XamlMcp.Protocol`, `src/XamlMcp.Avalonia/InspectorService
 | `CapabilitiesDto.Product`, `ProductVersion`, `ProtocolVersion`, `FrameworkId`, `FrameworkVersion`, `Tools` | Agent identity and per-tool Boolean map returned by auth/attach | Common; WPF composes the same DTO once and routing consults the same map | Full | Retain and single-source advertisement/routing | Every false capability rejected before service invocation | `CapabilitiesDto.cs`, `InspectorService.cs` |
 | Method capabilities: `tree`, `search`, `ancestors`, `props`, `set-prop`, `resources`, `screenshot`, `input`, `action`, `observe` | Shipping Avalonia agent advertises true | Common candidates on WPF | Conditional until live proof | Retain | Representative live pipe loop on both Avalonia lines and WPF | `InspectorService.cs` |
 | `styles` | Avalonia true only when its diagnostic compatibility path exists | Capability-gated; WPF public style walk is always degraded | Degraded | Retain existing result degradation fields | Degraded frame/source integration tests | `InspectorService.cs`; WPF `FrameworkElement.Style` |
-| `assets`, `open-asset` | Avalonia enumerates/opens `avares://` assets | Capability-gated; WPF pack-resource enumeration is convention-based | Conditional | Clarify absolute framework-native URI; advertise true only if package proof passes | Fresh SDK-style package enumeration/open test | `AssetDtos.cs`, `AssetService.cs` |
+| `assets`, `open-asset` | Avalonia enumerates/opens `avares://` assets | Capability-gated; WPF pack-resource enumeration is convention-based | Conditional | Clarify opaque agent-issued identifier; WPF uses pack URIs; advertise true only if package proof passes | Fresh SDK-style package enumeration/open test | `AssetDtos.cs`, `AssetService.cs` |
 | `search.styleClass`, `search.pseudoClass`, `pseudo-class` | Avalonia class/pseudo-class predicates and mutation | Framework extensions; WPF has no element class list or equivalent pseudo-class mutation | Unsupported | Retain flags; false on WPF | False advertisement and pre-dispatch rejection | `InspectorService.cs`; WPF `FrameworkElement`/`UIElement` |
 | `input-raw` | True only when the Avalonia compatibility shim resolves its raw pipeline | Capability-gated on WPF; false until a genuine input-pipeline proof passes | Conditional | Retain independent from `input` | Focus, hit-test, key/text, and mechanism-attribution live proof | `InspectorService.cs`, `InputService.cs`; WPF `InputManager` |
 | `action.command` | Command-slot discovery and execution supported | Common through WPF `ICommand` | Conditional until live proof | Retain | CanExecute false/true and ambiguous-slot tests | `ActionService.cs`; WPF/BCL `ICommand` |
@@ -124,8 +124,8 @@ Source inventory: `src/XamlMcp.Protocol`, `src/XamlMcp.Avalonia/InspectorService
 | `ActionRequest.Args`, `CommandProperty`, `CommandOwner`, `ScrollHorizontal`, `ScrollVertical`, `Observe` | Typed value/command selection/scroll percentages and observe | Common | Conditional | Retain | ambiguous command, args codec, scroll bounds | `ActionDtos.cs` |
 | `ActionResult.Pattern`, `State`, `Digest`, `Snapshot` | Executed verb, bounded resulting state, observation | Common | Conditional | Retain | live state verification per representative verb | `ActionDtos.cs` |
 | `CommandSlotDto.OwnerType`, `CommandProperty`, `ParameterProperty`, `CanExecute` | Discoverable command identity and executable state | Common through WPF `ICommand` properties | Full | Retain | zero/one/multiple slot tests | `ActionDtos.cs` |
-| `AssetsResult.Assets` | Sorted list of absolute `avares://` URIs | Capability-gated; sorted absolute WPF pack URIs if convention proof passes | Conditional | Clarify framework-native absolute URI; no shape change | fresh-template `*.g.resources` enumeration | `AssetDtos.cs`, `AssetService.cs` |
-| `OpenAssetRequest.Uri`, `MaxBytes` | Open a listed absolute asset URI with bounded read | Capability-gated; WPF known pack URI opening is public | Conditional on enumeration contract | Remove `avares://` from comments/descriptions | listed asset opens; unknown/oversize errors | `AssetDtos.cs`; WPF pack URI/resource APIs |
+| `AssetsResult.Assets` | Sorted list of absolute `avares://` URIs | Capability-gated; sorted absolute WPF pack URIs if convention proof passes | Conditional | Clarify opaque agent-issued identifiers that round-trip unchanged; no shape change | fresh-template `*.g.resources` enumeration | `AssetDtos.cs`, `AssetService.cs` |
+| `OpenAssetRequest.Uri`, `MaxBytes` | Open a listed asset identifier with bounded read; the current identifier is an absolute Avalonia URI | Capability-gated; WPF known pack URI opening is public | Conditional on enumeration contract | Keep v1 field name; define it as the unchanged identifier returned by `assets` | listed asset opens; unknown/oversize errors | `AssetDtos.cs`; WPF pack URI/resource APIs |
 | `OpenAssetResult.Uri`, `ContentType`, `Length`, `Data` | Echo URI, inferred media type, byte length/content | Common once assets are enabled | Full | Retain | image/text/binary content block tests | `AssetDtos.cs`, `InspectionTools.cs` |
 
 ## 8. Observation
@@ -169,7 +169,7 @@ unclassified exceptions remain internal failures and must not acquire stable wir
 | `search` description and `type`, `typeMatch`, `name`, `styleClass`, `pseudoClass`, `text`, `maxResults`, `offset` | Documents predicates/paging but exposes extension predicates universally | Common tool with capability-gated parameters | Full when caller honors capabilities | State that attach flags gate class predicates | schema snapshot and WPF disabled-predicate calls | `InspectionTools.cs` |
 | `styles`, `resources` descriptions and parameters | Styles may be unavailable/degraded; resource scope currently names Avalonia app ancestry | Capability-gated/common | Degraded/full | Make resource scope framework-neutral; preserve styles caveat | schema snapshot and live calls | `InspectionTools.cs` |
 | `screenshot` description and `snapshotId`, `nodeId`, `background`, `maxBytes` | Software/local-origin render caveats and bounds | Common | Full with caveats | Generalize color parser wording | content-block and cap tests | `InspectionTools.cs` |
-| `assets`, `open-asset` descriptions and `uri`, `maxBytes` | Prescribe `avares:` and `.axaml` examples; emit image/text/base64 blocks | Capability-gated | Conditional | Require URI “returned by assets”; keep `.xaml` text behavior | generated schema plus WPF package proof | `InspectionTools.cs` |
+| `assets`, `open-asset` descriptions and `uri`, `maxBytes` | Prescribe `avares:` and `.axaml` examples; emit image/text/base64 blocks | Capability-gated | Conditional | Require identifier “returned by assets” and round-trip unchanged; keep `.xaml` text behavior | generated schema plus WPF package proof | `InspectionTools.cs` |
 | `set-prop` description and all value/observe parameters | Writes/clears one dependency property and reports observe caveats | Common | Full | Replace `AvaloniaProperty.Name` with framework property name | schema snapshot plus write | `InteractionTools.cs` |
 | `pseudo-class` description and all parameters | Avalonia extension presented as tool but gated by attached capability | Framework extension | Unsupported on WPF | Keep tool registered; description tells caller to check capability | schema snapshot and WPF rejection | `InteractionTools.cs` |
 | `input` description and all pointer/key/text/mechanism/observe parameters | Routed/raw mechanism and actual attribution; key description names Avalonia enum | Capability-gated | Conditional | Replace key text with normalized protocol vocabulary | schema snapshot plus routed/raw matrix | `InteractionTools.cs` |
@@ -332,3 +332,37 @@ whose only legal request URI is normally discovered through `assets`.
 Observation support is scoped to the same single-dispatcher model as node identity. “Settled” means
 the configured quiet-window heuristic completed; it does not mean the compositor, another UI
 thread, a native child HWND, or an asynchronous external operation reached global quiescence.
+
+## 15. WinUI and MAUI contradiction scan
+
+This is a rejection test for M10's neutral corrections, not a support claim. `Plausible` means only
+that a public concept exists for later investigation. M14 and M15 must replace every plausible path
+with executable evidence and an exact capability decision.
+
+| Contract concern | WinUI 3 shallow result | .NET MAUI shallow result | M10 disposition |
+|---|---|---|---|
+| Visual identity | `Microsoft.UI.Xaml.Media.VisualTreeHelper` and `XamlRoot` provide a plausible visual/window scope; no WPF-style global model is assumed | `IVisualTreeElement` provides the logical layer, while `IElementHandler.VirtualView`/`PlatformView` proves a distinct native object may exist | Keep snapshot-scoped ids for desktop agents; M15 may require a layer discriminator and v2 because logical/native identity cannot be safely inferred |
+| Logical tree | WinUI content/visual relationships require M14 evidence and may not supply a separate complete logical tree | MAUI logical traversal is the baseline rather than the native platform tree | Keep `TreeRequest.Scope`; capability-gate or redefine only in a future exact-match version if a framework cannot preserve its meaning |
+| Properties and values | Dependency properties make owner/name/value concepts plausible; complete source-priority diagnostics are unproved | `BindableObject`/`BindableProperty` make property identity and mutation plausible; handler/native properties are a separate layer | Keep DTO shapes and bounded `ValueDto`; allow degraded source detail; never merge native and logical properties silently |
+| Resources | WinUI element/application resource dictionaries are plausible | MAUI element/page/window/application dictionaries are plausible | Use framework-neutral scope/precedence wording; exact precedence belongs to each framework ledger |
+| Assets | WinUI packaged assets have `ms-appx`-style semantics, with packaged/unpackaged differences for M14 | MAUI app-package APIs commonly address assets by logical filename and platform build action, not necessarily an absolute URI | **Reject “absolute URI” as the common semantic.** Define `Uri` as an opaque identifier emitted by `assets` and round-tripped to `open-asset`; Avalonia/WPF keep URI values |
+| Input keys | WinUI virtual-key names need a mapping table; similarity to WPF is insufficient | Native key vocabularies differ by platform and logical MAUI may expose no uniform raw-key surface | Preserve all 223 v1 names; per-agent unavailable names return `unsupported-capability`; M14/M15 may add vocabulary or require a later version, but may not reinterpret existing names |
+| Framework extensions | Visual states exist but are not Avalonia pseudo-classes | MAUI visual states also are not Avalonia pseudo-classes | Keep class/pseudo-class capabilities false; any `visual-state` feature requires a separate design |
+| Observation | `DispatcherQueue`, window/popup lifecycles, and render paths are plausible, but cancellation and quiescence require spikes | Logical changes, handler changes, native run loops, rendering, navigation, and device lifecycle do not form one proven settle domain | Keep the observe contract stable only for M13's desktop in-process scope; M14/M15 may require a different model and protocol version |
+| Screenshot/actions | WinUI render and automation peers/providers are plausible | Logical semantics/commands are plausible; native rendering and accessibility are per-platform backends | Retain capability gating and mechanism attribution; paper mapping never enables a capability |
+| Discovery/transport | Desktop named pipes remain plausible for WinUI | Physical devices and simulators require discovery/transport separate from UI RPC semantics | Keep `XamlMcp.Agent.Hosting` explicitly desktop-only; do not place transport assumptions in UI DTOs |
+
+Evidence checked on 2026-07-19:
+
+- official Windows App SDK/WinUI source and templates through Context7
+  (`/microsoft/windowsappsdk`, `/microsoft/microsoft-ui-xaml`), including WinUI project/window
+  topology and packaged application identity;
+- official .NET MAUI 10.0.51 API surface through Context7 (`/dotnet/maui/10.0.51`), including
+  `IElementHandler.PlatformView`, `VirtualView`, handler command/value mapping, and Windows lifecycle;
+- the M14/M15 charters, which already require packaged/unpackaged WinUI proofs and logical/native
+  MAUI identity, multi-run-loop observation, platform assets, and device transport investigation.
+
+Result: after widening asset semantics from “absolute URI” to “agent-issued identifier,” the scan
+finds no obvious contradiction that blocks M10. It does not strengthen the protocol stability
+claim: M13 may stabilize version 1 only for desktop in-process agents, and M14/M15 retain explicit
+authority to recommend a later exact-match version.

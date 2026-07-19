@@ -99,8 +99,11 @@ Avalonia pseudo-classes.
 
 M10 starts with these decisions:
 
-- Asset requests use a framework-native absolute URI. Avalonia continues to return `avares://`;
-  WPF returns pack URIs. MCP descriptions stop prescribing a scheme.
+- Asset requests use an opaque, agent-issued asset identifier that must round-trip unchanged from
+  `assets` to `open-asset`. Avalonia continues to return `avares://` URIs and WPF returns pack URIs;
+  future agents need not invent a URI scheme when their native asset API uses logical names. MCP
+  descriptions stop prescribing a scheme. The existing DTO field remains named `Uri` for v1 wire
+  compatibility.
 - `InputRequest.Key` uses a protocol vocabulary. Each agent maps that vocabulary to framework key
   values and rejects unknown or unavailable keys explicitly.
 - Style results preserve `Degraded`. WPF may support the `styles` method while returning degraded
@@ -185,7 +188,7 @@ The check covers:
 
 - visual-tree and logical-tree identity;
 - property naming and value representation;
-- asset URI schemes;
+- asset identifier and URI schemes;
 - resource lookup terminology;
 - input key names;
 - capability-gated framework extensions;

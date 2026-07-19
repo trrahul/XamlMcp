@@ -79,7 +79,7 @@ For each platform, M15 maps:
 - screenshot and pixel-hash paths;
 - routed, semantic, and raw input paths;
 - automation or accessibility action providers;
-- platform resource URIs;
+- platform asset identifiers and resource URIs;
 - native window and dialog boundaries;
 - lifecycle and dispatcher behavior.
 
@@ -137,7 +137,7 @@ M15 audits the stable protocol against MAUI and records:
 - baseline logical capabilities;
 - native backend capabilities per platform;
 - degraded property, style, screenshot, input, and observation behavior;
-- asset URI semantics;
+- asset-identifier semantics, including logical names that are not absolute URIs;
 - any new fields needed to distinguish logical and native layers;
 - any required protocol-version bump;
 - the relationship between desktop discovery schema and device discovery.

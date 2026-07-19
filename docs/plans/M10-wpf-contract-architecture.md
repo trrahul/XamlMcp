@@ -244,7 +244,7 @@ Classify `list-apps`/`attach` as desktop discovery/handshake behavior. Classify 
 tools as Windows framework-agnostic candidates and record M13's WPF window plus native-dialog
 choreographies. List every Driver error slug and path/ownership/integrity boundary.
 
-- [ ] **Step 6: Commit the post-M5.5 mapping**
+- [x] **Step 6: Commit the post-M5.5 mapping**
 
 ```powershell
 git add docs/specs/2026-07-19-m10-contract-ledger.md
@@ -260,7 +260,7 @@ git commit -m "docs(m10): map WPF interaction and driver contracts"
 **Interfaces produced:** bounded evidence that M10 corrections do not contain an obvious third- or
 fourth-framework contradiction.
 
-- [ ] **Step 1: Fetch current official WinUI documentation**
+- [x] **Step 1: Fetch current official WinUI documentation**
 
 Follow the repository Context7 rule: resolve `Windows App SDK / WinUI 3`, then query visual-tree,
 dependency-property, dispatcher, resource/asset, automation, and screenshot paths. Record only:
@@ -269,13 +269,13 @@ dependency-property, dispatcher, resource/asset, automation, and screenshot path
 - a capability/degradation warning for M14; or
 - a contradiction that rejects an M10 correction.
 
-- [ ] **Step 2: Fetch current official MAUI documentation**
+- [x] **Step 2: Fetch current official MAUI documentation**
 
 Resolve `.NET MAUI`, then query `IVisualTreeElement`, bindable properties, handlers/`PlatformView`,
 resources/commands, dispatch, screenshots, and supported platform transports. Record logical/native
 identity and multi-run-loop assumptions for M15.
 
-- [ ] **Step 3: Check the proposed neutral corrections**
+- [x] **Step 3: Check the proposed neutral corrections**
 
 Evaluate asset URI wording, normalized key names, resource terminology, capability-gated framework
 extensions, node-layer identity, observation semantics, and separation of UI RPC from desktop

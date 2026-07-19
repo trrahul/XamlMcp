@@ -27,7 +27,7 @@ The investigation covers desktop WinUI 3 applications built with the Windows App
 - routed and lower-level input;
 - automation peers and action providers;
 - commands;
-- assets and `ms-appx` resource semantics;
+- asset identifiers and `ms-appx` resource semantics;
 - observation and popup/window journaling;
 - attach API and package integration;
 - compatibility with shared desktop hosting;
@@ -47,7 +47,7 @@ Spikes must test the risky behaviors that paper mapping cannot prove:
 - rendering detached, hidden, and popup content;
 - injecting input that raises the same events as user input;
 - obtaining automation providers in process;
-- enumerating and opening packaged and unpackaged assets;
+- enumerating packaged and unpackaged assets and round-tripping each emitted identifier;
 - running tests in packaged and unpackaged configurations.
 
 Disposable spike projects may live under a gitignored research directory or a scratch branch.

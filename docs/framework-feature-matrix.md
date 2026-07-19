@@ -58,7 +58,7 @@ These tools run in `XamlMcp.Server`, not in a framework UI service.
 | `action` | **C** | **P** | **I** | **I** | Availability is node/provider-dependent |
 | `action.command` | **C** | **P** | **I** | **I** | Availability is node/command-slot-dependent |
 | `assets` | **S** | **P** | **I** | **I** | M13 promotes WPF to **S** only if the `*.g.resources` proof passes; otherwise **U** |
-| `open-asset` | **S** | **P** | **I** | **I** | Framework-native absolute URI; arbitrary file/remote reads forbidden |
+| `open-asset` | **S** | **P** | **I** | **I** | Agent-issued identifier from `assets`; arbitrary file/remote reads forbidden |
 | mutation digest (`observe`) | **S** | **P** | **I** | **I** | MAUI may require a different multi-run-loop observation model |
 | scoped observed snapshot | **S** | **P** | **I** | **I** | New snapshot invalidates earlier node refs in the current contract |
 | optional pixel hash | **S** | **P** | **I** | **I** | Depends on the framework screenshot path |
