@@ -136,25 +136,23 @@ public sealed class ActionService(NodeRegistry nodes)
         ValidateScrollPercent(request.ScrollHorizontal, "scrollHorizontal");
         ValidateScrollPercent(request.ScrollVertical, "scrollVertical");
 
-        var provider = RequireProvider<IScrollProvider>(peer, control, ActionPatterns.Scroll);
-
-        // Upstream Avalonia gap (both the 11.3.18 and 12.x lines - see
-        // _reference/Avalonia{-11}/src/Avalonia.Controls/Automation/Peers/
-        // ItemsControlAutomationPeer.cs): VerticallyScrollable/HorizontallyScrollable/Scroll/
-        // SetScrollPercent all read a private _scroller field that only the class's own
-        // (never-called) Scroller property would populate, so scroll is a silent no-op for every
-        // ItemsControl-backed peer (ListBox, TreeView, ComboBox's popup list, ...) regardless of
-        // whether the control is actually scrollable. props still advertises the pattern (the
-        // type-level GetProvider<IScrollProvider> check is correct - the interface IS
-        // implemented), matching ControlPatternMatrixTests' pins; only the functional dispatch
-        // path needs this guard so the RPC reports a typed error instead of doing nothing.
-        if (peer is ItemsControlAutomationPeer)
+        // Same predicate discovery uses (A2: props advertises exactly what action accepts), so
+        // this typed error is only reachable from a caller ignoring props - e.g. every
+        // ItemsControl-backed peer, whose IScrollProvider is permanently dead upstream (see
+        // ActionPatterns.ResolveWorkingScrollProvider).
+        var provider = ActionPatterns.ResolveWorkingScrollProvider(peer);
+        if (provider is null)
         {
-            throw new InspectorRpcException(
-                InspectorErrorCode.CannotExecute,
-                $"scroll cannot execute on {control.GetType().Name}: ItemsControlAutomationPeer " +
-                "does not forward scroll to its inner ScrollViewer (upstream Avalonia gap); use " +
-                "input wheel instead.");
+            if (peer.GetProvider<IScrollProvider>() is not null)
+            {
+                throw new InspectorRpcException(
+                    InspectorErrorCode.CannotExecute,
+                    $"scroll cannot execute on {control.GetType().Name}: ItemsControlAutomationPeer " +
+                    "does not forward scroll to its inner ScrollViewer (upstream Avalonia gap); use " +
+                    "input wheel instead.");
+            }
+
+            provider = RequireProvider<IScrollProvider>(peer, control, ActionPatterns.Scroll);
         }
 
         try

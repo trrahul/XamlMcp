@@ -29,6 +29,20 @@ internal static class ActionPatterns
             (peer => peer.GetProvider<IExpandCollapseProvider>() is not null, [Expand, Collapse]),
             (peer => peer.GetProvider<ISelectionItemProvider>() is not null,
                 [Select, AddToSelection, RemoveFromSelection]),
-            (peer => peer.GetProvider<IScrollProvider>() is not null, [Scroll]),
+            (peer => ResolveWorkingScrollProvider(peer) is not null, [Scroll]),
         ];
+
+    /// <summary>The scroll provider that will actually scroll, or null when there is none.</summary>
+    // Upstream Avalonia gap (both the 11.3.18 and 12.x lines - see _reference/Avalonia{-11}/
+    // src/Avalonia.Controls/Automation/Peers/ItemsControlAutomationPeer.cs): that peer's
+    // Scroll/SetScrollPercent read a private _scroller field only its never-called Scroller
+    // property would populate, so when the RESOLVED provider is the peer itself the verbs would
+    // silently no-op. Keyed on the provider object, not the peer type: a subclass forwarding
+    // IScrollProvider to a working object passes. Single-sourced here so discovery and dispatch
+    // cannot drift (A2: props advertises exactly what action accepts).
+    public static IScrollProvider? ResolveWorkingScrollProvider(AutomationPeer peer)
+        => peer.GetProvider<IScrollProvider>() is { } provider
+           && provider is not ItemsControlAutomationPeer
+            ? provider
+            : null;
 }

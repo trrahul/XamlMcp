@@ -20,12 +20,23 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
     /// <summary>Executes one synthesized input and reports the mechanism and element used.</summary>
     public async Task<InputResult> InputAsync(InputRequest request)
     {
-        // Mechanism validation stays ahead of the flush so a bad mechanism reports itself, not
-        // whatever the flush's root resolution happens to throw first (m11 error precedence).
+        // Mechanism/capability validation stays ahead of the flush so those errors report
+        // themselves, not whatever the flush's root resolution happens to throw first (m11
+        // error precedence).
         if (request.Mechanism is not ("routed" or "raw"))
         {
             throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
                 $"Unknown input mechanism '{request.Mechanism}'; expected 'routed' or 'raw'.");
+        }
+
+        if (request.Mechanism is "raw")
+        {
+            EnsureRawInputAvailable(compat.Capabilities);
+            if (request.Kind is "wheel")
+            {
+                throw new InspectorRpcException(InspectorErrorCode.UnsupportedCapability,
+                    "input-raw does not support wheel: the M2 shim has no raw-wheel constructor. Use mechanism 'routed'.");
+            }
         }
 
         if (request.Kind is "click" or "move" or "wheel")

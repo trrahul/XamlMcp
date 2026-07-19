@@ -29,43 +29,61 @@ public sealed class SampleAppFixture : IAsyncLifetime
         };
         startInfo.Environment["XAML_MCP"] = "1";
         startInfo.Environment["XAML_MCP_DIR"] = _discovery.Path;
-        _app = Process.Start(startInfo)
-            ?? throw new InvalidOperationException("SampleApp failed to start.");
-        // Drain the redirected pipes: this process lives for the whole collection, and a full
-        // ~4KB stdout pipe would block its UI thread into cascading RPC timeouts.
-        _app.BeginOutputReadLine();
-        _app.BeginErrorReadLine();
-        await PollForFileAsync(Path.Combine(_discovery.Path, $"{_app.Id}.json"), TimeSpan.FromSeconds(15));
-
-        var transport = new StdioClientTransport(new StdioClientTransportOptions
+        // A failure below must not leak the child process or the discovery directory - xunit
+        // never calls DisposeAsync when InitializeAsync throws.
+        try
         {
-            Name = "xamlmcp-matrix",
-            Command = "dotnet",
-            Arguments = [serverDll],
-            EnvironmentVariables = new Dictionary<string, string?> { ["XAML_MCP_DIR"] = _discovery.Path },
-        });
-        Client = await McpClient.CreateAsync(transport);
-        await CallText(Client, "attach", new() { ["pid"] = _app.Id });
+            _app = Process.Start(startInfo)
+                ?? throw new InvalidOperationException("SampleApp failed to start.");
+            // Drain the redirected pipes: this process lives for the whole collection, and a full
+            // ~4KB stdout pipe would block its UI thread into cascading RPC timeouts.
+            _app.BeginOutputReadLine();
+            _app.BeginErrorReadLine();
+            await PollForFileAsync(Path.Combine(_discovery.Path, $"{_app.Id}.json"), TimeSpan.FromSeconds(15));
+
+            var transport = new StdioClientTransport(new StdioClientTransportOptions
+            {
+                Name = "xamlmcp-matrix",
+                Command = "dotnet",
+                Arguments = [serverDll],
+                EnvironmentVariables = new Dictionary<string, string?> { ["XAML_MCP_DIR"] = _discovery.Path },
+            });
+            Client = await McpClient.CreateAsync(transport);
+            await CallText(Client, "attach", new() { ["pid"] = _app.Id });
+        }
+        catch
+        {
+            await DisposeAsync();
+            throw;
+        }
     }
 
     public async Task DisposeAsync()
     {
-        if (Client is not null)
-        {
-            await Client.DisposeAsync();
-        }
-
         try
         {
-            _app?.Kill(entireProcessTree: true);
-            _app?.WaitForExit(5000);
+            if (Client is not null)
+            {
+                await Client.DisposeAsync();
+            }
         }
-        catch (InvalidOperationException)
+        finally
         {
-            // Already exited.
+            try
+            {
+                _app?.Kill(entireProcessTree: true);
+                _app?.WaitForExit(5000);
+            }
+            catch (InvalidOperationException)
+            {
+                // Already exited.
+            }
+            finally
+            {
+                _app?.Dispose();
+                _discovery?.Dispose();
+            }
         }
-
-        _discovery?.Dispose();
     }
 }
 
