@@ -999,7 +999,7 @@ device PID, and process-start marker; it contains no token, port, or private pat
 MotionEvent/KeyEvent/input-connection input; view accessibility actions with postconditions;
 FileSystem-based package access; and activity/window/platform-view journal entries.
 
-- [ ] **Step 1: Add failing pure platform-policy tests**
+- [x] **Step 1: Add failing pure platform-policy tests**
 
   Hide Android SDK calls behind narrow facades only where a live object is unnecessary. Cover
   handler/view/activity attachment, screen-to-window rectangle conversion, pixel/dimension caps,
@@ -1007,20 +1007,20 @@ FileSystem-based package access; and activity/window/platform-view journal entri
   axes, key mapping, focus/input connection, raw rejection, accessibility action mapping/bundles,
   read-only/range/selection gaps, postconditions, and journal caps.
 
-- [ ] **Step 2: Implement and compose Android platform services**
+- [x] **Step 2: Implement and compose Android platform services**
 
   Use `PixelCopy.Request(Window, Rect, ...)` on API 26+, `View.DispatchTouchEvent`/
   `DispatchGenericMotionEvent`, activity/decor key dispatch, focused input connection text commit,
   `View.CreateAccessibilityNodeInfo()` for advertised actions, and
   `View.PerformAccessibilityAction()` for execution. Recycle/dispose every native object promptly.
 
-- [ ] **Step 3: Enforce honest Android capabilities**
+- [x] **Step 3: Enforce honest Android capabilities**
 
   Advertise `screenshot`, `input`, `action`, `assets`, `open-asset`, and `observe`; keep
   `input-raw`, `pseudo-class`, `search.pseudoClass`, and native scope false. Ensure platform action
   patterns in props match the live view's supported actions exactly.
 
-- [ ] **Step 4: Verify compile-time and pure policy gates**
+- [x] **Step 4: Verify compile-time and pure policy gates**
 
   ```powershell
   dotnet build src/XamlMcp.Maui/XamlMcp.Maui.csproj -f net10.0-android -c Release
@@ -1028,11 +1028,23 @@ FileSystem-based package access; and activity/window/platform-view journal entri
   dotnet test tests/XamlMcp.Maui.Tests
   ```
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
   ```powershell
   git commit -m "feat(maui): complete the Android platform backend"
   ```
+
+  Evidence (2026-07-19): 43 Android-focused policy and source-contract tests passed for handler,
+  activity, and decor identity; screen-to-window clipping; PixelCopy status and screenshot caps;
+  ordinary-view Canvas fallback; routed motion/key/text planning; wheel axes, focus, key maps, raw
+  rejection, accessibility action mapping and writable-state gaps; public API usage; and bounded
+  platform journaling. The complete MAUI suite passed 161 neutral tests and 15 Windows tests, with
+  only six documented opt-in Windows live lanes skipped. Full repository legs at Avalonia 11.3.18
+  and 12.1.0 each passed 477 server/shared, 47 Driver, 130 WPF, 79 WinUI, 161 neutral MAUI, and 15
+  Windows MAUI tests with only documented live skips. The complete Release solution, including the
+  Android TFM, built with zero warnings and errors. No device claims are made here; PixelCopy,
+  routed input, accessibility actions, and package access still require Task 13's emulator and
+  Task 15's physical-device evidence.
 
 ---
 

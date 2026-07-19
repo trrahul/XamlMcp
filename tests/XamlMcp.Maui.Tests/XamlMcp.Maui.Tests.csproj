@@ -38,6 +38,18 @@
              Link="Android\Policies\AndroidDescriptorStore.cs" />
     <Compile Include="..\..\src\XamlMcp.Maui\Platforms\Android\AndroidMauiLifecyclePolicy.cs"
              Link="Android\Policies\AndroidMauiLifecyclePolicy.cs" />
+    <Compile Include="..\..\src\XamlMcp.Maui\Platforms\Android\AndroidMauiViewResolverPolicy.cs"
+             Link="Android\Policies\AndroidMauiViewResolverPolicy.cs" />
+    <Compile Include="..\..\src\XamlMcp.Maui\Platforms\Android\AndroidScreenshotPolicy.cs"
+             Link="Android\Policies\AndroidScreenshotPolicy.cs" />
+    <Compile Include="..\..\src\XamlMcp.Maui\Platforms\Android\AndroidInputPolicy.cs"
+             Link="Android\Policies\AndroidInputPolicy.cs" />
+    <Compile Include="..\..\src\XamlMcp.Maui\Platforms\Android\AndroidMauiKeyMap.cs"
+             Link="Android\Policies\AndroidMauiKeyMap.cs" />
+    <Compile Include="..\..\src\XamlMcp.Maui\Platforms\Android\AndroidActionPolicy.cs"
+             Link="Android\Policies\AndroidActionPolicy.cs" />
+    <Compile Include="..\..\src\XamlMcp.Maui\Platforms\Android\AndroidMauiPlatformJournal.cs"
+             Link="Android\Policies\AndroidMauiPlatformJournal.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\XamlMcp.Maui\XamlMcp.Maui.csproj" />

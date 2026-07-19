@@ -16,17 +16,28 @@ internal static class AndroidMauiLifecycle
             .OnCreate((activity, _) =>
             {
                 AndroidMauiComposition.Activities.Created(activity);
+                AndroidMauiComposition.Journal.Record("activity-created", "/android/activity");
                 PostEnsureStarted(activity);
             })
             .OnResume(activity =>
             {
                 AndroidMauiComposition.Activities.Resumed(activity);
+                AndroidMauiComposition.Journal.Record("activity-resumed", "/android/activity");
                 PostEnsureStarted(activity);
             })
-            .OnPause(activity => AndroidMauiComposition.Activities.Paused(activity))
-            .OnStop(activity => AndroidMauiComposition.Activities.Stopped(activity))
+            .OnPause(activity =>
+            {
+                AndroidMauiComposition.Activities.Paused(activity);
+                AndroidMauiComposition.Journal.Record("activity-paused", "/android/activity");
+            })
+            .OnStop(activity =>
+            {
+                AndroidMauiComposition.Activities.Stopped(activity);
+                AndroidMauiComposition.Journal.Record("activity-stopped", "/android/activity");
+            })
             .OnDestroy(activity =>
             {
+                AndroidMauiComposition.Journal.Record("activity-destroyed", "/android/activity");
                 if (AndroidMauiComposition.Activities.Destroyed(activity).StopAgent)
                 {
                     MauiAgentRuntime.Stop();
@@ -45,6 +56,7 @@ internal static class AndroidMauiLifecycle
             var application = MauiApplication.Current;
             if (application?.Windows.Any(window => window.Handler?.PlatformView is not null) == true)
             {
+                AndroidMauiComposition.Journal.Record("window-ready", "/android/window");
                 MauiAgentRuntime.EnsureStarted();
                 AndroidMauiComposition.Activities.AgentStarted();
             }
