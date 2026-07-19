@@ -274,6 +274,120 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         Assert.Equal("s3cret", await Prop("secretBox", "Text"));
     }
 
+    // ---- Popup-hosted family (T5): menus, context menu, pickers, autocomplete ----
+
+    [Fact]
+    public async Task The_Menu_Bar_Should_Support_Open_Invoke_Disabled_And_Gap_Semantics()
+    {
+        // One deterministic choreography: menu open/close is stateful in the shared app, so the
+        // three menu cells run as ordered phases of a single open→act→close cycle each.
+        // T7 pinned MenuItemAutomationPeer as provider-less on both lines, so menus are driven
+        // with routed clicks, not action invoke. Open/close go through the state-checked helpers:
+        // DefaultMenuInteractionHandler.PointerPressed TOGGLES a top-level item, and a window-level
+        // Escape only reaches the handler when keyboard focus sits inside the menu — which routed
+        // synthesized clicks do not guarantee. Blind Click/Escape choreography is therefore
+        // order-dependent; check-then-act is not.
+        await EnsureMenuClosed("menuFile");
+
+        // Phase 1: open the File menu, invoke a leaf item with a routed click (the popup items
+        // are safely clickable right after opening because `input` flushes the composited scene
+        // before hit-testing; the invoke closes the menu).
+        await OpenMenu("menuFile");
+        await Click("menuFileNew");
+        Assert.Equal("menu:new", await Prop("menuStatus", "Text"));
+
+        // Phase 2: a disabled item ignores invocation (its Click handler never fires).
+        await SetProp("menuStatus", "Text", "(reset)", owner: "TextBlock");
+        await OpenMenu("menuFile");
+        var (exitError, _) = await TryAction("menuFileExit", "invoke");
+        Assert.Equal("(reset)", await Prop("menuStatus", "Text"));
+        Assert.True(exitError); // provider-less + disabled: a typed gap either way
+
+        // Phase 3: action invoke on a MenuItem is a documented typed gap (submenu items exist
+        // in the tree only while the popup is open). The menu is still open from Phase 2 -
+        // a failed action call does not close it - but OpenMenu is a no-op when already open.
+        await OpenMenu("menuFile");
+        var (isError, text) = await TryAction("menuFileNew", "invoke");
+        await EnsureMenuClosed("menuFile");
+        Assert.True(isError);
+        Assert.Contains("cannot-execute", text);
+    }
+
+    [Fact]
+    public async Task Right_Clicking_The_Context_Target_Should_Open_Its_Context_Menu()
+    {
+        await CloseMenus();
+        await SelectTab("pickersTab");
+
+        // The right-click can immediately follow the settleMs:0 tab switch because `input`
+        // flushes the composited scene before hit-testing (the M12 stale-scene fix).
+        var (snap, node) = await Find("contextTarget");
+        await CallText(_fx.Client, "input", new()
+        {
+            ["snapshotId"] = snap,
+            ["nodeId"] = node,
+            ["kind"] = "click",
+            ["button"] = "right",
+            ["settleMs"] = 100,
+        });
+
+        var search = JsonDocument.Parse(await CallText(_fx.Client, "search",
+            new() { ["name"] = "contextCopy" })).RootElement;
+        Assert.True(search.GetProperty("totalMatches").GetInt32() > 0);
+
+        await Click("contextCopy");
+        Assert.Equal("menu:copy", await Prop("menuStatus", "Text"));
+    }
+
+    [Fact]
+    public async Task Typing_Into_The_AutoCompleteBox_Should_Open_Suggestions_For_Selection()
+    {
+        await SelectTab("textTab");
+
+        // The suggestion logic listens on the template's inner TextBox - routed text raised on
+        // the AutoCompleteBox node itself never reaches it (bubbling goes up, not down).
+        var (snap, node) = await FindDescendantOf("searchBox", "TextBox");
+        await CallText(_fx.Client, "input", new()
+        {
+            ["snapshotId"] = snap,
+            ["nodeId"] = node,
+            ["kind"] = "click",
+            ["settleMs"] = 0,
+        });
+        (snap, node) = await FindDescendantOf("searchBox", "TextBox");
+        await CallText(_fx.Client, "input", new()
+        {
+            ["snapshotId"] = snap,
+            ["nodeId"] = node,
+            ["kind"] = "type",
+            ["text"] = "Au",
+            ["settleMs"] = 100,
+        });
+
+        Assert.Equal("True", await Prop("searchBox", "IsDropDownOpen"));
+
+        var (itemSnap, itemNode) = await SearchExact("ListBoxItem", "Austria");
+        await ActionAt(itemSnap, itemNode, "select");
+        Assert.Equal("Austria", await Prop("searchBox", "Text"));
+
+        await CloseMenus(); // drop the suggestion popup if selection left it open
+    }
+
+    [Fact]
+    public async Task Action_Expand_On_The_DatePicker_Should_Be_A_Typed_Gap()
+    {
+        await SelectTab("pickersTab");
+
+        // T7: DatePicker/TimePicker peers expose only the value pattern on both lines.
+        var (dateIsError, dateText) = await TryAction("datePicker", "expand");
+        Assert.True(dateIsError);
+        Assert.Contains("cannot-execute", dateText);
+
+        var (timeIsError, timeText) = await TryAction("timePicker", "expand");
+        Assert.True(timeIsError);
+        Assert.Contains("cannot-execute", timeText);
+    }
+
     // ---- shared drive helpers (consumed by every family below) ----
 
     // T4 discovered gap (recorded in docs/specs/2026-07-19-control-matrix-findings.md): once a
@@ -376,6 +490,73 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         }
 
         await CallText(_fx.Client, "set-prop", call);
+    }
+
+    /// <summary>
+    /// Opens a top-level menu item, tolerating whatever open/toggle state a prior cell left.
+    /// A routed press on a top-level MenuItem TOGGLES its submenu, so check-then-click is the
+    /// only order-independent choreography; the loop absorbs one stale-state toggle.
+    /// </summary>
+    private async Task OpenMenu(string name)
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            if (await Prop(name, "IsSubMenuOpen") == "True")
+            {
+                return;
+            }
+
+            await Click(name);
+        }
+
+        throw new InvalidOperationException($"Menu '{name}' did not open.");
+    }
+
+    /// <summary>Closes a top-level menu via its press-toggle if (and only if) it is open.</summary>
+    private async Task EnsureMenuClosed(string name)
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            if (await Prop(name, "IsSubMenuOpen") != "True")
+            {
+                return;
+            }
+
+            await Click(name);
+        }
+
+        throw new InvalidOperationException($"Menu '{name}' did not close.");
+    }
+
+    /// <summary>Escape closes any open menu/popup chain without touching menu-handler state.</summary>
+    private async Task CloseMenus()
+    {
+        await CallText(_fx.Client, "input", new()
+        {
+            ["kind"] = "key",
+            ["key"] = "Escape",
+            ["settleMs"] = 0,
+        });
+    }
+
+    /// <summary>Finds a descendant of the named node by type, scoping search matches via ancestors.</summary>
+    private async Task<(long Snap, int Node)> FindDescendantOf(string ancestorName, string type)
+    {
+        var result = JsonDocument.Parse(await CallText(_fx.Client, "search",
+            new() { ["type"] = type, ["typeMatch"] = "exact" })).RootElement;
+        var snap = result.GetProperty("snapshotId").GetInt64();
+        foreach (var match in result.GetProperty("matches").EnumerateArray())
+        {
+            var node = match.GetProperty("nodeId").GetInt32();
+            var ancestors = await CallText(_fx.Client, "ancestors",
+                new() { ["snapshotId"] = snap, ["nodeId"] = node });
+            if (ancestors.Contains($"\"name\":\"{ancestorName}\""))
+            {
+                return (snap, node);
+            }
+        }
+
+        throw new InvalidOperationException($"No {type} descendant of '{ancestorName}' found.");
     }
 
     /// <summary>Calls action directly (bypassing CallText's success assertion) to pin a documented typed-error gap.</summary>
