@@ -31,6 +31,11 @@ public sealed class WinUiPropertyServiceTests
                 row.OwnerType == nameof(Grid) && row.Name == "Row" && row.Value.Text == "3"
                 && row.Priority == "local");
             Assert.Contains(result.Properties, row => row.Name == "ActualWidth" && row.IsReadOnly);
+            Assert.Contains("invoke", result.Patterns);
+            Assert.Contains("command", result.Patterns);
+            Assert.Contains(result.CommandSlots, slot =>
+                slot.OwnerType == nameof(Microsoft.UI.Xaml.Controls.Primitives.ButtonBase)
+                && slot.CommandProperty == nameof(Button.Command));
             Assert.Equal(result.Properties.Count,
                 result.Properties.Select(row => (row.OwnerType, row.Name)).Distinct().Count());
         });

@@ -5,8 +5,11 @@ using Microsoft.UI.Xaml;
 using XamlMcp.Agent.Hosting;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
+using XamlMcp.WinUI.Assets;
 using XamlMcp.WinUI.Dispatch;
+using XamlMcp.WinUI.Interaction;
 using XamlMcp.WinUI.Nodes;
+using XamlMcp.WinUI.Rendering;
 using XamlMcp.WinUI.Values;
 using XamlMcp.WinUI.Windows;
 
@@ -20,6 +23,9 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
     private readonly WinUiPropertyService? _properties;
     private readonly WinUiStyleService? _styles;
     private readonly WinUiResourceService? _resources;
+    private readonly WinUiScreenshotService? _screenshot;
+    private readonly WinUiActionService? _actions;
+    private readonly WinUiAssetService? _assets;
     private readonly FrozenDictionary<string, MethodEntry> _methods;
 
     /// <summary>Creates the endpoint with production services disabled until their slices are composed.</summary>
@@ -46,12 +52,16 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
         if (dispatcher is not null && windows is not null)
         {
             var nodes = new WinUiNodeRegistry(dispatcher.Queue);
+            var roots = new WinUiPopupRegistry(windows);
             _tree = new WinUiTreeService(
                 nodes,
-                new WinUiPopupRegistry(windows));
+                roots);
             _properties = new WinUiPropertyService(nodes);
             _styles = new WinUiStyleService(nodes);
             _resources = new WinUiResourceService(nodes);
+            _screenshot = new WinUiScreenshotService(nodes, roots);
+            _actions = new WinUiActionService(nodes);
+            _assets = new WinUiAssetService();
         }
 
         _methods = new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
@@ -91,16 +101,38 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
                 _resources,
                 (request, cancellationToken) => Dispatch(
                     () => _resources!.GetResources(Params<ResourcesRequest>(request)), cancellationToken)),
-            ["screenshot"] = Disabled("screenshot"),
+            ["screenshot"] = ServiceMethod(
+                "screenshot",
+                _screenshot,
+                (request, cancellationToken) => DispatchAsync(
+                    async () => await _screenshot!.CaptureAsync(
+                        Params<ScreenshotRequest>(request), cancellationToken),
+                    cancellationToken)),
             ["pseudoClass"] = Disabled("pseudo-class"),
             ["input"] = Disabled("input"),
-            ["invokeAction"] = Disabled("action"),
-            ["getAssets"] = Disabled("assets"),
-            ["openAsset"] = Disabled("open-asset"),
+            ["invokeAction"] = ServiceMethod(
+                "action",
+                _actions,
+                (request, cancellationToken) => Dispatch(
+                    () => _actions!.InvokeAction(Params<ActionRequest>(request)), cancellationToken)),
+            ["getAssets"] = ServiceMethod(
+                "assets",
+                _assets,
+                (request, cancellationToken) => Task.FromResult<object?>(_assets!.GetAssets())),
+            ["openAsset"] = ServiceMethod(
+                "open-asset",
+                _assets,
+                (request, cancellationToken) => Task.FromResult<object?>(
+                    _assets!.OpenAsset(Params<OpenAssetRequest>(request)))),
         }.ToFrozenDictionary(StringComparer.Ordinal);
     }
 
     private Task<object?> Dispatch(Func<object?> operation, CancellationToken cancellationToken)
+        => _dispatcher!.RunAsync(operation, cancellationToken: cancellationToken);
+
+    private Task<object?> DispatchAsync(
+        Func<Task<object?>> operation,
+        CancellationToken cancellationToken)
         => _dispatcher!.RunAsync(operation, cancellationToken: cancellationToken);
 
     private MethodEntry TreeMethod(
@@ -130,7 +162,7 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
         tools["search.pseudoClass"] = false;
         tools["props.complete"] = false;
         tools["input-raw"] = false;
-        tools["action.command"] = false;
+        tools["action.command"] = tools["action"];
         tools["observe"] = false;
 
         return new CapabilitiesDto(

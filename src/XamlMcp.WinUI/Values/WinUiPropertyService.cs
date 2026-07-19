@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
+using XamlMcp.WinUI.Interaction;
 using XamlMcp.WinUI.Nodes;
 
 namespace XamlMcp.WinUI.Values;
@@ -18,7 +19,12 @@ public sealed class WinUiPropertyService(WinUiNodeRegistry nodes)
                 || entry.Name.Contains(request.Filter, StringComparison.OrdinalIgnoreCase))
             .Select(entry => Row(node, entry))
             .ToArray();
-        return new PropsResult(rows, [], []);
+        var slots = WinUiCommandSlots.Discover(node);
+        var commandSlots = slots.Select(slot => WinUiCommandSlots.Describe(node, slot)).ToArray();
+        var patterns = node is UIElement element
+            ? WinUiActionPatterns.Discover(element, slots.Count != 0)
+            : [];
+        return new PropsResult(rows, patterns, commandSlots);
     }
 
     /// <summary>Writes or clears one unambiguous known public dependency property.</summary>

@@ -159,12 +159,12 @@ set/clear; explicitly degraded style rows; bounded element/ancestor/application 
 **Interfaces:** Produces bounded PNG capture; provider/control semantic verbs with postconditions;
 explicit/unique command-slot execution; opaque `xamlmcp-asset:///` exact-byte round trips.
 
-- [ ] **Step 1: Test root/element/popup capture, DPI/alpha/background, encoded cap, and unsupported targets**
-- [ ] **Step 2: Implement `RenderTargetBitmap` plus PNG encoding and enable screenshot**
-- [ ] **Step 3: Test invoke/toggle/range/expand/select/scroll/value paths, attribution, and no-op rejection**
-- [ ] **Step 4: Implement automation-provider/control fallbacks and command ambiguity rules**
-- [ ] **Step 5: Test asset root containment, escaping, MIME, byte cap, missing IDs, and traversal**
-- [ ] **Step 6: Implement assets, enable action/assets/open-asset, and commit `feat(winui): render and interact`**
+- [x] **Step 1: Test root/element/popup capture, DPI/alpha/background, encoded cap, and unsupported targets**
+- [x] **Step 2: Implement `RenderTargetBitmap` plus PNG encoding and enable screenshot**
+- [x] **Step 3: Test invoke/toggle/range/expand/select/scroll/value paths, attribution, and no-op rejection**
+- [x] **Step 4: Implement automation-provider/control fallbacks and command ambiguity rules**
+- [x] **Step 5: Test asset root containment, escaping, MIME, byte cap, missing IDs, and traversal**
+- [x] **Step 6: Implement assets, enable action/assets/open-asset, and commit `feat(winui): render and interact`**
 
 ---
 

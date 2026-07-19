@@ -86,6 +86,11 @@ public sealed class WinUiInspectorEndpointTests
             Assert.True(capabilities.Tools["set-prop"]);
             Assert.True(capabilities.Tools["styles"]);
             Assert.True(capabilities.Tools["resources"]);
+            Assert.True(capabilities.Tools["screenshot"]);
+            Assert.True(capabilities.Tools["action"]);
+            Assert.True(capabilities.Tools["action.command"]);
+            Assert.True(capabilities.Tools["assets"]);
+            Assert.True(capabilities.Tools["open-asset"]);
             Assert.False(capabilities.Tools["tree.logical"]);
             Assert.False(capabilities.Tools["props.complete"]);
             Assert.False(capabilities.Tools["search.styleClass"]);
@@ -110,8 +115,14 @@ public sealed class WinUiInspectorEndpointTests
         await WinUiDispatcherFixture.Shared.InvokeAsync(async window =>
         {
             var root = Assert.IsType<Microsoft.UI.Xaml.Controls.Grid>(window.Content);
-            var button = new Microsoft.UI.Xaml.Controls.Button { Name = "endpointValueButton" };
+            var button = new Microsoft.UI.Xaml.Controls.Button
+            {
+                Name = "endpointValueButton",
+                Content = "endpoint",
+                Height = 30,
+            };
             root.Children.Add(button);
+            root.UpdateLayout();
             var windows = new WinUiWindowRegistry(window.DispatcherQueue);
             using var registration = windows.Register(window);
             try
@@ -147,6 +158,18 @@ public sealed class WinUiInspectorEndpointTests
                     Request("getResources", new ResourcesRequest { Ref = nodeRef }),
                     CancellationToken.None));
                 Assert.NotNull(resources.Resources);
+
+                var action = Assert.IsType<ActionResult>(await endpoint.HandleAsync(
+                    Request("invokeAction", new ActionRequest { Ref = nodeRef, Pattern = "invoke" }),
+                    CancellationToken.None));
+                Assert.Equal("invoke", action.Pattern);
+                var screenshot = Assert.IsType<ScreenshotResult>(await endpoint.HandleAsync(
+                    Request("screenshot", new ScreenshotRequest { Ref = nodeRef }),
+                    CancellationToken.None));
+                Assert.Equal("png", screenshot.Format);
+                var assets = Assert.IsType<AssetsResult>(await endpoint.HandleAsync(
+                    new JsonRpcRequest { Method = "getAssets" }, CancellationToken.None));
+                Assert.NotNull(assets.Assets);
             }
             finally
             {
