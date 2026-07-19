@@ -4,3 +4,4 @@ obj/
 .vs/
 _reference/
 artifacts/
+.worktrees/
