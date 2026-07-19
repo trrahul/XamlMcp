@@ -353,11 +353,11 @@ public async Task Selecting_A_TabItem_Should_Switch_The_Visible_Page()
 **Files:** Modify `tests/XamlMcp.Tests/EndToEnd/LiveControlMatrixTests.cs`.
 **Consumes:** T2 helpers. Every test starts `await SelectTab("selectionTab");`.
 
-- [ ] Cell: ComboBox expand opens the dropdown popup — after `Action("fruitCombo", "expand")`, `Prop("fruitCombo", "IsDropDownOpen") == "True"`, and a fresh `tree` contains a `ComboBoxItem` with text `Banana` (popup root).
-- [ ] Cell: selecting a ComboBoxItem while open — search text `Banana` scoped to type `ComboBoxItem`, `action select` on it, then `Prop("fruitCombo", "SelectedIndex") == "1"`.
-- [ ] Cell: ComboBox collapse — `Action("fruitCombo", "collapse")`, `IsDropDownOpen == "False"`.
-- [ ] Cell: multi-select — `select` on `Red`'s item, `addToSelection` on `Blue`'s item → both items' `IsSelected == "True"`; `removeFromSelection` on `Red`'s → `False`/`True`.
-- [ ] Both legs green; commit `test(matrix): selection family cells`.
+- [x] Cell: ComboBox expand opens the dropdown popup — after `Action("fruitCombo", "expand")`, `Prop("fruitCombo", "IsDropDownOpen") == "True"`, and a fresh `tree` contains a `ComboBoxItem` with text `Banana` (popup root). (Used `search` type=ComboBoxItem/text=Banana instead of `tree`-scanning, per the task's own example — same effect: popup content only exists while open.)
+- [x] Cell: selecting a ComboBoxItem while open — search text `Banana` scoped to type `ComboBoxItem`, `action select` on it, then `Prop("fruitCombo", "SelectedIndex") == "1"`.
+- [x] Cell: ComboBox collapse — `Action("fruitCombo", "collapse")`, `IsDropDownOpen == "False"`.
+- [x] Cell: multi-select — `select` on `Red`'s item, `addToSelection` on `Blue`'s item → both items' `IsSelected == "True"`; `removeFromSelection` on `Red`'s → `False`/`True`.
+- [x] Both legs green; commit `test(matrix): selection family cells`. All four cells passed as desired on first try — no discover-and-pin gaps, no findings-doc rows needed.
 
 ---
 
