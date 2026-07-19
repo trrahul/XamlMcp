@@ -1,0 +1,103 @@
+<Project>
+  <PropertyGroup>
+    <_XamlMcpMauiAssetManifestLogicalName>xamlmcp/maui-assets.json</_XamlMcpMauiAssetManifestLogicalName>
+    <_XamlMcpMauiAssetManifestPath>$(IntermediateOutputPath)xamlmcp\maui-assets.json</_XamlMcpMauiAssetManifestPath>
+  </PropertyGroup>
+
+  <UsingTask TaskName="XamlMcpGenerateMauiAssetManifestTask"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Assets ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="false" />
+      <ReservedName ParameterType="System.String" Required="true" />
+      <OutputPath ParameterType="System.String" Required="true" />
+      <ProjectDirectory ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.Collections.Generic" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var names = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var asset in Assets ?? Array.Empty<Microsoft.Build.Framework.ITaskItem>())
+        {
+            var name = asset.GetMetadata("LogicalName");
+            if (string.IsNullOrEmpty(name))
+                name = asset.GetMetadata("Link");
+            if (string.IsNullOrEmpty(name))
+                name = asset.ItemSpec;
+            name = name.Replace('\\', '/');
+            if (string.Equals(name, ReservedName, StringComparison.Ordinal))
+                continue;
+            var segments = name.Split('/');
+            if (string.IsNullOrEmpty(name) || name.StartsWith("/", StringComparison.Ordinal)
+                || name.EndsWith("/", StringComparison.Ordinal) || name.IndexOf("//", StringComparison.Ordinal) >= 0
+                || name.IndexOfAny(new[] { '\0', ':', '?', '#' }) >= 0
+                || name.Any(character => character < ' ')
+                || segments.Any(segment => segment == "." || segment == ".." || segment.Length == 0))
+            {
+                Log.LogError($"Invalid MauiAsset logical name '{name}'.");
+                return false;
+            }
+            if (!names.Add(name))
+            {
+                Log.LogError($"Duplicate MauiAsset logical name '{name}'.");
+                return false;
+            }
+            if (names.Count > 10000)
+            {
+                Log.LogError("MauiAsset manifest exceeds 10000 entries.");
+                return false;
+            }
+        }
+
+        static string Escape(string value) => "\"" + value
+            .Replace("\\", "\\\\")
+            .Replace("\"", "\\\"")
+            .Replace("\r", "\\r")
+            .Replace("\n", "\\n")
+            .Replace("\t", "\\t") + "\"";
+        var json = "{\"version\":1,\"assets\":[" + string.Join(",", names.Select(Escape)) + "]}";
+        var bytes = new UTF8Encoding(false).GetBytes(json);
+        Directory.CreateDirectory(Path.GetDirectoryName(OutputPath));
+        if (!File.Exists(OutputPath) || !File.ReadAllBytes(OutputPath).SequenceEqual(bytes))
+            File.WriteAllBytes(OutputPath, bytes);
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="XamlMcpValidateAndroidFloor"
+          BeforeTargets="PrepareForBuild"
+          Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+    <Error Condition="'$(SupportedOSPlatformVersion)' == '' Or $([MSBuild]::VersionLessThan('$(SupportedOSPlatformVersion)', '26.0'))"
+           Text="XamlMcp.Maui requires SupportedOSPlatformVersion 26.0 or later for Android." />
+  </Target>
+
+  <Target Name="XamlMcpGenerateMauiAssetManifest"
+          Inputs="$(MSBuildThisFileFullPath);@(MauiAsset)"
+          Outputs="$(_XamlMcpMauiAssetManifestPath)">
+    <ItemGroup>
+      <_XamlMcpMauiAssetSnapshot Include="@(MauiAsset)"
+          Condition="'%(MauiAsset.LogicalName)' != '$(_XamlMcpMauiAssetManifestLogicalName)'" />
+    </ItemGroup>
+    <XamlMcpGenerateMauiAssetManifestTask
+        Assets="@(_XamlMcpMauiAssetSnapshot)"
+        ReservedName="$(_XamlMcpMauiAssetManifestLogicalName)"
+        OutputPath="$(_XamlMcpMauiAssetManifestPath)"
+        ProjectDirectory="$(MSBuildProjectDirectory)" />
+    <ItemGroup>
+      <FileWrites Include="$(_XamlMcpMauiAssetManifestPath)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="XamlMcpAddMauiAssetManifest"
+          BeforeTargets="ProcessMauiAssets"
+          DependsOnTargets="XamlMcpGenerateMauiAssetManifest">
+    <ItemGroup>
+      <MauiAsset Include="$(_XamlMcpMauiAssetManifestPath)"
+                 LogicalName="$(_XamlMcpMauiAssetManifestLogicalName)" />
+    </ItemGroup>
+  </Target>
+</Project>

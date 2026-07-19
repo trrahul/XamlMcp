@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text.Json;
 using Microsoft.Maui.Controls;
 using XamlMcp.Agent.Hosting;
+using XamlMcp.Maui.Assets;
 using XamlMcp.Maui.Composition;
 using XamlMcp.Maui.Dispatch;
 using XamlMcp.Maui.Nodes;
@@ -23,6 +24,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
     private readonly MauiStyleService _styles;
     private readonly MauiResourceService _resources;
     private readonly MauiCommandService _commands;
+    private readonly MauiAssetService? _assets;
     private readonly IReadOnlyList<MauiCapabilityDescriptor> _descriptors;
     private readonly FrozenDictionary<string, MauiCapabilityDescriptor> _methods;
 
@@ -48,6 +50,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         _styles = composition.Styles;
         _resources = composition.Resources;
         _commands = composition.Commands;
+        _assets = composition.Assets;
 
         _descriptors =
         [
@@ -70,8 +73,8 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
             DisabledRoute("pseudo-class", "pseudoClass"),
             DisabledRoute("input", "input"),
             Route("action", "invokeAction", HandleAction),
-            DisabledRoute("assets", "getAssets"),
-            DisabledRoute("open-asset", "openAsset"),
+            OptionalRoute("assets", "getAssets", _assets is null ? null : HandleGetAssets),
+            OptionalRoute("open-asset", "openAsset", _assets is null ? null : HandleOpenAsset),
             Flag("search.styleClass", enabled: true),
             Flag("search.pseudoClass", enabled: false),
             Flag("props.complete", enabled: false),
@@ -150,6 +153,18 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         return Dispatch(() => _commands.InvokeAction(parameters), cancellationToken);
     }
 
+    private async Task<object?> HandleGetAssets(
+        JsonRpcRequest request,
+        CancellationToken cancellationToken)
+        => await _assets!.GetAssetsAsync(cancellationToken).ConfigureAwait(false);
+
+    private async Task<object?> HandleOpenAsset(
+        JsonRpcRequest request,
+        CancellationToken cancellationToken)
+        => await _assets!.OpenAssetAsync(
+            Params<OpenAssetRequest>(request),
+            cancellationToken).ConfigureAwait(false);
+
     private static void RequireObservationDisabled(ObserveOptionsDto? options)
     {
         if (options is null || options.Enabled)
@@ -168,6 +183,12 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
 
     private static MauiCapabilityDescriptor DisabledRoute(string capabilityKey, string method)
         => new(capabilityKey, method, false, null);
+
+    private static MauiCapabilityDescriptor OptionalRoute(
+        string capabilityKey,
+        string method,
+        Func<JsonRpcRequest, CancellationToken, Task<object?>>? handler)
+        => new(capabilityKey, method, handler is not null, handler);
 
     private static MauiCapabilityDescriptor Flag(string capabilityKey, bool enabled)
         => new(capabilityKey, null, enabled, null);

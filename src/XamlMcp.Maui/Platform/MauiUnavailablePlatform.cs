@@ -22,7 +22,8 @@ internal sealed class MauiUnavailablePlatform :
         s_instance,
         s_instance,
         s_instance,
-        s_instance);
+        s_instance,
+        PackagedFilesAvailable: false);
 
     public bool SupportsRaw => false;
     public string Mechanism => "unsupported";

@@ -21,4 +21,7 @@
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
     <ProjectReference Include="..\..\src\XamlMcp.Maui\XamlMcp.Maui.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <MauiAsset Include="Resources\Raw\xamlmcp-fixture.txt" LogicalName="xamlmcp-fixture.txt" />
+  </ItemGroup>
 </Project>

@@ -3,8 +3,11 @@ using System.Windows.Input;
 using Microsoft.Maui;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Dispatching;
+using XamlMcp.Maui.Assets;
+using XamlMcp.Maui.Composition;
 using XamlMcp.Maui.Dispatch;
 using XamlMcp.Maui.Nodes;
+using XamlMcp.Maui.Platform;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using Xunit;
@@ -142,6 +145,34 @@ public sealed class MauiInspectorEndpointTests
     }
 
     [Fact]
+    public async Task Asset_Routes_Should_Enable_Only_When_A_Packaged_File_Backend_Is_Composed()
+    {
+        var backend = new AssetBackend();
+        var platform = MauiUnavailablePlatform.Services with
+        {
+            PackagedFiles = backend,
+            PackagedFilesAvailable = true,
+        };
+        var composition = MauiInspectorComposition.Create(
+            new MauiDispatcher(new InlineDispatcher()),
+            new StaticRoots(new Button()),
+            applicationResources: static () => null,
+            platform);
+        var endpoint = new MauiInspectorEndpoint(composition);
+
+        var capabilities = endpoint.BuildCapabilities();
+        var assets = Assert.IsType<AssetsResult>(await endpoint.HandleAsync(
+            new JsonRpcRequest { Method = "getAssets" }, CancellationToken.None));
+        var result = Assert.IsType<OpenAssetResult>(await endpoint.HandleAsync(
+            Request("openAsset", new OpenAssetRequest { Uri = Assert.Single(assets.Assets) }),
+            CancellationToken.None));
+
+        Assert.True(capabilities.Tools["assets"]);
+        Assert.True(capabilities.Tools["open-asset"]);
+        Assert.Equal("fixture", System.Text.Encoding.UTF8.GetString(result.Data));
+    }
+
+    [Fact]
     public async Task Calling_With_Malformed_Params_Should_Return_Invalid_Query()
     {
         var endpoint = CreateEndpoint(new Button());
@@ -205,5 +236,17 @@ public sealed class MauiInspectorEndpointTests
         public bool CanExecute(object? parameter) => true;
         public void Execute(object? parameter) => LastParameter = parameter;
         public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private sealed class AssetBackend : IMauiPackagedFileBackend
+    {
+        public ValueTask<Stream> OpenAsync(string logicalName, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var bytes = logicalName == MauiAssetManifest.ReservedLogicalName
+                ? MauiAssetManifest.Create(["fixture.txt"]).ToJsonBytes()
+                : System.Text.Encoding.UTF8.GetBytes("fixture");
+            return ValueTask.FromResult<Stream>(new MemoryStream(bytes));
+        }
     }
 }

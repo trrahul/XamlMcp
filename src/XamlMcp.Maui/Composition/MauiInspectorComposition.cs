@@ -1,4 +1,5 @@
 using Microsoft.Maui.Controls;
+using XamlMcp.Maui.Assets;
 using XamlMcp.Maui.Nodes;
 using XamlMcp.Maui.Platform;
 using XamlMcp.Maui.Styles;
@@ -17,6 +18,7 @@ internal sealed class MauiInspectorComposition
         MauiStyleService styles,
         MauiResourceService resources,
         MauiCommandService commands,
+        MauiAssetService? assets,
         MauiPlatformServices platform)
     {
         Dispatcher = dispatcher;
@@ -26,6 +28,7 @@ internal sealed class MauiInspectorComposition
         Styles = styles;
         Resources = resources;
         Commands = commands;
+        Assets = assets;
         Platform = platform;
     }
 
@@ -36,6 +39,7 @@ internal sealed class MauiInspectorComposition
     public MauiStyleService Styles { get; }
     public MauiResourceService Resources { get; }
     public MauiCommandService Commands { get; }
+    public MauiAssetService? Assets { get; }
     public MauiPlatformServices Platform { get; }
 
     public static MauiInspectorComposition Create(
@@ -56,6 +60,9 @@ internal sealed class MauiInspectorComposition
             new MauiStyleService(nodes),
             new MauiResourceService(nodes, applicationResources),
             new MauiCommandService(nodes),
+            platform.PackagedFilesAvailable
+                ? new MauiAssetService(platform.PackagedFiles)
+                : null,
             platform);
     }
 }
@@ -67,4 +74,5 @@ internal sealed record MauiPlatformServices(
     IMauiInputBackend Input,
     IMauiActionBackend Action,
     IMauiPackagedFileBackend PackagedFiles,
-    IMauiPlatformJournal Journal);
+    IMauiPlatformJournal Journal,
+    bool PackagedFilesAvailable);

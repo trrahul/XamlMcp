@@ -21,4 +21,9 @@
     <Compile Include="Platforms\Windows\**\*.cs" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'" />
     <Compile Include="Platforms\Android\**\*.cs" Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="buildTransitive\XamlMcp.Maui.targets"
+          Pack="true"
+          PackagePath="buildTransitive\XamlMcp.Maui.targets" />
+  </ItemGroup>
 </Project>
