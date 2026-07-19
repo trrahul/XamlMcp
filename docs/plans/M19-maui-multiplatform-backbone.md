@@ -274,7 +274,7 @@ base64url/SHA-256 digest over the source kind, PID, and process-start marker, ne
 name. `list-apps` serializes `instanceId`, `platform`, optional `pid`, device/package, and existing
 sanitized metadata.
 
-- [ ] **Step 1: Pin legacy and new tool contracts with failing tests**
+- [x] **Step 1: Pin legacy and new tool contracts with failing tests**
 
   Assert that desktop listing still contains its integer `pid`, adds `instanceId` and
   `platform:"windows"`, and never contains `pipeName`, `token`, or connector internals. Prove
@@ -282,7 +282,7 @@ sanitized metadata.
   rejected, failed replacement attach preserves the current session, and nonlocal selection calls
   Driver detach rather than `OnAttached`.
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
   ```powershell
   dotnet test tests/XamlMcp.Tests --filter "FullyQualifiedName~Catalog|FullyQualifiedName~AgentSession|FullyQualifiedName~ToolContractTests"
@@ -290,20 +290,20 @@ sanitized metadata.
 
   Expected: failures for missing opaque-instance fields and source abstraction.
 
-- [ ] **Step 3: Implement the composite and migrate desktop discovery**
+- [x] **Step 3: Implement the composite and migrate desktop discovery**
 
   Preserve `AppCatalog.ListLive(directory)` as a compatibility facade used by existing tests, but
   route production DI through `CompositeAgentCatalog`. Keep desktop PID/start-time pruning and
   delete-if-unchanged behavior byte-compatible.
 
-- [ ] **Step 4: Update MCP attach without requiring both selectors**
+- [x] **Step 4: Update MCP attach without requiring both selectors**
 
   Define the MCP method with optional `string? instanceId = null, int? pid = null`; require exactly
   one. Update descriptions to prefer instance ID and document PID as desktop compatibility. Store
   the selected item in `AgentSession` so Driver availability follows
   `Connector.IsLocalWindowsProcess`.
 
-- [ ] **Step 5: Run repository-wide shared regressions**
+- [x] **Step 5: Run repository-wide shared regressions**
 
   ```powershell
   dotnet test
@@ -315,7 +315,13 @@ sanitized metadata.
 
   Expected: both Avalonia lines and every desktop framework remain green.
 
-- [ ] **Step 6: Commit**
+  Verification: the default and Avalonia 12.1 full Debug matrices each passed 427 shared tests,
+  47 Driver tests, 87 WPF tests, 59 WinUI tests, and 72 deterministic MAUI tests; only documented
+  opt-in cells skipped. Concurrent uncommitted WinUI nullability work made the shared-worktree
+  Release build fail outside M19. A clean `git archive` of `557f4fc` then passed the full Release
+  solution build with zero warnings and errors, proving the committed catalog slice is green.
+
+- [x] **Step 6: Commit**
 
   ```powershell
   git commit -m "refactor(server): attach through opaque catalog instances"
