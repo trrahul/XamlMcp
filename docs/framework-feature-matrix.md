@@ -42,18 +42,18 @@ These tools run in `XamlMcp.Server`, not in a framework UI service.
 
 | Tool or capability | Avalonia | WPF | WinUI | MAUI | Notes |
 |---|---:|---:|---:|---:|---|
-| `tree` | **S** | **P** | **I** | **I** | MAUI must distinguish logical and native nodes |
+| `tree` | **C** | **P** | **I** | **I** | M12: a bare call on a visual tree nested past JSON `MaxDepth` 64 (reachable by ordinary TreeView expansion) fails as an untyped error, session intact — pinned live; bounded-depth fix tracked to M13. Scope with `depth`/`maxNodes`, or use `search`. MAUI must distinguish logical and native nodes |
 | `search` by type/name/text | **S** | **P** | **I** | **I** | Framework-neutral candidate predicates |
 | `search.styleClass` | **S** | **U** | **I** | **I** | Avalonia framework extension |
 | `search.pseudoClass` | **S** | **U** | **I** | **I** | Avalonia framework extension |
 | `ancestors` | **S** | **P** | **I** | **I** | Uses the node layer selected by the framework |
 | `props` | **S** | **P** | **I** | **I** | Property source fidelity varies by property system |
-| `set-prop` | **S** | **P** | **I** | **I** | Read-only and codec limits remain typed errors |
+| `set-prop` | **S** | **P** | **I** | **I** | Read-only and codec limits remain typed errors. M12: bare `Text` is permanently ambiguous once any TextSearch consumer (ComboBox, AutoCompleteBox) loads — always pass `owner` for `Text` |
 | `styles` | **C** | **P** | **I** | **I** | Avalonia is shim-capability-gated; WPF plans a degraded cascade result |
 | `resources` | **S** | **P** | **I** | **I** | Lookup scope and precedence are framework-specific implementations |
 | `pseudo-class` | **S** | **U** | **I** | **I** | Visual states are not reinterpreted as pseudo-classes |
 | `screenshot` | **S** | **P** | **I** | **I** | Renderer, DPI, airspace, and device limits vary |
-| `input` routed/synthetic | **S** | **P** | **I** | **I** | Synthetic attribution does not claim physical-input equivalence |
+| `input` routed/synthetic | **S** | **P** | **I** | **I** | Synthetic attribution does not claim physical-input equivalence. M12: pointer kinds flush the composited scene before hit-testing (500 ms best-effort bound), so a `settleMs:0` mutation → click sequence aims at the fresh scene; node identity on virtualized containers stays snapshot-scoped — re-`search` before clicking recycled list items |
 | `input-raw` | **C** | **P** | **I** | **I** | WPF advertises true only after its raw-pipeline live proof; otherwise **U** |
 | `action` | **C** | **P** | **I** | **I** | Availability is node/provider-dependent |
 | `action.command` | **C** | **P** | **I** | **I** | Availability is node/command-slot-dependent |
@@ -68,16 +68,16 @@ These tools run in `XamlMcp.Server`, not in a framework UI service.
 `props.patterns` must contain exactly the verbs accepted by `action`. A framework-level **S** or
 **P** still depends on the target node exposing the required provider.
 
-| Action verb | Avalonia | WPF | WinUI | MAUI | Notes |
+| Action verb | Avalonia | WPF | WinUI | MAUI | Notes (Avalonia column carries M12 ledger evidence) |
 |---|---:|---:|---:|---:|---|
-| `invoke` | **C** | **P** | **I** | **I** | Provider-dependent |
-| `toggle` | **C** | **P** | **I** | **I** | Provider-dependent |
-| `value` | **C** | **P** | **I** | **I** | Read-only providers return typed errors |
-| `rangeValue` | **C** | **P** | **I** | **I** | Numeric conversion uses protocol rules |
-| `expand` / `collapse` | **C** | **P** | **I** | **I** | Provider-dependent |
-| `select` | **C** | **P** | **I** | **I** | Provider-dependent |
-| `addToSelection` / `removeFromSelection` | **C** | **P** | **I** | **I** | Multi-select provider-dependent |
-| `scroll` | **C** | **P** | **I** | **I** | Percent/no-scroll semantics must map honestly |
+| `invoke` | **C** | **P** | **I** | **I** | Provider-dependent. MenuItem is provider-less on both lines (menus are driven by routed clicks; a top-level press toggles its submenu) |
+| `toggle` | **C** | **P** | **I** | **I** | Provider-dependent. Verified incl. ToggleSwitch and the three-state CheckBox cycle (`False→True→indeterminate→False`) |
+| `value` | **C** | **P** | **I** | **I** | Read-only providers return typed errors. DatePicker/TimePicker peers are value-only (their popups open via routed clicks, not `expand`) |
+| `rangeValue` | **C** | **P** | **I** | **I** | Numeric conversion uses protocol rules. NumericUpDown gains its peer only on 12.x (11.3.x: typed gap; `set-prop Value` is the path) |
+| `expand` / `collapse` | **C** | **P** | **I** | **I** | Provider-dependent. Expander and ComboBox verified; TreeViewItem lacks the provider on both lines (`set-prop IsExpanded` is the path); AutoCompleteBox gains its peer only on 12.x |
+| `select` | **C** | **P** | **I** | **I** | Provider-dependent. Item peers (ListBoxItem, ComboBoxItem, TabItem) verified; TreeViewItem gains selection providers only on 12.x (`set-prop IsSelected` on 11.3.x) |
+| `addToSelection` / `removeFromSelection` | **C** | **P** | **I** | **I** | Multi-select verified live on a `SelectionMode=Multiple` ListBox |
+| `scroll` | **C** | **P** | **I** | **I** | Percent/no-scroll semantics must map honestly. ScrollViewer verified; ItemsControl-backed peers carry a dead upstream provider, so `props` omits `scroll` there and dispatch stays a typed error — `input` wheel is the working alternative |
 | `command` | **C** | **P** | **I** | **I** | Public command-slot discovery only |
 
 Avalonia's representative tool coverage shipped before M12. M12 provided the exhaustive
@@ -116,7 +116,7 @@ as compatibility evidence.
 
 | Framework | Constraint recorded by current design |
 |---|---|
-| Avalonia | 11.3.x/12.x compatibility shim; some styles/raw-input behavior capability-gated |
+| Avalonia | 11.3.x/12.x compatibility shim; some styles/raw-input behavior capability-gated. M12 additions: bare `tree` degrades untyped past visual-tree depth 64 (M13 fix tracked); bare-name `Text` writes need `owner` once TextSearch loads; virtualized-container node identity is snapshot-scoped, not item-scoped; password-box `Text` reads back clear (by design — the pipe is a privileged dev surface) |
 | WPF | Modern .NET only; one supported UI dispatcher; no pseudo/style classes; styles degraded; asset enumeration convention-based |
 | WinUI | No support commitment until M14 closes; XAML Islands excluded from M14 |
 | MAUI | No support commitment until M15 closes; logical/native identity and device transport unresolved by design |
