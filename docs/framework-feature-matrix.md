@@ -24,7 +24,7 @@ support; runtime capabilities remain authoritative for one process.
 |---|---|---|---|
 | Avalonia 11.3.x and 12.x | **S** | M1–M9; M12 control × interaction evidence in the [findings ledger](specs/2026-07-19-control-matrix-findings.md) | In-process desktop agent; cross-platform framework, with platform limits per tool |
 | WPF on modern .NET | **P** | [M10 ledger](specs/2026-07-19-m10-contract-ledger.md), [v1 recommendation](specs/2026-07-19-m10-protocol-recommendation.md), [M13 implementation](specs/2026-07-19-m13-wpf-agent-design.md), M16 control matrix | Windows desktop, one supported WPF UI dispatcher per process |
-| WinUI 3 | **I** | [M14 investigation](specs/2026-07-19-m14-winui-investigation-design.md) | Windows desktop; exact model selected by M14 |
+| WinUI 3 | **P** | [M14 ledger](specs/2026-07-19-m14-winui-contract-ledger.md), [architecture](specs/2026-07-19-m14-winui-agent-design.md), M17 | Self-contained unpackaged Windows desktop; explicit windows on one DispatcherQueue |
 | .NET MAUI | **I** | [M15 investigation](specs/2026-07-19-m15-maui-investigation-design.md) | Logical-tree-first; platform backends and device transport selected by M15 |
 
 ## MCP discovery and attachment
@@ -33,35 +33,40 @@ These tools run in `XamlMcp.Server`, not in a framework UI service.
 
 | Tool or feature | Avalonia | WPF | WinUI | MAUI | Notes |
 |---|---:|---:|---:|---:|---|
-| `list-apps` | **S** | **P** | **I** | **I** | Desktop discovery files ship today; MAUI device discovery belongs to M15 |
-| `attach` | **S** | **P** | **I** | **I** | Exact-match protocol version and per-agent capability result |
-| token authentication | **S** | **P** | **I** | **I** | M13 shares desktop hosting; M15 designs device credentials |
-| desktop named-pipe transport | **S** | **P** | **I** | **I** | Applicable to desktop MAUI only; mobile transport remains under investigation |
+| `list-apps` | **S** | **P** | **P** | **I** | Desktop discovery files ship today; MAUI device discovery belongs to M15 |
+| `attach` | **S** | **P** | **P** | **I** | Exact-match protocol version and per-agent capability result |
+| token authentication | **S** | **P** | **P** | **I** | M13 shares desktop hosting; M15 designs device credentials |
+| desktop named-pipe transport | **S** | **P** | **P** | **I** | Applicable to desktop MAUI only; mobile transport remains under investigation |
 
 ## Inspection and mutation tools
 
 | Tool or capability | Avalonia | WPF | WinUI | MAUI | Notes |
 |---|---:|---:|---:|---:|---|
-| `tree` | **C** | **P** | **I** | **I** | M12: a bare call on a visual tree nested past JSON `MaxDepth` 64 (reachable by ordinary TreeView expansion) fails as an untyped error, session intact — pinned live; bounded-depth fix tracked to M13. Scope with `depth`/`maxNodes`, or use `search`. MAUI must distinguish logical and native nodes |
-| `search` by type/name/text | **S** | **P** | **I** | **I** | Framework-neutral candidate predicates |
-| `search.styleClass` | **S** | **U** | **I** | **I** | Avalonia framework extension |
-| `search.pseudoClass` | **S** | **U** | **I** | **I** | Avalonia framework extension |
-| `ancestors` | **S** | **P** | **I** | **I** | Uses the node layer selected by the framework |
-| `props` | **S** | **P** | **I** | **I** | Property source fidelity varies by property system |
-| `set-prop` | **S** | **P** | **I** | **I** | Read-only and codec limits remain typed errors. M12: bare `Text` is permanently ambiguous once any TextSearch consumer (ComboBox, AutoCompleteBox) loads — always pass `owner` for `Text` |
-| `styles` | **C** | **P** | **I** | **I** | Avalonia is shim-capability-gated; WPF plans a degraded cascade result |
-| `resources` | **S** | **P** | **I** | **I** | Lookup scope and precedence are framework-specific implementations |
-| `pseudo-class` | **S** | **U** | **I** | **I** | Visual states are not reinterpreted as pseudo-classes |
-| `screenshot` | **S** | **P** | **I** | **I** | Renderer, DPI, airspace, and device limits vary |
-| `input` routed/synthetic | **S** | **P** | **I** | **I** | Synthetic attribution does not claim physical-input equivalence. M12: pointer kinds flush the composited scene before hit-testing (500 ms best-effort bound), so a `settleMs:0` mutation → click sequence aims at the fresh scene; node identity on virtualized containers stays snapshot-scoped — re-`search` before clicking recycled list items |
-| `input-raw` | **C** | **P** | **I** | **I** | WPF advertises true only after its raw-pipeline live proof; otherwise **U** |
-| `action` | **C** | **P** | **I** | **I** | Availability is node/provider-dependent |
-| `action.command` | **C** | **P** | **I** | **I** | Availability is node/command-slot-dependent |
-| `assets` | **S** | **P** | **I** | **I** | M13 promotes WPF to **S** only if the `*.g.resources` proof passes; otherwise **U** |
-| `open-asset` | **S** | **P** | **I** | **I** | Same WPF proof/failure state as `assets`; identifier must come from `assets`; arbitrary file/remote reads forbidden |
-| mutation digest (`observe`) | **S** | **P** | **I** | **I** | MAUI may require a different multi-run-loop observation model |
-| scoped observed snapshot | **S** | **P** | **I** | **I** | New snapshot invalidates earlier node refs in the current contract |
-| optional pixel hash | **S** | **P** | **I** | **I** | Depends on the framework screenshot path |
+| `tree` | **C** | **P** | **P** | **I** | M12: a bare call on a visual tree nested past JSON `MaxDepth` 64 (reachable by ordinary TreeView expansion) fails as an untyped error, session intact — pinned live; bounded-depth fix tracked to M13. Scope with `depth`/`maxNodes`, or use `search`. MAUI must distinguish logical and native nodes |
+| `search` by type/name/text | **S** | **P** | **P** | **I** | Framework-neutral candidate predicates |
+| `search.styleClass` | **S** | **U** | **U** | **I** | Avalonia framework extension |
+| `search.pseudoClass` | **S** | **U** | **U** | **I** | Avalonia framework extension |
+| `ancestors` | **S** | **P** | **P** | **I** | Uses the node layer selected by the framework |
+| `props` | **S** | **P** | **P** | **I** | Property source fidelity varies by property system |
+| `set-prop` | **S** | **P** | **P** | **I** | Read-only and codec limits remain typed errors. M12: bare `Text` is permanently ambiguous once any TextSearch consumer (ComboBox, AutoCompleteBox) loads — always pass `owner` for `Text` |
+| `styles` | **C** | **P** | **P** | **I** | Avalonia is shim-capability-gated; WPF plans a degraded cascade result |
+| `resources` | **S** | **P** | **P** | **I** | Lookup scope and precedence are framework-specific implementations |
+| `pseudo-class` | **S** | **U** | **U** | **I** | Visual states are not reinterpreted as pseudo-classes |
+| `screenshot` | **S** | **P** | **P** | **I** | Renderer, DPI, airspace, and device limits vary |
+| `input` routed/synthetic | **S** | **P** | **U** | **I** | Synthetic attribution does not claim physical-input equivalence. M12: pointer kinds flush the composited scene before hit-testing (500 ms best-effort bound), so a `settleMs:0` mutation → click sequence aims at the fresh scene; node identity on virtualized containers stays snapshot-scoped — re-`search` before clicking recycled list items |
+| `input-raw` | **C** | **P** | **U** | **I** | WPF advertises true only after its raw-pipeline live proof; otherwise **U** |
+| `action` | **C** | **P** | **P** | **I** | Availability is node/provider-dependent |
+| `action.command` | **C** | **P** | **P** | **I** | Availability is node/command-slot-dependent |
+| `assets` | **S** | **P** | **P** | **I** | M13 promotes WPF to **S** only if the `*.g.resources` proof passes; otherwise **U** |
+| `open-asset` | **S** | **P** | **P** | **I** | Same WPF proof/failure state as `assets`; identifier must come from `assets`; arbitrary file/remote reads forbidden |
+| mutation digest (`observe`) | **S** | **P** | **P** | **I** | MAUI may require a different multi-run-loop observation model |
+| scoped observed snapshot | **S** | **P** | **P** | **I** | New snapshot invalidates earlier node refs in the current contract |
+| optional pixel hash | **S** | **P** | **P** | **I** | Depends on the framework screenshot path |
+
+For planned WinUI support, `tree` is visual-only (`tree.logical=false`), property inventory is
+explicitly incomplete (`props.complete=false`), styles and screenshots are degraded, assets come
+from approved unpackaged roots, observation is a bounded sample, and actions are provider/verb
+dependent. Global OS input and visual-state aliases are not substituted for disabled tools.
 
 ## Action pattern matrix
 
@@ -70,15 +75,15 @@ These tools run in `XamlMcp.Server`, not in a framework UI service.
 
 | Action verb | Avalonia | WPF | WinUI | MAUI | Notes (Avalonia column carries M12 ledger evidence) |
 |---|---:|---:|---:|---:|---|
-| `invoke` | **C** | **P** | **I** | **I** | Provider-dependent. MenuItem is provider-less on both lines (menus are driven by routed clicks; a top-level press toggles its submenu) |
-| `toggle` | **C** | **P** | **I** | **I** | Provider-dependent. Verified incl. ToggleSwitch and the three-state CheckBox cycle (`False→True→indeterminate→False`) |
-| `value` | **C** | **P** | **I** | **I** | Read-only providers return typed errors. DatePicker/TimePicker peers are value-only (their popups open via routed clicks, not `expand`) |
-| `rangeValue` | **C** | **P** | **I** | **I** | Numeric conversion uses protocol rules. NumericUpDown gains its peer only on 12.x (11.3.x: typed gap; `set-prop Value` is the path) |
-| `expand` / `collapse` | **C** | **P** | **I** | **I** | Provider-dependent. Expander and ComboBox verified; TreeViewItem lacks the provider on both lines (`set-prop IsExpanded` is the path); AutoCompleteBox gains its peer only on 12.x |
-| `select` | **C** | **P** | **I** | **I** | Provider-dependent. Item peers (ListBoxItem, ComboBoxItem, TabItem) verified; TreeViewItem gains selection providers only on 12.x (`set-prop IsSelected` on 11.3.x) |
-| `addToSelection` / `removeFromSelection` | **C** | **P** | **I** | **I** | Multi-select verified live on a `SelectionMode=Multiple` ListBox |
-| `scroll` | **C** | **P** | **I** | **I** | Percent/no-scroll semantics must map honestly. ScrollViewer verified; ItemsControl-backed peers carry a dead upstream provider, so `props` omits `scroll` there and dispatch stays a typed error — `input` wheel is the working alternative |
-| `command` | **C** | **P** | **I** | **I** | Public command-slot discovery only |
+| `invoke` | **C** | **P** | **P** | **I** | Provider-dependent. MenuItem is provider-less on both lines (menus are driven by routed clicks; a top-level press toggles its submenu) |
+| `toggle` | **C** | **P** | **P** | **I** | Provider-dependent. Verified incl. ToggleSwitch and the three-state CheckBox cycle (`False→True→indeterminate→False`) |
+| `value` | **C** | **P** | **P** | **I** | Read-only providers return typed errors. DatePicker/TimePicker peers are value-only (their popups open via routed clicks, not `expand`) |
+| `rangeValue` | **C** | **P** | **P** | **I** | Numeric conversion uses protocol rules. NumericUpDown gains its peer only on 12.x (11.3.x: typed gap; `set-prop Value` is the path) |
+| `expand` / `collapse` | **C** | **P** | **P** | **I** | Provider-dependent. Expander and ComboBox verified; TreeViewItem lacks the provider on both lines (`set-prop IsExpanded` is the path); AutoCompleteBox gains its peer only on 12.x |
+| `select` | **C** | **P** | **P** | **I** | Provider-dependent. Item peers (ListBoxItem, ComboBoxItem, TabItem) verified; TreeViewItem gains selection providers only on 12.x (`set-prop IsSelected` on 11.3.x) |
+| `addToSelection` / `removeFromSelection` | **C** | **P** | **P** | **I** | Multi-select verified live on a `SelectionMode=Multiple` ListBox |
+| `scroll` | **C** | **P** | **P** | **I** | Percent/no-scroll semantics must map honestly. ScrollViewer verified; ItemsControl-backed peers carry a dead upstream provider, so `props` omits `scroll` there and dispatch stays a typed error — `input` wheel is the working alternative |
+| `command` | **C** | **P** | **P** | **I** | Public command-slot discovery only |
 
 Avalonia's representative tool coverage shipped before M12. M12 provided the exhaustive
 control × interaction evidence ([findings ledger](specs/2026-07-19-control-matrix-findings.md)):
@@ -91,11 +96,11 @@ matrix.
 
 | Observation feature | Avalonia | WPF | WinUI | MAUI | Notes |
 |---|---:|---:|---:|---:|---|
-| structural add/remove diff | **S** | **P** | **I** | **I** | Paths, not snapshot ids, identify digest nodes |
-| property-change diff | **S** | **P** | **I** | **I** | Watched property set is framework-specific |
-| transient window/popup journal | **S** | **P** | **I** | **I** | Must catch open-and-close within one settle window |
-| settle-window attribution | **S** | **P** | **I** | **I** | M15 must test whether one settle model fits multiple run loops |
-| render-change hash | **S** | **P** | **I** | **I** | Capability follows screenshot fidelity |
+| structural add/remove diff | **S** | **P** | **P** | **I** | Paths, not snapshot ids, identify digest nodes |
+| property-change diff | **S** | **P** | **P** | **I** | Watched property set is framework-specific |
+| transient window/popup journal | **S** | **P** | **P** | **I** | Must catch open-and-close within one settle window |
+| settle-window attribution | **S** | **P** | **P** | **I** | M15 must test whether one settle model fits multiple run loops |
+| render-change hash | **S** | **P** | **P** | **I** | Capability follows screenshot fidelity |
 
 ## Windows Driver tools
 
@@ -104,10 +109,10 @@ in-process agent capability and does not appear in `CapabilitiesDto`.
 
 | Tool | Avalonia on Windows | WPF | WinUI | MAUI on Windows | Non-Windows |
 |---|---:|---:|---:|---:|---:|
-| `dialog-wait` | **S** | **P** | **I** | **I** | **U** |
-| `dialog-act` | **S** | **P** | **I** | **I** | **U** |
-| `window-list` | **S** | **P** | **I** | **I** | **U** |
-| `window-act` | **S** | **P** | **I** | **I** | **U** |
+| `dialog-wait` | **S** | **P** | **P** | **I** | **U** |
+| `dialog-act` | **S** | **P** | **P** | **I** | **U** |
+| `window-list` | **S** | **P** | **P** | **I** | **U** |
+| `window-act` | **S** | **P** | **P** | **I** | **U** |
 
 M13 must re-verify all four tools against `WpfSampleApp`; similar Win32/UIA mechanisms do not count
 as compatibility evidence.
@@ -118,7 +123,7 @@ as compatibility evidence.
 |---|---|
 | Avalonia | 11.3.x/12.x compatibility shim; some styles/raw-input behavior capability-gated. M12 additions: bare `tree` degrades untyped past visual-tree depth 64 (M13 fix tracked); bare-name `Text` writes need `owner` once TextSearch loads; virtualized-container node identity is snapshot-scoped, not item-scoped; password-box `Text` reads back clear (by design — the pipe is a privileged dev surface) |
 | WPF | Modern .NET only; one supported UI dispatcher; no pseudo/style classes; styles degraded; asset enumeration convention-based |
-| WinUI | No support commitment until M14 closes; XAML Islands excluded from M14 |
+| WinUI | M17 planned, not shipped; self-contained unpackaged x64; one DispatcherQueue; explicit windows; visual tree only; property/styles/screenshot degraded; input and pseudo/style classes unsupported; XAML Islands excluded |
 | MAUI | No support commitment until M15 closes; logical/native identity and device transport unresolved by design |
 
 ## Update rules

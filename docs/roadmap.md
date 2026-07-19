@@ -25,6 +25,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M14 | WinUI agent investigation + design | inline | in progress (2026-07-19) |
 | M15 | MAUI agent investigation + design | inline | not started |
 | M16 | WPF control-interaction matrix | — | not started |
+| M17 | WinUI agent implementation | inline | not started |
 
 Status values: `not started` → `plan written` → `in progress` → `gates` → `done (YYYY-MM-DD)`.
 
@@ -87,8 +88,8 @@ A milestone moves to `done` only when all of the following hold, in order:
 
 Dependencies are explicit rather than strictly numeric. Each milestone or plan names its
 prerequisites; independent work may be pulled ahead. M12 is independent of M10, while the
-future-framework chain is M10 → M13 → M14 → M15. M16 depends on M13 but is independent of M14
-and M15.
+future-framework investigations follow M10 → M13 → M14 → M15. M16 depends on M13. M17 depends
+on completed M13 and M14, and is independent of M15/M16.
 
 ### M1 — Scaffold, Protocol, JSON-RPC framing
 Solution + `Directory.Build.props` (guidelines settings), `Protocol` project with the full DTO
@@ -237,7 +238,7 @@ desktop in-process agents; M14/M15 may still require a version bump for other ex
 
 ### M14 — WinUI agent investigation and design
 Evidence-backed investigation of a future `XamlMcp.WinUI` agent over WinUI 3 and the Windows App
-SDK. Covers the complete stable contract, packaged/unpackaged lifecycle, dispatcher queues,
+SDK. Covers the complete stable contract, unpackaged lifecycle, dispatcher queues,
 windows/popups, dependency properties, rendering, input, automation, resources, assets, testing,
 and desktop hosting. Disposable spikes may prove risky mappings; no production agent ships.
 **Exit:** every contract member has a WinUI path or explicit capability classification; risky
@@ -260,3 +261,22 @@ interaction through the real MCP stack. This is the WPF counterpart to M12: M13 
 surface and representative controls; M16 proves per-control semantics.
 **Exit:** every applicable WPF control × interaction cell passes or is asserted as a documented
 typed capability gap; no silent no-ops; the sample remains public-facing rather than a test rig.
+
+### M17 — WinUI agent implementation
+
+Implements the approved [M14 architecture](specs/2026-07-19-m14-winui-agent-design.md) as
+`XamlMcp.WinUI` over unchanged Protocol and desktop Hosting. Targets Windows App SDK 2.3.1,
+protocol v1, one DispatcherQueue per session, explicit Window registration, and self-contained
+unpackaged `win-x64` publishing. Input, raw input, pseudo-classes, style-class predicates, and
+logical-tree scope remain typed capability gaps.
+
+**Dependencies:** M13 desktop hosting/protocol stabilization and M14 evidence/design must both be
+complete before implementation starts.
+
+**Exit:** every enabled capability passes its named unit and live WinUI proof; every disabled method
+or predicate returns typed `unsupported-capability`; a public sample completes the real MCP
+inspect/mutate/render/action/asset/observe workflow; a fresh template consumes the NuGet package,
+publishes self-contained unpackaged output, and launches outside `bin`; the WinUI native-dialog and
+window Driver smoke passes; all Avalonia 11.3/12.x and WPF suites remain green. MSIX, certificates,
+Store distribution, multiple UI threads, XAML Islands, and exhaustive control certification remain
+out of scope.
