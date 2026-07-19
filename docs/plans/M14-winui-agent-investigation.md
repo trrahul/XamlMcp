@@ -31,8 +31,9 @@ and official Microsoft Learn/GitHub source.
   recorded as rejected alternatives but never define the support floor.
 - Use the latest supported patch of the selected Windows App SDK line. At milestone start the
   current 2.x patch is `2.3.1`; the comparison maintenance patch is `1.8.260710003`.
-- Use `net10.0-windows10.0.19041.0` for research executables and record separately whether the
-  eventual packable agent can remain `net8.0-windows10.0.19041.0`.
+- Use `net10.0-windows10.0.26100.0` for research executables with
+  `SupportedOSPlatformVersion=10.0.17763.0`; record separately whether the eventual packable agent
+  can remain `net8.0-windows10.0.26100.0` with the same runtime floor.
 - Test unpackaged and packaged execution separately. Unpackaged tests use
   `<WindowsPackageType>None</WindowsPackageType>` and self-contained deployment; packaged tests use
   a temporary developer certificate and never commit private-key material.
@@ -100,7 +101,7 @@ and official Microsoft Learn/GitHub source.
 - Produces: exact package versions, target frameworks, OS floor, source commits, deployment modes,
   and the decision rule used by every later task.
 
-- [ ] **Step 1: Capture the machine and repository baseline**
+- [x] **Step 1: Capture the machine and repository baseline**
 
 Run:
 
@@ -114,7 +115,7 @@ git status --short
 Expected: .NET SDK 10.0.301 or newer; Windows x64 build 26200 or newer; repository HEAD and all
 pre-existing non-M14 changes recorded in the support-baseline document.
 
-- [ ] **Step 2: Pin official framework sources without changing the shipping worktree**
+- [x] **Step 2: Pin official framework sources without changing the shipping worktree**
 
 Run:
 
@@ -129,16 +130,17 @@ If either directory already exists, run `git -C <directory> fetch --tags origin`
 named Windows App SDK tag; never delete or overwrite an existing clone. Expected: both commit hashes
 are recorded; `_reference/` remains ignored.
 
-- [ ] **Step 3: Write the support decision with official evidence**
+- [x] **Step 3: Write the support decision with official evidence**
 
 Record these explicit conclusions and their dated official links:
 
 ```text
 research package: Microsoft.WindowsAppSDK 2.3.1
 comparison line: Microsoft.WindowsAppSDK 1.8.260710003
-research TFM: net10.0-windows10.0.19041.0
-candidate agent TFM: net8.0-windows10.0.19041.0
-OS API floor: Windows 10 version 1809
+research TFM: net10.0-windows10.0.26100.0
+candidate agent TFM: net8.0-windows10.0.26100.0
+SupportedOSPlatformVersion: 10.0.17763.0
+OS API floor: Windows 10 version 1809 (build 17763)
 supported validation OS: Microsoft-supported Windows releases only
 deployment cells: packaged framework-dependent; unpackaged self-contained
 ```
@@ -147,7 +149,7 @@ Select the 2.x line as the default floor because it is the Current release throu
 Retain 1.8 only if all later spike projects compile and pass unchanged on 1.8 and accepting its
 near-term servicing end does not create a release-time unsupported dependency.
 
-- [ ] **Step 4: Mark M14 in progress and commit the baseline**
+- [x] **Step 4: Mark M14 in progress and commit the baseline**
 
 Change the roadmap M14 status to `in progress (2026-07-19)`. Then run:
 
