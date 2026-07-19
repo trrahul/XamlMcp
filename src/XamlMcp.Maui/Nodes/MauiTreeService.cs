@@ -30,6 +30,8 @@ public sealed class MauiTreeService
                 break;
             case "visual":
                 throw Unsupported("tree.visual");
+            case "native":
+                throw Unsupported("tree.native");
             default:
                 throw Invalid($"Unknown tree scope '{request.Scope}'.");
         }

@@ -1,7 +1,10 @@
 <Project>
   <PropertyGroup>
     <_XamlMcpMauiAssetManifestLogicalName>xamlmcp/maui-assets.json</_XamlMcpMauiAssetManifestLogicalName>
-    <_XamlMcpMauiAssetManifestPath>$(IntermediateOutputPath)xamlmcp\maui-assets.json</_XamlMcpMauiAssetManifestPath>
+    <!-- IntermediateOutputPath is not guaranteed to be populated when a source project imports
+         this file directly. MSBuildProjectExtensionsPath is established by the SDK props import,
+         so this path cannot escape into the consuming project's source tree. -->
+    <_XamlMcpMauiAssetManifestPath>$(MSBuildProjectExtensionsPath)xamlmcp\$(TargetFramework)\maui-assets.json</_XamlMcpMauiAssetManifestPath>
   </PropertyGroup>
 
   <UsingTask TaskName="XamlMcpGenerateMauiAssetManifestTask"

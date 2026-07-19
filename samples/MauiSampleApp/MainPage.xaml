@@ -4,24 +4,77 @@
              x:Class="MauiSampleApp.MainPage">
     <ContentPage.Resources>
         <Thickness x:Key="FixturePadding">24</Thickness>
+        <Style x:Key="BaseStatusStyle" TargetType="Label">
+            <Setter Property="FontSize" Value="16" />
+        </Style>
+        <Style x:Key="DerivedStatusStyle"
+               TargetType="Label"
+               BasedOn="{StaticResource BaseStatusStyle}">
+            <Setter Property="FontAttributes" Value="Bold" />
+        </Style>
+        <Style TargetType="Label" Class="fixtureClass">
+            <Setter Property="Opacity" Value="0.9" />
+        </Style>
     </ContentPage.Resources>
 
-    <VerticalStackLayout Padding="{StaticResource FixturePadding}" Spacing="16">
-        <Label
-            x:Name="statusLabel"
-            AutomationId="statusLabel"
-            Text="Ready"
-            TextColor="{StaticResource AppAccentColor}" />
-        <Entry
-            x:Name="nameEntry"
-            AutomationId="nameEntry"
-            Placeholder="Name"
-            Text="Initial" />
-        <Button
-            x:Name="runButton"
-            AutomationId="runButton"
-            Text="Run"
-            Command="{Binding RunCommand}"
-            CommandParameter="from-sample" />
-    </VerticalStackLayout>
+    <ScrollView AutomationId="fixtureScroll" HeightRequest="320">
+        <VerticalStackLayout Padding="{StaticResource FixturePadding}" Spacing="12">
+            <Label
+                x:Name="statusLabel"
+                AutomationId="statusLabel"
+                Style="{StaticResource DerivedStatusStyle}"
+                StyleClass="fixtureClass"
+                Text="Ready"
+                TextColor="{StaticResource AppAccentColor}">
+                <VisualStateManager.VisualStateGroups>
+                    <VisualStateGroup x:Name="CommonStates">
+                        <VisualState x:Name="Normal" />
+                        <VisualState x:Name="FixtureActive">
+                            <VisualState.Setters>
+                                <Setter Property="Opacity" Value="0.75" />
+                            </VisualState.Setters>
+                        </VisualState>
+                    </VisualStateGroup>
+                </VisualStateManager.VisualStateGroups>
+            </Label>
+            <Entry
+                x:Name="nameEntry"
+                AutomationId="nameEntry"
+                Placeholder="Name"
+                Text="Initial" />
+            <Button
+                x:Name="runButton"
+                AutomationId="runButton"
+                Text="Run"
+                Command="{Binding RunCommand}"
+                CommandParameter="from-sample" />
+            <CheckBox
+                x:Name="toggleCheck"
+                AutomationId="toggleCheck"
+                IsChecked="False" />
+            <Slider
+                x:Name="rangeSlider"
+                AutomationId="rangeSlider"
+                Minimum="0"
+                Maximum="10"
+                Value="2" />
+            <Picker
+                x:Name="expandPicker"
+                AutomationId="expandPicker"
+                Title="Choose"
+                SelectedIndex="0" />
+            <VerticalStackLayout x:Name="dynamicHost" AutomationId="dynamicHost" />
+            <Button
+                x:Name="mutationButton"
+                AutomationId="mutationButton"
+                Text="Toggle child"
+                Command="{Binding MutationCommand}" />
+            <Button
+                x:Name="nativeDialogButton"
+                AutomationId="nativeDialogButton"
+                Text="Open file"
+                Command="{Binding OpenDialogCommand}" />
+            <BoxView AutomationId="renderMarker" HeightRequest="32" Color="#FF336699" />
+        </VerticalStackLayout>
+    </ScrollView>
 </ContentPage>

@@ -23,12 +23,14 @@ internal sealed class MauiProcessFixture : IAsyncDisposable
     public string DiscoveryDirectory { get; }
     public DiscoveryInstanceDto Instance { get; }
 
-    public static async Task<MauiProcessFixture> StartAsync(bool connect = true)
+    public static async Task<MauiProcessFixture> StartAsync(
+        bool connect = true,
+        string? hostPath = null)
     {
         var discoveryDirectory = Path.Combine(
             Path.GetTempPath(), "xamlmcp-maui-live-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(discoveryDirectory);
-        var info = new ProcessStartInfo(SampleOutputPath()) { UseShellExecute = false };
+        var info = new ProcessStartInfo(hostPath ?? SampleOutputPath()) { UseShellExecute = false };
         info.Environment["XAML_MCP_DIR"] = discoveryDirectory;
         var process = Process.Start(info)
             ?? throw new InvalidOperationException("Failed to start MauiSampleApp.");
@@ -91,8 +93,12 @@ internal sealed class MauiProcessFixture : IAsyncDisposable
         TryDelete(DiscoveryDirectory);
     }
 
-    private async Task ConnectAsync()
+    public async Task ConnectAsync()
     {
+        if (_pipe is not null)
+        {
+            throw new InvalidOperationException("The MAUI fixture is already connected.");
+        }
         _pipe = new NamedPipeClientStream(
             ".", Instance.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
         await _pipe.ConnectAsync(15_000);
@@ -109,6 +115,33 @@ internal sealed class MauiProcessFixture : IAsyncDisposable
             await Task.Delay(100);
         }
         throw new TimeoutException("MauiSampleApp did not publish a logical root.");
+    }
+
+    public async Task DisconnectAsync()
+    {
+        if (_pipe is null) { return; }
+        await _pipe.DisposeAsync();
+        _pipe = null;
+    }
+
+    public async Task<JsonElement> AuthenticateSeparatelyAsync(string token)
+    {
+        await using var pipe = new NamedPipeClientStream(
+            ".", Instance.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        await pipe.ConnectAsync(15_000);
+        var request = new
+        {
+            jsonrpc = "2.0",
+            id = 1,
+            method = "authenticate",
+            @params = new { token },
+        };
+        await new FrameWriter(pipe).WriteFrameAsync(
+            JsonSerializer.SerializeToUtf8Bytes(request, InspectorJson.Options));
+        var frame = await new FrameReader(pipe, () => 16 * 1024 * 1024).ReadFrameAsync();
+        return frame is null
+            ? throw new EndOfStreamException("MAUI agent closed before authentication replied.")
+            : JsonSerializer.Deserialize<JsonElement>(frame).Clone();
     }
 
     private async Task<JsonElement> CallAsync(string method, object? parameters)

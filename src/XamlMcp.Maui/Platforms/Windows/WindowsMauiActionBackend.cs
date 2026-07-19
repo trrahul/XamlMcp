@@ -213,14 +213,30 @@ internal sealed class WindowsMauiActionBackend : IMauiActionBackend
         {
             var horizontal = request.ScrollHorizontal is { } h ? viewer.ScrollableWidth * h / 100d : (double?)null;
             var vertical = request.ScrollVertical is { } v ? viewer.ScrollableHeight * v / 100d : (double?)null;
-            if (!viewer.ChangeView(horizontal, vertical, null, disableAnimation: true))
-            { throw Cannot("scroll", element, "ChangeView rejected the requested offset"); }
-            await Task.Yield();
+            var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            viewer.ViewChanged += OnViewChanged;
+            try
+            {
+                if (!viewer.ChangeView(horizontal, vertical, null, disableAnimation: true))
+                { throw Cannot("scroll", element, "ChangeView rejected the requested offset"); }
+                if ((horizontal is not null && !Equal(viewer.HorizontalOffset, horizontal.Value))
+                    || (vertical is not null && !Equal(viewer.VerticalOffset, vertical.Value)))
+                {
+                    using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    wait.CancelAfter(TimeSpan.FromSeconds(1));
+                    try { await changed.Task.WaitAsync(wait.Token); }
+                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
+                }
+            }
+            finally { viewer.ViewChanged -= OnViewChanged; }
             cancellationToken.ThrowIfCancellationRequested();
             Ensure((horizontal is null || Equal(viewer.HorizontalOffset, horizontal.Value))
                 && (vertical is null || Equal(viewer.VerticalOffset, vertical.Value)),
                 "scroll", element, "the control did not reach the requested offset");
             return new ActionResult("scroll", null);
+
+            void OnViewChanged(object? sender, ScrollViewerViewChangedEventArgs args)
+                => changed.TrySetResult();
         }
         var provider = Required<IScrollProvider>(element, PatternInterface.Scroll, "scroll");
         provider.SetScrollPercent(request.ScrollHorizontal ?? -1, request.ScrollVertical ?? -1);

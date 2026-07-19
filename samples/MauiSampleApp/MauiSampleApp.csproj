@@ -24,4 +24,7 @@
   <ItemGroup>
     <MauiAsset Include="Resources\Raw\xamlmcp-fixture.txt" LogicalName="xamlmcp-fixture.txt" />
   </ItemGroup>
+  <!-- Project references do not import a package's buildTransitive assets. Keep the source sample
+       on the same manifest pipeline that package consumers receive. -->
+  <Import Project="..\..\src\XamlMcp.Maui\buildTransitive\XamlMcp.Maui.targets" />
 </Project>

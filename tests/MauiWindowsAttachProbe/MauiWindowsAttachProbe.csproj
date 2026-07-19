@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <MauiVersion>10.0.80</MauiVersion>
+    <XamlMcpPackageVersion Condition="'$(XamlMcpPackageVersion)' == ''">0.1.0-dev</XamlMcpPackageVersion>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>MauiWindowsAttachProbe</RootNamespace>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <MauiXamlInflator>SourceGen</MauiXamlInflator>
+    <ApplicationTitle>MauiWindowsAttachProbe</ApplicationTitle>
+    <ApplicationId>dev.xamlmcp.mauiwindowsattachprobe</ApplicationId>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+    <WindowsPackageType>None</WindowsPackageType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+    <PackageReference Include="XamlMcp.Maui" Version="$(XamlMcpPackageVersion)" />
+  </ItemGroup>
+  <ItemGroup>
+    <MauiAsset Include="Resources\Raw\consumer-fixture.txt"
+               LogicalName="consumer-fixture.txt" />
+  </ItemGroup>
+</Project>

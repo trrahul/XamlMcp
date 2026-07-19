@@ -16,7 +16,7 @@ public sealed class LiveMauiMcpTests
         {
             Name = "xamlmcp-maui-live",
             Command = "dotnet",
-            Arguments = [MauiProcessFixture.ServerOutputPath()],
+            Arguments = [MauiProcessFixture.ServerOutputPath(), "--enable-driver"],
             EnvironmentVariables = new Dictionary<string, string?>
             {
                 ["XAML_MCP_DIR"] = host.DiscoveryDirectory,
@@ -26,7 +26,12 @@ public sealed class LiveMauiMcpTests
 
         var apps = await CallText(client, "list-apps");
         Assert.Contains($"\"pid\":{host.Process.Id}", apps.Replace(" ", ""), StringComparison.Ordinal);
+        var listed = JsonDocument.Parse(apps).RootElement.GetProperty("apps").EnumerateArray()
+            .Single(item => item.GetProperty("pid").GetInt32() == host.Process.Id);
+        var instanceId = listed.GetProperty("instanceId").GetString()!;
         var attached = await CallText(client, "attach", new() { ["pid"] = host.Process.Id });
+        Assert.Contains("\"frameworkId\":\"maui\"", attached.Replace(" ", ""), StringComparison.Ordinal);
+        attached = await CallText(client, "attach", new() { ["instanceId"] = instanceId });
         Assert.Contains("\"frameworkId\":\"maui\"", attached.Replace(" ", ""), StringComparison.Ordinal);
 
         var tree = JsonDocument.Parse(await CallText(
@@ -42,6 +47,8 @@ public sealed class LiveMauiMcpTests
         entryId = LiveMauiAgentTests.RequireNodeId(tree, "nameEntry");
         var labelId = LiveMauiAgentTests.RequireNodeId(tree, "statusLabel");
         var buttonId = LiveMauiAgentTests.RequireNodeId(tree, "runButton");
+        var toggleId = LiveMauiAgentTests.RequireNodeId(tree, "toggleCheck");
+        var statusId = LiveMauiAgentTests.RequireNodeId(tree, "statusLabel");
 
         Assert.Contains("\"name\":\"Text\"", (await CallText(
             client, "props", Ref(snapshotId, entryId, new() { ["filter"] = "Text" }))).Replace(" ", ""),
@@ -60,6 +67,8 @@ public sealed class LiveMauiMcpTests
         }));
         Assert.Contains("FixturePadding", await CallText(
             client, "resources", Ref(snapshotId, entryId)), StringComparison.Ordinal);
+        Assert.Contains("VisualState", await CallText(
+            client, "styles", Ref(snapshotId, statusId)), StringComparison.Ordinal);
 
         await CallText(client, "action", Ref(snapshotId, buttonId, new()
         {
@@ -69,13 +78,38 @@ public sealed class LiveMauiMcpTests
         Assert.Contains("Ran: from-sample", await CallText(
             client, "props", Ref(snapshotId, labelId, new() { ["filter"] = "Text" })),
             StringComparison.Ordinal);
+        Assert.Contains("toggle", await CallText(client, "action", Ref(snapshotId, toggleId, new()
+        {
+            ["pattern"] = "toggle",
+            ["observe"] = false,
+        })), StringComparison.Ordinal);
+        var windows = JsonDocument.Parse(await CallText(client, "window-list")).RootElement;
+        var appWindow = windows.EnumerateArray().First();
+        await CallText(client, "window-act", new()
+        {
+            ["windowRef"] = appWindow.GetProperty("windowRef").GetString(),
+            ["action"] = "activate",
+        });
+        Assert.Contains("raw", await CallText(client, "input", Ref(snapshotId, entryId, new()
+        {
+            ["kind"] = "click",
+            ["mechanism"] = "raw",
+            ["observe"] = false,
+        })), StringComparison.Ordinal);
 
         var screenshot = await client.CallToolAsync("screenshot");
         Assert.False(screenshot.IsError == true);
         Assert.Contains("pixelWidth", Text(screenshot), StringComparison.Ordinal);
+
+        var assets = JsonDocument.Parse(await CallText(client, "assets")).RootElement;
+        var assetUri = Assert.Single(assets.GetProperty("assets").EnumerateArray()
+            .Select(item => item.GetString()!), value =>
+                value.EndsWith("xamlmcp-fixture.txt", StringComparison.Ordinal));
+        Assert.Contains("XamlMcp MAUI packaged asset fixture.", await CallText(
+            client, "open-asset", new() { ["uri"] = assetUri }), StringComparison.Ordinal);
     }
 
-    private static async Task<string> CallText(
+    internal static async Task<string> CallText(
         McpClient client, string tool, Dictionary<string, object?>? arguments = null)
     {
         var result = await client.CallToolAsync(tool, arguments);
@@ -83,10 +117,10 @@ public sealed class LiveMauiMcpTests
         return Text(result);
     }
 
-    private static string Text(CallToolResult result)
+    internal static string Text(CallToolResult result)
         => result.Content.OfType<TextContentBlock>().FirstOrDefault()?.Text ?? "";
 
-    private static Dictionary<string, object?> Ref(
+    internal static Dictionary<string, object?> Ref(
         long snapshotId, int nodeId, Dictionary<string, object?>? rest = null)
     {
         var arguments = rest ?? new Dictionary<string, object?>();

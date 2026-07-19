@@ -12,6 +12,11 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
   </ItemGroup>
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">
+    <!-- Microsoft.WinUI.props treats every file under an Assets directory as package content.
+         Source files must not enter the PRI or become copy-local package payload. -->
+    <Content Remove="Assets\**\*.cs" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\XamlMcp.Agent.Hosting\XamlMcp.Agent.Hosting.csproj" />
     <ProjectReference Include="..\XamlMcp.Protocol\XamlMcp.Protocol.csproj" />

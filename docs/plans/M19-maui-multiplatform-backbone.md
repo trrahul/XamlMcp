@@ -750,42 +750,60 @@ opening; and transient Windows journal evidence.
 - Create: `tests/MauiWindowsAttachProbe/MauiWindowsAttachProbe.csproj`
 - Create: `tests/MauiWindowsAttachProbe/MauiProgram.cs`
 - Create platform/application files required by the fresh Windows probe.
-- Modify: `XamlMcp.slnx`
+- Modify: `src/XamlMcp.Maui/XamlMcp.Maui.csproj`
+- Modify: `src/XamlMcp.Maui/buildTransitive/XamlMcp.Maui.targets`
+
+The package-only probe deliberately stays outside `XamlMcp.slnx`: an ordinary solution restore
+must not depend on an unpublished candidate package. Its proof script supplies the unique local
+version and isolated feed explicitly, matching the established WinUI consumer-probe pattern.
 
 **Produces:** Live evidence for every Windows capability and typed rejection, plus package-only
 consumption outside the repository output tree.
 
-- [ ] **Step 1: Expand the public sample into a deterministic capability fixture**
+- [x] **Step 1: Expand the public sample into a deterministic capability fixture**
 
   Give stable names and observable state to controls covering tree/search/ancestors, props/set,
   explicit/BasedOn styles, style classes, visual states, resources, commands, screenshot, raw
   input, every action pattern, assets, observation, and one app-owned native dialog.
 
-- [ ] **Step 2: Drive every enabled and disabled route through the live agent**
+- [x] **Step 2: Drive every enabled and disabled route through the live agent**
 
   Include wrong/right token, reconnect, root/child rendering, effect evidence for input/actions,
   asset exact bytes, observation structural/property/render entries, and typed pseudo-class,
   routed-input, and native-scope errors.
 
-- [ ] **Step 3: Drive the real MCP and Driver workflows**
+- [x] **Step 3: Drive the real MCP and Driver workflows**
 
   Start `XamlMcp.Server` over stdio, call `list-apps`, attach by both PID and instance ID, and run
   inspect/mutate/render/interact/observe/assets. With Driver enabled, open/act on the native dialog
   and enumerate/activate the sample window.
 
-- [ ] **Step 4: Pack and consume from a fresh Windows template**
+- [x] **Step 4: Pack and consume from a fresh Windows template**
 
-  Pack a unique local version, restore a new MAUI Windows app from only that package source, add
-  `UseXamlMcp()` inside DEBUG, publish to a fresh directory, launch only the publish output, and
-  complete attach/tree/set/screenshot/input/action/observe/assets.
+  Pack a unique local version, restore a new MAUI Windows app with every `XamlMcp.*` dependency
+  mapped only to that local feed, add `UseXamlMcp()` inside DEBUG, publish to a fresh directory,
+  launch only the publish output, and complete attach/tree/set/screenshot/input/action/observe/
+  assets. Framework packages remain mapped to NuGet.org and restore into an isolated package cache.
 
-- [ ] **Step 5: Verify and commit**
+- [x] **Step 5: Verify and commit**
 
   ```powershell
   dotnet test tests/XamlMcp.Maui.Tests --filter FullyQualifiedName~LiveMauiWindows
   dotnet test tests/XamlMcp.Maui.Tests --filter FullyQualifiedName~LiveMauiMcp
   git commit -m "test(maui): prove the complete Windows workflow"
   ```
+
+  Verification: the deterministic fixture now covers explicit/BasedOn styles, style classes,
+  visual states, toggle/range/expand/collapse/scroll actions, structural observation, exact assets,
+  raw input, and an app-owned Win32 file dialog. Five opt-in live lanes passed against rebuilt
+  binaries: direct agent, full capability/typed-rejection contract, real MCP, Driver window/dialog,
+  and reconnect/authentication. The clean consumer proof packed unique version
+  `0.19.0-consumer.20260719152004`, inspected neutral/Windows/Android package assets, restored with
+  no project references into an isolated cache, published only that consumer, and passed live
+  attach/tree/set/screenshot/raw-input/platform-action/observed-command/assets. That proof exposed
+  and fixed both an early-expanded manifest path and WinUI PRI leakage of `Assets/**/*.cs`.
+  Deterministic follow-up passed 120 neutral MAUI tests (six explicit live skips), 15 Windows MAUI
+  tests, and Release builds for the sample and all three package targets with zero warnings/errors.
 
 ---
 

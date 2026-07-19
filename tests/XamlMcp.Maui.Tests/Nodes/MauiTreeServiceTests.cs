@@ -26,13 +26,15 @@ public sealed class MauiTreeServiceTests
         Assert.Equal("Ready", child.KeyProps?["text"]);
     }
 
-    [Fact]
-    public void Calling_GetTree_With_Visual_Scope_Should_Be_Rejected()
+    [Theory]
+    [InlineData("visual")]
+    [InlineData("native")]
+    public void Calling_GetTree_With_Nonlogical_Scope_Should_Be_Rejected_As_Unsupported(string scope)
     {
         var service = CreateService(new Grid());
 
         var exception = Assert.Throws<InspectorRpcException>(
-            () => service.GetTree(new TreeRequest { Scope = "visual" }));
+            () => service.GetTree(new TreeRequest { Scope = scope }));
 
         Assert.Equal(InspectorErrorCode.UnsupportedCapability, exception.Code);
     }

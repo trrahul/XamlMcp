@@ -70,10 +70,13 @@ internal sealed partial class WindowsMauiInputBackend(
         }
         var plan = WindowsMauiInputPlanner.Plan(translated, inputTarget, screen);
         cancellationToken.ThrowIfCancellationRequested();
-        if (!NativeMethods.SetForegroundWindow(hwnd)
-            || NativeMethods.GetForegroundWindow() != hwnd)
+        if (!NativeMethods.OwnsForeground())
         {
-            throw Cannot("Windows did not grant foreground ownership to the MAUI window");
+            NativeMethods.TryAcquireForeground(hwnd);
+            if (!NativeMethods.OwnsForeground())
+            {
+                throw Cannot("Windows did not grant foreground ownership to the MAUI window");
+            }
         }
         if (target is not null) { target.EnsureCurrent(); }
 
@@ -251,6 +254,26 @@ internal sealed partial class WindowsMauiInputBackend(
         internal static partial nint GetForegroundWindow();
 
         [LibraryImport("user32.dll")]
+        internal static partial uint GetWindowThreadProcessId(nint window, out uint processId);
+
+        [LibraryImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static partial bool AttachThreadInput(uint idAttach, uint idAttachTo, [MarshalAs(UnmanagedType.Bool)] bool attach);
+
+        [LibraryImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static partial bool BringWindowToTop(nint window);
+
+        [LibraryImport("user32.dll")]
+        internal static partial nint SetActiveWindow(nint window);
+
+        [LibraryImport("user32.dll")]
+        internal static partial nint SetFocus(nint window);
+
+        [LibraryImport("kernel32.dll")]
+        internal static partial uint GetCurrentThreadId();
+
+        [LibraryImport("user32.dll")]
         internal static partial int GetSystemMetrics(int index);
 
         [LibraryImport("user32.dll", SetLastError = true)]
@@ -265,6 +288,39 @@ internal sealed partial class WindowsMauiInputBackend(
             fixed (Input* pointer = inputs)
             {
                 return checked((int)SendInputNative((uint)inputs.Length, pointer, sizeof(Input)));
+            }
+        }
+
+        internal static bool OwnsForeground()
+        {
+            var foreground = GetForegroundWindow();
+            if (foreground == 0) { return false; }
+            _ = GetWindowThreadProcessId(foreground, out var processId);
+            return processId == (uint)Environment.ProcessId;
+        }
+
+        internal static void TryAcquireForeground(nint window)
+        {
+            var foreground = GetForegroundWindow();
+            var foregroundThread = foreground == 0
+                ? 0
+                : GetWindowThreadProcessId(foreground, out _);
+            var currentThread = GetCurrentThreadId();
+            var attached = foregroundThread != 0 && foregroundThread != currentThread
+                && AttachThreadInput(currentThread, foregroundThread, true);
+            try
+            {
+                _ = BringWindowToTop(window);
+                _ = SetActiveWindow(window);
+                _ = SetFocus(window);
+                _ = SetForegroundWindow(window);
+            }
+            finally
+            {
+                if (attached)
+                {
+                    _ = AttachThreadInput(currentThread, foregroundThread, false);
+                }
             }
         }
     }

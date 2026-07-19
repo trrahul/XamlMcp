@@ -1,0 +1,1 @@
+XamlMcp MAUI package consumer asset.
