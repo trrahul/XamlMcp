@@ -21,7 +21,7 @@ public sealed class WinUiPropertyService(WinUiNodeRegistry nodes)
             .ToArray();
         var slots = WinUiCommandSlots.Discover(node);
         var commandSlots = slots.Select(slot => WinUiCommandSlots.Describe(node, slot)).ToArray();
-        var patterns = node is UIElement element
+        var patterns = node is FrameworkElement element
             ? WinUiActionPatterns.Discover(element, slots.Count != 0)
             : [];
         return new PropsResult(rows, patterns, commandSlots);

@@ -18,6 +18,11 @@ public sealed class WinUiStyleService(WinUiNodeRegistry nodes)
         var style = element?.Style;
         var frames = new List<StyleFrameDto>();
         var visited = new HashSet<Style>(ReferenceEqualityComparer.Instance);
+        var propertyNames = element is null
+            ? null
+            : WinUiPropertyCatalog.Collect(element).ToDictionary(
+                entry => entry.Property,
+                entry => entry.Name);
         for (var current = style; current is not null && visited.Add(current); current = current.BasedOn)
         {
             frames.Add(new StyleFrameDto(
@@ -29,8 +34,7 @@ public sealed class WinUiStyleService(WinUiNodeRegistry nodes)
                 {
                     var value = WinUiValueCodec.Encode(setter.Value);
                     return new StyleSetterDto(
-                        element is null ? "?" : WinUiPropertyCatalog.Collect(element)
-                            .FirstOrDefault(entry => ReferenceEquals(entry.Property, setter.Property))?.Name ?? "?",
+                        propertyNames?.GetValueOrDefault(setter.Property) ?? "?",
                         value.Text ?? value.Summary);
                 }).ToArray()));
         }

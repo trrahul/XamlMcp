@@ -1,10 +1,14 @@
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
+using XamlMcp.WinUI.Interaction;
 using XamlMcp.WinUI.Nodes;
 using XamlMcp.WinUI.Observation;
 using XamlMcp.WinUI.Windows;
@@ -143,6 +147,43 @@ public sealed class WinUiObservationServiceTests
         });
     }
 
+    [Fact]
+    public async Task Observe_Should_Capture_State_Exposed_By_A_Custom_Automation_Provider()
+    {
+        await WinUiDispatcherFixture.Shared.InvokeAsync(async window =>
+        {
+            var root = Assert.IsType<Grid>(window.Content);
+            var toggle = new ProviderToggleElement { Name = "providerToggle" };
+            root.Children.Add(toggle);
+            var windows = new WinUiWindowRegistry(window.DispatcherQueue);
+            using var registration = windows.Register(window);
+            try
+            {
+                root.UpdateLayout();
+                var harness = Create(windows);
+                var toggleRef = Snapshot(harness.Nodes, toggle);
+                var actions = new WinUiActionService(harness.Nodes);
+
+                var observed = await harness.Service.RunObservedAsync(
+                    new ObserveOptionsDto { SettleMs = 0 },
+                    toggleRef,
+                    () => actions.InvokeAction(new ActionRequest
+                    {
+                        Ref = toggleRef,
+                        Pattern = "toggle",
+                    }));
+
+                Assert.Contains(observed.Digest!.PropertyChanges, change =>
+                    change.Node.Name == "providerToggle"
+                    && change.Property == "isChecked"
+                    && change.OldValue == "false"
+                    && change.NewValue == "true");
+            }
+            finally { root.Children.Remove(toggle); }
+            return true;
+        });
+    }
+
     private static Harness Create(WinUiWindowRegistry windows)
     {
         var nodes = new WinUiNodeRegistry(windows.PrimaryWindow!.DispatcherQueue);
@@ -162,4 +203,19 @@ public sealed class WinUiObservationServiceTests
         WinUiObservationService Service,
         WinUiNodeRegistry Nodes,
         WinUiTopLevelJournal Journal);
+
+    private sealed class ProviderToggleElement : FrameworkElement
+    {
+        public bool IsOn { get; set; }
+        protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+        private sealed class Peer(ProviderToggleElement owner)
+            : FrameworkElementAutomationPeer(owner), IToggleProvider
+        {
+            public ToggleState ToggleState => owner.IsOn ? ToggleState.On : ToggleState.Off;
+            public void Toggle() => owner.IsOn = !owner.IsOn;
+            protected override object? GetPatternCore(PatternInterface patternInterface)
+                => patternInterface == PatternInterface.Toggle ? this : base.GetPatternCore(patternInterface);
+        }
+    }
 }

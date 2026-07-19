@@ -104,6 +104,22 @@ public sealed class WinUiTreeServiceTests
         });
     }
 
+    [Fact]
+    public async Task Text_Extraction_Should_Cover_Public_Editable_Control_Surfaces()
+    {
+        await WinUiDispatcherFixture.Shared.InvokeAsync(_ =>
+        {
+            var number = new NumberBox { Text = "12.5" };
+            var suggest = new AutoSuggestBox { Text = "suggestion" };
+            var combo = new ComboBox { IsEditable = true, Text = "custom choice" };
+
+            Assert.Equal("12.5", WinUiNodeText.Extract(number));
+            Assert.Equal("suggestion", WinUiNodeText.Extract(suggest));
+            Assert.Equal("custom choice", WinUiNodeText.Extract(combo));
+            return true;
+        });
+    }
+
     private static IEnumerable<TreeNodeDto> Flatten(IEnumerable<TreeNodeDto> roots)
     {
         foreach (var root in roots)

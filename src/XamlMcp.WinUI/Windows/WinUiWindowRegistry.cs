@@ -27,8 +27,8 @@ public sealed class WinUiWindowRegistry
     public IReadOnlyList<Window> Windows => _entries.Keys.ToArray();
 
     /// <summary>Live FrameworkElement roots whose XamlRoot is currently available.</summary>
-    public IReadOnlyList<FrameworkElement> Roots => _entries.Values
-        .Select(entry => entry.Root)
+    public IReadOnlyList<FrameworkElement> Roots => _entries.Keys
+        .Select(window => window.Content as FrameworkElement)
         .Where(root => root?.XamlRoot is not null)
         .Cast<FrameworkElement>()
         .ToArray();
@@ -104,11 +104,7 @@ public sealed class WinUiWindowRegistry
     {
         if (!_queue.HasThreadAccess)
         {
-            if (!_queue.TryEnqueue(() => Release(window)))
-            {
-                throw new InvalidOperationException(
-                    "The owning DispatcherQueue rejected WinUI Window unregistration.");
-            }
+            _queue.TryEnqueue(() => Release(window));
             return;
         }
 

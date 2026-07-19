@@ -47,12 +47,12 @@ returns a registration token for explicit early removal. A Window on a different
 `DispatcherQueue` is rejected at registration; M17 supports multiple windows on one queue, not
 multiple independent UI threads.
 
-The first registered Window with a live XamlRoot starts `DesktopAgentServer`; activation binds or
-refreshes the XamlRoot and discovery title. Closing/unregistering removes the root and journals the
-lifecycle. When the registry becomes empty, the current server stops and removes discovery state;
-a later registration can start it again with a fresh token. `DisposeAsync` permanently closes the
-session and is the deterministic test/host shutdown path. The agent never shuts down the
-application or its DispatcherQueue.
+The first registered Window with a live XamlRoot starts one `DesktopAgentServer`; activation binds
+or refreshes the XamlRoot and discovery title. Closing/unregistering removes the root and journals
+the lifecycle, but the process-scoped server and authentication token remain stable across Window
+churn. `DisposeAsync` permanently closes the server and removes its discovery credential before it
+attempts DispatcherQueue cleanup; an unavailable queue cannot keep the credential alive. The agent
+never shuts down the application or its DispatcherQueue.
 
 Attach flow:
 
@@ -62,7 +62,8 @@ Attach flow:
 4. `list-apps` returns sanitized metadata; `attach` authenticates over the existing named pipe.
 5. The server receives one immutable capability map, then forwards requests to the endpoint.
 6. The endpoint validates capability and request syntax before dispatching to the owning queue.
-7. Close/dispose removes subscriptions, invalidates snapshots, and deletes discovery state.
+7. Window close removes that registration; session disposal removes all subscriptions, invalidates
+   snapshots, and deletes discovery state before a replacement session may attach.
 
 ## 3. Service composition
 
@@ -140,10 +141,14 @@ result degraded. Visual-state inspection is a possible later additive feature, n
 support.
 
 Screenshot capture uses `RenderTargetBitmap` and preserves premultiplied-alpha/DPI evidence in a
-bounded PNG. Actions use public automation providers first. A documented public control API may be
-used only when the provider is absent or incomplete, and the result reports `control-api`. Every
-verb verifies an observable postcondition; a silent no-op is failure. Commands use explicit stable
-property names when multiple populated slots exist.
+bounded PNG. Action mechanism is selected per verb: invoke uses automation providers and selection
+prefers them, with a selection-mode-aware `SelectorItem` fallback when a peer is unavailable. Known
+WinUI controls may use public control APIs for toggle, value, range, expand/collapse, and scroll,
+with automation providers covering generic or custom elements. Protocol-v1 `ActionResult`
+has no mechanism member, so results report only the executed pattern and available resulting state,
+not `automation-provider`/`control-api` attribution. State-bearing control paths read state back,
+three-state toggles preserve Indeterminate, and disabled controls reject command execution.
+Commands use explicit stable property names when multiple populated slots exist.
 
 Observation records a before fingerprint and journal version, runs the mutation, waits the clamped
 0–5000 ms interval, yields accepted queue work, then records the after state. Structural/property
@@ -191,7 +196,7 @@ lists `windows-2025` as a supported hosted-runner label in its
 | props/set-prop | Known/local/attached DP rows, source degradation, codecs, clear/read-only/ambiguity |
 | styles/resources | Theme/resource precedence plus non-empty style degradation reason |
 | screenshot | Window/element/open popup, DPI/alpha/background/cap and unsupported targets |
-| action/command | At least one real control for every advertised verb; fallback attribution and postcondition |
+| action/command | At least one real control for every advertised verb; resulting-state, selection-guard, disabled-command, and no-op coverage |
 | assets/open-asset | Fresh publish exact bytes/MIME plus cap/traversal/missing/scheme failures |
 | observe | Add/remove/property/render-only, popup/window transients, animation, settle/cancel/caps |
 | Driver tools | One WinUI native dialog and window choreography through MCP |

@@ -56,6 +56,30 @@ public sealed class WinUiWindowRegistryTests
     }
 
     [Fact]
+    public async Task Roots_Should_Reflect_A_Live_Window_Content_Replacement()
+    {
+        await Fixture.InvokeAsync(window =>
+        {
+            var original = window.Content;
+            var replacement = new Grid { Width = 160, Height = 120 };
+            var registry = new WinUiWindowRegistry(window.DispatcherQueue);
+            using var registration = registry.Register(window);
+            try
+            {
+                window.Content = replacement;
+                replacement.UpdateLayout();
+
+                Assert.Same(replacement, Assert.Single(registry.Roots));
+            }
+            finally
+            {
+                window.Content = original;
+            }
+            return true;
+        });
+    }
+
+    [Fact]
     public void Register_Should_Reject_Calls_Outside_The_Owning_Queue()
     {
         var registry = new WinUiWindowRegistry(Fixture.Window.DispatcherQueue);

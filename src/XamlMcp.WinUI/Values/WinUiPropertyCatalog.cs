@@ -30,11 +30,11 @@ public static class WinUiPropertyCatalog
         var entries = new Dictionary<(string Owner, string Name), WinUiPropertyEntry>();
         for (var current = node.GetType(); current is not null; current = current.BaseType)
         {
-            AddDeclared(entries, current, node.GetType());
+            AddDeclared(entries, current);
         }
         foreach (var owner in s_attachedOwners)
         {
-            AddDeclared(entries, owner, node.GetType());
+            AddDeclared(entries, owner);
         }
         return entries.Values
             .OrderBy(entry => entry.OwnerType.Name, StringComparer.Ordinal)
@@ -44,8 +44,7 @@ public static class WinUiPropertyCatalog
 
     private static void AddDeclared(
         IDictionary<(string Owner, string Name), WinUiPropertyEntry> entries,
-        Type owner,
-        Type nodeType)
+        Type owner)
     {
         const BindingFlags flags = BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly;
         foreach (var member in owner.GetMembers(flags))
@@ -65,8 +64,10 @@ public static class WinUiPropertyCatalog
             }
 
             var name = member.Name[..^"Property".Length];
-            var instanceProperty = nodeType.GetProperty(name, BindingFlags.Public | BindingFlags.Instance)
-                ?? owner.GetProperty(name, BindingFlags.Public | BindingFlags.Instance);
+            var instanceProperty = owner
+                .GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .FirstOrDefault(property => property.Name == name
+                    && property.GetIndexParameters().Length == 0);
             var attachedGetter = owner.GetMethod(
                 $"Get{name}", BindingFlags.Public | BindingFlags.Static, [typeof(DependencyObject)]);
             var attachedSetter = owner.GetMethods(BindingFlags.Public | BindingFlags.Static)

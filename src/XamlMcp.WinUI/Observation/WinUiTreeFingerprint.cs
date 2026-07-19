@@ -1,5 +1,8 @@
 using System.Globalization;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
@@ -109,7 +112,63 @@ public sealed class WinUiTreeFingerprint
         {
             properties["isSelected"] = Bool(item.IsSelected);
         }
+        if (node is FrameworkElement framework)
+        {
+            AddProviderState(framework, properties);
+        }
         return properties;
+    }
+
+    private static void AddProviderState(
+        FrameworkElement element,
+        IDictionary<string, string?> properties)
+    {
+        AutomationPeer? peer;
+        try
+        {
+            peer = FrameworkElementAutomationPeer.FromElement(element)
+                ?? FrameworkElementAutomationPeer.CreatePeerForElement(element);
+        }
+        catch (Exception)
+        {
+            return;
+        }
+        if (peer is null) { return; }
+
+        TryAdd(PatternInterface.Toggle, provider =>
+        {
+            var state = ((IToggleProvider)provider).ToggleState;
+            properties.TryAdd("isChecked", state switch
+            {
+                ToggleState.On => "true",
+                ToggleState.Off => "false",
+                _ => null,
+            });
+        });
+        TryAdd(PatternInterface.Value, provider =>
+            properties.TryAdd("text", ((IValueProvider)provider).Value));
+        TryAdd(PatternInterface.RangeValue, provider =>
+            properties.TryAdd(
+                "value",
+                ((IRangeValueProvider)provider).Value.ToString(CultureInfo.InvariantCulture)));
+        TryAdd(PatternInterface.ExpandCollapse, provider =>
+            properties.TryAdd(
+                "expandCollapseState",
+                ((IExpandCollapseProvider)provider).ExpandCollapseState.ToString()));
+        TryAdd(PatternInterface.SelectionItem, provider =>
+            properties.TryAdd("isSelected", Bool(((ISelectionItemProvider)provider).IsSelected)));
+
+        void TryAdd(PatternInterface pattern, Action<object> add)
+        {
+            try
+            {
+                if (peer.GetPattern(pattern) is { } provider)
+                {
+                    add(provider);
+                }
+            }
+            catch (Exception) { }
+        }
     }
 
     private static string Bounds(UIElement element)

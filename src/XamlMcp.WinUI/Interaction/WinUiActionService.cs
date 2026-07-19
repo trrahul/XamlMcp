@@ -13,7 +13,7 @@ using XamlMcp.WinUI.Values;
 
 namespace XamlMcp.WinUI.Interaction;
 
-/// <summary>WinUI semantic actions through public automation providers and control fallbacks.</summary>
+/// <summary>WinUI semantic actions through per-verb public control APIs and automation providers.</summary>
 public sealed class WinUiActionService(WinUiNodeRegistry nodes)
 {
     /// <summary>Executes one semantic action on the owning UI thread.</summary>
@@ -22,21 +22,26 @@ public sealed class WinUiActionService(WinUiNodeRegistry nodes)
         ArgumentNullException.ThrowIfNull(request);
         var element = nodes.Resolve(request.Ref) as FrameworkElement
             ?? throw Invalid("The action target is not a FrameworkElement.");
-        if (request.Pattern == WinUiActionPatterns.Command)
-        {
-            return ExecuteCommand(element, request);
-        }
         if (request.Pattern is not (
             WinUiActionPatterns.Invoke or WinUiActionPatterns.Toggle or WinUiActionPatterns.Value
             or WinUiActionPatterns.RangeValue or WinUiActionPatterns.Expand or WinUiActionPatterns.Collapse
             or WinUiActionPatterns.Select or WinUiActionPatterns.AddToSelection
-            or WinUiActionPatterns.RemoveFromSelection or WinUiActionPatterns.Scroll))
+            or WinUiActionPatterns.RemoveFromSelection or WinUiActionPatterns.Scroll
+            or WinUiActionPatterns.Command))
         {
             throw Invalid($"Unknown action pattern '{request.Pattern}'.");
         }
         if (element is Control { IsEnabled: false })
         {
             throw Cannot(request.Pattern, element, "element is disabled");
+        }
+        if (request.Pattern == WinUiActionPatterns.Command)
+        {
+            return ExecuteCommand(element, request);
+        }
+        if (!WinUiActionPatterns.Discover(element, hasCommandSlot: false).Contains(request.Pattern))
+        {
+            throw Cannot(request.Pattern, element, "the verb is unavailable for this target");
         }
         if (request.Pattern == WinUiActionPatterns.Scroll)
         {
@@ -68,6 +73,42 @@ public sealed class WinUiActionService(WinUiNodeRegistry nodes)
         }
     }
 
+    /// <summary>Executes one action and allows queue-turn postcondition checks where required.</summary>
+    public async Task<ActionResult> InvokeActionAsync(
+        ActionRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request.Pattern != WinUiActionPatterns.Scroll)
+        {
+            return InvokeAction(request);
+        }
+
+        ArgumentNullException.ThrowIfNull(request);
+        var element = nodes.Resolve(request.Ref) as FrameworkElement
+            ?? throw Invalid("The action target is not a FrameworkElement.");
+        if (element is Control { IsEnabled: false })
+        {
+            throw Cannot(request.Pattern, element, "element is disabled");
+        }
+        ValidateScrollPercent(request.ScrollHorizontal, "scrollHorizontal");
+        ValidateScrollPercent(request.ScrollVertical, "scrollVertical");
+        if (!WinUiActionPatterns.Discover(element, hasCommandSlot: false).Contains(request.Pattern))
+        {
+            throw Cannot(request.Pattern, element, "the verb is unavailable for this target");
+        }
+
+        try
+        {
+            return await ScrollAsync(element, request, cancellationToken);
+        }
+        catch (InspectorRpcException) { throw; }
+        catch (Exception exception) when (exception is InvalidOperationException
+            or ElementNotEnabledException or ArgumentException or NotImplementedException)
+        {
+            throw Cannot(request.Pattern, element, exception.GetType().Name);
+        }
+    }
+
     private static ActionResult Invoke(FrameworkElement element)
     {
         Provider<IInvokeProvider>(element, PatternInterface.Invoke, WinUiActionPatterns.Invoke).Invoke();
@@ -78,11 +119,28 @@ public sealed class WinUiActionService(WinUiNodeRegistry nodes)
     {
         if (element is ToggleButton toggleButton)
         {
-            toggleButton.IsChecked = toggleButton.IsChecked != true;
+            var before = toggleButton.IsChecked;
+            toggleButton.IsChecked = toggleButton.IsThreeState
+                ? toggleButton.IsChecked switch
+                {
+                    false => true,
+                    true => null,
+                    null => false,
+                }
+                : toggleButton.IsChecked != true;
+            if (toggleButton.IsChecked == before)
+            {
+                throw Cannot(WinUiActionPatterns.Toggle, element, "state did not change");
+            }
             return new ActionResult(WinUiActionPatterns.Toggle, WinUiValueCodec.Encode(toggleButton.IsChecked));
         }
         var provider = Provider<IToggleProvider>(element, PatternInterface.Toggle, WinUiActionPatterns.Toggle);
+        var providerBefore = provider.ToggleState;
         provider.Toggle();
+        if (provider.ToggleState == providerBefore)
+        {
+            throw Cannot(WinUiActionPatterns.Toggle, element, "provider state did not change");
+        }
         return new ActionResult(WinUiActionPatterns.Toggle, WinUiValueCodec.Encode(provider.ToggleState));
     }
 
@@ -93,11 +151,21 @@ public sealed class WinUiActionService(WinUiNodeRegistry nodes)
         {
             if (textBox.IsReadOnly) { throw Cannot(WinUiActionPatterns.Value, element, "control is read-only"); }
             textBox.Text = text;
+            Ensure(
+                string.Equals(textBox.Text, text, StringComparison.Ordinal),
+                WinUiActionPatterns.Value,
+                element,
+                "control did not retain the requested value");
             return new ActionResult(WinUiActionPatterns.Value, WinUiValueCodec.Encode(textBox.Text));
         }
         var provider = Provider<IValueProvider>(element, PatternInterface.Value, WinUiActionPatterns.Value);
         if (provider.IsReadOnly) { throw Cannot(WinUiActionPatterns.Value, element, "provider is read-only"); }
         provider.SetValue(text);
+        Ensure(
+            string.Equals(provider.Value, text, StringComparison.Ordinal),
+            WinUiActionPatterns.Value,
+            element,
+            "provider did not retain the requested value");
         return new ActionResult(WinUiActionPatterns.Value, WinUiValueCodec.Encode(provider.Value));
     }
 
@@ -115,6 +183,8 @@ public sealed class WinUiActionService(WinUiNodeRegistry nodes)
                 throw Invalid($"rangeValue {value} is outside [{range.Minimum}, {range.Maximum}].");
             }
             range.Value = value;
+            Ensure(Equal(range.Value, value), WinUiActionPatterns.RangeValue, element,
+                "control did not retain the requested value");
             return new ActionResult(WinUiActionPatterns.RangeValue, WinUiValueCodec.Encode(range.Value));
         }
         var provider = Provider<IRangeValueProvider>(element, PatternInterface.RangeValue, WinUiActionPatterns.RangeValue);
@@ -124,6 +194,8 @@ public sealed class WinUiActionService(WinUiNodeRegistry nodes)
             throw Invalid($"rangeValue {value} is outside [{provider.Minimum}, {provider.Maximum}].");
         }
         provider.SetValue(value);
+        Ensure(Equal(provider.Value, value), WinUiActionPatterns.RangeValue, element,
+            "provider did not retain the requested value");
         return new ActionResult(WinUiActionPatterns.RangeValue, WinUiValueCodec.Encode(provider.Value));
     }
 
@@ -133,25 +205,53 @@ public sealed class WinUiActionService(WinUiNodeRegistry nodes)
         if (element is ComboBox comboBox)
         {
             comboBox.IsDropDownOpen = expand;
-            return new ActionResult(pattern, WinUiValueCodec.Encode(expand ? "Expanded" : "Collapsed"));
+            Ensure(comboBox.IsDropDownOpen == expand, pattern, element,
+                "control did not reach the requested expand state");
+            return new ActionResult(
+                pattern,
+                WinUiValueCodec.Encode(
+                    comboBox.IsDropDownOpen ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed));
         }
         var provider = Provider<IExpandCollapseProvider>(element, PatternInterface.ExpandCollapse, pattern);
         if (expand) { provider.Expand(); } else { provider.Collapse(); }
+        var expected = expand ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed;
+        Ensure(provider.ExpandCollapseState == expected, pattern, element,
+            "provider did not reach the requested expand state");
         return new ActionResult(pattern, WinUiValueCodec.Encode(provider.ExpandCollapseState));
     }
 
     private static ActionResult SelectionItem(FrameworkElement element, string pattern)
     {
-        if (element is SelectorItem item)
+        if (TryProvider<ISelectionItemProvider>(element, PatternInterface.SelectionItem) is { } provider)
         {
-            item.IsSelected = pattern != WinUiActionPatterns.RemoveFromSelection;
-            return new ActionResult(pattern, WinUiValueCodec.Encode(item.IsSelected));
+            if (pattern == WinUiActionPatterns.AddToSelection
+                && !WinUiActionPatterns.CanAddToSelection(element, provider))
+            {
+                throw Cannot(pattern, element, "the owning selector allows only one selected item");
+            }
+            if (pattern == WinUiActionPatterns.Select) { provider.Select(); }
+            else if (pattern == WinUiActionPatterns.AddToSelection) { provider.AddToSelection(); }
+            else { provider.RemoveFromSelection(); }
+            var expected = pattern != WinUiActionPatterns.RemoveFromSelection;
+            Ensure(provider.IsSelected == expected, pattern, element,
+                "provider did not reach the requested selection state");
+            return new ActionResult(pattern, WinUiValueCodec.Encode(provider.IsSelected));
         }
-        var provider = Provider<ISelectionItemProvider>(element, PatternInterface.SelectionItem, pattern);
-        if (pattern == WinUiActionPatterns.Select) { provider.Select(); }
-        else if (pattern == WinUiActionPatterns.AddToSelection) { provider.AddToSelection(); }
-        else { provider.RemoveFromSelection(); }
-        return new ActionResult(pattern, WinUiValueCodec.Encode(provider.IsSelected));
+        if (element is not SelectorItem item)
+        {
+            throw Cannot(pattern, element, "provider is unavailable");
+        }
+        if (pattern == WinUiActionPatterns.AddToSelection
+            && !WinUiActionPatterns.CanAddToSelection(item, selectionProvider: null))
+        {
+            throw Cannot(pattern, element, "the owning selector allows only one selected item");
+        }
+
+        item.IsSelected = pattern != WinUiActionPatterns.RemoveFromSelection;
+        var fallbackExpected = pattern != WinUiActionPatterns.RemoveFromSelection;
+        Ensure(item.IsSelected == fallbackExpected, pattern, element,
+            "control did not reach the requested selection state");
+        return new ActionResult(pattern, WinUiValueCodec.Encode(item.IsSelected));
     }
 
     private static ActionResult Scroll(FrameworkElement element, ActionRequest request)
@@ -168,8 +268,71 @@ public sealed class WinUiActionService(WinUiNodeRegistry nodes)
         }
         var provider = Provider<IScrollProvider>(element, PatternInterface.Scroll, WinUiActionPatterns.Scroll);
         provider.SetScrollPercent(request.ScrollHorizontal ?? -1, request.ScrollVertical ?? -1);
+        EnsureScrollPostcondition(provider, request, element);
         return new ActionResult(WinUiActionPatterns.Scroll, null);
     }
+
+    private static async Task<ActionResult> ScrollAsync(
+        FrameworkElement element,
+        ActionRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (element is ScrollViewer viewer)
+        {
+            var horizontal = request.ScrollHorizontal is { } h ? viewer.ScrollableWidth * h / 100d : (double?)null;
+            var vertical = request.ScrollVertical is { } v ? viewer.ScrollableHeight * v / 100d : (double?)null;
+            var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            viewer.ViewChanged += OnViewChanged;
+            try
+            {
+                if (!viewer.ChangeView(horizontal, vertical, null, disableAnimation: true))
+                {
+                    throw Cannot(WinUiActionPatterns.Scroll, element, "ChangeView rejected the requested offset");
+                }
+                if ((horizontal is not null && !Equal(viewer.HorizontalOffset, horizontal.Value))
+                    || (vertical is not null && !Equal(viewer.VerticalOffset, vertical.Value)))
+                {
+                    using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    wait.CancelAfter(TimeSpan.FromSeconds(1));
+                    try { await changed.Task.WaitAsync(wait.Token); }
+                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
+                }
+            }
+            finally
+            {
+                viewer.ViewChanged -= OnViewChanged;
+            }
+            Ensure(
+                (horizontal is null || Equal(viewer.HorizontalOffset, horizontal.Value))
+                && (vertical is null || Equal(viewer.VerticalOffset, vertical.Value)),
+                WinUiActionPatterns.Scroll,
+                element,
+                "control did not reach the requested offset");
+            return new ActionResult(WinUiActionPatterns.Scroll, null);
+
+            void OnViewChanged(object? sender, ScrollViewerViewChangedEventArgs args)
+                => changed.TrySetResult();
+        }
+
+        var provider = Provider<IScrollProvider>(element, PatternInterface.Scroll, WinUiActionPatterns.Scroll);
+        provider.SetScrollPercent(request.ScrollHorizontal ?? -1, request.ScrollVertical ?? -1);
+        await Task.Yield();
+        EnsureScrollPostcondition(provider, request, element);
+        return new ActionResult(WinUiActionPatterns.Scroll, null);
+    }
+
+    private static void EnsureScrollPostcondition(
+        IScrollProvider provider,
+        ActionRequest request,
+        FrameworkElement element)
+        => Ensure(
+            (request.ScrollHorizontal is not { } horizontal
+                || Equal(provider.HorizontalScrollPercent, horizontal))
+            && (request.ScrollVertical is not { } vertical
+                || Equal(provider.VerticalScrollPercent, vertical)),
+            WinUiActionPatterns.Scroll,
+            element,
+            "provider did not reach the requested scroll percentage");
 
     private static T Provider<T>(FrameworkElement element, PatternInterface patternInterface, string pattern)
         where T : class
@@ -179,6 +342,14 @@ public sealed class WinUiActionService(WinUiNodeRegistry nodes)
             ?? throw Cannot(pattern, element, "no automation peer");
         return peer.GetPattern(patternInterface) as T ?? peer as T
             ?? throw Cannot(pattern, element, "provider is unavailable");
+    }
+
+    private static T? TryProvider<T>(FrameworkElement element, PatternInterface patternInterface)
+        where T : class
+    {
+        var peer = FrameworkElementAutomationPeer.FromElement(element)
+            ?? FrameworkElementAutomationPeer.CreatePeerForElement(element);
+        return peer?.GetPattern(patternInterface) as T ?? peer as T;
     }
 
     private static ActionResult ExecuteCommand(FrameworkElement element, ActionRequest request)
@@ -245,6 +416,18 @@ public sealed class WinUiActionService(WinUiNodeRegistry nodes)
         {
             throw Invalid($"{name} must be between 0 and 100, or omitted for no scroll.");
         }
+    }
+
+    private static bool Equal(double left, double right)
+        => Math.Abs(left - right) <= 0.001;
+
+    private static void Ensure(
+        bool condition,
+        string pattern,
+        FrameworkElement element,
+        string reason)
+    {
+        if (!condition) { throw Cannot(pattern, element, reason); }
     }
 
     private static InspectorRpcException Invalid(string message)

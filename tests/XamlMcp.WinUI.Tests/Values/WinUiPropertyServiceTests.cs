@@ -77,6 +77,20 @@ public sealed class WinUiPropertyServiceTests
         });
     }
 
+    [Fact]
+    public async Task Property_Catalog_Should_Ignore_A_Custom_Clr_Property_That_Shadows_A_Base_Wrapper()
+    {
+        await WinUiDispatcherFixture.Shared.InvokeAsync(_ =>
+        {
+            var entries = WinUiPropertyCatalog.Collect(new ShadowWidthControl());
+
+            var width = Assert.Single(entries, entry =>
+                entry.OwnerType == typeof(FrameworkElement) && entry.Name == nameof(FrameworkElement.Width));
+            Assert.Equal(typeof(double), width.PropertyType);
+            return true;
+        });
+    }
+
     private static SetPropRequest Request(NodeRef nodeRef, string name, string text) => new()
     {
         Ref = nodeRef,
@@ -106,5 +120,10 @@ public sealed class WinUiPropertyServiceTests
             finally { root.Children.Remove(button); }
             return true;
         });
+    }
+
+    private sealed class ShadowWidthControl : Control
+    {
+        public new string Width => "shadow";
     }
 }

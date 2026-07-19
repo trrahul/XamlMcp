@@ -65,8 +65,9 @@ These tools run in `XamlMcp.Server`, not in a framework UI service.
 
 For shipped WinUI support, `tree` is visual-only (`tree.logical=false`), property inventory is
 explicitly incomplete (`props.complete=false`), styles and screenshots are degraded, assets come
-from approved unpackaged roots, observation is a bounded sample, and actions are provider/verb
-dependent. Global OS input and visual-state aliases are not substituted for disabled tools.
+from approved unpackaged roots, observation is a bounded sample, and actions select public control
+APIs or automation providers per verb and target. Protocol v1 does not report that mechanism in
+`ActionResult`. Global OS input and visual-state aliases are not substituted for disabled tools.
 
 For MAUI, every **C** entry above means the Windows logical layer only. Android, iOS, and Mac
 Catalyst remain planned in M19–M21 and advertise nothing today.
@@ -106,6 +107,10 @@ popup roots, routed input, recycling identity, DataGrid wrappers, and rich-docum
 | transient window/popup journal | **S** | **S** | **C** | **U** | Framework window/popup lifecycle changes are journaled |
 | settle-window attribution | **S** | **S** | **C** | **U** | WinUI is a bounded sampled settle cycle |
 | render-change hash | **S** | **C** | **C** | **U** | Capability follows screenshot fidelity |
+
+WPF and WinUI observation share two sampling limits: a popup that opens and closes entirely between
+watch-discovery points can be absent from the transient journal, and a pure position change can
+produce an empty digest because fingerprints record size but not absolute screen position.
 
 ## Windows Driver tools
 

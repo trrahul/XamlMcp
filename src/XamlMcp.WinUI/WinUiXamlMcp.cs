@@ -17,11 +17,27 @@ public static class WinUiXamlMcp
         var queue = DispatcherQueue.GetForCurrentThread()
             ?? throw new InvalidOperationException(
                 "WinUiXamlMcp.Attach must run on an initialized WinUI DispatcherQueue.");
+        if (SynchronizationContext.Current is null)
+        {
+            SynchronizationContext.SetSynchronizationContext(
+                new DispatcherQueueSynchronizationContext(queue));
+        }
+        else if (SynchronizationContext.Current is not DispatcherQueueSynchronizationContext)
+        {
+            throw new InvalidOperationException(
+                "WinUiXamlMcp.Attach requires a DispatcherQueueSynchronizationContext; "
+                + "the current custom SynchronizationContext was left unchanged.");
+        }
 
         lock (s_gate)
         {
-            if (s_current is { IsDisposed: false } current)
+            if (s_current is { } current)
             {
+                if (current.IsDisposed)
+                {
+                    throw new InvalidOperationException(
+                        "The previous WinUI inspector session disposal is still in progress.");
+                }
                 if (!ReferenceEquals(current.DispatcherQueue, queue))
                 {
                     throw new InvalidOperationException(

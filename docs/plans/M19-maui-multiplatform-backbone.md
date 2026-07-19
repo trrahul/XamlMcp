@@ -539,39 +539,39 @@ and a sorted array of normalized logical names. Public identifiers are
 `maui-asset:///<escaped-logical-name>` and are accepted only after issuance by the latest
 enumeration.
 
-- [ ] **Step 1: Add failing manifest/service/build tests**
+- [x] **Step 1: Add failing manifest/service/build tests**
 
   Cover slash normalization, stable ordinal sorting, duplicate logical names, invalid names,
   self-exclusion, count cap, stale/unissued IDs, traversal, missing file, MIME, exact bytes,
   cancellation, and response cap. Build a temporary consuming project twice and assert the
   manifest timestamp remains unchanged; inspect it to prove it never lists itself.
 
-- [ ] **Step 2: Add the API-26 consuming-project failure test**
+- [x] **Step 2: Add the API-26 consuming-project failure test**
 
   Build a temporary `net10.0-android` consumer with `SupportedOSPlatformVersion=25.0` and assert a
   stable error naming `SupportedOSPlatformVersion` and `26.0`. Build the same project at 26.0 and
   assert success.
 
-- [ ] **Step 3: Verify RED**
+- [x] **Step 3: Verify RED**
 
   ```powershell
   dotnet test tests/XamlMcp.Maui.Tests --filter "FullyQualifiedName~Asset|FullyQualifiedName~BuildTransitive"
   ```
 
-- [ ] **Step 4: Implement incremental manifest generation**
+- [x] **Step 4: Implement incremental manifest generation**
 
   Snapshot `@(MauiAsset)` before adding the reserved manifest asset. Exclude the reserved logical
   name explicitly. Declare MSBuild inputs/outputs, generate normalized bytes in an intermediate
   file, and replace the output only when bytes differ. Pack the targets under
   `buildTransitive/XamlMcp.Maui.targets`.
 
-- [ ] **Step 5: Implement bounded runtime enumeration/open**
+- [x] **Step 5: Implement bounded runtime enumeration/open**
 
   Read the reserved manifest through `IMauiPackagedFileBackend`, issue sorted opaque identifiers,
   and open only the latest issued map. Enforce exact length and both caller/global caps before
   returning bytes.
 
-- [ ] **Step 6: Verify pack contents and commit**
+- [x] **Step 6: Verify pack contents and commit**
 
   ```powershell
   dotnet test tests/XamlMcp.Maui.Tests --filter "FullyQualifiedName~Asset|FullyQualifiedName~BuildTransitive"
@@ -581,6 +581,13 @@ enumeration.
   ```
 
   Expected: the package contains neutral, Windows, Android, and build-transitive assets.
+
+  Verification: 16 focused manifest, runtime service, API-floor, and build-transitive tests passed;
+  the full deterministic MAUI suite passed 106 tests with two documented live lanes skipped. A
+  clean archive of `3d83faa` passed the full default and Avalonia 12.1 Debug matrices: 428 shared,
+  47 Driver, 87 WPF, 55 WinUI, and 106 MAUI tests passed on each line, with only documented opt-in
+  lanes skipped. A clean Release pack built all three library targets and contained
+  `buildTransitive/XamlMcp.Maui.targets` plus neutral, Windows, and Android artifacts.
 
 ---
 
