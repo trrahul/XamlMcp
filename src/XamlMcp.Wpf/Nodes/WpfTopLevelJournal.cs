@@ -55,15 +55,17 @@ public sealed class WpfTopLevelJournal
         ArgumentNullException.ThrowIfNull(element);
         var type = element.GetType().Name;
         var name = (element as FrameworkElement)?.Name;
+        var opened = element is Window ? "window-shown" : "popup-opened";
+        var closed = element is Window ? "window-hidden" : "popup-closed";
         SourceChangedEventHandler handler = (_, args) =>
         {
             if (args.OldSource is null && args.NewSource is HwndSource)
             {
-                Record("popup-opened", type, name);
+                Record(opened, type, name);
             }
             else if (args.OldSource is HwndSource && args.NewSource is null)
             {
-                Record("popup-closed", type, name);
+                Record(closed, type, name);
             }
         };
         PresentationSource.AddSourceChangedHandler(element, handler);

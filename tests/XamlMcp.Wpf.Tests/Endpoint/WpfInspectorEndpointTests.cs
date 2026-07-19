@@ -50,12 +50,13 @@ public sealed class WpfInspectorEndpointTests
         Assert.True(capabilities.Tools["input"]);
         Assert.True(capabilities.Tools["action"]);
         Assert.True(capabilities.Tools["action.command"]);
+        Assert.True(capabilities.Tools["observe"]);
         Assert.All(
             capabilities.Tools.Where(capability =>
                 capability.Key is not "tree" and not "search" and not "ancestors"
                     and not "props" and not "set-prop" and not "styles" and not "resources"
                     and not "screenshot" and not "assets" and not "open-asset"
-                    and not "input" and not "action" and not "action.command"),
+                    and not "input" and not "action" and not "action.command" and not "observe"),
             capability => Assert.False(capability.Value));
     }
 

@@ -615,31 +615,31 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
 - Produces `WpfObservationService.RunObservedAsync<TResult>` returning result, bounded digest, and
   optional fresh snapshot; integrates every mutating endpoint method.
 
-- [ ] **Step 1: Port only DTO-level diff invariants in failing tests**
+- [x] **Step 1: Port only DTO-level diff invariants in failing tests**
 
   Test structural paths, add/remove totals, property old/new values, transient popup/window journal,
   render-changed window names, per-category caps, effective settle value, attribution, no-observe
   fast path, targetSubtree/window snapshots, and invalid snapshot option.
 
-- [ ] **Step 2: Implement WPF fingerprints and diff**
+- [x] **Step 2: Implement WPF fingerprints and diff**
 
   Reuse no Avalonia UI type. Fingerprint bounded WPF structural identity, selected normalized
   dependency-property values, top-level state, and optional per-window render hashes. Cap lists
   while retaining true totals.
 
-- [ ] **Step 3: Implement the settle cycle on the one dispatcher**
+- [x] **Step 3: Implement the settle cycle on the one dispatcher**
 
   Capture before state, mutate once, await the clamped 0–5000 ms quiet window without blocking the
   dispatcher, capture after state, merge journal/diff, and optionally mint a fresh snapshot. Extend
   dispatcher timeout by settle duration exactly once.
 
-- [ ] **Step 4: Wire all mutations and prove timeout attribution**
+- [x] **Step 4: Wire all mutations and prove timeout attribution**
 
   Integrate set-prop, input, and action (pseudo-class remains disabled). Force queued-before-start
   and begun-before-timeout branches with observation enabled; assert no fire-and-forget mutation
   overlaps the next RPC.
 
-- [ ] **Step 5: Run gates and commit**
+- [x] **Step 5: Run gates and commit**
 
   Enable `observe`, run WPF full, both Avalonia legs, Release, then commit:
 
