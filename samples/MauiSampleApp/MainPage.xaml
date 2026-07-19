@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="MauiSampleApp.MainPage">
+    <ContentPage.Resources>
+        <Thickness x:Key="FixturePadding">24</Thickness>
+    </ContentPage.Resources>
+
+    <VerticalStackLayout Padding="{StaticResource FixturePadding}" Spacing="16">
+        <Label
+            x:Name="statusLabel"
+            AutomationId="statusLabel"
+            Text="Ready"
+            TextColor="{StaticResource AppAccentColor}" />
+        <Entry
+            x:Name="nameEntry"
+            AutomationId="nameEntry"
+            Placeholder="Name"
+            Text="Initial" />
+        <Button
+            x:Name="runButton"
+            AutomationId="runButton"
+            Text="Run"
+            Command="{Binding RunCommand}"
+            CommandParameter="from-sample" />
+    </VerticalStackLayout>
+</ContentPage>

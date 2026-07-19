@@ -21,6 +21,7 @@
     <Project Path="tests/XamlMcp.Driver.Tests/XamlMcp.Driver.Tests.csproj" />
   </Folder>
   <Folder Name="/samples/">
+    <Project Path="samples/MauiSampleApp/MauiSampleApp.csproj" />
     <Project Path="samples/SampleApp/SampleApp.csproj" />
     <Project Path="samples/WpfSampleApp/WpfSampleApp.csproj" />
   </Folder>

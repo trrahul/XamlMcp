@@ -292,26 +292,26 @@ git commit -m "feat(m15): expose the MAUI agent endpoint"
 - Create: `tests/XamlMcp.Maui.Tests/Live/LiveMauiMcpTests.cs`
 - Modify: `XamlMcp.slnx`
 
-- [ ] **Step 1: Create the sample with a debug-gated attach**
+- [x] **Step 1: Create the sample with a debug-gated attach**
 
 The sample contains `statusLabel`, `nameEntry`, and `runButton`; page/application resources; a
 bindable value; and a command that changes the label. `MauiProgram` calls `UseXamlMcp()` inside
 `#if DEBUG`. Keep `WindowsPackageType=None` and package references at 10.0.80.
 
-- [ ] **Step 2: Write the failing live Agent test**
+- [x] **Step 2: Write the failing live Agent test**
 
 Launch the unpackaged sample with isolated discovery, attach through `AgentClient`, request
 `tree(scope=logical)`, search `nameEntry`, set/clear its `Text`, read resources, invoke the button's
 command slot, and assert `statusLabel` changes. Confirm red before completing any missing sample or
 lifecycle behavior.
 
-- [ ] **Step 3: Write the failing real MCP test**
+- [x] **Step 3: Write the failing real MCP test**
 
 Start `XamlMcp.Server` against the same discovery directory and drive list/attach/tree/search/props/
 set-prop/resources/action through the SDK `McpClient`. Assert screenshot returns the documented
 typed unsupported-capability error.
 
-- [ ] **Step 4: Make both live workflows green and commit**
+- [x] **Step 4: Make both live workflows green and commit**
 
 ```powershell
 dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj --filter "FullyQualifiedName~LiveMaui"
@@ -320,6 +320,12 @@ git add samples/MauiSampleApp tests/XamlMcp.Maui.Tests/Live XamlMcp.slnx
 git diff --cached --check
 git commit -m "test(m15): prove the live MAUI MCP workflow"
 ```
+
+**Recorded deviation:** The neutral MAUI test assembly uses the protocol framing types directly for
+the agent proof so it does not take a build-time dependency on the server executable. The real MCP
+proof still launches `XamlMcp.Server` and uses the SDK `McpClient`. Both live tests share a
+non-parallel collection because concurrent WinUI process startup can break a newly opened pipe in
+the desktop test environment.
 
 ### Task 7: Publish platform, security, architecture, and user documentation
 

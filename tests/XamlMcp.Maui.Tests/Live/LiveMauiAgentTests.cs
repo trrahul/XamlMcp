@@ -1,0 +1,90 @@
+using System.Text.Json;
+using XamlMcp.Protocol;
+using Xunit;
+
+namespace XamlMcp.Maui.Tests.Live;
+
+[Collection(MauiLiveCollection.Name)]
+public sealed class LiveMauiAgentTests
+{
+    [MauiDesktopFact]
+    public async Task Real_Maui_Process_Should_Exercise_The_Logical_Agent_Surface()
+    {
+        await using var host = await MauiProcessFixture.StartAsync();
+        var capabilities = await host.CallResultAsync("getCapabilities");
+        Assert.Equal("maui", capabilities.GetProperty("frameworkId").GetString());
+        var tree = await host.CallResultAsync("getTree", new TreeRequest { Scope = "logical" });
+        var snapshotId = tree.GetProperty("snapshotId").GetInt64();
+        var entryId = RequireNodeId(tree, "nameEntry");
+
+        var search = await host.CallResultAsync("search", new SearchRequest { Name = "nameEntry" });
+        Assert.Single(search.GetProperty("matches").EnumerateArray());
+        tree = await host.CallResultAsync("getTree", new TreeRequest { Scope = "logical" });
+        snapshotId = tree.GetProperty("snapshotId").GetInt64();
+        entryId = RequireNodeId(tree, "nameEntry");
+        var labelId = RequireNodeId(tree, "statusLabel");
+        var buttonId = RequireNodeId(tree, "runButton");
+
+        var written = await host.CallResultAsync("setProp", new SetPropRequest
+        {
+            Ref = new NodeRef(snapshotId, entryId),
+            Name = "Text",
+            Value = new ValueDto(ValueKind.String, "live-maui", null, null, false),
+        });
+        Assert.Equal("live-maui", written.GetProperty("effectiveValue").GetProperty("text").GetString());
+        await host.CallResultAsync("setProp", new SetPropRequest
+        {
+            Ref = new NodeRef(snapshotId, entryId),
+            Name = "Text",
+            Value = new ValueDto(ValueKind.Unset, null, null, null, false),
+        });
+
+        var resources = await host.CallResultAsync(
+            "getResources", new ResourcesRequest { Ref = new NodeRef(snapshotId, entryId) });
+        Assert.Contains(resources.GetProperty("resources").EnumerateArray(),
+            row => row.GetProperty("key").GetString() == "FixturePadding");
+        Assert.Contains(resources.GetProperty("resources").EnumerateArray(),
+            row => row.GetProperty("key").GetString() == "AppAccentColor");
+
+        await host.CallResultAsync("invokeAction", new ActionRequest
+        {
+            Ref = new NodeRef(snapshotId, buttonId),
+            Pattern = "command",
+        });
+        var props = await host.CallResultAsync("getProps", new PropsRequest
+        {
+            Ref = new NodeRef(snapshotId, labelId),
+            Filter = "Text",
+        });
+        Assert.Contains(props.GetProperty("properties").EnumerateArray(),
+            row => row.GetProperty("name").GetString() == "Text"
+                && row.GetProperty("value").GetProperty("text").GetString() == "Ran: from-sample");
+    }
+
+    internal static int RequireNodeId(JsonElement element, string name)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            if (element.TryGetProperty("name", out var nodeName)
+                && nodeName.GetString() == name
+                && element.TryGetProperty("nodeId", out var nodeId))
+            {
+                return nodeId.GetInt32();
+            }
+            foreach (var property in element.EnumerateObject())
+            {
+                try { return RequireNodeId(property.Value, name); }
+                catch (InvalidOperationException) { }
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var child in element.EnumerateArray())
+            {
+                try { return RequireNodeId(child, name); }
+                catch (InvalidOperationException) { }
+            }
+        }
+        throw new InvalidOperationException($"Node '{name}' was not found.");
+    }
+}
