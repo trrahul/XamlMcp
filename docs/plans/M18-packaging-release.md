@@ -51,9 +51,16 @@ so "publish to claude/codex" = registry + README snippets.
   validation — poll `https://api.nuget.org/v3-flatcontainer/xamlmcp.server/<version>/readme`
   until 200 before running `mcp-publisher publish`.
 - **Pack per project** — multi-project pack fails on this SDK. Packable projects (exactly
-  five): `XamlMcp.Protocol`, `XamlMcp.Agent.Hosting`, `XamlMcp.Avalonia`, `XamlMcp.Wpf`,
-  `XamlMcp.Server`. `XamlMcp.Driver`/`XamlMcp.Driver.Contracts` are `IsPackable=false` by
-  design (payload rides inside the Server tool package).
+  five **as of plan-writing, post-M13**): `XamlMcp.Protocol`, `XamlMcp.Agent.Hosting`,
+  `XamlMcp.Avalonia`, `XamlMcp.Wpf`, `XamlMcp.Server`. `XamlMcp.Driver`/
+  `XamlMcp.Driver.Contracts` are `IsPackable=false` by design (payload rides inside the
+  Server tool package). **Package-set drift:** WinUI (M17) and MAUI (M15/M19–M21) agent
+  packages join this set before some M18 tasks execute — at execution time, re-enumerate
+  `IsPackable=true` projects (`Select-String -Path src/*/*.csproj -Pattern IsPackable`)
+  and update every hard-coded list that mirrors it: the release workflow's pack loop,
+  preflight ID list, and artifact-count assertion (Task 4), the README packages table
+  (Task 3), the smoke matrix (Task 7), and the closeout note (Task 11). The counts baked
+  into assertions ("5 nupkgs", "19 tools") are plan-time snapshots, not invariants.
 - **Release CI must run windows-latest:** the Server csproj's `PackDriverPayload` target is
   `Condition="$([MSBuild]::IsOSPlatform('Windows'))"` — a Linux pack silently ships a
   driverless tool. Test legs also need Windows for `XamlMcp.Wpf.Tests`.
@@ -568,57 +575,81 @@ fix is a corrected `server.json` **and a new release tag**, never a repo-only ed
 
 ---
 
-### Task 9: Blog landing page + docs `[inline]` (repo `D:\workspace\repos\trrahul.github.io`)
+### Task 9: Blog — hub landing page, per-framework SEO spokes, docs `[inline]` (repo `D:\workspace\repos\trrahul.github.io`)
 
-Pattern precedent in that repo: `_tabs/nodify-avalonia.md` (SEO landing tab, permalink
-`/nodify-avalonia/`) + `nodify-avalonia/docs/*.md`. Mirror it exactly.
+**Sequencing:** this task runs **after M17 and M19–M21 close** — every framework page
+describes shipped functionality with working commands; no promise-only pages (they bounce
+visitors and rank poorly for exactly the phrases they target). The rest of M18 (NuGet
+release, registry, README) may run earlier per the roadmap; publishing each spoke at its
+framework's launch is itself a freshness signal.
+
+**Structure — hub and spokes.** The hub is a nav tab (precedent: `_tabs/nodify-avalonia.md`);
+the spokes are plain permalink pages, **not** tabs (the nav must not grow five entries) —
+same mechanism as `nodify-avalonia/docs/*`. Sitemap:
+
+| Page | File | Target phrase |
+|---|---|---|
+| `/xamlmcp/` (hub, tab) | `_tabs/xamlmcp.md` | "xaml mcp", brand |
+| `/xamlmcp/avalonia/` | `xamlmcp/avalonia.md` | "avalonia mcp" |
+| `/xamlmcp/wpf/` | `xamlmcp/wpf.md` | "wpf mcp" |
+| `/xamlmcp/winui/` | `xamlmcp/winui.md` | "winui mcp" |
+| `/xamlmcp/maui/` | `xamlmcp/maui.md` | "maui mcp" / ".net maui mcp" |
+| `/xamlmcp/maui/android/` | `xamlmcp/maui-android.md` | "maui android mcp" (iOS/Catalyst pages same pattern) |
+| `/xamlmcp/docs/…` | `xamlmcp/docs/*.md` | reference, linked from everything |
 
 - [ ] **Step 1: Check tab ordering** —
   `Select-String -Path _tabs/*.md -Pattern '^order:'` (PowerShell environment — no
   `grep`) and pick the next free `order:` value (nodify-avalonia is 6; assume 7, adjust
   to the first free slot).
-- [ ] **Step 2: Landing page** — create `_tabs/xamlmcp.md`:
+- [ ] **Step 2: Hub page** — create `_tabs/xamlmcp.md`. Pragmatic layout, command-first:
+  hero one-liner → the two-command quickstart **above the fold** → framework cards →
+  compact tool overview → client links → docs links. Update the framework list to
+  whatever has shipped at execution time:
 
 ```markdown
 ---
 layout: page
-title: XamlMcp — MCP Server for Avalonia and WPF Desktop Apps
+title: XamlMcp — MCP Server for Avalonia, WPF, WinUI, and .NET MAUI
 nav_title: XamlMcp
-description: Open-source MCP server that lets AI assistants like Claude Code, Codex, and Copilot inspect and drive running Avalonia and WPF applications — visual tree, properties, styles, screenshots, input, and UI automation.
+description: Open-source MCP server that lets AI assistants like Claude Code, Codex, and Copilot inspect and drive running Avalonia, WPF, WinUI, and .NET MAUI applications — visual tree, properties, styles, screenshots, input, and UI automation.
 permalink: /xamlmcp/
 order: 7
 seo:
   type: WebPage
 ---
 
-# MCP server for Avalonia and WPF applications
+# MCP server for XAML applications
 
 XamlMcp is an open-source [Model Context Protocol](https://modelcontextprotocol.io) toolkit
-that lets an AI assistant inspect and drive a **running** XAML desktop app you build: walk
-the visual and logical tree, read and write properties, inspect styles and resources, take
+that lets an AI assistant inspect and drive a **running** XAML app you build: walk the
+visual and logical tree, read and write properties, inspect styles and resources, take
 screenshots, synthesize input, invoke commands and automation patterns, and observe what
-changed. Avalonia and modern .NET WPF ship today; WinUI is designed and planned.
+changed.
 
 Unlike XAML-authoring MCP servers, XamlMcp attaches to the live process — the AI sees what
 is actually on screen, not what the markup says should be.
 
-## How it works
+## Quickstart
 
-Two pieces, one handshake:
+Add the agent to your app, point your AI client at the server:
 
-- An **in-process agent** NuGet package (`XamlMcp.Avalonia` or `XamlMcp.Wpf`) you add to
-  the app, dev-gated so nothing listens in production builds.
-- The **`xamlmcp` MCP server** (`XamlMcp.Server` on NuGet) your AI client launches over
-  stdio; it discovers running instrumented apps and connects over an authenticated local
-  named pipe.
+    dotnet add package XamlMcp.<Framework> --prerelease
+    claude mcp add xamlmcp -- dnx XamlMcp.Server@<version> --yes
+
+## Your framework
+
+- [Avalonia]({{ '/xamlmcp/avalonia/' | relative_url }})
+- [WPF]({{ '/xamlmcp/wpf/' | relative_url }})
+- [WinUI]({{ '/xamlmcp/winui/' | relative_url }})
+- [.NET MAUI]({{ '/xamlmcp/maui/' | relative_url }}) — Windows, [Android]({{ '/xamlmcp/maui/android/' | relative_url }}), iOS, Mac Catalyst
 
 ## Start here
 
 - [Getting started]({{ '/xamlmcp/docs/getting-started/' | relative_url }}) — install both
   pieces and drive the sample app.
 - [Connect your AI client]({{ '/xamlmcp/docs/clients/' | relative_url }}) — Claude Code,
-  Codex, VS Code, Cursor, Gemini CLI, JetBrains.
-- [Tools reference]({{ '/xamlmcp/docs/tools/' | relative_url }}) — all 19 MCP tools.
+  Codex, VS Code, Visual Studio, Cursor, Gemini CLI, JetBrains.
+- [Tools reference]({{ '/xamlmcp/docs/tools/' | relative_url }}) — every MCP tool.
 - [Security model]({{ '/xamlmcp/docs/security/' | relative_url }}) — dev-gating, the token
   handshake, and what never leaves the machine.
 
@@ -626,7 +657,46 @@ Source, issues, and the framework feature matrix live in the
 [XamlMcp repository](https://github.com/trrahul/xamlmcp). Apache-2.0.
 ```
 
-- [ ] **Step 3: Docs pages** — create the four files, each with this frontmatter shape
+  (Quickstart pins and the framework/tool lists are finalized at execution time from the
+  then-current README; the hub keeps the exact quickstart commands, not paraphrases.)
+
+- [ ] **Step 3: Spoke pages** — one per framework (+ per MAUI platform), all from this
+  skeleton, with **hard rules**: unique `title`/`description`/H1 each containing that
+  page's exact target phrase; the framework-specific attach snippet on the first screen;
+  no verbatim duplication of the README or of sibling spokes (write for the audience —
+  the WPF dev gets the `OnStartup` snippet first, the Avalonia dev the `AppBuilder` one);
+  capability summaries **derived from `docs/framework-feature-matrix.md`** at execution
+  time, never hand-written, so pages can't drift from shipped reality. Skeleton
+  (`xamlmcp/wpf.md` shown; vary per page):
+
+```markdown
+---
+layout: page
+title: WPF MCP Server — AI Inspection for Running WPF Apps | XamlMcp
+description: Connect Claude Code, Codex, or Copilot to a running WPF application - inspect the visual tree, read and set properties, screenshot windows, send input, and drive native dialogs over MCP.
+permalink: /xamlmcp/wpf/
+seo:
+  type: WebPage
+---
+
+# WPF MCP server
+
+<lede: two sentences, framework-specific>
+
+## Attach the agent            <- framework attach snippet, from that framework's README section
+## Connect your AI client      <- the dnx one-liner + link to /xamlmcp/docs/clients/
+## What works on <framework>   <- capability summary derived from the feature matrix,
+                                  including the honest degradations (WPF: no pseudo-classes,
+                                  degraded styles, routed input) - limitations content answers
+                                  real searches and builds trust
+## FAQ                         <- 3-5 real questions (works with <framework version>? release
+                                  builds? CI?)
+<footer: links to hub, docs, GitHub>
+```
+
+  The MAUI hub spoke (`/xamlmcp/maui/`) additionally carries a per-platform status table
+  linking to the platform spokes.
+- [ ] **Step 4: Docs pages** — create the four files, each with this frontmatter shape
   (title/permalink varying):
 
 ```markdown
@@ -639,23 +709,25 @@ permalink: /xamlmcp/docs/getting-started/
 
   Content is ported from the repo README, which stays canonical — copy these sections and
   fix relative links to absolute GitHub links:
-  - `getting-started.md` ← "Install" + "Attach the Avalonia agent" + "Attach the WPF
-    agent" + "Sample" sections, ending with the `list-apps → attach → tree` flow.
+  - `getting-started.md` ← "Install" + the per-framework attach sections + "Sample"
+    sections, ending with the `list-apps → attach → tree` flow.
   - `clients.md` ← the Task 3 per-client install matrix, verbatim.
   - `tools.md` ← the tool table + the two AI-client-author notes (observation digests,
-    snapshot/staleness) + the WPF capability notes + driver choreography section.
-  - `security.md` ← "Security model" section + the dev-gating explanation from "Attach the
-    Avalonia agent".
-- [ ] **Step 4: Build check** — `./jekyll-clean-serve.ps1` (or
+    snapshot/staleness) + the per-framework capability notes + driver choreography section.
+  - `security.md` ← "Security model" section + the dev-gating explanation from the attach
+    sections.
+- [ ] **Step 5: Build check** — `./jekyll-clean-serve.ps1` (or
   `bundle exec jekyll build`) from the blog repo root; expect a clean build and
-  `_site/xamlmcp/index.html` + the four docs pages present.
-- [ ] **Step 5: Commit (blog repo)** —
-  `git add _tabs/xamlmcp.md xamlmcp && git commit -m "Add XamlMcp landing page and docs"`
-- [ ] **(USER)** Push the blog repo; confirm `https://www.rahultr.dev/xamlmcp/` renders.
-- [ ] **Step 6: Back-link (main repo)** — README gains, under the H1 tagline:
+  `_site/xamlmcp/index.html`, every spoke's `index.html`, and the four docs pages present.
+- [ ] **Step 6: Commit (blog repo)** —
+  `git add _tabs/xamlmcp.md xamlmcp && git commit -m "Add XamlMcp landing pages and docs"`
+- [ ] **(USER)** Push the blog repo; confirm `https://www.rahultr.dev/xamlmcp/` and each
+  spoke render.
+- [ ] **Step 7: Back-link (main repo)** — README gains, under the H1 tagline:
   `Docs and guides: <https://www.rahultr.dev/xamlmcp/>` — commit
   `git commit -m "docs: link the rahultr.dev landing page"`. (The bidirectional link is the
-  SEO play: the blog page ranks for the phrase searches and funnels to the repo.)
+  SEO play: the hub and spokes rank for the phrase searches and funnel to the repo; the
+  repo README links back to the hub.)
 
 ---
 
@@ -679,8 +751,8 @@ All scrape public GitHub, so Task 5 must be done and settled first:
 
 ### Task 11: Closeout `[inline]`
 
-- [ ] Roadmap row → `done (YYYY-MM-DD)` with a note recording: five packages live at
-  `0.1.0-preview.2`, registry name `io.github.trrahul/xamlmcp`, rename decision taken,
-  directory submissions dispatched.
+- [ ] Roadmap row → `done (YYYY-MM-DD)` with a note recording: the released package set
+  and version, registry name `io.github.trrahul/xamlmcp`, rename decision taken,
+  directory submissions dispatched, landing pages live.
 - [ ] Both test legs green (per-leg exit codes) on final HEAD.
 - [ ] Tag `m18`; **(USER)** push master + tag.
