@@ -628,8 +628,9 @@ pre-existing non-M14 changes remain preserved and uncommitted unless their owner
 
 #### Gate record — 2026-07-19
 
-- After M13 landed, `verify-contract-ledger.ps1` passed against committed HEAD with **665** generated
-  contract entries and SHA-256 `11e59cf83a03f0ace2a797d336f1d3c560b9fced20c1cdd4f4f1a88a4438b5f6`.
+- After M13 landed, `verify-contract-ledger.ps1` passed against committed HEAD. The post-review
+  inventory contains **667** generated contract entries and SHA-256
+  `4ce824af5d4c92c51a7921a5121160982bc5a9c1f96e0121a874ac317e0f60ba`.
 - The first `-Cases all` run exposed that the runner treated `all` as a literal case id. Commit
   `a96864e` expands it to all 12 registered cases. The rerun published self-contained unpackaged
   output and all 12 cases passed.
@@ -663,5 +664,9 @@ pre-existing non-M14 changes remain preserved and uncommitted unless their owner
   integration proofs, which remain mandatory before each capability ships.
 - Review finding F7 (rejected for M14): a second checked-in copy of the generated contract inventory
   would not classify its members and would duplicate the source-shaped coverage index. The existing
-  verifier covers **665** entries, pins their aggregate hash, and fails when shipping source changes;
+  verifier covers **667** entries, pins their aggregate hash, and fails when shipping source changes;
   M17 must update both the index and its classifications when that happens.
+- Review finding F8 (fixed after close): endpoint sources are now fingerprinted so a newly registered
+  RPC cannot bypass the ledger gate, and each native `dotnet build` exit code is checked before
+  reflection can load an old assembly. Successful spike runs remove their unique publish payload;
+  failed runs keep it for diagnosis, and mixed `all,<unknown>` input is rejected.

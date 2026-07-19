@@ -43,7 +43,13 @@ function Add-AssemblyInventory {
 $inventory = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 
 dotnet build (Join-Path $repoRoot "src/XamlMcp.Protocol/XamlMcp.Protocol.csproj") -c Release --nologo | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    throw "XamlMcp.Protocol build failed with exit code $LASTEXITCODE; refusing to inspect a stale assembly."
+}
 dotnet build (Join-Path $repoRoot "src/XamlMcp.Agent.Hosting/XamlMcp.Agent.Hosting.csproj") -c Release --nologo | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    throw "XamlMcp.Agent.Hosting build failed with exit code $LASTEXITCODE; refusing to inspect a stale assembly."
+}
 
 $protocol = [System.Reflection.Assembly]::LoadFrom(
     (Join-Path $repoRoot "src/XamlMcp.Protocol/bin/Release/net8.0/XamlMcp.Protocol.dll"))
@@ -98,6 +104,8 @@ foreach ($toolFile in $toolFiles) {
 # These source families target net10.0 while this PowerShell host may run on net8. Hashing the
 # public contract files makes any Driver or tool-description change fail this gate for re-review.
 $hashedFiles = @(
+    "src/XamlMcp.Avalonia/InspectorService.cs",
+    "src/XamlMcp.Wpf/WpfInspectorEndpoint.cs",
     "src/XamlMcp.Driver.Contracts/IDriverHost.cs",
     "src/XamlMcp.Driver.Contracts/DriverResults.cs",
     "src/XamlMcp.Driver.Contracts/DriverException.cs",

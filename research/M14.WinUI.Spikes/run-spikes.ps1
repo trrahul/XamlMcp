@@ -33,7 +33,10 @@ $caseIds = $Cases |
     Where-Object { $_ }
 
 if ($caseIds -contains 'all') {
-    $caseIds = $allCaseIds
+    $caseIds = @(
+        $allCaseIds
+        $caseIds | Where-Object { $_ -ne 'all' }
+    ) | Select-Object -Unique
 }
 
 function Assert-ArtifactPath([string] $Path) {
@@ -99,3 +102,6 @@ foreach ($caseId in $caseIds) {
         $process.Dispose()
     }
 }
+
+# A failed publish or case exits before this point and deliberately keeps its payload for diagnosis.
+Remove-Item -LiteralPath $publishDirectory -Recurse -Force
