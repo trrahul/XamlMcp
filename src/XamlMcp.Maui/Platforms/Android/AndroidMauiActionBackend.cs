@@ -67,18 +67,37 @@ internal sealed class AndroidMauiActionBackend : IMauiActionBackend
         {
             throw Cannot(request.Pattern, view, "Android rejected the accessibility action");
         }
-        await Task.Yield();
-        if (cancellationToken.IsCancellationRequested)
-        {
-            throw new InspectorRpcException(
-                InspectorErrorCode.OutcomeIndeterminate,
-                "Android accepted the accessibility action before cancellation; its outcome is indeterminate.");
-        }
+        await WaitForPostconditionAsync(
+            request.Pattern, view, scrollX, scrollY, cancellationToken);
         target.EnsureCurrent();
         using var after = view.CreateAccessibilityNodeInfo()
             ?? throw Cannot(request.Pattern, view, "the post-action accessibility node is unavailable");
         var state = Verify(target, request, view, before, after, scrollX, scrollY);
         return new ActionResult(request.Pattern, state);
+    }
+
+    private static async Task WaitForPostconditionAsync(
+        string pattern,
+        View view,
+        int scrollX,
+        int scrollY,
+        CancellationToken cancellationToken)
+    {
+        var attempts = pattern == "scroll" ? 30 : 1;
+        for (var attempt = 0; attempt < attempts; attempt++)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(16));
+            if (cancellationToken.IsCancellationRequested)
+            {
+                throw new InspectorRpcException(
+                    InspectorErrorCode.OutcomeIndeterminate,
+                    "Android accepted the accessibility action before cancellation; its outcome is indeterminate.");
+            }
+            if (pattern != "scroll" || view.ScrollX != scrollX || view.ScrollY != scrollY)
+            {
+                return;
+            }
+        }
     }
 
     private static Bundle CreateArguments(
@@ -169,7 +188,8 @@ internal sealed class AndroidMauiActionBackend : IMauiActionBackend
                     "the node did not enter its collapsed action state");
                 return null;
             case "value":
-                var text = after.Text?.ToString() ?? string.Empty;
+                var text = AndroidActionPolicy.PostActionText(
+                    target.LogicalElement, after.Text?.ToString());
                 Ensure(string.Equals(text, request.Args?.Text ?? string.Empty, StringComparison.Ordinal),
                     request.Pattern, view, "the node did not retain the requested text");
                 return Encode(text);

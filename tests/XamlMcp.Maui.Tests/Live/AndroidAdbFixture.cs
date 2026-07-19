@@ -14,6 +14,7 @@ public sealed class AndroidAdbFixture : IAsyncLifetime
     public const string PackageId = "dev.xamlmcp.mauiandroidtesthost";
     private const int MaximumOutputCharacters = 1024 * 1024;
     private readonly HashSet<int> _forwards = [];
+    private readonly HashSet<int> _createdForwards = [];
     private TcpClient? _client;
     private Stream? _stream;
     private int _requestId;
@@ -80,6 +81,7 @@ public sealed class AndroidAdbFixture : IAsyncLifetime
             throw new InvalidOperationException("ADB returned an invalid forwarded port.");
         }
         _forwards.Add(hostPort);
+        _createdForwards.Add(hostPort);
         try
         {
             _client = new TcpClient(AddressFamily.InterNetwork);
@@ -171,6 +173,62 @@ public sealed class AndroidAdbFixture : IAsyncLifetime
         await LaunchAsync();
         Descriptor = await PollForDescriptorAsync(previous.DevicePid);
         return Descriptor;
+    }
+
+    public async Task BackgroundAsync()
+    {
+        await AdbAsync(
+            ["-s", Serial, "shell", "input", "keyevent", "KEYCODE_HOME"],
+            "background test host");
+        await Task.Delay(500);
+    }
+
+    public async Task ResumeAsync()
+    {
+        await LaunchAsync();
+        var currentPid = (await AdbAsync(
+            ["-s", Serial, "shell", "pidof", PackageId], "read resumed test-host PID")).Trim();
+        if (currentPid != Descriptor.DevicePid.ToString(CultureInfo.InvariantCulture))
+        {
+            throw new InvalidOperationException("The Android test host restarted during resume.");
+        }
+    }
+
+    public async Task ReconnectDeviceAsync()
+    {
+        await AdbAsync(["-s", Serial, "reconnect"], "reconnect device");
+        if (_stream is not null)
+        {
+            try { await _stream.DisposeAsync(); } catch (IOException) { }
+        }
+        _stream = null;
+        _client?.Dispose();
+        _client = null;
+        _forwards.Clear();
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        while (DateTime.UtcNow < deadline)
+        {
+            try
+            {
+                if ((await AdbAsync(["-s", Serial, "get-state"], "read device state")).Trim()
+                    == "device")
+                {
+                    return;
+                }
+            }
+            catch (InvalidOperationException) { }
+            await Task.Delay(250);
+        }
+        throw new TimeoutException("The Android device did not reconnect through ADB.");
+    }
+
+    public async Task<bool> HasOwnedForwardAsync()
+    {
+        var output = await AdbAsync(["forward", "--list"], "list agent forwards");
+        return output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
+            .Any(line => _createdForwards.Any(port => line.Contains(
+                $"{Serial} tcp:{port} ", StringComparison.Ordinal)));
     }
 
     public string ServerOutputPath()

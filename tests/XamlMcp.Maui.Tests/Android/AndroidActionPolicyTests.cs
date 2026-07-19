@@ -1,4 +1,5 @@
 using XamlMcp.Maui.Platforms.Android;
+using Microsoft.Maui.Controls;
 using Xunit;
 
 namespace XamlMcp.Maui.Tests.Android;
@@ -58,4 +59,13 @@ public sealed class AndroidActionPolicyTests
     public void Invalid_Logical_Range_Values_Should_Be_Rejected(double value)
         => Assert.Throws<ArgumentOutOfRangeException>(() =>
             AndroidActionPolicy.ToNativeRangeValue(value, 0, 10, 0, 100));
+
+    [Fact]
+    public void Value_Postcondition_Should_Prefer_The_Maui_Text_Over_Accessibility_Placeholder_Text()
+    {
+        var entry = new Entry { Text = string.Empty, Placeholder = "Name" };
+
+        Assert.Equal(string.Empty, AndroidActionPolicy.PostActionText(entry, "Name"));
+        Assert.Equal("native", AndroidActionPolicy.PostActionText(new Label(), "native"));
+    }
 }

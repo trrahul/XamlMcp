@@ -1,5 +1,6 @@
 using Microsoft.Maui;
 using Microsoft.Maui.Controls;
+using System.Text;
 using XamlMcp.Maui.Nodes;
 using XamlMcp.Maui.Observation;
 using XamlMcp.Maui.Platform;
@@ -91,6 +92,36 @@ public sealed class MauiObservationServiceTests
     }
 
     [Fact]
+    public async Task Pixel_Hash_Should_Use_The_First_Renderable_Descendant_Of_A_Logical_Root()
+    {
+        var child = new Label { AutomationId = "renderable", Text = "before" };
+        var root = new Grid { AutomationId = "root", Children = { child } };
+        var nodes = new MauiNodeRegistry();
+        var roots = new StaticRoots(root);
+        var journal = new MauiLogicalJournal();
+        var service = new MauiObservationService(
+            nodes,
+            roots,
+            journal,
+            new MauiTreeService(nodes, roots),
+            MauiUnavailablePlatform.Services.Journal,
+            new DescendantOnlyResolver(child),
+            new TextScreenshotBackend(child));
+
+        var observed = await service.RunObservedAsync(
+            new ObserveOptionsDto { PixelHash = true, SettleMs = 0 },
+            null,
+            _ =>
+            {
+                child.Text = "after";
+                return Task.FromResult(1);
+            },
+            CancellationToken.None);
+
+        Assert.Equal(["Grid#root"], observed.Digest!.RenderChanged);
+    }
+
+    [Fact]
     public async Task Cancellation_Before_Observation_Should_Not_Invoke_The_Mutation()
     {
         var harness = Create(new Grid());
@@ -153,5 +184,39 @@ public sealed class MauiObservationServiceTests
     private sealed class StaticRoots(params IVisualTreeElement[] roots) : IMauiRootsProvider
     {
         public IReadOnlyList<IVisualTreeElement> GetRoots() => roots;
+    }
+
+    private sealed class DescendantOnlyResolver(IVisualTreeElement renderable)
+        : IMauiPlatformViewResolver
+    {
+        public ValueTask<MauiPlatformViewLease> ResolveAsync(
+            IVisualTreeElement element,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!ReferenceEquals(element, renderable))
+            {
+                throw new InvalidOperationException("not renderable");
+            }
+            return ValueTask.FromResult(new MauiPlatformViewLease(
+                element,
+                new object(),
+                new object(),
+                () => true));
+        }
+    }
+
+    private sealed class TextScreenshotBackend(Label label) : IMauiScreenshotBackend
+    {
+        public Task<ScreenshotResult> CaptureAsync(
+            MauiPlatformViewLease? target,
+            ScreenshotRequest request,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Assert.NotNull(target);
+            var bytes = Encoding.UTF8.GetBytes(label.Text ?? "");
+            return Task.FromResult(new ScreenshotResult("png", 1, 1, 1, bytes));
+        }
     }
 }

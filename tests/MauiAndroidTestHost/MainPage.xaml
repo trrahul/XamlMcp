@@ -69,7 +69,12 @@
                 AutomationId="mutationButton"
                 Text="Toggle child"
                 Command="{Binding MutationCommand}" />
-            <Label AutomationId="transientStatus" Text="Stable" />
+            <Button
+                x:Name="transientButton"
+                AutomationId="transientButton"
+                Text="Pulse transient child"
+                Command="{Binding TransientCommand}" />
+            <Label x:Name="transientStatus" AutomationId="transientStatus" Text="Stable" />
             <BoxView AutomationId="renderMarker" HeightRequest="48" Color="#FF336699" />
             <BoxView AutomationId="scrollMarker" HeightRequest="480" Color="#FFE6E0EC" />
             <Label AutomationId="scrollTarget" Text="End of Android fixture" />

@@ -45,4 +45,20 @@ public sealed class AndroidInputPolicyTests
             Mechanism = "raw",
         }));
     }
+
+    [Theory]
+    [InlineData(5, false, true, true)]
+    [InlineData(5, false, false, false)]
+    [InlineData(4, false, false, false)]
+    [InlineData(2, false, true, false)]
+    [InlineData(2, true, true, true)]
+    public void Sequence_Should_Tolerate_An_Unhandled_KeyUp_Only_After_A_Handled_KeyDown(
+        int kind,
+        bool handled,
+        bool sequenceStarted,
+        bool expected)
+    {
+        Assert.Equal(expected, AndroidInputPolicy.CompletesStep(
+            (AndroidInputStepKind)kind, handled, sequenceStarted));
+    }
 }

@@ -10,6 +10,7 @@ public partial class MainPage : ContentPage
         InitializeComponent();
         RunCommand = new Command<string?>(value => statusLabel.Text = $"Ran: {value}");
         MutationCommand = new Command(ToggleDynamicChild);
+        TransientCommand = new Command(async () => await PulseTransientChildAsync());
         expandPicker.ItemsSource = new[] { "Alpha", "Beta", "Gamma" };
         BindingContext = this;
     }
@@ -22,6 +23,7 @@ public partial class MainPage : ContentPage
 
     public Command<string?> RunCommand { get; }
     public Command MutationCommand { get; }
+    public Command TransientCommand { get; }
 
     private void ToggleDynamicChild()
     {
@@ -40,5 +42,19 @@ public partial class MainPage : ContentPage
         {
             dynamicHost.Children.Remove(existing);
         }
+    }
+
+    private async Task PulseTransientChildAsync()
+    {
+        var child = new Label
+        {
+            AutomationId = "transientChild",
+            Text = "Brief",
+        };
+        dynamicHost.Children.Add(child);
+        transientStatus.Text = "Pulsed";
+        await Task.Delay(50);
+        dynamicHost.Children.Remove(child);
+        transientStatus.Text = "Stable";
     }
 }

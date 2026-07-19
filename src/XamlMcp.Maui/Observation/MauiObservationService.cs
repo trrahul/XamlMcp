@@ -140,7 +140,12 @@ internal sealed class MauiObservationService(
         {
             try
             {
-                using var target = await viewResolver.ResolveAsync(root, cancellationToken);
+                using var target = await ResolveRenderableAsync(root, cancellationToken);
+                if (target is null)
+                {
+                    Trace.WriteLine($"pixelHash: skipping {Describe(root)}: no renderable descendant");
+                    continue;
+                }
                 target.EnsureCurrent();
                 var image = await screenshot.CaptureAsync(
                     target,
@@ -159,6 +164,36 @@ internal sealed class MauiObservationService(
             }
         }
         return hashes;
+    }
+
+    private async ValueTask<MauiPlatformViewLease?> ResolveRenderableAsync(
+        IVisualTreeElement root,
+        CancellationToken cancellationToken)
+    {
+        var queue = new Queue<IVisualTreeElement>();
+        var visited = new HashSet<IVisualTreeElement>(ReferenceEqualityComparer.Instance);
+        queue.Enqueue(root);
+        while (queue.TryDequeue(out var candidate)
+               && visited.Count < MauiTreeFingerprint.MaximumNodes)
+        {
+            if (!visited.Add(candidate)) { continue; }
+            try
+            {
+                return await viewResolver.ResolveAsync(candidate, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                foreach (var child in candidate.GetVisualChildren())
+                {
+                    queue.Enqueue(child);
+                }
+            }
+        }
+        return null;
     }
 
     private static IReadOnlyList<string> ChangedHashes(

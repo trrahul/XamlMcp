@@ -19,6 +19,15 @@ public sealed class LiveMauiAndroidTransportTests(AndroidAdbFixture fixture)
         await fixture.ConnectAsync();
         Assert.Equal("maui", (await fixture.CallResultAsync("getCapabilities"))
             .GetProperty("frameworkId").GetString());
+        var foregroundPid = fixture.Descriptor.DevicePid;
+        await fixture.BackgroundAsync();
+        Assert.Equal("maui", (await fixture.CallResultAsync("getCapabilities"))
+            .GetProperty("frameworkId").GetString());
+        await fixture.ResumeAsync();
+        Assert.Equal(foregroundPid, fixture.Descriptor.DevicePid);
+        Assert.NotEmpty((await fixture.CallResultAsync(
+            "getTree", new XamlMcp.Protocol.TreeRequest { Scope = "logical" }))
+            .GetProperty("roots").EnumerateArray());
         await fixture.DisconnectAsync();
 
         await fixture.ConnectAsync();
@@ -31,5 +40,14 @@ public sealed class LiveMauiAndroidTransportTests(AndroidAdbFixture fixture)
         Assert.NotEqual(previous.DevicePid, replacement.DevicePid);
         Assert.NotEqual(previous.ProcessStartMarker, replacement.ProcessStartMarker);
         Assert.NotEqual(previous.Token, replacement.Token);
+
+        await fixture.ConnectAsync();
+        await fixture.ReconnectDeviceAsync();
+        Assert.False(await fixture.HasOwnedForwardAsync());
+        await fixture.ConnectAsync();
+        Assert.Equal("maui", (await fixture.CallResultAsync("getCapabilities"))
+            .GetProperty("frameworkId").GetString());
+        await fixture.DisconnectAsync();
+        Assert.False(await fixture.HasOwnedForwardAsync());
     }
 }

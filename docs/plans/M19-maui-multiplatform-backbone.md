@@ -1085,25 +1085,25 @@ explicitly skipped unless opted in.
   requires `XAMLMCP_ANDROID_PHYSICAL=1` and rejects emulator properties. Capture device serial,
   API level, ABI, package version, and commands in sanitized evidence without credentials/ports.
 
-- [ ] **Step 3: Prove Android transport lifecycle on an emulator**
+- [x] **Step 3: Prove Android transport lifecycle on an emulator**
 
   Install/launch, read through `run-as`, list/attach by instance ID, reject wrong token, accept the
   right token, exercise pause/resume, force-stop/restart and new instance ID, disconnect the device,
   and assert every forward is removed.
 
-- [ ] **Step 4: Prove every Android capability through live agent calls**
+- [x] **Step 4: Prove every Android capability through live agent calls**
 
   Cover tree/search/ancestors, props/set, styles/style-class/visual-state/resources/commands,
   PixelCopy root/node PNG, click/move/wheel/key/type with state evidence, every advertised
   accessibility action with postcondition, exact assets and failures, observation categories/
   snapshot/pixel hash, and typed raw/pseudo/native-scope failures.
 
-- [ ] **Step 5: Prove the real MCP workflow**
+- [x] **Step 5: Prove the real MCP workflow**
 
   Start the stdio server with `--android-package`, use `list-apps` and opaque attach, and complete
   inspect/mutate/render/interact/observe/assets. Assert sanitized MCP output and Driver unavailable.
 
-- [ ] **Step 6: Run the emulator lane and commit**
+- [x] **Step 6: Run the emulator lane and commit**
 
   ```powershell
   $env:XAMLMCP_ANDROID_LIVE='1'
@@ -1112,19 +1112,24 @@ explicitly skipped unless opted in.
   git commit -m "test(maui): prove the Android emulator workflow"
   ```
 
-  Progress evidence (2026-07-19): installed Android emulator 36.6.11 and the API 35 Google APIs
-  x86_64 image in the per-user SDK, created `XamlMcp_API_35`, and verified Android 15/API 35 over
-  ADB. The standalone debuggable host APK builds with embedded assemblies and installs without IDE
-  fast deployment. Three opt-in tests passed against the emulator: private-descriptor/token
-  rejection, authenticated reconnect and process replacement; live logical inspection, PixelCopy
-  root/node capture, accessibility invoke/value/range actions, assets and typed rejections; and
-  real stdio MCP list/opaque attach/inspect/action/screenshot/assets with Driver tools absent. The
-  live range test exposed MAUI's `SeekBar` `int.MaxValue` scaling; the backend now maps logical
-  `IRange` values into the native accessibility range and verifies the MAUI value. Fifty focused
-  Android tests pass with the three opt-in cells skipped by default; the full MAUI matrix passes
-  168 neutral and 15 Windows tests with only documented live skips; the Android test host Release
-  build completes with zero warnings and errors. Steps 3-5 remain open for their exhaustive
-  pause/resume/device-loss, every-route/action, and complete MCP workflow assertions.
+  Verification (2026-07-19): Android emulator 36.6.11 runs the API 35 Google APIs x86_64
+  `XamlMcp_API_35` AVD headlessly on Windows. The combined opt-in lane passed all three tests in one
+  host lifecycle. Transport coverage includes private-descriptor authentication, wrong-token
+  rejection, background/resume without PID replacement, force-stop/restart with a fresh PID/start
+  marker/token, ADB reconnect, reattach, and owned-forward cleanup. The live-agent test covers every
+  advertised logical route; root/node PixelCopy PNG; routed click/move/wheel/key/type; invoke,
+  command, toggle, value, range, picker, and scroll actions with postconditions; exact and failing
+  assets; property/structural/transient/render observation with scoped snapshots and pixel hashes;
+  and typed raw/pseudo/native rejections. The real stdio MCP client completed sanitized
+  list/opaque-attach, inspect/mutate/render/interact/observe/assets with Driver tools absent.
+
+  Emulator execution exposed and fixed five device-only contract gaps: pixel hashes now resolve the
+  first renderable descendant of a logical MAUI window; a handled Android key-down tolerates the
+  corresponding unhandled key-up return; value postconditions use authoritative logical
+  `ITextInput.Text`; asynchronous accessibility scrolling gets a bounded postcondition wait; and
+  Windows/Android platform journals accept a zero-entry totals-only slice. The default MAUI matrix
+  then passed 175 neutral and 15 Windows tests with nine documented live skips, and the complete
+  Release solution—including `net10.0-android` and the Android host—built with zero warnings/errors.
 
 ---
 

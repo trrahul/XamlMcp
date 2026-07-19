@@ -75,6 +75,11 @@ internal static class AndroidActionPolicy
         return (float)(nativeMinimum + fraction * (nativeMaximum - nativeMinimum));
     }
 
+    public static string PostActionText(object? logicalElement, string? accessibilityText)
+        => logicalElement is Microsoft.Maui.ITextInput input
+            ? input.Text ?? string.Empty
+            : accessibilityText ?? string.Empty;
+
     private static IReadOnlyList<string> Order(IEnumerable<string> patterns)
     {
         string[] order = [

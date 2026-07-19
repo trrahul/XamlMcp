@@ -78,7 +78,7 @@ internal sealed class AndroidMauiInputBackend(AndroidMauiPlatformJournal journal
                 AndroidInputStepKind.CommitText => CommitText(view, activity, step.Text!),
                 _ => false,
             };
-            if (!accepted)
+            if (!AndroidInputPolicy.CompletesStep(step.Kind, accepted, started))
             {
                 if (started)
                 {

@@ -20,5 +20,8 @@ public sealed class AndroidPlatformJournalPolicyTests
         Assert.Equal(2, slice.Total);
         Assert.Equal("/two", slice.Entries[0].Path);
         Assert.All(journal.Since(0, 10).Entries, entry => Assert.True(entry.Path.Length <= 8));
+        var totalsOnly = journal.Since(0, 0);
+        Assert.Empty(totalsOnly.Entries);
+        Assert.Equal(2, totalsOnly.Total);
     }
 }

@@ -48,7 +48,7 @@ internal sealed class WindowsMauiPlatformJournal : IMauiPlatformJournal
         {
             throw new ArgumentOutOfRangeException(nameof(version));
         }
-        if (maxEntries <= 0)
+        if (maxEntries < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(maxEntries));
         }

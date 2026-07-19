@@ -33,6 +33,8 @@ public sealed class WindowsMauiPlatformJournalTests
 
         Assert.Equal(1024, Assert.Single(journal.Since(0, 1).Entries).Path.Length);
         Assert.Throws<ArgumentOutOfRangeException>(() => journal.Since(-1, 1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => journal.Since(0, 0));
+        var totalsOnly = journal.Since(0, 0);
+        Assert.Empty(totalsOnly.Entries);
+        Assert.Equal(1, totalsOnly.Total);
     }
 }

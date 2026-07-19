@@ -49,6 +49,12 @@ internal static class AndroidInputPolicy
         return AndroidMauiKeyMap.Resolve(key);
     }
 
+    public static bool CompletesStep(
+        AndroidInputStepKind kind,
+        bool handled,
+        bool sequenceStarted)
+        => handled || (kind == AndroidInputStepKind.KeyUp && sequenceStarted);
+
     private static IReadOnlyList<AndroidInputStep> Click(InputRequest request)
     {
         if (!string.Equals(request.Button, "left", StringComparison.Ordinal)

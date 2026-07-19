@@ -39,7 +39,7 @@ internal sealed class AndroidMauiPlatformJournal : IMauiPlatformJournal
     public MauiPlatformJournalSlice Since(long version, int maxEntries)
     {
         if (version < 0) { throw new ArgumentOutOfRangeException(nameof(version)); }
-        if (maxEntries <= 0) { throw new ArgumentOutOfRangeException(nameof(maxEntries)); }
+        if (maxEntries < 0) { throw new ArgumentOutOfRangeException(nameof(maxEntries)); }
         lock (_gate)
         {
             var matching = _entries.Where(entry => entry.Version > version).ToArray();
