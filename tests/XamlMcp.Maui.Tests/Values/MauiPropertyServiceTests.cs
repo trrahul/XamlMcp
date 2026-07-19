@@ -1,0 +1,141 @@
+using Microsoft.Maui.Controls;
+using XamlMcp.Maui.Nodes;
+using XamlMcp.Maui.Values;
+using XamlMcp.Protocol;
+using XamlMcp.Protocol.JsonRpc;
+using Xunit;
+
+namespace XamlMcp.Maui.Tests.Values;
+
+public sealed class MauiPropertyServiceTests
+{
+    [Fact]
+    public void Calling_GetProps_Should_Include_Public_Inherited_And_Own_Bindable_Properties()
+    {
+        var (service, reference, _) = Create();
+
+        var result = service.GetProps(new PropsRequest { Ref = reference });
+
+        Assert.Contains(result.Properties, row => row.Name == nameof(FixtureView.Title));
+        Assert.Contains(result.Properties, row => row.Name == nameof(VisualElement.IsVisible));
+    }
+
+    [Fact]
+    public void Calling_GetProps_With_A_Filter_Should_Use_Case_Insensitive_Substring_Matching()
+    {
+        var (service, reference, _) = Create();
+
+        var result = service.GetProps(new PropsRequest { Ref = reference, Filter = "tit" });
+
+        Assert.Single(result.Properties, row => row.Name == nameof(FixtureView.Title));
+    }
+
+    [Fact]
+    public void Calling_GetProps_Should_Distinguish_Default_And_Local_Values()
+    {
+        var (service, reference, view) = Create();
+        var initial = Assert.Single(
+            service.GetProps(new PropsRequest { Ref = reference }).Properties,
+            row => row.Name == nameof(FixtureView.Title));
+        view.Title = "local";
+
+        var local = Assert.Single(
+            service.GetProps(new PropsRequest { Ref = reference }).Properties,
+            row => row.Name == nameof(FixtureView.Title));
+
+        Assert.Equal("Default", initial.Priority);
+        Assert.Equal("default", initial.Value.Text);
+        Assert.Equal("Local", local.Priority);
+        Assert.Equal("local", local.Value.Text);
+    }
+
+    [Fact]
+    public void Calling_SetProp_And_Clear_Should_Round_Trip_The_Value()
+    {
+        var (service, reference, view) = Create();
+
+        var set = service.SetProp(new SetPropRequest
+        {
+            Ref = reference,
+            Name = nameof(FixtureView.Title),
+            Value = new ValueDto(ValueKind.String, "changed", null, null, false),
+        });
+        var clear = service.SetProp(new SetPropRequest
+        {
+            Ref = reference,
+            Name = nameof(FixtureView.Title),
+            Value = new ValueDto(ValueKind.Unset, null, null, null, false),
+        });
+
+        Assert.Equal("changed", set.EffectiveValue.Text);
+        Assert.Equal("Local", set.NewPriority);
+        Assert.Equal("default", view.Title);
+        Assert.Equal("Default", clear.NewPriority);
+    }
+
+    [Fact]
+    public void Calling_SetProp_On_A_ReadOnly_Property_Should_Return_Not_Settable()
+    {
+        var (service, reference, _) = Create();
+
+        var exception = Assert.Throws<InspectorRpcException>(() => service.SetProp(new SetPropRequest
+        {
+            Ref = reference,
+            Name = "ReadOnlyValue",
+            Value = new ValueDto(ValueKind.String, "no", null, null, false),
+        }));
+
+        Assert.Equal(InspectorErrorCode.NotSettable, exception.Code);
+    }
+
+    [Fact]
+    public void Calling_SetProp_With_A_Missing_Property_Should_Return_Invalid_Query()
+    {
+        var (service, reference, _) = Create();
+
+        var exception = Assert.Throws<InspectorRpcException>(() => service.SetProp(new SetPropRequest
+        {
+            Ref = reference,
+            Name = "Missing",
+            Value = new ValueDto(ValueKind.String, "no", null, null, false),
+        }));
+
+        Assert.Equal(InspectorErrorCode.InvalidQuery, exception.Code);
+    }
+
+    private static (MauiPropertyService Service, NodeRef Ref, FixtureView View) Create()
+    {
+        var registry = new MauiNodeRegistry();
+        var snapshot = registry.BeginSnapshot();
+        var view = new FixtureView();
+        var nodeId = registry.Record(view);
+        return (new MauiPropertyService(registry), new NodeRef(snapshot, nodeId), view);
+    }
+
+    private sealed class FixtureView : ContentView
+    {
+        public static readonly BindableProperty TitleProperty = BindableProperty.Create(
+            nameof(Title),
+            typeof(string),
+            typeof(FixtureView),
+            "default");
+
+        private static readonly BindablePropertyKey ReadOnlyValuePropertyKey =
+            BindableProperty.CreateReadOnly(
+                "ReadOnlyValue",
+                typeof(string),
+                typeof(FixtureView),
+                "read-only");
+
+        public static readonly BindableProperty ReadOnlyValueProperty =
+            ReadOnlyValuePropertyKey.BindableProperty;
+
+        public string Title
+        {
+            get => (string)GetValue(TitleProperty);
+            set => SetValue(TitleProperty, value);
+        }
+
+        public string ReadOnlyValue => (string)GetValue(ReadOnlyValueProperty);
+    }
+}

@@ -198,35 +198,35 @@ Windows; logical tests run against neutral MAUI, while Task 6 owns real Windows 
 - `MauiValueCodec.Encode(object?)` and `ConvertForSet(ValueDto, Type)`.
 - Services consume one shared `MauiNodeRegistry` and return existing property/resource/action DTOs.
 
-- [ ] **Step 1: Write failing codec and property tests**
+- [x] **Step 1: Write failing codec and property tests**
 
 Cover every supported value kind, invariant numeric/enum/color conversion, bounded complex values,
 public inherited `BindableProperty` discovery, filter/owner ambiguity, default/local priority,
 read-only rejection and set/clear round trips. The final capability documentation records public
 catalog incompleteness because protocol v1 has no structured property-completeness field.
 
-- [ ] **Step 2: Implement codec, catalog, and property service**
+- [x] **Step 2: Implement codec, catalog, and property service**
 
 Enumerate public static `BindableProperty` fields from the node type hierarchy, deduplicate by
 property reference, and sort by owner/name. Use `IsSet` for `Local` versus `Default`; encode binding
 objects read-only. Resolve writes by exact name and optional owner, convert through the codec, call
 `SetValue` or `ClearValue`, and map MAUI rejection to existing typed errors.
 
-- [ ] **Step 3: Write failing resource and command tests**
+- [x] **Step 3: Write failing resource and command tests**
 
 Prove nearest-first element/page/application resources, merged dictionaries, duplicate precedence,
 caps, stable key formatting, command-slot discovery on public bindable `ICommand` properties,
 optional `*Parameter` pairing, ambiguous slot selection, `CanExecute=false`, explicit argument
 override, and exact `command` pattern dispatch.
 
-- [ ] **Step 4: Implement resources and commands**
+- [x] **Step 4: Implement resources and commands**
 
 Walk `Element.Parent` to collect `VisualElement.Resources`, then application resources; recurse
 merged dictionaries with reference-cycle defense. Discover public instance `ICommand` properties
 and matching parameter properties. Advertise only `command`, execute only after `CanExecute`, and
 return `ActionResult("command", null)`.
 
-- [ ] **Step 5: Run value tests and commit**
+- [x] **Step 5: Run value tests and commit**
 
 ```powershell
 dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj --filter "FullyQualifiedName~Values"
