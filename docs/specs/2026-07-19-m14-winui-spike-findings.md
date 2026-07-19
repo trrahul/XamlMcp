@@ -320,3 +320,38 @@ slots.
 executes that slot. An omitted name is accepted only when exactly one populated command slot exists;
 zero slots returns unsupported and multiple slots returns an ambiguity error listing stable
 property names. `CanExecute=false` is a normal non-executed result, not an exception.
+
+## 11. Unpackaged assets and deployment
+
+### Finding U1: opaque asset IDs do not require package identity
+
+The self-contained publish ran with `WindowsPackageType=None` and
+`WindowsAppSDKSelfContained=true`. `GetCurrentPackageFullName` returned
+`APPMODEL_ERROR_NO_PACKAGE`, as expected for the development target. The agent can still enumerate
+its controlled published `Assets` directory and issue opaque identifiers of the form
+`xamlmcp-asset:///Assets/<escaped-name>`; the protocol already requires clients to pass identifiers
+back unchanged rather than interpret their scheme.
+
+The case enumerated XAML, text, SVG image, and binary fixtures. Every emitted identifier reopened to
+the exact published bytes and the expected MIME type. A one-byte cap rejected the fixtures, and
+missing names, `..`, percent-encoded traversal, path separators, and non-agent URI schemes were all
+rejected before filesystem access.
+
+**Verdict:** `assets=true` and `open-asset=true` for the unpackaged agent. Enumeration is bounded to
+agent-approved content roots; it is not arbitrary application-directory browsing. IDs stay opaque
+and deployment-neutral, so a future packaged adapter can change its backing resolver without a
+protocol change.
+
+### Finding U2: dotnet publish needs the generated app XAML resources copied explicitly
+
+The first self-contained publish contained the framework PRI files but omitted `App.xbf`,
+`MainWindow.xbf`, and `M14.WinUI.Spikes.pri`. Starting that directory failed natively in
+`Microsoft.UI.Xaml.dll`. The normal build output contained all three files. A post-publish target
+that copies generated application XBF/PRI resources from `TargetDir` to `PublishDir` produced a
+repeatable green standalone launch.
+
+**Verdict:** the unpackaged production project must pin this publish check: a fresh publish must
+contain the app XBF/PRI payload and launch outside the build directory. Shipping is self-contained
+for Windows App SDK; it still carries the normal .NET self-contained size and servicing tradeoffs.
+Packaged/MSIX distribution is deferred because initial development and agent attachment are
+unpackaged.

@@ -379,56 +379,47 @@ git commit -m "test(m14): prove WinUI render and interaction paths"
 Expected: all cases exit 0 with asserted capability verdicts; event receipt alone never counts as
 raw-input proof.
 
-### Task 6: Prove packaged and unpackaged assets and deployment
+### Task 6: Prove unpackaged assets and deployment
 
 **Files:**
 - Create: `research/M14.WinUI.Spikes/Cases/AssetsCase.cs`
 - Create: `research/M14.WinUI.Spikes/Assets/text-fixture.txt`
 - Create: `research/M14.WinUI.Spikes/Assets/binary-fixture.bin`
-- Create: `research/M14.WinUI.Spikes/Package.appxmanifest`
-- Create: `research/M14.WinUI.Spikes/Packaging/New-TemporaryCertificate.ps1`
 - Modify: `research/M14.WinUI.Spikes/run-spikes.ps1`
 - Modify: `docs/specs/2026-07-19-m14-winui-spike-findings.md`
 
 **Interfaces:**
-- Consumes: `ms-appx` resource lookup, package identity APIs, Windows App SDK bootstrapper/automatic
-  initialization, framework-dependent packaged deployment, and self-contained unpackaged output.
-- Produces: emitted opaque asset identifiers that round-trip in each mode, enumeration limits,
-  package requirements, and fresh-machine installation assumptions.
+- Consumes: package identity preflight, Windows App SDK bootstrapper/automatic initialization, and
+  self-contained unpackaged output.
+- Produces: emitted opaque asset identifiers that round-trip without package identity, enumeration
+  limits, and fresh-machine unpackaged installation assumptions.
 
-- [ ] **Step 1: Add known asset round-trip assertions**
+- [x] **Step 1: Add known asset round-trip assertions**
 
 Include XAML, text, image, and binary assets. Assert exact bytes, MIME classification, caps, missing
 asset errors, traversal rejection, and round-trip of every identifier emitted by enumeration.
 
-- [ ] **Step 2: Run the unpackaged self-contained cell**
+- [x] **Step 2: Run the unpackaged self-contained cell**
 
 Publish and run with `WindowsPackageType=None` and `WindowsAppSDKSelfContained=true`. Expected: the
 app starts without package identity, records bootstrap/runtime behavior, and either proves asset
 enumeration/open or classifies enumeration as unsupported while known identifiers remain openable.
 
-- [ ] **Step 3: Run the packaged framework-dependent cell**
-
-Generate a short-lived certificate under `artifacts/m14/cert`, build/install the MSIX for the
-current user, run the same case, uninstall only the exact package created by this task, and delete
-the temporary certificate/private key. Expected: package identity is present and every emitted
-identifier round-trips.
-
-- [ ] **Step 4: Verify certificate hygiene and commit**
+- [x] **Step 3: Verify the unpackaged deployment and commit**
 
 Run:
 
 ```powershell
 pwsh -File research/M14.WinUI.Spikes/run-spikes.ps1 -Cases assets -Deployment unpackaged -OutputDirectory artifacts/m14/assets-unpackaged
-pwsh -File research/M14.WinUI.Spikes/run-spikes.ps1 -Cases assets -Deployment packaged -OutputDirectory artifacts/m14/assets-packaged
 git status --short
 git add research/M14.WinUI.Spikes docs/specs/2026-07-19-m14-winui-spike-findings.md
 git diff --cached --check
-git diff --cached --name-only | Select-String -Pattern '\.(pfx|cer|snk)$' -Quiet; if ($?) { throw 'Certificate material staged' }
 git commit -m "test(m14): prove WinUI deployment and asset semantics"
 ```
 
-Expected: both cells pass their declared verdicts; no certificate or generated package is tracked.
+Expected: the self-contained cell passes without package identity, and no generated publish output
+is tracked. Packaged distribution is deferred because the initial agent targets unpackaged desktop
+development.
 
 ### Task 7: Prove observation and desktop-hosting compatibility
 

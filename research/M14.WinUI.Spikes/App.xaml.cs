@@ -26,6 +26,7 @@ public partial class App : Application
         var caseId = arguments.ElementAtOrDefault(0) ?? "harness-smoke";
         var outputPath = arguments.ElementAtOrDefault(1) ??
             Path.Combine("artifacts", "m14", $"{caseId}.jsonl");
+        var deploymentMode = arguments.ElementAtOrDefault(2) ?? "unpackaged";
 
         var windows = new WindowRegistry();
         windows.Register(window);
@@ -39,10 +40,11 @@ public partial class App : Application
             new Cases.RenderingCase(),
             new Cases.InputCase(),
             new Cases.AutomationAndCommandsCase(),
+            new Cases.AssetsCase(),
         ]);
         var exitCode = await runner.RunAsync(
             caseId,
-            new SpikeContext(window, window.RootElement, windows, "unpackaged"),
+            new SpikeContext(window, window.RootElement, windows, deploymentMode),
             outputPath,
             CancellationToken.None);
 
