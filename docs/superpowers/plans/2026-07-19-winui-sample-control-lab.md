@@ -282,31 +282,33 @@ git commit -m "test(winui): drive the sample action matrix"
 - Produces: observedItems, observationProbe, swappedContentHost, sampleFlyoutContent, and a
   registered secondary root.
 
-- [ ] **Step 1: Write failing observation/render tests**
+- [x] **Step 1: Write failing observation/render tests**
 
 Invoke addObservedItemButton, removeObservedItemButton, changeObservedColorButton,
 swapContentButton, openFlyoutButton, and openSecondWindowButton with observe enabled and settleMs
 100. Assert structural, property/render, popup, and window journal categories. Request screenshots
 for the window, renderProbe, and open sampleFlyoutContent; assert PNG signatures.
 
-- [ ] **Step 2: Run and verify RED**
+- [x] **Step 2: Run and verify RED**
 
 Expected: failure because addObservedItemButton is absent.
 
-- [ ] **Step 3: Implement observable surfaces**
+- [x] **Step 3: Implement observable surfaces**
 
 Use an ItemsControl for observedItems, replace its collection on add/remove, alternate
 observationProbe.Background between two brushes, and replace swappedContentHost.Content with a new
-named TextBlock on each swap. Call sampleFlyout.ShowAt(openFlyoutButton). App.OpenSecondaryWindow
-creates and registers SecondaryWindow before activation and disposes only that registration on
-close. SecondaryWindow exposes secondaryRoot, secondaryStatus, and closeSecondaryButton.
+named TextBlock on each swap. Toggle a named XAML Popup from openFlyoutButton so the observer can
+watch it while closed and every click produces a fresh open transition. In Debug, App prepares and
+registers SecondaryWindow before its first activation so the observer can journal window-shown;
+Release creates it lazily. Dispose only that registration on close. SecondaryWindow exposes
+secondaryRoot, secondaryStatus, and closeSecondaryButton.
 
-- [ ] **Step 4: Run focused facts twice**
+- [x] **Step 4: Run focused facts twice**
 
 Expected: every observation and screenshot fact passes twice without stale snapshots or leaked
 windows/popups.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ~~~powershell
 git add -- samples/WinUiSampleApp tests/XamlMcp.WinUI.Tests/Live/LiveWinUiSampleTests.cs

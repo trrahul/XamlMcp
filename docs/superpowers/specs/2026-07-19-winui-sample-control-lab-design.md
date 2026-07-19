@@ -80,7 +80,7 @@ language.
 - `changeObservedColorButton` changes a render-only property on `observationProbe`.
 - `swapContentButton` replaces a named content host's live child to exercise root-safe content
   changes without replacing the registered window root.
-- `openFlyoutButton` opens a named flyout target for popup traversal, screenshots, and observation.
+- `openFlyoutButton` opens a named `Popup` target for popup traversal, screenshots, and observation.
 
 ### Desktop integration
 
@@ -124,7 +124,7 @@ The live suite proves the following through the public MCP tool surface:
    addToSelection, removeFromSelection, scroll, and command. Each state-bearing action asserts the
    resulting control state. Disabled, read-only, multiplicity, and unsupported target/verb cases
    assert typed errors.
-6. `screenshot` returns valid PNG data for the window, `renderProbe`, and an open flyout.
+6. `screenshot` returns valid PNG data for the window, `renderProbe`, and an open popup.
 7. `observe` reports property, structural, render, popup, and secondary-window changes. Tests avoid
    claims for the documented pure-position and undiscovered transient-popup blind spots.
 8. `assets` and `open-asset` round-trip both fixtures exactly and reject traversal, missing,

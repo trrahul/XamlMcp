@@ -58,6 +58,9 @@ public sealed class LiveWinUiSampleTests(WinUiSampleMcpFixture fixture)
             "detailsExpander", "folderTree",
             "notesText", "suggestText", "editableCombo", "resourceScope", "styledStatus",
             "renderProbe", "sampleScroll", "scrollTail",
+            "addObservedItemButton", "removeObservedItemButton", "changeObservedColorButton",
+            "observedItems", "observationProbe", "swapContentButton", "openFlyoutButton",
+            "openSecondWindowButton", "swappedContentHost",
         ];
         HashSet<string?> names = [];
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
@@ -162,6 +165,47 @@ public sealed class LiveWinUiSampleTests(WinUiSampleMcpFixture fixture)
         Assert.Contains("cannot-execute", unsupported.Text, StringComparison.OrdinalIgnoreCase);
     }
 
+    [WinUiSampleFact]
+    public async Task Gallery_Should_Expose_Structural_Render_Popup_And_Window_Observations()
+    {
+        var added = await ObservedActionAsync("addObservedItemButton", pixelHash: false);
+        Assert.True(added.GetProperty("digest").GetProperty("nodesAddedTotal").GetInt32() > 0);
+
+        var removed = await ObservedActionAsync("removeObservedItemButton", pixelHash: false);
+        Assert.True(removed.GetProperty("digest").GetProperty("nodesRemovedTotal").GetInt32() > 0);
+
+        await ActionAsync("sampleScroll", "scroll", vertical: 100);
+        var rendered = await ObservedActionAsync("changeObservedColorButton", pixelHash: true);
+        Assert.NotEmpty(rendered.GetProperty("digest").GetProperty("renderChanged").EnumerateArray());
+
+        var swapped = await ObservedActionAsync("swapContentButton", pixelHash: false);
+        var swapDigest = swapped.GetProperty("digest");
+        Assert.True(swapDigest.GetProperty("nodesAddedTotal").GetInt32() > 0);
+        Assert.True(swapDigest.GetProperty("nodesRemovedTotal").GetInt32() > 0);
+
+        var popup = await ObservedActionAsync("openFlyoutButton", pixelHash: false);
+        Assert.True(HasTopLevelChange(popup, "popup-opened"));
+        _ = await FindAsync("sampleFlyoutContent");
+
+        var window = await ObservedActionAsync("openSecondWindowButton", pixelHash: false);
+        Assert.True(HasTopLevelChange(window, "window-shown"));
+        _ = await FindAsync("secondaryRoot");
+        Assert.Equal("secondary-ready", await PropAsync("secondaryStatus", "Text"));
+    }
+
+    [WinUiSampleFact]
+    public async Task Gallery_Should_Capture_The_Window_Element_And_Open_Popup_As_Png()
+    {
+        await AssertPngAsync();
+
+        var probe = await FindAsync("renderProbe");
+        await AssertPngAsync(Ref(probe));
+
+        await ActionAsync("openFlyoutButton", "invoke");
+        var popup = await FindAsync("sampleFlyoutContent");
+        await AssertPngAsync(Ref(popup));
+    }
+
     private Task<string> Call(string tool, Dictionary<string, object?>? arguments = null)
         => LiveWinUiMcpTests.CallText(fixture.Client, tool, arguments);
 
@@ -213,6 +257,31 @@ public sealed class LiveWinUiSampleTests(WinUiSampleMcpFixture fixture)
             "\n",
             result.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Select(block => block.Text));
         return (result.IsError == true, text);
+    }
+
+    private async Task<JsonElement> ObservedActionAsync(string name, bool pixelHash)
+    {
+        var target = await FindAsync(name);
+        var arguments = Ref(target, ActionArguments("invoke", null, null, null));
+        arguments["observe"] = true;
+        arguments["settleMs"] = 100;
+        arguments["pixelHash"] = pixelHash;
+        using var document = JsonDocument.Parse(await Call("action", arguments));
+        return document.RootElement.Clone();
+    }
+
+    private static bool HasTopLevelChange(JsonElement result, string kind)
+        => result.GetProperty("digest").GetProperty("topLevelChanges").EnumerateArray()
+            .Any(change => change.GetProperty("kind").GetString() == kind);
+
+    private async Task AssertPngAsync(Dictionary<string, object?>? arguments = null)
+    {
+        var result = await fixture.Client.CallToolAsync("screenshot", arguments);
+        Assert.NotEqual(true, result.IsError);
+        var image = Assert.Single(
+            result.Content.OfType<ModelContextProtocol.Protocol.ImageContentBlock>());
+        Assert.Equal("image/png", image.MimeType);
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4e, 0x47 }, image.DecodedData.ToArray()[..4]);
     }
 
     private static Dictionary<string, object?> ActionArguments(
