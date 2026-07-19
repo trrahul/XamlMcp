@@ -107,7 +107,7 @@ Driver tools.
 **Interfaces produced:** one auditable row per contract member and a coverage index that later tasks
 fill with WPF/future-framework evidence.
 
-- [ ] **Step 1: Write the ledger header and classification rules**
+- [x] **Step 1: Write the ledger header and classification rules**
 
 Use this column set for every table:
 
@@ -120,7 +120,7 @@ Use this column set for every table:
 Define `common`, `capability-gated`, and `framework extension` exactly as the M10 design does.
 State that Driver availability is a server CLI gate, not `CapabilitiesDto`.
 
-- [ ] **Step 2: Add coverage tables for every inventory family**
+- [x] **Step 2: Add coverage tables for every inventory family**
 
 Create separate tables for:
 
@@ -137,7 +137,7 @@ Create separate tables for:
 Each DTO row must name every positional constructor field and every request init property. Grouping
 is allowed only when fields share identical semantics and evidence; list grouped field names.
 
-- [ ] **Step 3: Prove source coverage mechanically**
+- [x] **Step 3: Prove source coverage mechanically**
 
 Run:
 
@@ -149,7 +149,7 @@ rg -n 'McpServerTool\(Name' src/XamlMcp.Server/Tools
 Compare each emitted type/tool with the ledger coverage index. Add any omitted member before
 continuing.
 
-- [ ] **Step 4: Commit the source-complete skeleton**
+- [x] **Step 4: Commit the source-complete skeleton**
 
 ```powershell
 git add docs/specs/2026-07-19-m10-contract-ledger.md
@@ -167,7 +167,7 @@ git commit -m "docs(m10): inventory the shipping contract"
 **Interfaces produced:** evidence-backed WPF mappings for discovery, tree, node identity,
 properties, styles, resources, screenshots, and unsupported Avalonia extensions.
 
-- [ ] **Step 1: Verify roots, visual/logical traversal, and dispatch paths**
+- [x] **Step 1: Verify roots, visual/logical traversal, and dispatch paths**
 
 Use current official WPF documentation and `_reference/wpf` to cite:
 
@@ -180,20 +180,20 @@ Use current official WPF documentation and `_reference/wpf` to cite:
 Assign M13 hidden-HWND/live gates for popup roots, dispatcher abort branches, mixed traversal,
 deduplication, cycles, and stale snapshot behavior.
 
-- [ ] **Step 2: Verify dependency-property and value paths**
+- [x] **Step 2: Verify dependency-property and value paths**
 
 Cite `DependencyObject.GetLocalValueEnumerator`, `DependencyPropertyDescriptor`,
 `DependencyPropertyHelper.GetValueSource`, `SetValue`, `ClearValue`, read-only metadata, and BCL/WPF
 type converters. Record WPF source-category normalization and the M13 round-trip matrix.
 
-- [ ] **Step 3: Verify styles, resources, and screenshots**
+- [x] **Step 3: Verify styles, resources, and screenshots**
 
 Cite `FrameworkElement.Style`, setters/triggers, resource dictionaries/merged dictionaries,
 `TryFindResource`, `RenderTargetBitmap`, and `PngBitmapEncoder`. Mark styles degraded because no
 public complete applied-cascade diagnostic exists. Assign M13 DPI, size-cap, hidden-HWND, popup,
 and airspace caveat gates.
 
-- [ ] **Step 4: Record unsupported framework extensions**
+- [x] **Step 4: Record unsupported framework extensions**
 
 Set WPF `search.styleClass`, `search.pseudoClass`, and `pseudo-class` to unsupported. State that
 visual states are not aliases. Assign typed `unsupported-capability` tests.

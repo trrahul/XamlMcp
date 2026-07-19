@@ -248,3 +248,34 @@ Avalonia parser.
 Evidence: `_reference/Avalonia-11/src/Avalonia.Base/Input/Key.cs`,
 `_reference/Avalonia/src/Avalonia.Base/Input/Key.cs`, and
 `_reference/wpf/src/Microsoft.DotNet.Wpf/src/WindowsBase/System/Windows/Input/Key.cs`.
+
+## 14. WPF evidence and verification index
+
+The pinned WPF checkout is `dotnet/wpf` main at
+`83e6cbda760818a2ab885c4aa3fc7e3a39eedf58` (2026-07-16). Paths below are relative to
+`_reference/wpf/src/Microsoft.DotNet.Wpf/src/`. The official-source Context7 check on 2026-07-19
+also confirmed the pack-URI compiler path and public automation surface; the pinned source remains
+the line-addressable evidence used by M13.
+
+### 14.1 Hosting, roots, traversal, properties, styles, resources, and rendering
+
+| Claim | Public WPF path | Required M13 proof |
+|---|---|---|
+| Primary application windows | `PresentationFramework/System/Windows/Application.cs:764` — `Application.Windows` | Two windows are separate roots; close/show journal entries do not duplicate roots |
+| Popup/presentation roots | `PresentationCore/System/Windows/PresentationSource.cs:369` — `CurrentSources`; `PresentationFramework/System/Windows/Controls/Primitives/Popup.cs:3327,3352` — popup `HwndSource` lifecycle | Open nested popup and context menu; enumerate/dedupe while open; observe transient open/close |
+| Single-dispatcher execution | `WindowsBase/System/Windows/Threading/DispatcherOperation.cs:127,246` — `Status`, `Abort()` | Abort-before-start maps to `app-unresponsive`; begun/timed-out work maps to `outcome-indeterminate`; secondary-dispatcher windows are explicitly out of scope |
+| Visual traversal | `PresentationCore/System/Windows/Media/VisualTreeHelper.cs:47,70,119` — child count, child, parent | Hidden-HWND mixed tree, capped depth/count, detached node, and visual ancestor ordering |
+| Logical traversal | `PresentationFramework/System/Windows/LogicalTreeHelper.cs` — public logical children/parent helpers | Content elements, templated elements, cycles/duplicates, and root boundaries |
+| Property enumeration | `WindowsBase/System/Windows/DependencyObject.cs:2186` — local values; `WindowsBase/System/ComponentModel/DependencyPropertyDescriptor.cs:17,58` — descriptors | Local, inherited, attached, and descriptor-only dependency properties; owner/name collision |
+| Property source | `PresentationFramework/System/Windows/DependencyPropertyHelper.cs:19-45,51-71,162-178` — `ValueSource`/`GetValueSource` | Normalize Default, Inherited, Style, StyleTrigger, Local, expression/animated/coerced modifiers |
+| Mutation and clear | `WindowsBase/System/Windows/DependencyObject.cs:407,918` — `SetValue`, `ClearValue`; `WindowsBase/System/Windows/DependencyProperty.cs:904` — read-only metadata | Every writable `ValueKind`, read-only rejection, clear restoring inherited/style value |
+| Style diagnostics | `PresentationFramework/System/Windows/FrameworkElement.cs:145`; `PresentationFramework/System/Windows/Style.cs:219,246` — `Style`, `Triggers`, `Setters` | Output is always marked degraded; active/source statements agree with `GetValueSource`; no complete cascade is claimed |
+| Resource scopes | `PresentationFramework/System/Windows/FrameworkElement.cs:664,842`; `PresentationFramework/System/Windows/Application.cs:297,851`; `PresentationFramework/System/Windows/ResourceDictionary.cs:108` | Nearest element → ancestors → app precedence, reverse merged-dictionary precedence, duplicate/non-string keys, truncation |
+| Screenshot | `PresentationCore/System/Windows/Media/Imaging/RenderTargetBitmap.cs:24-30,181`; `PresentationCore/System/Windows/Media/Imaging/PngBitmapEncoder.cs:42` | Hidden-HWND node/root capture, DPI/scaling, transparent/background fill, byte cap, popup separately, native-airspace caveat |
+| Avalonia extensions absent | Repo-wide public surface check of WPF `UIElement` and `FrameworkElement` finds no element class/pseudo-class collection | `search.styleClass`, `search.pseudoClass`, and `pseudo-class` are false and rejected before a WPF service call; VSM is never substituted |
+
+The single-dispatcher boundary is deliberate. WPF supports windows on multiple STA UI threads, but
+M13 uses `Application.Windows` and the application's dispatcher as one consistency domain. It does
+not promise to touch an object on a secondary dispatcher. The package documentation must state this
+non-goal next to the general rule that all supported WPF object access occurs on its owning
+dispatcher.
