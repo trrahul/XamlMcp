@@ -31,6 +31,10 @@ public sealed class SampleAppFixture : IAsyncLifetime
         startInfo.Environment["XAML_MCP_DIR"] = _discovery.Path;
         _app = Process.Start(startInfo)
             ?? throw new InvalidOperationException("SampleApp failed to start.");
+        // Drain the redirected pipes: this process lives for the whole collection, and a full
+        // ~4KB stdout pipe would block its UI thread into cascading RPC timeouts.
+        _app.BeginOutputReadLine();
+        _app.BeginErrorReadLine();
         await PollForFileAsync(Path.Combine(_discovery.Path, $"{_app.Id}.json"), TimeSpan.FromSeconds(15));
 
         var transport = new StdioClientTransport(new StdioClientTransportOptions

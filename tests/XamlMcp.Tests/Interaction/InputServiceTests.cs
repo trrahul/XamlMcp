@@ -248,6 +248,34 @@ public class InputServiceTests
     }
 
     [Fact]
+    public async Task Calling_Input_With_An_Unknown_Mechanism_Should_Report_It_Before_Ref_Resolution()
+    {
+        // The pre-hit-test scene flush resolves the ref's root; mechanism validation must come
+        // first so a bad mechanism reports itself, not whatever the ref happens to throw.
+        var exception = await HeadlessFixture.Dispatch(async () =>
+        {
+            var window = new Window { Width = 200, Height = 100 };
+            window.Show();
+            var detached = new TextBox(); // a ref problem must not mask the mechanism error
+
+            var (service, registry) = CreateService(window);
+            var thrown = await Record.ExceptionAsync(() => service.InputAsync(new InputRequest
+            {
+                Ref = Snapshot(registry, detached),
+                Kind = "click",
+                Mechanism = "bogus",
+            }));
+
+            window.Close();
+            return thrown;
+        });
+
+        var rpcException = Assert.IsType<InspectorRpcException>(exception);
+        Assert.Equal(InspectorErrorCode.InvalidQuery, rpcException.Code);
+        Assert.Contains("Unknown input mechanism", rpcException.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Calling_Input_With_An_Unknown_Kind_Should_Report_Invalid_Query()
     {
         var exception = await HeadlessFixture.Dispatch(async () =>

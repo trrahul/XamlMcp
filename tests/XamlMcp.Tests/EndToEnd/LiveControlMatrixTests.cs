@@ -149,6 +149,31 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         Assert.Equal("True", await Prop("picturesNode", "IsSelected"));
     }
 
+    // Pins the T4-discovered infra gap (findings ledger tree-depth row; roadmap tracks the
+    // product fix): a two-level TreeView expansion permanently deepens the visual tree past
+    // System.Text.Json's default MaxDepth (64), and a bare `tree` call then fails SERVER-side.
+    // Today that failure is an UNTYPED -32603 internal error - this cell pins that exact wire
+    // shape so the planned depth cap (or any regression toward a hang/session kill) fails
+    // loudly, and proves the session survives the error. Self-contained: it deepens the tree
+    // itself, so it holds regardless of cell order; every other cell is immune via the
+    // search-based Find().
+    [Fact]
+    public async Task Bare_Tree_On_A_Deepened_Visual_Tree_Should_Fail_Untyped_But_Leave_The_Session_Alive()
+    {
+        await SelectTab("treeTab");
+        await SetProp("docsNode", "IsExpanded", "true");
+        await SetProp("reportsNode", "IsExpanded", "true");
+
+        var result = await _fx.Client.CallToolAsync("tree", new Dictionary<string, object?>());
+        var text = result.Content.OfType<TextContentBlock>().FirstOrDefault()?.Text ?? "";
+        Assert.True(result.IsError == true, $"bare tree unexpectedly succeeded: {text}");
+        Assert.Contains("depth", text, StringComparison.OrdinalIgnoreCase);
+
+        // The session survives the serialization failure: reads still answer.
+        Assert.Equal("True", await Prop("docsNode", "IsExpanded"));
+        await SetProp("docsNode", "IsExpanded", "false");
+    }
+
     [Fact]
     public async Task Expanding_The_Expander_Should_Set_IsExpanded_And_Collapsing_Should_Clear_It()
     {
@@ -316,7 +341,6 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
     [Fact]
     public async Task Right_Clicking_The_Context_Target_Should_Open_Its_Context_Menu()
     {
-        await CloseMenus();
         await SelectTab("pickersTab");
 
         // The right-click can immediately follow the settleMs:0 tab switch because `input`
@@ -370,7 +394,10 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         await ActionAt(itemSnap, itemNode, "select");
         Assert.Equal("Austria", await Prop("searchBox", "Text"));
 
-        await CloseMenus(); // drop the suggestion popup if selection left it open
+        // Deterministic cleanup: a window-level Escape never reaches the popup (bubbling goes
+        // up and popups are separate TopLevels), so close via the property and prove it took.
+        await SetProp("searchBox", "IsDropDownOpen", "false");
+        Assert.Equal("False", await Prop("searchBox", "IsDropDownOpen"));
     }
 
     [Fact]
@@ -674,17 +701,6 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         }
 
         throw new InvalidOperationException($"Menu '{name}' did not close.");
-    }
-
-    /// <summary>Escape closes any open menu/popup chain without touching menu-handler state.</summary>
-    private async Task CloseMenus()
-    {
-        await CallText(_fx.Client, "input", new()
-        {
-            ["kind"] = "key",
-            ["key"] = "Escape",
-            ["settleMs"] = 0,
-        });
     }
 
     /// <summary>Finds a descendant of the named node by type, scoping search matches via ancestors.</summary>

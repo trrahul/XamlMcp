@@ -20,6 +20,14 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
     /// <summary>Executes one synthesized input and reports the mechanism and element used.</summary>
     public async Task<InputResult> InputAsync(InputRequest request)
     {
+        // Mechanism validation stays ahead of the flush so a bad mechanism reports itself, not
+        // whatever the flush's root resolution happens to throw first (m11 error precedence).
+        if (request.Mechanism is not ("routed" or "raw"))
+        {
+            throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
+                $"Unknown input mechanism '{request.Mechanism}'; expected 'routed' or 'raw'.");
+        }
+
         if (request.Kind is "click" or "move" or "wheel")
         {
             // Pointer input hit-tests the compositor's SERVER-side scene, which lags the UI
@@ -32,9 +40,7 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
         return request.Mechanism switch
         {
             "routed" => RoutedInput(request),
-            "raw" => RawInput(request),
-            _ => throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
-                $"Unknown input mechanism '{request.Mechanism}'; expected 'routed' or 'raw'."),
+            _ => RawInput(request),
         };
     }
 
@@ -45,7 +51,14 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
         root.UpdateLayout();
         if (ElementComposition.GetElementVisual(root)?.Compositor is { } compositor)
         {
-            await Task.WhenAny(compositor.RequestCommitAsync(), Task.Delay(SceneFlushTimeout));
+            var commit = compositor.RequestCommitAsync();
+            // Best-effort flush: observe an abandoned/faulted commit so it can never surface as
+            // UnobservedTaskException, and cancel the timeout timer on the fast path.
+            _ = commit.ContinueWith(static t => _ = t.Exception,
+                CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            using var timeoutCts = new CancellationTokenSource();
+            await Task.WhenAny(commit, Task.Delay(SceneFlushTimeout, timeoutCts.Token));
+            timeoutCts.Cancel();
         }
     }
 

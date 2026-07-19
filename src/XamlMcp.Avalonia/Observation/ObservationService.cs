@@ -61,6 +61,9 @@ public sealed class ObservationService(
         var hashesBefore = options is { PixelHash: true } ? HashRoots(rootsBefore) : null;
         var journalVersion = popups.JournalVersion;
 
+        // An async mutation (input's pre-hit-test scene flush) can yield to the dispatcher, so
+        // unrelated app jobs that run during that await land inside the before/after window and
+        // ride the digest - same correlated-not-causal contract the digest already documents.
         var result = await mutate();
 
         // Do not simplify to Dispatcher.AwaitWithPriority: DispatcherPriorityAwaitable is a class
