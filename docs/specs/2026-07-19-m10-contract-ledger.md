@@ -31,7 +31,8 @@ This index is the mechanical completeness check for the source-derived rows in �
 | Family | Shipping members covered |
 |---|---|
 | Version and JSON-RPC | `ProtocolInfo.ProtocolVersion`, `DiscoverySchemaVersion`; `JsonRpcRequest.JsonRpc`, `Id`, `Method`, `Params`; `JsonRpcError.Code`, `Message`, `Data`; success/error envelope `JsonRpc`, `Id`, `Result`/`Error` |
-| Authentication and discovery | `AuthenticateRequest.Token`; `AuthenticateResult.Capabilities`; `DiscoveryInstanceDto.SchemaVersion`, `Pid`, `ProcessStartedUtc`, `PipeName`, `Token`, `ProcessName`, `MainWindowTitle`, `StartedUtc`, `FrameworkId`, `FrameworkVersion`; `DiscoveryEntry.Path`, `Instance` |
+| Protocol CLR helpers | `ProtocolInfo.DescribeMismatch`; `InspectorJson.Options`; `FrameReader.MaxHeaderBytes`, constructor, `ReadFrameAsync`; `FrameWriter` constructor, `WriteFrameAsync`; `FramingException`, `MalformedFrameException`, `FrameTooLargeException.DeclaredLength`, `MaxFrameBytes`; `JsonRpcConnection.PreAuthMaxFrameBytes`, `MaxFrameBytes`, `AuthenticateMethod`, `IsAuthenticated`, `PreAuthReadTimeout`, `RunAsync`; `InspectorRpcException.Code`; `InspectorErrorCodeNames.Name` |
+| Authentication and discovery | `AuthenticateRequest.Token`; `AuthenticateResult.Capabilities`; `DiscoveryInstanceDto.SchemaVersion`, `Pid`, `ProcessStartedUtc`, `PipeName`, `Token`, `ProcessName`, `MainWindowTitle`, `StartedUtc`, `FrameworkId`, `FrameworkVersion`; `DiscoveryEntry.Path`, `Instance`; `DiscoveryPaths.ResolveDirectory`; `DiscoveryReader.TryRead`; `DiscoveryCatalog.Read`, `ReadEntries` |
 | Capabilities | `CapabilitiesDto.Product`, `ProductVersion`, `ProtocolVersion`, `FrameworkId`, `FrameworkVersion`, `Tools`; `tree`, `search`, `ancestors`, `props`, `set-prop`, `styles`, `resources`, `screenshot`, `pseudo-class`, `input`, `action`, `assets`, `open-asset`, `search.styleClass`, `search.pseudoClass`, `input-raw`, `action.command`, `observe` |
 | Agent RPC methods | pre-auth `authenticate`; post-auth `getCapabilities`, `getTree`, `search`, `getAncestors`, `getProps`, `setProp`, `getStyles`, `getResources`, `screenshot`, `pseudoClass`, `input`, `invokeAction`, `getAssets`, `openAsset` |
 | Node and tree | `NodeRef.SnapshotId`, `NodeId`; all fields of `TreeRequest`, `TreeNodeDto`, `TreeResult`, `SearchRequest`, `SearchResult`, `AncestorsResult` |
@@ -54,11 +55,13 @@ Source inventory: `src/XamlMcp.Protocol`, `src/XamlMcp.Avalonia/InspectorService
 | Contract member | Current Avalonia/Server semantics | WPF classification and path | Fidelity | Contract action | M13 proof | Evidence |
 |---|---|---|---|---|---|---|
 | `ProtocolVersion` = 1; discovery schema = 1 | Exact-match agent/server protocol; independently versioned discovery file | Common; hosting package owns the check and schema | Full | Retain v1 subject to the final recommendation | Version mismatch and discovery-schema tests | `ProtocolInfo.cs`, `AgentSession.cs`, `DiscoveryReader.cs` |
+| Protocol/framing CLR helpers and limits | Shared camelCase/string-enum/null-omitting JSON options; exact mismatch message; LSP-style bounded framing; pre-auth/post-auth caps and timeout; malformed/oversize exceptions close the connection; typed handler exception supplies the wire code | Common BCL desktop-host implementation | Full | Move implementation without changing constants, serialization profile, exception data, or connection behavior | Existing malformed-frame suite plus WPF hosting migration regression on both Avalonia lines | `InspectorJson.cs`, `ProtocolInfo.cs`, `Framing/*`, `JsonRpcConnection.cs`, `InspectorRpcException.cs`, `InspectorErrorCodeNames` |
 | JSON-RPC request/envelopes | JSON-RPC 2.0; number/string/null ids; raw params; success has explicit result; errors have numeric code/message/optional data | Common BCL serialization and framing | Full | Retain | Existing framing suite plus WPF live request | `JsonRpcMessages.cs`, `JsonRpcConnection.cs` |
 | `AuthenticateRequest.Token`; `AuthenticateResult.Capabilities` | Per-launch bearer token must be the first call; failed auth closes the connection | Common desktop host behavior | Full | Move implementation to `XamlMcp.Agent.Hosting` without wire change | Wrong token, replay/first-call, success tests | `CapabilitiesDto.cs`, `InspectorAgent.cs` |
 | Discovery identity: `SchemaVersion`, `Pid`, `ProcessStartedUtc`, `PipeName`, `Token` | Private per-process rendezvous and stale-process defense | Common desktop host behavior | Full | Retain; never expose pipe/token through MCP | Fresh/stale discovery files and live attach | `CapabilitiesDto.cs`, `DiscoveryCatalog.cs` |
 | Discovery display: `ProcessName`, `MainWindowTitle`, `StartedUtc`, `FrameworkId`, `FrameworkVersion` | App selection metadata; framework identity is explicit | Common; WPF derives version from WPF assembly and title on its dispatcher | Full | Retain | WPF sample appears correctly in `list-apps` | `CapabilitiesDto.cs`, `AppTools.cs` |
 | `DiscoveryEntry.Path`, `Instance` | Reader-internal pairing of a file and deserialized instance | Common implementation API, not serialized wire | Full | Retain | Hosting unit test | `DiscoveryCatalog.cs` |
+| `DiscoveryPaths.ResolveDirectory`; `DiscoveryReader.TryRead`; `DiscoveryCatalog.Read`, `ReadEntries` | Override → `XAML_MCP_DIR` → OS default resolution; schema-probed tolerant read; live/stale entry enumeration and pruning | Common desktop-host helpers | Full | Extract unchanged to Hosting or retain as Protocol helpers per M13 package refactor | Override/env/default, malformed/schema mismatch, dead-pid/start-time tests | `DiscoveryPaths.cs`, `DiscoveryReader.cs`, `DiscoveryCatalog.cs` |
 | `CapabilitiesDto.Product`, `ProductVersion`, `ProtocolVersion`, `FrameworkId`, `FrameworkVersion`, `Tools` | Agent identity and per-tool Boolean map returned by auth/attach | Common; WPF composes the same DTO once and routing consults the same map | Full | Retain and single-source advertisement/routing | Every false capability rejected before service invocation | `CapabilitiesDto.cs`, `InspectorService.cs` |
 | Method capabilities: `tree`, `search`, `ancestors`, `props`, `set-prop`, `resources`, `screenshot`, `input`, `action`, `observe` | Shipping Avalonia agent advertises true | Common candidates on WPF | Conditional until live proof | Retain | Representative live pipe loop on both Avalonia lines and WPF | `InspectorService.cs` |
 | `styles` | Avalonia true only when its diagnostic compatibility path exists | Capability-gated; WPF public style walk is always degraded | Degraded | Retain existing result degradation fields | Degraded frame/source integration tests | `InspectorService.cs`; WPF `FrameworkElement.Style` |
@@ -145,14 +148,14 @@ Source inventory: `src/XamlMcp.Protocol`, `src/XamlMcp.Avalonia/InspectorService
 
 | Contract member | Current Avalonia/Server semantics | WPF classification and path | Fidelity | Contract action | M13 proof | Evidence |
 |---|---|---|---|---|---|---|
-| `1001 stale-snapshot`; `1002 stale-node` | Re-query required after snapshot replacement, collection, or detach | Common registry errors | Full | Retain values/names | stale matrix | `InspectorErrorCode.cs`, `NodeRegistry.cs` |
-| `1003 app-unresponsive`; `1004 outcome-indeterminate` | Queued work aborted before start versus timed out after it may have started | Common using WPF dispatcher operation status/abort | Full only after race proof | Retain | deterministic pre-start and post-start timeout tests | `InspectorErrorCode.cs`; WPF `DispatcherOperation.Abort/Status` |
-| `1005 too-large` | Response/render/asset would exceed a bound | Common | Full | Retain | framing, PNG, asset caps | `InspectorErrorCode.cs`, services |
-| `1006 not-settable` | Value kind/property has no safe mutation codec | Common; translate converter/read-only failures deliberately | Full | Retain | unsupported codec/read-only tests | `InspectorErrorCode.cs`, `PropertyService.cs` |
-| `1007 cannot-execute`; `1008 ambiguous-command` | Command refuses execution or several slots require selection | Common through WPF `ICommand` | Full | Retain | command matrix | `InspectorErrorCode.cs`, `ActionService.cs` |
-| `1009 unauthenticated` | First call was not valid authentication | Common hosting error | Full | Retain | connection close test | `InspectorErrorCode.cs`, `InspectorAgent.cs` |
-| `1010 invalid-query`; `1011 method-not-found` | Invalid supported-surface syntax/value versus unknown RPC | Common dispatcher/parser errors | Full | Retain | table-driven malformed requests | `InspectorErrorCode.cs`, `InspectorService.cs` |
-| `1012 unsupported-capability` | Known predicate/feature disabled for the agent | Common capability-routing error | Full | Retain and enforce before service code | every false WPF flag | `InspectorErrorCode.cs`, `InspectorService.cs` |
+| `InspectorErrorCode.StaleSnapshot` (`1001 stale-snapshot`); `StaleNode` (`1002 stale-node`) | Re-query required after snapshot replacement, collection, or detach | Common registry errors | Full | Retain values/names | stale matrix | `InspectorErrorCode.cs`, `NodeRegistry.cs` |
+| `InspectorErrorCode.AppUnresponsive` (`1003 app-unresponsive`); `OutcomeIndeterminate` (`1004 outcome-indeterminate`) | Queued work aborted before start versus timed out after it may have started | Common using WPF dispatcher operation status/abort | Full only after race proof | Retain | deterministic pre-start and post-start timeout tests | `InspectorErrorCode.cs`; WPF `DispatcherOperation.Abort/Status` |
+| `InspectorErrorCode.TooLarge` (`1005 too-large`) | Response/render/asset would exceed a bound | Common | Full | Retain | framing, PNG, asset caps | `InspectorErrorCode.cs`, services |
+| `InspectorErrorCode.NotSettable` (`1006 not-settable`) | Value kind/property has no safe mutation codec | Common; translate converter/read-only failures deliberately | Full | Retain | unsupported codec/read-only tests | `InspectorErrorCode.cs`, `PropertyService.cs` |
+| `InspectorErrorCode.CannotExecute` (`1007 cannot-execute`); `AmbiguousCommand` (`1008 ambiguous-command`) | Command refuses execution or several slots require selection | Common through WPF `ICommand` | Full | Retain | command matrix | `InspectorErrorCode.cs`, `ActionService.cs` |
+| `InspectorErrorCode.Unauthenticated` (`1009 unauthenticated`) | First call was not valid authentication | Common hosting error | Full | Retain | connection close test | `InspectorErrorCode.cs`, `InspectorAgent.cs` |
+| `InspectorErrorCode.InvalidQuery` (`1010 invalid-query`); `MethodNotFound` (`1011 method-not-found`) | Invalid supported-surface syntax/value versus unknown RPC | Common dispatcher/parser errors | Full | Retain | table-driven malformed requests | `InspectorErrorCode.cs`, `InspectorService.cs` |
+| `InspectorErrorCode.UnsupportedCapability` (`1012 unsupported-capability`) | Known predicate/feature disabled for the agent | Common capability-routing error | Full | Retain and enforce before service code | every false WPF flag | `InspectorErrorCode.cs`, `InspectorService.cs` |
 
 WPF exception names are implementation details, not wire contract. M13 catches and translates
 expected `ArgumentException`, conversion failures, read-only dependency-property writes, dispatcher
@@ -177,6 +180,33 @@ unclassified exceptions remain internal failures and must not acquire stable wir
 
 Every mutating MCP description retains the settle/snapshot/outcome-indeterminate caveat. A non-`none`
 observation snapshot invalidates earlier node ids on every framework.
+
+### 10.1 MCP parameter-description coverage
+
+`CancellationToken` is host cancellation plumbing, not an MCP schema parameter. Every other public
+parameter description is covered here and classified by its tool row above.
+
+| MCP tool | Described parameters |
+|---|---|
+| `list-apps` | none |
+| `attach` | `pid` |
+| `tree` | `scope`, `snapshotId`, `nodeId`, `depth`, `maxNodes` |
+| `search` | `type`, `typeMatch`, `name`, `styleClass`, `pseudoClass`, `text`, `maxResults`, `offset` |
+| `ancestors` | `snapshotId`, `nodeId` |
+| `props` | `snapshotId`, `nodeId`, `filter` |
+| `styles` | `snapshotId`, `nodeId` |
+| `resources` | `snapshotId`, `nodeId`, `maxResources` |
+| `assets` | none |
+| `screenshot` | `snapshotId`, `nodeId`, `background`, `maxBytes` |
+| `open-asset` | `uri`, `maxBytes` |
+| `set-prop` | `snapshotId`, `nodeId`, `name`, `owner`, `value`, `valueKind`, `unset`, `observe`, `settleMs`, `snapshot`, `pixelHash` |
+| `pseudo-class` | `snapshotId`, `nodeId`, `name`, `on`, `observe`, `settleMs`, `snapshot`, `pixelHash` |
+| `input` | `kind`, `snapshotId`, `nodeId`, `x`, `y`, `button`, `clickCount`, `deltaX`, `deltaY`, `key`, `direction`, `text`, `modifiers`, `mechanism`, `observe`, `settleMs`, `snapshot`, `pixelHash` |
+| `action` | `snapshotId`, `nodeId`, `pattern`, `args`, `argsKind`, `commandProperty`, `commandOwner`, `scrollHorizontal`, `scrollVertical`, `observe`, `settleMs`, `snapshot`, `pixelHash` |
+| `dialog-wait` | `timeoutMs` |
+| `dialog-act` | `dialogRef`, `action`, `path`, `automationId` |
+| `window-list` | none |
+| `window-act` | `windowRef`, `action`, `x`, `y`, `width`, `height`, `confirm` |
 
 ## 11. Driver surface
 
@@ -303,6 +333,11 @@ In this table, `.../I*Provider.cs` expands to
 The provider interfaces above establish a public path, not per-control parity. M13 proves one
 representative control per verb. M16 owns the exhaustive WPF control-interaction matrix because
 WPF peers are created on demand and controls expose patterns inconsistently.
+
+The minimum set for advertising WPF `input-raw` is `click`, `move`, `key`, and `type`, matching the
+kinds supported by the shipping Avalonia raw path. Raw `wheel` remains a known per-kind
+`unsupported-capability` unless M13 separately proves and documents it; lack of raw wheel does not
+turn off a capability whose existing semantics already allow that typed rejection.
 
 ### 14.3 Pack-resource assets
 

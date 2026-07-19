@@ -325,7 +325,7 @@ recommendation, and mark each deliverable complete. Update the old WPF spike not
 result. Keep WPF feature states planned in the matrix; add ledger evidence links and conditional
 asset/input-raw notes.
 
-- [ ] **Step 4: Commit the recommendation and documentation updates**
+- [x] **Step 4: Commit the recommendation and documentation updates**
 
 ```powershell
 git add docs/specs/2026-07-19-m10-protocol-recommendation.md docs/specs/2026-07-19-m10-wpf-contract-and-architecture-design.md docs/specs/2026-07-17-wpf-contract-spike.md docs/specs/2026-07-11-avalonia-ai-inspector-design.md docs/framework-feature-matrix.md docs/plans/M10-wpf-contract-architecture.md
@@ -338,7 +338,7 @@ git commit -m "docs(m10): recommend the WPF-validated protocol"
 
 **Files:** Modify ledger/recommendation/design for review findings; modify roadmap and this plan.
 
-- [ ] **Step 1: Run the documentation verification gate**
+- [x] **Step 1: Run the documentation verification gate**
 
 Verify:
 
@@ -352,7 +352,7 @@ git diff --check
 Then run a link checker across all M10-owned Markdown and prove every shipping DTO/tool/error from
 Task 1 appears in the ledger coverage index.
 
-- [ ] **Step 2: Run review gates against the cumulative M10 diff**
+- [x] **Step 2: Run review gates against the cumulative M10 diff**
 
 Review from the parent of the plan commit through HEAD for:
 
@@ -392,5 +392,31 @@ done; the closing commit contains documentation only.
 
 ## Review disposition
 
-This section is populated during Task 7. It records only concrete findings and their resolutions;
-an empty review records `No findings` with the reviewed commit range.
+Reviewed the M10-owned paths from `3083a1f^` through `8b3dabf`, then rechecked the review fixes in
+the working tree. The interleaved M12 commits and its unstaged live-control test file were excluded
+from the M10 diff.
+
+1. **Fixed — M13 retained rejected asset wording.** M13 still described the common asset contract
+   as absolute URIs after the MAUI scan widened it. M13 now defines opaque agent-issued identifiers
+   and states that WPF's representation is specifically an absolute pack URI.
+2. **Fixed — raw-input proof set was unnamed.** M13 referred to “M10's minimum kind set,” but the
+   ledger did not define it. Both documents now name click, move, key, and type; raw wheel remains a
+   typed per-kind gap unless separately proved.
+3. **Fixed — the coverage index omitted public transport helper members.** The mechanical audit
+   exposed framing exception data, serialization options, discovery helpers, and PascalCase error
+   enum identities that were only implicit. The ledger now lists and classifies them explicitly.
+
+Verification evidence:
+
+- placeholder scan: 0 matches;
+- relative-link scan across M10-owned documents: 0 broken links;
+- all public Protocol/Driver types and fields: 0 missing from the ledger;
+- 19 MCP tools, 13 agent RPCs, 18 method/behavior capability keys, 12 Driver slugs, and all checked
+  enum members: 0 missing;
+- every MCP schema parameter is listed in ledger §10.1;
+- all M10 commits touched documentation only;
+- `git diff --check`: clean;
+- isolated committed-HEAD test legs: default and `AvaloniaTestVersion=12.1.0` each passed 391
+  XamlMcp tests and 47 Driver tests, with the two opt-in Driver live tests skipped;
+- the ordinary working-tree run failed only the two tests currently being edited in the unstaged
+  M12 `LiveControlMatrixTests.cs`; M10 did not stage, modify, or claim those concurrent changes.

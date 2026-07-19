@@ -243,6 +243,11 @@ the target, coordinates, focus, button, modifiers, and protocol key name before 
 Each kind has a live test proving that the target control receives the expected WPF event and that
 the intended state changes.
 
+The protocol key vocabulary remains all 223 names accepted by both shipping Avalonia lines. WPF
+maps the 202 same-named `System.Windows.Input.Key` members, returns `unsupported-capability` for the
+21 defined protocol names WPF cannot represent, and returns `invalid-query` for names outside the
+protocol vocabulary. It does not narrow the protocol to WPF's enum.
+
 Routed injection is attributed as a synthetic mechanism, not physical-input equivalence. Raising
 events cannot reproduce every WPF global input state, including `Mouse.DirectlyOver`, capture, and
 all focus transitions. Live proofs define the supported behavior; unsupported effects remain
@@ -252,9 +257,10 @@ documented capability gaps rather than inferred success.
 
 Raw input remains disabled until an executable M13 spike proves that `InputManager` processing
 produces correct focus, routing, coordinates, modifiers, and event ordering. Passing only a unit
-test is insufficient. M10's ledger defines the minimum supported raw-input kinds. When that set
-passes, WPF advertises `input-raw`; unsupported raw kinds return `unsupported-capability`, matching
-the existing coarse mechanism capability. If the minimum set fails, `input-raw` remains false.
+test is insufficient. The minimum set is click, move, key, and type, matching the shipping Avalonia
+raw path. When that set passes, WPF advertises `input-raw`; raw wheel remains
+`unsupported-capability` unless separately proved, matching the existing coarse mechanism
+capability. If the minimum set fails, `input-raw` remains false.
 
 ### 11.3 Actions
 
@@ -279,8 +285,9 @@ Command execution checks `CanExecute` immediately before `Execute`.
 WPF has public APIs to open a known pack URI but no public API to enumerate all pack resources.
 `WpfAssetService` therefore reads the compiler-generated `*.g.resources` manifest through
 `ResourceManager`, a stable SDK/compiler convention rather than a WPF enumeration contract. The
-`assets` result returns framework-native absolute URI strings. `open-asset` accepts only a URI
-returned by enumeration or one that resolves under the same application resource scope.
+`assets` result returns opaque agent-issued identifiers whose WPF representation is an absolute
+pack URI. `open-asset` accepts only an identifier returned by enumeration or a pack URI that
+resolves under the same application resource scope, and echoes it unchanged.
 
 The service preserves request and server byte caps, probes one byte beyond the effective cap, and
 infers content type from the resource path. It never accepts arbitrary file paths or remote URIs.
