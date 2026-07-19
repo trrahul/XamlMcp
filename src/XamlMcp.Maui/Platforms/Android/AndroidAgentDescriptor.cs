@@ -8,6 +8,7 @@ internal sealed record AndroidAgentDescriptor(
     int DevicePort,
     int DevicePid,
     string ProcessStartMarker,
+    DateTime StartedUtc,
     string FrameworkId,
     string FrameworkVersion,
     string Token)
@@ -42,6 +43,7 @@ internal sealed record AndroidAgentDescriptor(
             devicePort,
             devicePid,
             processStartMarker,
+            DateTime.UtcNow,
             frameworkId,
             frameworkVersion,
             token);

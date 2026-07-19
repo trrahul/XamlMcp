@@ -22,6 +22,7 @@ public sealed class AndroidDescriptorContractTests
         Assert.Equal(43210, first.DevicePort);
         Assert.Equal(123, first.DevicePid);
         Assert.Equal("987654", first.ProcessStartMarker);
+        Assert.InRange(first.StartedUtc, DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow);
         Assert.Equal("maui", first.FrameworkId);
         Assert.Equal("10.0.80", first.FrameworkVersion);
         Assert.Equal(43, first.Token.Length);

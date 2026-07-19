@@ -1,0 +1,162 @@
+using System.Text.Json;
+using XamlMcp.Server.Android;
+using XamlMcp.Server.Transport;
+using Xunit;
+
+namespace XamlMcp.Tests.Mcp.Android;
+
+public sealed class AndroidAdbCatalogSourceTests
+{
+    private const string Token = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+
+    [Fact]
+    public async Task Authorized_Live_Descriptors_Should_Produce_Stable_Opaque_Sanitized_Items()
+    {
+        var adb = new CatalogAdbClient([
+            new AdbDevice("raw-secret-serial", AdbDeviceState.Device, "Pixel 9"),
+            new AdbDevice("offline-secret", AdbDeviceState.Offline, null),
+        ]);
+        adb.Descriptors[("raw-secret-serial", "dev.xamlmcp.app")] = Descriptor();
+        adb.Stats[("raw-secret-serial", "dev.xamlmcp.app", 812)] = Stat("987654");
+        var connectors = new List<RecordingConnector>();
+        await using var source = new AndroidAdbCatalogSource(
+            adb,
+            new AndroidServerOptions(["dev.xamlmcp.app"], null),
+            (serial, port) =>
+            {
+                var connector = new RecordingConnector(serial, port);
+                connectors.Add(connector);
+                return connector;
+            });
+
+        var first = Assert.Single(await source.ListAsync(CancellationToken.None));
+        var second = Assert.Single(await source.ListAsync(CancellationToken.None));
+
+        Assert.Equal(first.InstanceId, second.InstanceId);
+        Assert.StartsWith("android-", first.InstanceId, StringComparison.Ordinal);
+        Assert.DoesNotContain("raw-secret-serial", first.InstanceId, StringComparison.Ordinal);
+        Assert.DoesNotContain(Token, first.InstanceId, StringComparison.Ordinal);
+        Assert.Equal("android", first.Platform);
+        Assert.Equal("dev.xamlmcp.app", first.ProcessName);
+        Assert.Equal("dev.xamlmcp.app", first.Package);
+        Assert.Contains("Pixel 9", first.Device, StringComparison.Ordinal);
+        Assert.DoesNotContain("raw-secret-serial", first.Device, StringComparison.Ordinal);
+        Assert.Null(first.LocalProcessId);
+        Assert.Null(first.LocalProcessStartedUtc);
+        Assert.Same(first.Connector, second.Connector);
+        Assert.Single(connectors);
+    }
+
+    [Fact]
+    public async Task Source_Should_Filter_Devices_And_Skip_Malformed_Stale_Or_Nondebuggable_Packages()
+    {
+        var adb = new CatalogAdbClient([
+            new AdbDevice("wanted", AdbDeviceState.Device, null),
+            new AdbDevice("other", AdbDeviceState.Device, null),
+        ]);
+        adb.Descriptors[("wanted", "dev.good.app")] = Descriptor();
+        adb.Stats[("wanted", "dev.good.app", 812)] = Stat("wrong-marker");
+        adb.DescriptorFailures.Add(("wanted", "dev.release.app"));
+        adb.Descriptors[("other", "dev.good.app")] = Descriptor();
+        adb.Stats[("other", "dev.good.app", 812)] = Stat("987654");
+        await using var source = new AndroidAdbCatalogSource(
+            adb,
+            new AndroidServerOptions(["dev.good.app", "dev.release.app"], "wanted"),
+            (_, _) => new RecordingConnector("wanted", 43123));
+
+        var items = await source.ListAsync(CancellationToken.None);
+
+        Assert.Empty(items);
+        Assert.DoesNotContain(adb.DescriptorReads, read => read.Serial == "other");
+    }
+
+    [Fact]
+    public async Task Descriptor_Replacement_And_Device_Loss_Should_Dispose_Stale_Connectors()
+    {
+        var adb = new CatalogAdbClient([new AdbDevice("device", AdbDeviceState.Device, null)]);
+        adb.Descriptors[("device", "dev.xamlmcp.app")] = Descriptor(port: 41001, token: Token);
+        adb.Stats[("device", "dev.xamlmcp.app", 812)] = Stat("987654");
+        var connectors = new List<RecordingConnector>();
+        await using var source = new AndroidAdbCatalogSource(
+            adb,
+            new AndroidServerOptions(["dev.xamlmcp.app"], null),
+            (serial, port) =>
+            {
+                var connector = new RecordingConnector(serial, port);
+                connectors.Add(connector);
+                return connector;
+            });
+
+        var initial = Assert.Single(await source.ListAsync(CancellationToken.None));
+        adb.Descriptors[("device", "dev.xamlmcp.app")] = Descriptor(
+            port: 41002,
+            token: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB");
+        var replacement = Assert.Single(await source.ListAsync(CancellationToken.None));
+
+        Assert.Equal(initial.InstanceId, replacement.InstanceId);
+        Assert.NotSame(initial.Connector, replacement.Connector);
+        Assert.True(connectors[0].Disposed);
+
+        adb.Devices = [];
+        Assert.Empty(await source.ListAsync(CancellationToken.None));
+        Assert.True(connectors[1].Disposed);
+    }
+
+    private static string Descriptor(
+        int port = 41001,
+        string token = Token)
+        => JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            devicePort = port,
+            devicePid = 812,
+            processStartMarker = "987654",
+            startedUtc = DateTime.UtcNow.AddSeconds(-1),
+            frameworkId = "maui",
+            frameworkVersion = "10.0.80",
+            token,
+        });
+
+    private static string Stat(string marker)
+        => $"812 (app) S 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 {marker} 20";
+
+    private sealed class CatalogAdbClient(IReadOnlyList<AdbDevice> devices) : IAdbClient
+    {
+        public IReadOnlyList<AdbDevice> Devices { get; set; } = devices;
+        public Dictionary<(string Serial, string Package), string> Descriptors { get; } = [];
+        public Dictionary<(string Serial, string Package, int Pid), string> Stats { get; } = [];
+        public HashSet<(string Serial, string Package)> DescriptorFailures { get; } = [];
+        public List<(string Serial, string Package)> DescriptorReads { get; } = [];
+
+        public Task<IReadOnlyList<AdbDevice>> ListDevicesAsync(CancellationToken cancellationToken)
+            => Task.FromResult(Devices);
+        public Task<string> ReadPrivateDescriptorAsync(string serial, string package, CancellationToken cancellationToken)
+        {
+            DescriptorReads.Add((serial, package));
+            if (DescriptorFailures.Contains((serial, package)))
+            {
+                throw new InvalidOperationException("private raw run-as failure");
+            }
+            return Task.FromResult(Descriptors[(serial, package)]);
+        }
+        public Task<string> ReadProcessStatAsync(string serial, string package, int devicePid, CancellationToken cancellationToken)
+            => Task.FromResult(Stats[(serial, package, devicePid)]);
+        public Task<int> CreateForwardAsync(string serial, int devicePort, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task RemoveForwardAsync(string serial, int hostPort, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    private sealed class RecordingConnector(string serial, int port) : IAgentConnector, IAsyncDisposable
+    {
+        public string Serial { get; } = serial;
+        public int Port { get; } = port;
+        public bool Disposed { get; private set; }
+        public string Kind => "test-adb";
+        public bool IsLocalWindowsProcess => false;
+        public ValueTask<Stream> ConnectAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public ValueTask DisposeAsync()
+        {
+            Disposed = true;
+            return ValueTask.CompletedTask;
+        }
+    }
+}

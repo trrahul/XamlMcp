@@ -194,6 +194,7 @@ public sealed class AgentSession : IAsyncDisposable
     /// <summary>Detaches and marks the session shut down so later attach calls fail fast.</summary>
     public async ValueTask DisposeAsync()
     {
+        var disposeCatalog = false;
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
@@ -204,10 +205,16 @@ public sealed class AgentSession : IAsyncDisposable
 
             _disposed = true;
             await DetachCurrentLockedAsync().ConfigureAwait(false);
+            disposeCatalog = true;
         }
         finally
         {
             _gate.Release();
+        }
+
+        if (disposeCatalog)
+        {
+            await _catalog.DisposeAsync().ConfigureAwait(false);
         }
 
         // _gate is deliberately not disposed: a queued Attach/DetachIfCurrent could still acquire

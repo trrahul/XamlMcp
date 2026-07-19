@@ -3,7 +3,7 @@ using ModelContextProtocol;
 namespace XamlMcp.Server.Catalog;
 
 /// <summary>Merges transport catalog sources and enforces globally unique opaque IDs.</summary>
-internal sealed class CompositeAgentCatalog(IEnumerable<IAgentCatalogSource> sources)
+internal sealed class CompositeAgentCatalog(IEnumerable<IAgentCatalogSource> sources) : IAsyncDisposable
 {
     private readonly IReadOnlyList<IAgentCatalogSource> _sources =
         (sources ?? throw new ArgumentNullException(nameof(sources))).ToArray();
@@ -32,4 +32,18 @@ internal sealed class CompositeAgentCatalog(IEnumerable<IAgentCatalogSource> sou
         }
         return result;
     }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+        foreach (var source in _sources.OfType<IAsyncDisposable>())
+        {
+            await source.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private int _disposed;
 }

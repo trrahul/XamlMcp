@@ -111,6 +111,18 @@ public sealed class CompositeAgentCatalogTests
         Assert.Equal(1, driver.DetachCalls);
     }
 
+    [Fact]
+    public async Task Session_Disposal_Should_Dispose_Catalog_Sources_Exactly_Once()
+    {
+        var source = new DisposableSource();
+        var session = new AgentSession(new CompositeAgentCatalog([source]));
+
+        await session.DisposeAsync();
+        await session.DisposeAsync();
+
+        Assert.Equal(1, source.DisposeCalls);
+    }
+
     private static AgentCatalogItem Item(string id, string platform, int? localProcessId)
         => new(
             InstanceId: id,
@@ -133,6 +145,18 @@ public sealed class CompositeAgentCatalogTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             return ValueTask.FromResult<IReadOnlyList<AgentCatalogItem>>(items);
+        }
+    }
+
+    private sealed class DisposableSource : IAgentCatalogSource, IAsyncDisposable
+    {
+        public int DisposeCalls { get; private set; }
+        public ValueTask<IReadOnlyList<AgentCatalogItem>> ListAsync(CancellationToken cancellationToken)
+            => ValueTask.FromResult<IReadOnlyList<AgentCatalogItem>>([]);
+        public ValueTask DisposeAsync()
+        {
+            DisposeCalls++;
+            return ValueTask.CompletedTask;
         }
     }
 

@@ -920,7 +920,7 @@ public static class StreamAgentServer
 `--android-device <serial>`. Android `InstanceId` hashes transport kind, device serial, package,
 device PID, and process-start marker; it contains no token, port, or private path.
 
-- [ ] **Step 1: Add failing command/descriptor sanitization tests**
+- [x] **Step 1: Add failing command/descriptor sanitization tests**
 
   Use a fake process runner. Prove exact argument-array invocation for device enumeration,
   `exec-out run-as`, PID validation, `forward tcp:0`, and `forward --remove`. Cover missing ADB,
@@ -929,31 +929,31 @@ device PID, and process-start marker; it contains no token, port, or private pat
   Assert errors/logs/list results never contain tokens, private paths, host/device ports, or raw
   stderr.
 
-- [ ] **Step 2: Add failing forward-lifecycle tests**
+- [x] **Step 2: Add failing forward-lifecycle tests**
 
   Prove forward creation happens only on connect, allocated host port parsing is strict, token
   rejection disposes the stream and removes the forward, and detach, descriptor replacement,
   device loss, failed connect, and server shutdown each remove the exact forward once.
 
-- [ ] **Step 3: Verify RED**
+- [x] **Step 3: Verify RED**
 
   ```powershell
   dotnet test tests/XamlMcp.Tests --filter FullyQualifiedName~Android
   ```
 
-- [ ] **Step 4: Implement process-safe ADB calls and catalog merging**
+- [x] **Step 4: Implement process-safe ADB calls and catalog merging**
 
   Invoke `adb` with `ProcessStartInfo.ArgumentList`; never construct a shell command. Bound stdout,
   stderr, and runtime. Read only the known private descriptor with `run-as`, validate it before
   exposing a sanitized item, and create/remove forwarding inside the connector lifetime.
 
-- [ ] **Step 5: Preserve desktop behavior and Driver gating**
+- [x] **Step 5: Preserve desktop behavior and Driver gating**
 
   Register Android sources only when packages are configured. `list-apps` without Android options
   remains identical apart from additive instance/platform fields. Android attach leaves Driver
   unavailable and never passes a device PID to `IDriverHost`.
 
-- [ ] **Step 6: Verify regressions and commit**
+- [x] **Step 6: Verify regressions and commit**
 
   ```powershell
   dotnet test tests/XamlMcp.Tests
@@ -964,6 +964,17 @@ device PID, and process-start marker; it contains no token, port, or private pat
   dotnet build XamlMcp.slnx -c Release
   git commit -m "feat(server): discover Android agents through ADB"
   ```
+
+  Evidence (2026-07-19): 41 focused Android server tests passed for strict CLI parsing, exact
+  argument-array ADB invocation, authorized/offline/unauthorized device states, bounded output,
+  timeout/cancellation, private-descriptor validation, stale-PID rejection, opaque sanitized
+  identity, lazy forwarding, bad-token cleanup, descriptor replacement, device loss, and shutdown.
+  The default server suite then passed 477 tests with two documented live-Driver skips. Complete
+  solution legs at Avalonia 11.3.18 and 12.1.0 each passed 475 pre-final-server shared tests, 47
+  Driver, 130 WPF, 70 WinUI, 134 neutral MAUI, and 15 Windows MAUI tests, with only documented
+  opt-in live lanes skipped. The final Release server build and the preceding complete Release
+  solution build both completed with zero warnings and errors. No Android live gate ran because
+  this machine has ADB and the workload but no emulator, system image, AVD, or connected device.
 
 ---
 

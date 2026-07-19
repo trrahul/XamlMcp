@@ -8,6 +8,8 @@ using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Protocol;
 using XamlMcp.Driver.Contracts;
 using XamlMcp.Server;
+using XamlMcp.Server.Android;
+using XamlMcp.Server.Catalog;
 using XamlMcp.Server.Tools;
 
 var serverVersion = Assembly.GetExecutingAssembly()
@@ -16,11 +18,23 @@ var serverVersion = Assembly.GetExecutingAssembly()
 var driverHost = DriverHostFactory.Create(
     DriverHostFactory.ParseEnableDriver(args),
     DriverHostFactory.ParseFileRoots(args));
+var androidOptions = AndroidServerOptions.Parse(args);
 
 var builder = Host.CreateApplicationBuilder(args);
 builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
 builder.Services.AddSingleton<IDriverHost>(driverHost);
-builder.Services.AddSingleton<AgentSession>();
+builder.Services.AddSingleton<AgentSession>(_ =>
+{
+    var sources = new List<IAgentCatalogSource>
+    {
+        new DesktopDiscoveryCatalogSource(directoryOverride: null),
+    };
+    if (androidOptions.Enabled)
+    {
+        sources.Add(new AndroidAdbCatalogSource(new AdbClient(), androidOptions));
+    }
+    return new AgentSession(new CompositeAgentCatalog(sources), driverHost);
+});
 var mcp = builder.Services
     .AddMcpServer(options => options.ServerInfo = new Implementation { Name = "XamlMcp", Version = serverVersion })
     .WithStdioServerTransport()
