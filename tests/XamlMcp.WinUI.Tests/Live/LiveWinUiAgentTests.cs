@@ -63,6 +63,8 @@ public sealed class LiveWinUiAgentTests
         var combo = RequireNodeId(tree, "detailsCombo");
         var selection = RequireNodeId(tree, "choiceBeta");
         var command = RequireNodeId(tree, "commandButton");
+        var input = RequireNodeId(tree, "inputText");
+        var scroll = RequireNodeId(tree, "rootScroll");
 
         var search = await host.CallResultAsync("search", new { name = "counterText" });
         Assert.Contains(search.GetProperty("matches").EnumerateArray(),
@@ -76,6 +78,8 @@ public sealed class LiveWinUiAgentTests
         combo = RequireNodeId(tree, "detailsCombo");
         selection = RequireNodeId(tree, "choiceBeta");
         command = RequireNodeId(tree, "commandButton");
+        input = RequireNodeId(tree, "inputText");
+        scroll = RequireNodeId(tree, "rootScroll");
 
         Assert.NotEmpty((await host.CallResultAsync(
             "getAncestors", new { snapshotId, nodeId = counter })).GetProperty("ancestors").EnumerateArray());
@@ -98,11 +102,13 @@ public sealed class LiveWinUiAgentTests
                  {
                      (increment, "invoke", (string?)null),
                      (toggle, "toggle", null),
+                     (input, "value", "live-value"),
                      (slider, "rangeValue", "60"),
                      (combo, "expand", null),
                      (combo, "collapse", null),
                      (selection, "select", null),
                      (selection, "removeFromSelection", null),
+                     (selection, "addToSelection", null),
                      (command, "command", null),
                  })
         {
@@ -116,6 +122,13 @@ public sealed class LiveWinUiAgentTests
             Assert.Equal(pattern, action.GetProperty("pattern").GetString());
             Assert.True(action.TryGetProperty("digest", out _));
         }
+
+        var scrolled = await host.CallResultAsync("invokeAction", new
+        {
+            @ref = new { snapshotId, nodeId = scroll }, pattern = "scroll",
+            scrollVertical = 75d, observe = new { settleMs = 0 },
+        });
+        Assert.Equal("scroll", scrolled.GetProperty("pattern").GetString());
 
         var written = await host.CallResultAsync("setProp", new
         {

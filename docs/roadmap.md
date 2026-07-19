@@ -25,7 +25,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M14 | WinUI agent investigation + design | inline | done (2026-07-19) |
 | M15 | MAUI logical agent + Windows backend | inline | done (2026-07-19) |
 | M16 | WPF control-interaction matrix | — | not started |
-| M17 | WinUI agent implementation | inline | not started |
+| M17 | WinUI agent implementation | inline | done (2026-07-19) |
 | M18 | Packaging, release & distribution | mixed | plan written — may run ahead of M15–M17 (precedent: M11) |
 | M19 | MAUI Android attach and logical backend | — | not started |
 | M20 | MAUI iOS attach and logical backend | — | not started |

@@ -227,13 +227,27 @@ ms settle, one dispatcher flush, optional render hash, and monotonic Window/Popu
 
 **Files:**
 - Modify: `README.md`
-- Modify: `docs/feature-matrix.md`
+- Modify: `docs/framework-feature-matrix.md`
 - Modify: `docs/roadmap.md`
 - Modify: `docs/plans/M17-winui-agent.md`
 - Modify/add Windows CI workflow if the repository has CI configuration.
 
-- [ ] **Step 1: Document exact WinUI attach, support floor, limitations, and unpackaged publish**
-- [ ] **Step 2: Run WinUI unit/live/consumer/Driver gates on x64**
-- [ ] **Step 3: Run `dotnet build XamlMcp.slnx -c Release`, default tests, and Avalonia 12.1 tests**
-- [ ] **Step 4: Audit every M14 ledger row and M17 exit criterion against current evidence**
-- [ ] **Step 5: Review the complete diff, fix findings, mark roadmap done, commit, and tag `m17`**
+- [x] **Step 1: Document exact WinUI attach, support floor, limitations, and unpackaged publish**
+- [x] **Step 2: Run WinUI unit/live/consumer/Driver gates on x64**
+- [x] **Step 3: Run `dotnet build XamlMcp.slnx -c Release`, default tests, and Avalonia 12.1 tests**
+- [x] **Step 4: Audit every M14 ledger row and M17 exit criterion against current evidence**
+- [x] **Step 5: Review the complete diff, fix findings, mark roadmap done, commit, and tag `m17`**
+
+**Closeout evidence (2026-07-19):**
+
+- M14 contract verifier: 670 generated entries; reviewed SHA-256 matched.
+- WinUI Debug and Release suites: 55 passed; the consumer and interactive desktop facts are
+  deliberately opt-in and each passed through its dedicated gate.
+- Clean consumer: local `0.1.0-dev` packages, no project references, fresh self-contained
+  unpackaged `win-x64` publish, XBF/PRI assertions, and launched attach/tree/action/asset loop.
+- Driver: interactive WinUI window activate/move/resize/confirmed-close plus native-dialog
+  baseline, privacy-shaped description, cancel, and stale-ref proof.
+- Repository: Release solution build completed with zero warnings/errors; default and Avalonia
+  12.1 matrices each passed 679 tests with seven expected opt-in skips.
+- The repository has no CI workflow configuration; as with the M9 precedent, the complete local
+  Windows matrix is the milestone gate.

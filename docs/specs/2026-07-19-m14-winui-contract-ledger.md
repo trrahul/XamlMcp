@@ -1,8 +1,8 @@
 # M14 WinUI contract ledger
 
 - **Date:** 2026-07-19
-- **Status:** completed research classification; WinUI remains unshipped
-- **Source baseline:** current shipping source after M13 hosting extraction, plus M14 executable evidence
+- **Status:** completed research classification; M17 implementation verified 2026-07-19
+- **Source baseline:** current shipping source after M17, plus M14/M17 executable evidence
 - **Target:** self-contained unpackaged WinUI 3 on Windows App SDK 2.3.1
 
 ## 1. Decision vocabulary
@@ -14,9 +14,8 @@
 - **Windows framework-independent** means the Driver behavior sits outside the XAML agent and is
   unchanged by the attached UI framework.
 
-Fidelity is **full**, **degraded**, **conditional**, or **unsupported**. An executable spike proves
-feasibility; it does not make WinUI a shipped agent. Every enabled capability below requires the
-named production proof in M17.
+Fidelity is **full**, **degraded**, **conditional**, or **unsupported**. The M14 spikes established
+feasibility; M17 subsequently supplied the named production proofs and shipped the WinUI agent.
 
 ## 2. Mechanical coverage index
 
@@ -57,10 +56,10 @@ from this reviewed ledger baseline.
 
 | Contract member | Stable semantics | WinUI path | Classification | Fidelity | Protocol action | Production proof | Evidence |
 |---|---|---|---|---|---|---|---|
-| Version, JSON-RPC envelopes, serialization, framing, limits, and typed handler errors | Exact protocol match; bounded LSP-style frames; camelCase/string enums/null omission | Reuse Protocol and Hosting assemblies without UI references | Common | Full | Retain v1 unchanged | Existing transport suite plus WinUI live wrong-token, malformed-frame, mismatch, and reconnect tests | M14 H1; current Protocol/Hosting source |
+| Version, JSON-RPC envelopes, serialization, framing, limits, and typed handler errors | Exact protocol match; bounded LSP-style frames; camelCase/string enums/null omission | Reuse Protocol and Hosting assemblies without UI references | Common | Full | Retain v1 unchanged | Existing transport malformed-frame/mismatch suite plus WinUI live wrong-token and reconnect tests | M14 H1; current Protocol/Hosting source; M17 live gate |
 | `ProtocolText`, `ProtocolDigestRules`, `ProtocolValueRules` public constants/methods | Framework-neutral UTF-16-safe display/value bounds, invariant safe formatting, numeric classification, divergent digest projection, category cap, and attribution text | Reuse Protocol directly from every WinUI tree/value/observation service | Common | Full | Retain the M13 semantics unchanged | Existing Protocol rules suite plus WinUI value/digest integration cases | `ProtocolRules.cs`; M14 P1–P3 and O1–O2 |
 | Authentication request/result | Per-launch token must be the first call | `DesktopAgentServer` authenticates before endpoint dispatch | Common | Full | Retain | Wrong token closes; correct token returns WinUI capabilities | M14 `hosting-boundary` case |
-| All discovery fields/helpers | Private current-user rendezvous, stale-process defense, sanitized app display | Hosting writes `frameworkId=winui`; WinUI lifecycle updates title | Common | Full | Retain | Fresh/stale discovery and title-update live tests | M14 H1; M13 Hosting implementation |
+| All discovery fields/helpers | Private current-user rendezvous, stale-process defense, sanitized app display | Hosting writes `frameworkId=winui`; WinUI lifecycle updates title | Common | Full | Retain | Existing stale-process suite plus WinUI fresh discovery and registered-window title proofs | M14 H1; M13 Hosting implementation; M17 attach/live gates |
 | `IAgentEndpoint`, `DesktopAgentServerOptions`, `DesktopAgentServer` public seam | Framework endpoint is isolated from transport ownership | `XamlMcp.WinUI` implements the existing interface; app owns start/dispose | Common | Full | Retain unchanged | Compile reference and real named-pipe lifecycle | M14 `hosting-boundary` case |
 | `CapabilitiesDto` identity fields and `Tools` | One capability object drives auth, attach, and routing | WinUI composition builds one immutable map | Common | Full | Retain; no new DTO | Table-driven false-flag pre-dispatch rejection | M14 findings; M13 endpoint seam |
 | `tree`, `search`, `ancestors` | Snapshot-scoped bounded inspection | Explicit registered windows and `XamlRoot`; visual traversal only | Capability-gated | Conditional | Advertise true; add detail key `tree.logical=false` | Multi-window, nested-popup, bounds, stale-id, and logical-scope rejection tests | M14 T1–T3; `tree-popup` case |

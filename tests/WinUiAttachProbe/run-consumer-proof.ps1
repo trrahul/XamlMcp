@@ -76,14 +76,18 @@ try {
     Write-Host 'WinUI clean-package consumer proof passed (self-contained unpackaged win-x64).'
 }
 finally {
-    if ($succeeded -and (Test-Path -LiteralPath $runRoot)) {
+    if ($succeeded -and (Test-Path -LiteralPath $artifactParent)) {
         $resolvedParent = (Resolve-Path -LiteralPath $artifactParent).Path
-        $resolvedRun = (Resolve-Path -LiteralPath $runRoot).Path
-        if (-not $resolvedRun.StartsWith($resolvedParent + [IO.Path]::DirectorySeparatorChar,
-                [StringComparison]::OrdinalIgnoreCase)) {
-            throw "Refusing to clean unexpected consumer path: $resolvedRun"
+        # A passing replacement run supersedes retained failures; keep only failures that have not
+        # yet been followed by a successful clean-consumer proof.
+        foreach ($directory in Get-ChildItem -LiteralPath $resolvedParent -Directory) {
+            $resolvedRun = (Resolve-Path -LiteralPath $directory.FullName).Path
+            if (-not $resolvedRun.StartsWith($resolvedParent + [IO.Path]::DirectorySeparatorChar,
+                    [StringComparison]::OrdinalIgnoreCase)) {
+                throw "Refusing to clean unexpected consumer path: $resolvedRun"
+            }
+            Remove-Item -LiteralPath $resolvedRun -Recurse -Force
         }
-        Remove-Item -LiteralPath $resolvedRun -Recurse -Force
     }
     elseif (-not $succeeded) {
         Write-Warning "Consumer artifacts retained for debugging: $runRoot"

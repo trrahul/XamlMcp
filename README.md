@@ -5,9 +5,10 @@ drive a running app you build: walk the visual/logical tree, read and write prop
 styles and resources, take screenshots, synthesize input, invoke commands and automation
 patterns, and observe what changed — over a local named pipe.
 
-**Status: early preview.** Avalonia, modern .NET WPF, and a Windows-only logical .NET MAUI agent
-ship. Protocol version 1 is stable for desktop, in-process agents with one supported UI dispatcher.
-Native MAUI nodes and device transports require later work and may require protocol version 2.
+**Status: early preview.** Avalonia, modern .NET WPF, self-contained unpackaged WinUI 3, and a
+Windows-only logical .NET MAUI agent ship. Protocol version 1 is stable for desktop, in-process
+agents with one supported UI dispatcher. Native MAUI nodes and device transports require later
+work and may require protocol version 2.
 
 See the [framework feature and tool matrix](docs/framework-feature-matrix.md) for per-tool support,
 capability limits, and milestone evidence.
@@ -18,8 +19,9 @@ capability limits, and milestone evidence.
 |---|---|
 | `XamlMcp.Avalonia` | In-process agent for Avalonia apps (net8.0, Avalonia 11.3.18+ and 12.x) |
 | `XamlMcp.Wpf` | In-process agent for modern .NET WPF apps (net8.0-windows) |
+| `XamlMcp.WinUI` | In-process agent for unpackaged WinUI 3 apps (Windows App SDK 2.3.1) |
 | `XamlMcp.Maui` | Windows-first logical agent for .NET MAUI 10.0.80 (`net10.0-windows10.0.19041.0`) |
-| `XamlMcp.Agent.Hosting` | Framework-neutral desktop discovery, authentication, and named-pipe host used by both agents |
+| `XamlMcp.Agent.Hosting` | Framework-neutral desktop discovery, authentication, and named-pipe host |
 | `XamlMcp.Protocol` | Shared JSON-RPC contract — DTOs and framing; no UI-framework dependency |
 | `XamlMcp.Server` | Stdio MCP server: a `dotnet tool` named `xamlmcp` that connects AI clients to running agents |
 
@@ -34,6 +36,7 @@ Add the agent for the framework you want to inspect (all packages are previews f
 ```
 dotnet add package XamlMcp.Avalonia --prerelease
 dotnet add package XamlMcp.Wpf --prerelease
+dotnet add package XamlMcp.WinUI --prerelease
 dotnet add package XamlMcp.Maui --prerelease
 ```
 
@@ -110,6 +113,53 @@ Release build. There is no environment-enabled WPF overload. M13 supports modern
 `Application.Dispatcher` that performs attachment. Windows and controls owned by secondary WPF UI
 threads are deliberately excluded.
 
+## Attach the WinUI agent
+
+Attach on the WinUI UI thread, explicitly register each `Window`, and keep the calls inside the
+consuming application's development gate:
+
+```csharp
+using Microsoft.UI.Xaml;
+using XamlMcp.WinUI;
+
+public partial class App : Application
+{
+    private WinUiXamlMcpSession? _xamlMcp;
+    private IDisposable? _windowRegistration;
+
+    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    {
+        var window = new MainWindow();
+#if DEBUG
+        var session = WinUiXamlMcp.Attach();
+        _xamlMcp = session;
+        _windowRegistration = session.RegisterWindow(window);
+        window.Closed += async (_, _) =>
+        {
+            _windowRegistration?.Dispose();
+            await session.DisposeAsync();
+        };
+#endif
+        window.Activate();
+    }
+}
+```
+
+`Attach()` is not conditionally compiled: the caller owns the `#if DEBUG` (or equivalent)
+development gate. M17 supports one `DispatcherQueue` per session and explicit windows on that
+queue. The supported floor is Windows App SDK 2.3.1, target framework
+`net8.0-windows10.0.26100.0`, Windows 10 1809 (`10.0.17763.0`), and `win-x64`.
+
+WinUI development and publishing are unpackaged. Use `WindowsPackageType=None`,
+`WindowsAppSDKSelfContained=true`, and publish to a fresh directory:
+
+```powershell
+dotnet publish MyWinUiApp.csproj -c Release -r win-x64 --self-contained true -o artifacts/winui
+```
+
+The publish output must retain the generated `.xbf` and `.pri` resources. MSIX/package identity,
+certificates, Store distribution, XAML Islands, and multiple UI threads are outside M17.
+
 ## Attach the .NET MAUI agent on Windows
 
 Call `UseXamlMcp()` while building the MAUI app, inside the consuming application's debug gate:
@@ -174,7 +224,7 @@ call **`list-apps`** → **`attach(pid)`** → any tool below.
 | `screenshot` | PNG of a window or node — returned as a real MCP image |
 | `input` | Synthesized clicks, keys, text, wheel |
 | `action` | Automation patterns (invoke/toggle/select/…) and bound `ICommand`s |
-| `assets` | Enumerate opaque framework asset identifiers (`avares://` or WPF pack identifiers) |
+| `assets` | Enumerate opaque framework asset identifiers (`avares://`, WPF pack, or `xamlmcp-asset:///`) |
 | `open-asset` | Read an asset (images as images, text as text) |
 | `dialog-wait` | Driver, opt-in: wait for a native dialog (file picker, message box) the app opened |
 | `dialog-act` | Driver, opt-in: act on it — `set-file-name`, `accept`, `cancel`, `select-button` |
@@ -209,6 +259,23 @@ Two things AI-client authors should know:
 - `assets` enumerates SDK-generated `*.g.resources` and opens only identifiers it issued. This is a
   compiler convention—WPF has no public package-resource enumeration API—and ordinary copied
   `Content` files are not advertised.
+
+### WinUI capability notes
+
+- Visual `tree`, type/name/text `search`, ancestors, resources, screenshots, semantic actions,
+  command slots, unpackaged assets, and bounded observation are enabled and live-verified.
+- `tree.logical=false` and `props.complete=false`. Property enumeration uses the documented known
+  dependency-property catalog; reads and writes outside it return typed errors rather than a
+  completeness claim.
+- `styles` is enabled but degraded because WinUI does not expose a complete applied selector
+  cascade. Screenshots use `RenderTargetBitmap`; native HWND, airspace/GPU content, and separate
+  top-level surfaces retain the documented rendering limits.
+- Input, raw input, pseudo-class mutation, and style-class/pseudo-class search are disabled and
+  return `unsupported-capability`. Visual states are not presented as pseudo-classes.
+- Assets are rooted in the unpackaged application directory, use opaque `xamlmcp-asset:///`
+  identifiers, enforce containment and byte limits, and reject traversal and reparse-point paths.
+- Observation is a bounded sampled diff with Window/Popup journaling. Requesting a scoped snapshot
+  mints a fresh snapshot and invalidates older node refs, as on the other desktop agents.
 
 ### .NET MAUI capability notes
 
@@ -294,6 +361,13 @@ is the WPF playground. Its Debug build attaches automatically:
 
 ```
 dotnet run --project samples/WpfSampleApp
+```
+
+[`samples/WinUiSampleApp`](samples/WinUiSampleApp) is the self-contained unpackaged WinUI sample.
+Its agent calls are inside `#if DEBUG`:
+
+```powershell
+dotnet run --project samples/WinUiSampleApp -p:Platform=x64
 ```
 
 ## Building from source

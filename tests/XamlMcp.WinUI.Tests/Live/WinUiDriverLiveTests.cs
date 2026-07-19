@@ -65,6 +65,14 @@ public sealed class WinUiDriverLiveTests
             ["x"] = window.GetProperty("x").GetInt32() + 10,
             ["y"] = window.GetProperty("y").GetInt32() + 10,
         })).RootElement.GetProperty("state").GetString());
+        var resized = JsonDocument.Parse(await CallText(client, "window-act", new()
+        {
+            ["windowRef"] = windowRef, ["action"] = "resize",
+            ["width"] = 620, ["height"] = 680,
+        })).RootElement;
+        Assert.Equal("ok", resized.GetProperty("state").GetString());
+        Assert.InRange(resized.GetProperty("width").GetInt32(), 600, 640);
+        Assert.InRange(resized.GetProperty("height").GetInt32(), 660, 700);
 
         var tree = JsonDocument.Parse(await CallText(client, "tree")).RootElement.Clone();
         var snapshotId = tree.GetProperty("snapshotId").GetInt64();
@@ -97,15 +105,30 @@ public sealed class WinUiDriverLiveTests
         Assert.NotEqual(true, cancelled.IsError);
 
         var staleDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        var staleObserved = false;
         while (DateTime.UtcNow < staleDeadline)
         {
             var probe = await client.CallToolAsync("dialog-act", cancelArguments);
-            if (probe.IsError == true && Text(probe).Contains("stale-dialog", StringComparison.Ordinal)) return;
+            if (probe.IsError == true && Text(probe).Contains("stale-dialog", StringComparison.Ordinal))
+            {
+                staleObserved = true;
+                break;
+            }
             await Task.Delay(100);
         }
-        var stale = await client.CallToolAsync("dialog-act", cancelArguments);
-        Assert.True(stale.IsError == true);
-        Assert.Contains("stale-dialog", Text(stale), StringComparison.Ordinal);
+        if (!staleObserved)
+        {
+            var stale = await client.CallToolAsync("dialog-act", cancelArguments);
+            Assert.True(stale.IsError == true);
+            Assert.Contains("stale-dialog", Text(stale), StringComparison.Ordinal);
+        }
+
+        var closed = JsonDocument.Parse(await CallText(client, "window-act", new()
+        {
+            ["windowRef"] = windowRef, ["action"] = "close", ["confirm"] = true,
+        })).RootElement;
+        Assert.Contains(closed.GetProperty("state").GetString(),
+            new[] { "closed", "target-exited" });
         }
         finally
         {

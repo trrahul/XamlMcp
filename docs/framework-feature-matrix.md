@@ -24,7 +24,7 @@ support; runtime capabilities remain authoritative for one process.
 |---|---|---|---|
 | Avalonia 11.3.x and 12.x | **S** | M1–M9; M12 control × interaction evidence in the [findings ledger](specs/2026-07-19-control-matrix-findings.md) | In-process desktop agent; cross-platform framework, with platform limits per tool |
 | WPF on modern .NET | **S** | [M10 ledger](specs/2026-07-19-m10-contract-ledger.md), [v1 recommendation](specs/2026-07-19-m10-protocol-recommendation.md), [M13 implementation](specs/2026-07-19-m13-wpf-agent-design.md), M16 control matrix | Windows desktop, one supported WPF UI dispatcher per process |
-| WinUI 3 | **P** | [M14 ledger](specs/2026-07-19-m14-winui-contract-ledger.md), [architecture](specs/2026-07-19-m14-winui-agent-design.md), M17 | Self-contained unpackaged Windows desktop; explicit windows on one DispatcherQueue |
+| WinUI 3 | **S** | [M14 ledger](specs/2026-07-19-m14-winui-contract-ledger.md), [architecture](specs/2026-07-19-m14-winui-agent-design.md), [M17 implementation](plans/M17-winui-agent.md) | Self-contained unpackaged Windows desktop; explicit windows on one DispatcherQueue |
 | .NET MAUI | **C** | [M15 architecture](specs/2026-07-19-m15-maui-agent-design.md), [platform matrix](specs/2026-07-19-m15-maui-platform-matrix.md) | Windows-only logical agent on MAUI 10.0.80; native and device backends deferred |
 
 ## MCP discovery and attachment
@@ -33,37 +33,37 @@ These tools run in `XamlMcp.Server`, not in a framework UI service.
 
 | Tool or feature | Avalonia | WPF | WinUI | MAUI | Notes |
 |---|---:|---:|---:|---:|---|
-| `list-apps` | **S** | **S** | **P** | **C** | MAUI support is Windows desktop only |
-| `attach` | **S** | **S** | **P** | **C** | Exact-match protocol version and per-agent capability result |
-| token authentication | **S** | **S** | **P** | **C** | Shared desktop hosting on Windows; device credentials are deferred |
-| desktop named-pipe transport | **S** | **S** | **P** | **C** | MAUI Windows only; Android/Apple transports are M19–M21 |
+| `list-apps` | **S** | **S** | **S** | **C** | MAUI support is Windows desktop only |
+| `attach` | **S** | **S** | **S** | **C** | Exact-match protocol version and per-agent capability result |
+| token authentication | **S** | **S** | **S** | **C** | Shared desktop hosting on Windows; device credentials are deferred |
+| desktop named-pipe transport | **S** | **S** | **S** | **C** | MAUI Windows only; Android/Apple transports are M19–M21 |
 
 ## Inspection and mutation tools
 
 | Tool or capability | Avalonia | WPF | WinUI | MAUI | Notes |
 |---|---:|---:|---:|---:|---|
-| `tree` | **S** | **S** | **P** | **C** | MAUI accepts logical scope only and never returns native `PlatformView` nodes |
-| `search` by type/name/text | **S** | **S** | **P** | **C** | MAUI search is logical-only |
+| `tree` | **S** | **S** | **S** | **C** | WinUI is visual-only; MAUI accepts logical scope only |
+| `search` by type/name/text | **S** | **S** | **S** | **C** | MAUI search is logical-only |
 | `search.styleClass` | **S** | **U** | **U** | **U** | Avalonia framework extension |
 | `search.pseudoClass` | **S** | **U** | **U** | **U** | Avalonia framework extension |
-| `ancestors` | **S** | **S** | **P** | **C** | MAUI ancestors use logical parents |
-| `props` | **S** | **S** | **P** | **C** | MAUI inventory is limited to public static `BindableProperty` fields |
-| `set-prop` | **S** | **S** | **P** | **C** | MAUI supports bounded scalar/geometry/color kinds and clear; complex writes are rejected |
-| `styles` | **C** | **C** | **P** | **U** | MAUI visual states are not reinterpreted as styles |
-| `resources` | **S** | **S** | **P** | **C** | MAUI reads nearest-first element and application dictionaries |
+| `ancestors` | **S** | **S** | **S** | **C** | MAUI ancestors use logical parents |
+| `props` | **S** | **S** | **C** | **C** | WinUI and MAUI inventories are explicitly incomplete |
+| `set-prop` | **S** | **S** | **C** | **C** | Catalog/type-bounded writes; unsupported shapes return typed errors |
+| `styles` | **C** | **C** | **C** | **U** | WinUI/WPF styles are deliberately degraded |
+| `resources` | **S** | **S** | **S** | **C** | MAUI reads nearest-first element and application dictionaries |
 | `pseudo-class` | **S** | **U** | **U** | **U** | Visual states are not reinterpreted as pseudo-classes |
-| `screenshot` | **S** | **C** | **P** | **U** | MAUI native rendering is outside the M15 logical slice |
+| `screenshot` | **S** | **C** | **C** | **U** | WinUI/WPF rendering has documented native/airspace limits |
 | `input` routed/synthetic | **S** | **C** | **U** | **U** | MAUI input requires a future native backend |
 | `input-raw` | **C** | **U** | **U** | **U** | No MAUI raw-input claim |
-| `action` | **C** | **C** | **P** | **C** | MAUI enables only the `command` verb |
-| `action.command` | **C** | **C** | **P** | **C** | Public command-slot discovery; node and `CanExecute` dependent |
-| `assets` | **S** | **S** | **P** | **U** | No MAUI asset enumeration in M15 |
-| `open-asset` | **S** | **S** | **P** | **U** | No MAUI asset identifiers in M15 |
-| mutation digest (`observe`) | **S** | **S** | **P** | **U** | MAUI observation is deferred |
-| scoped observed snapshot | **S** | **S** | **P** | **U** | MAUI mutators do not return observed snapshots |
-| optional pixel hash | **S** | **C** | **P** | **U** | Depends on a future screenshot backend |
+| `action` | **C** | **C** | **C** | **C** | Provider/verb dependent; MAUI enables only `command` |
+| `action.command` | **C** | **C** | **C** | **C** | Public command-slot discovery; node and `CanExecute` dependent |
+| `assets` | **S** | **S** | **S** | **U** | WinUI uses contained unpackaged roots; MAUI has no inventory |
+| `open-asset` | **S** | **S** | **S** | **U** | Identifiers are framework-specific and opaque |
+| mutation digest (`observe`) | **S** | **S** | **C** | **U** | WinUI observation is bounded and sampled; MAUI is deferred |
+| scoped observed snapshot | **S** | **S** | **C** | **U** | A returned snapshot invalidates earlier refs |
+| optional pixel hash | **S** | **C** | **C** | **U** | Follows each framework's screenshot fidelity |
 
-For planned WinUI support, `tree` is visual-only (`tree.logical=false`), property inventory is
+For shipped WinUI support, `tree` is visual-only (`tree.logical=false`), property inventory is
 explicitly incomplete (`props.complete=false`), styles and screenshots are degraded, assets come
 from approved unpackaged roots, observation is a bounded sample, and actions are provider/verb
 dependent. Global OS input and visual-state aliases are not substituted for disabled tools.
@@ -78,15 +78,15 @@ Catalyst remain planned in M19–M21 and advertise nothing today.
 
 | Action verb | Avalonia | WPF | WinUI | MAUI | Notes (Avalonia column carries M12 ledger evidence) |
 |---|---:|---:|---:|---:|---|
-| `invoke` | **C** | **C** | **P** | **U** | Provider-dependent; M13 verifies a WPF Button provider |
-| `toggle` | **C** | **C** | **P** | **U** | Provider-dependent; M13 verifies a WPF CheckBox provider |
-| `value` | **C** | **C** | **P** | **U** | Read-only or absent providers return typed errors |
-| `rangeValue` | **C** | **C** | **P** | **U** | Numeric conversion uses protocol rules and provider bounds |
-| `expand` / `collapse` | **C** | **C** | **P** | **U** | Provider-dependent; representative WPF Expander coverage ships |
-| `select` | **C** | **C** | **P** | **U** | Provider-dependent; item peers determine availability |
-| `addToSelection` / `removeFromSelection` | **C** | **C** | **P** | **U** | Selection-container rules determine availability |
-| `scroll` | **C** | **C** | **P** | **U** | Percent/no-scroll semantics map through each framework's provider |
-| `command` | **C** | **C** | **P** | **C** | MAUI supports public `ICommand` slots only |
+| `invoke` | **C** | **C** | **C** | **U** | Provider-dependent |
+| `toggle` | **C** | **C** | **C** | **U** | Provider-dependent |
+| `value` | **C** | **C** | **C** | **U** | Read-only or absent providers return typed errors |
+| `rangeValue` | **C** | **C** | **C** | **U** | Numeric conversion uses protocol rules and provider bounds |
+| `expand` / `collapse` | **C** | **C** | **C** | **U** | Provider-dependent |
+| `select` | **C** | **C** | **C** | **U** | Provider-dependent; item peers determine availability |
+| `addToSelection` / `removeFromSelection` | **C** | **C** | **C** | **U** | Selection-container rules determine availability |
+| `scroll` | **C** | **C** | **C** | **U** | Percent/no-scroll semantics map through each provider |
+| `command` | **C** | **C** | **C** | **C** | Public `ICommand` slots only |
 
 Avalonia's representative tool coverage shipped before M12. M12 provided the exhaustive
 control × interaction evidence ([findings ledger](specs/2026-07-19-control-matrix-findings.md)):
@@ -99,11 +99,11 @@ matrix.
 
 | Observation feature | Avalonia | WPF | WinUI | MAUI | Notes |
 |---|---:|---:|---:|---:|---|
-| structural add/remove diff | **S** | **S** | **P** | **U** | Paths, not snapshot ids, identify digest nodes |
-| property-change diff | **S** | **S** | **P** | **U** | Watched property set is framework-specific |
-| transient window/popup journal | **S** | **S** | **P** | **U** | WPF journals Window and Popup lifecycle changes during observation |
-| settle-window attribution | **S** | **S** | **P** | **U** | Deferred for MAUI's platform run loops |
-| render-change hash | **S** | **C** | **P** | **U** | Capability follows screenshot fidelity |
+| structural add/remove diff | **S** | **S** | **C** | **U** | Paths, not snapshot ids, identify digest nodes |
+| property-change diff | **S** | **S** | **C** | **U** | Watched property set is framework-specific |
+| transient window/popup journal | **S** | **S** | **C** | **U** | Framework window/popup lifecycle changes are journaled |
+| settle-window attribution | **S** | **S** | **C** | **U** | WinUI is a bounded sampled settle cycle |
+| render-change hash | **S** | **C** | **C** | **U** | Capability follows screenshot fidelity |
 
 ## Windows Driver tools
 
@@ -112,13 +112,13 @@ in-process agent capability and does not appear in `CapabilitiesDto`.
 
 | Tool | Avalonia on Windows | WPF | WinUI | MAUI on Windows | Non-Windows |
 |---|---:|---:|---:|---:|---:|
-| `dialog-wait` | **S** | **S** | **P** | **U** | **U** |
-| `dialog-act` | **S** | **S** | **P** | **U** | **U** |
-| `window-list` | **S** | **S** | **P** | **U** | **U** |
-| `window-act` | **S** | **S** | **P** | **U** | **U** |
+| `dialog-wait` | **S** | **S** | **S** | **U** | **U** |
+| `dialog-act` | **S** | **S** | **S** | **U** | **U** |
+| `window-list` | **S** | **S** | **S** | **U** | **U** |
+| `window-act` | **S** | **S** | **S** | **U** | **U** |
 
-M13 re-verified all four tools against a live WPF process, including baseline/delta matching,
-window activation/move/resize, native-dialog cancellation, and stale refs after close.
+M13 re-verified all four tools against WPF. M17 re-verifies the WinUI window and native-dialog
+choreography, including baseline/delta matching, cancellation, and stale refs after close.
 
 ## Known framework constraints
 
@@ -126,7 +126,7 @@ window activation/move/resize, native-dialog cancellation, and stale refs after 
 |---|---|
 | Avalonia | 11.3.x/12.x compatibility shim; some styles/raw-input behavior capability-gated. Tree responses are wire-depth-bounded; bare-name `Text` writes need `owner` once TextSearch loads; virtualized-container node identity is snapshot-scoped, not item-scoped; password-box `Text` reads back clear (by design — the pipe is a privileged dev surface) |
 | WPF | Modern .NET only; one supported UI dispatcher; no pseudo/style classes; styles degraded; asset enumeration convention-based |
-| WinUI | M17 planned, not shipped; self-contained unpackaged x64; one DispatcherQueue; explicit windows; visual tree only; property/styles/screenshot degraded; input and pseudo/style classes unsupported; XAML Islands excluded |
+| WinUI | Windows App SDK 2.3.1; self-contained unpackaged x64; Windows 10 1809 floor; one DispatcherQueue; explicit windows; visual tree only; property/styles/screenshot degraded; input and pseudo/style classes unsupported; XAML Islands excluded |
 | MAUI | Windows only; MAUI 10.0.80; logical nodes only; public bindable-property inventory incomplete; command actions only; native nodes, styles, screenshots, input, assets, observation, and device transports unsupported |
 
 ## Update rules
