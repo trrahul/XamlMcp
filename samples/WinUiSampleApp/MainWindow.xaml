@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="WinUiSampleApp.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="XamlMcp WinUI Sample">
+    <Grid Background="#FFF7F8FC">
+        <StackPanel Width="420" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="14">
+            <TextBlock FontSize="28" Text="XamlMcp WinUI sample" />
+            <TextBlock TextWrapping="Wrap"
+                       Text="In Debug builds this unpackaged app explicitly attaches XamlMcp and registers its Window." />
+            <Button x:Name="incrementButton" Content="Increment" Click="Increment_Click" />
+            <TextBlock x:Name="counterText" FontSize="22" Text="0" />
+            <TextBox x:Name="editableText" Header="Editable through set-prop or action/value"
+                     Text="Inspect me" />
+            <CheckBox x:Name="sampleToggle" Content="Semantic toggle target" />
+            <Border Height="80" CornerRadius="8" Background="#FF365CF5" />
+        </StackPanel>
+    </Grid>
+</Window>

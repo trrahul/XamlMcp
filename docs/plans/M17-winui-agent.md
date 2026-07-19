@@ -199,11 +199,11 @@ ms settle, one dispatcher flush, optional render hash, and monotonic Window/Popu
 **Interfaces:** Produces a controllable unpackaged live host and public sample using the documented
 `Attach`/`RegisterWindow` integration.
 
-- [ ] **Step 1: Test discovery, wrong/right token, capabilities, reconnect, cleanup, and title refresh**
-- [ ] **Step 2: Implement the live host and session lifecycle fixes until GREEN**
-- [ ] **Step 3: Test one live call for every enabled operation and typed rejection for every disabled one**
-- [ ] **Step 4: Build the public sample and run the real MCP inspect/mutate/render/action/asset/observe loop**
-- [ ] **Step 5: Commit `test(winui): prove the live MCP workflow`**
+- [x] **Step 1: Test discovery, wrong/right token, capabilities, reconnect, cleanup, and title refresh**
+- [x] **Step 2: Implement the live host and session lifecycle fixes until GREEN**
+- [x] **Step 3: Test one live call for every enabled operation and typed rejection for every disabled one**
+- [x] **Step 4: Build the public sample and run the real MCP inspect/mutate/render/action/asset/observe loop**
+- [x] **Step 5: Commit `test(winui): prove the live MCP workflow`**
 
 ---
 

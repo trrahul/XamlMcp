@@ -13,6 +13,7 @@
     <WindowsAppSdkPackageVersion>2.3.1</WindowsAppSdkPackageVersion>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" Version="1.4.1" />
     <Manifest Include="app.manifest" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="$(WindowsAppSdkPackageVersion)" />
@@ -23,5 +24,8 @@
     <ProjectReference Include="..\..\src\XamlMcp.WinUI\XamlMcp.WinUI.csproj" />
     <ProjectReference Include="..\..\src\XamlMcp.Agent.Hosting\XamlMcp.Agent.Hosting.csproj" />
     <ProjectReference Include="..\..\src\XamlMcp.Protocol\XamlMcp.Protocol.csproj" />
+    <ProjectReference Include="..\..\src\XamlMcp.Server\XamlMcp.Server.csproj" />
+    <ProjectReference Include="..\WinUiTestHost\WinUiTestHost.csproj"
+                      ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

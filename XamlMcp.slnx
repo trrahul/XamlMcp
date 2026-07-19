@@ -16,6 +16,7 @@
     <Project Path="tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj" />
     <Project Path="tests/WpfAttachProbe/WpfAttachProbe.csproj" />
     <Project Path="tests/WpfTestHost/WpfTestHost.csproj" />
+    <Project Path="tests/WinUiTestHost/WinUiTestHost.csproj" />
     <Project Path="tests/XamlMcp.Tests/XamlMcp.Tests.csproj" />
     <Project Path="tests/TestHost/TestHost.csproj" />
     <Project Path="tests/XamlMcp.Driver.Tests/XamlMcp.Driver.Tests.csproj" />
@@ -24,5 +25,6 @@
     <Project Path="samples/MauiSampleApp/MauiSampleApp.csproj" />
     <Project Path="samples/SampleApp/SampleApp.csproj" />
     <Project Path="samples/WpfSampleApp/WpfSampleApp.csproj" />
+    <Project Path="samples/WinUiSampleApp/WinUiSampleApp.csproj" />
   </Folder>
 </Solution>
