@@ -413,15 +413,24 @@ Purpose: the live matrix runs against an 11.3.18 SampleApp; THIS suite runs the 
 shapes in-proc on **both** lines, pinning each control's advertised pattern set so an
 Avalonia-12 peer regression fails the 12.1.0 leg.
 
-- [ ] One `[Theory]` over (control factory, expected patterns) covering: Button, CheckBox
-  (incl. three-state), ToggleSwitch, RadioButton, TextBox, Slider, NumericUpDown, ComboBox,
-  ComboBoxItem, ListBoxItem, TabItem, TreeViewItem, Expander, MenuItem, ScrollViewer,
-  DatePicker, TimePicker, AutoCompleteBox. Assert `props.Patterns` equals the pinned set
-  (fill the pins from discovery on 11.3.18, then run the 12.1.0 leg — differences become
-  per-line pins with a comment naming the fork, or findings-doc rows).
-- [ ] One dispatch smoke per pattern family in-proc (select a ListBoxItem, expand a
-  TreeViewItem, rangeValue a Slider, toggle a CheckBox) asserting the mutation on the control.
-- [ ] Both legs green; commit `test(matrix): in-proc both-line peer pattern pins`.
+- [x] One `[Fact]` (chosen over `[Theory]`: all controls share one Window/dispatch so parented
+  peers - ComboBoxItem inside its ComboBox, etc. - materialize the same shape a real app
+  produces; a per-case Theory would need to rebuild that tree per case) looping over (control,
+  expected patterns) covering: Button, CheckBox (incl. three-state), ToggleSwitch, RadioButton,
+  TextBox, Slider, NumericUpDown, ComboBox, ComboBoxItem, ListBox, ListBoxItem, TabControl,
+  TabItem, TreeView, TreeViewItem, Expander, Menu, MenuItem, ScrollViewer, DatePicker,
+  TimePicker, AutoCompleteBox. Asserts `props.Patterns` (minus `command`, excluded per-comment:
+  Button/MenuItem always register a static ICommand-typed property regardless of binding) equals
+  the pinned set. Pins filled from `_reference/Avalonia{-11}` peer source, confirmed by running
+  both legs; three real 11-vs-12 differences found and pinned per-line: TreeViewItem gains
+  `ISelectionItemProvider`, NumericUpDown and AutoCompleteBox gain automation peers at all
+  (empty on 11.3.18) - see `docs/specs/2026-07-19-control-matrix-findings.md`.
+- [x] One dispatch smoke per pattern family in-proc (select a ListBoxItem, rangeValue a Slider,
+  toggle a CheckBox) asserting the mutation on the control. Deviation (discover-and-pin):
+  "expand a TreeViewItem → IsExpanded true" is not achievable on either line -
+  `TreeViewItemAutomationPeer` never implements `IExpandCollapseProvider` - so that smoke instead
+  pins the actual typed outcome (`CannotExecute`), recorded in the findings doc.
+- [x] Both legs green; commit `test(matrix): in-proc both-line peer pattern pins`.
 
 ---
 
