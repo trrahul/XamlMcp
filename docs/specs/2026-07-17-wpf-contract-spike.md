@@ -1,9 +1,10 @@
 # WPF contract spike — findings
 
-> **Milestone notice (draft 2026-07-19):** this M5.5-era mapping remains an input to M10's
-> documentation-only contract validation. It predates assets and interaction-effect observation.
-> Production WPF implementation has moved to M13; see
-> [the M10 design](2026-07-19-m10-wpf-contract-and-architecture-design.md).
+> **Superseded coverage notice (2026-07-19):** this M5.5-era mapping remains historical input. It
+> predates assets, interaction-effect observation, MCP descriptions, and Driver verification. The
+> complete source-derived result is the [M10 contract ledger](2026-07-19-m10-contract-ledger.md),
+> with the [protocol recommendation](2026-07-19-m10-protocol-recommendation.md). Production WPF
+> implementation belongs to M13.
 
 Paper-only mapping of every XamlMcp wire-contract member onto WPF facilities, per the
 [rename/neutrality spec](2026-07-17-xamlmcp-rename-design.md) (Codex #2). Verified against a

@@ -281,7 +281,7 @@ Evaluate asset URI wording, normalized key names, resource terminology, capabili
 extensions, node-layer identity, observation semantics, and separation of UI RPC from desktop
 discovery. Do not claim WinUI/MAUI support.
 
-- [ ] **Step 4: Commit the sanity-check appendix**
+- [x] **Step 4: Commit the sanity-check appendix**
 
 ```powershell
 git add docs/specs/2026-07-19-m10-contract-ledger.md docs/specs/2026-07-19-m14-winui-investigation-design.md docs/specs/2026-07-19-m15-maui-investigation-design.md
@@ -299,14 +299,14 @@ feature matrix, and this plan.
 
 **Interfaces produced:** the definite M13 protocol action and user-visible evidence trail.
 
-- [ ] **Step 1: Decide normalized key compatibility first**
+- [x] **Step 1: Decide normalized key compatibility first**
 
 Retain protocol version 1 only if the normalized vocabulary contains every currently accepted
 Avalonia key name with unchanged meaning. Otherwise recommend version 2 and list the exact breaking
 names. Do not use future WinUI/MAUI uncertainty alone to force a version bump; later exact-match
 bumps remain cheap before external clients exist.
 
-- [ ] **Step 2: Write the recommendation**
+- [x] **Step 2: Write the recommendation**
 
 The document must state:
 
@@ -318,7 +318,7 @@ The document must state:
 - M13 file families that apply the decision atomically;
 - conditions under which M14/M15 may require a later version.
 
-- [ ] **Step 3: Link completed M10 evidence**
+- [x] **Step 3: Link completed M10 evidence**
 
 Change the M10 design status to completed evidence pending closeout, link the ledger and protocol
 recommendation, and mark each deliverable complete. Update the old WPF spike notice and A3 with the

@@ -1,7 +1,7 @@
 # M13 — WPF agent implementation and desktop protocol stabilization
 
 - **Date:** 2026-07-19
-- **Status:** draft for review; uncommitted
+- **Status:** approved design; milestone not started
 - **Depends on:** approved M10 contract and architecture design
 
 ## 1. Decision

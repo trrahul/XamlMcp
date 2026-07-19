@@ -512,12 +512,14 @@ WPF mapping: [2026-07-17-wpf-contract-spike.md](2026-07-17-wpf-contract-spike.md
   uses the same constants. Rationale: the 2026-07-18 principles-scan (F3) found two hand-synced
   string vocabularies with 2 of 8 families not invokable as advertised.
 
-## Amendment A3 (draft 2026-07-19): second-framework design and future XAML frameworks
+## Amendment A3 (adopted 2026-07-19): second-framework design and future XAML frameworks
 
-This draft supersedes A1's milestone number for WPF and its permanent WinUI/MAUI non-goal. The
-review documents are:
+This amendment supersedes A1's milestone number for WPF and its permanent WinUI/MAUI non-goal. The
+approved documents are:
 
 - [M10 WPF contract and architecture design](2026-07-19-m10-wpf-contract-and-architecture-design.md);
+- [M10 complete contract ledger](2026-07-19-m10-contract-ledger.md);
+- [M10 protocol-version recommendation](2026-07-19-m10-protocol-recommendation.md);
 - [M13 WPF agent design](2026-07-19-m13-wpf-agent-design.md);
 - [M14 WinUI investigation charter](2026-07-19-m14-winui-investigation-design.md);
 - [M15 MAUI investigation charter](2026-07-19-m15-maui-investigation-design.md).
@@ -525,7 +527,9 @@ review documents are:
 The revised direction is:
 
 - **M10** validates the complete contract against WPF and approves the WPF architecture. It makes
-  documentation changes only and performs a shallow WinUI/MAUI contract sanity check.
+  documentation changes only and performs a shallow WinUI/MAUI contract sanity check. The result
+  retains version 1 for M13, widens asset `Uri` semantics to an opaque round-tripped identifier,
+  and preserves all 223 Avalonia key names as the normalized vocabulary.
 - **M13** implements `XamlMcp.Wpf` for modern .NET WPF, extracts only desktop hosting into
   `XamlMcp.Agent.Hosting`, and stabilizes the protocol for desktop in-process agents after live
   validation. M14 or M15 may still require a version bump for other execution models.

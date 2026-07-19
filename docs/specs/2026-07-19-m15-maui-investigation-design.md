@@ -1,7 +1,7 @@
 # M15 — MAUI agent investigation and design
 
 - **Date:** 2026-07-19
-- **Status:** draft charter for review; uncommitted
+- **Status:** approved charter; milestone not started
 - **Execution:** investigation and design; no production agent
 - **Depends on:** M14 WinUI findings for the MAUI Windows backend
 

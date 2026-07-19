@@ -1,7 +1,7 @@
 # M10 — WPF contract validation and architecture design
 
 - **Date:** 2026-07-19
-- **Status:** draft for review; uncommitted
+- **Status:** completed evidence; closeout review pending
 - **Execution:** inline, documentation only
 
 ## 1. Decision
@@ -268,17 +268,17 @@ exceptions never become part of the wire contract.
 
 ## 12. Deliverables
 
-M10 produces:
+M10 produced:
 
 1. this approved milestone design;
-2. the completed contract ledger;
-3. an amendment to the authoritative design;
-4. the detailed M13 WPF design;
-5. the M14 WinUI investigation charter;
-6. the M15 MAUI investigation charter;
+2. the completed [contract ledger](2026-07-19-m10-contract-ledger.md);
+3. Amendment A3 in the authoritative design;
+4. the detailed [M13 WPF design](2026-07-19-m13-wpf-agent-design.md);
+5. the [M14 WinUI investigation charter](2026-07-19-m14-winui-investigation-design.md);
+6. the [M15 MAUI investigation charter](2026-07-19-m15-maui-investigation-design.md);
 7. roadmap scope changes;
-8. the initial living framework feature matrix;
-9. a written protocol-version recommendation.
+8. the initial [framework feature matrix](../framework-feature-matrix.md);
+9. the [version-1 protocol recommendation](2026-07-19-m10-protocol-recommendation.md).
 
 ## 13. Exit criteria
 

@@ -23,7 +23,7 @@ support; runtime capabilities remain authoritative for one process.
 | Framework | Product state | Milestone evidence | Supported execution model |
 |---|---|---|---|
 | Avalonia 11.3.x and 12.x | **S** | M1–M9; M12 expands per-control evidence | In-process desktop agent; cross-platform framework, with platform limits per tool |
-| WPF on modern .NET | **P** | [M10 design](specs/2026-07-19-m10-wpf-contract-and-architecture-design.md), [M13 implementation](specs/2026-07-19-m13-wpf-agent-design.md), M16 control matrix | Windows desktop, one supported WPF UI dispatcher per process |
+| WPF on modern .NET | **P** | [M10 ledger](specs/2026-07-19-m10-contract-ledger.md), [v1 recommendation](specs/2026-07-19-m10-protocol-recommendation.md), [M13 implementation](specs/2026-07-19-m13-wpf-agent-design.md), M16 control matrix | Windows desktop, one supported WPF UI dispatcher per process |
 | WinUI 3 | **I** | [M14 investigation](specs/2026-07-19-m14-winui-investigation-design.md) | Windows desktop; exact model selected by M14 |
 | .NET MAUI | **I** | [M15 investigation](specs/2026-07-19-m15-maui-investigation-design.md) | Logical-tree-first; platform backends and device transport selected by M15 |
 
@@ -54,11 +54,11 @@ These tools run in `XamlMcp.Server`, not in a framework UI service.
 | `pseudo-class` | **S** | **U** | **I** | **I** | Visual states are not reinterpreted as pseudo-classes |
 | `screenshot` | **S** | **P** | **I** | **I** | Renderer, DPI, airspace, and device limits vary |
 | `input` routed/synthetic | **S** | **P** | **I** | **I** | Synthetic attribution does not claim physical-input equivalence |
-| `input-raw` | **C** | **P** | **I** | **I** | Advertise only after framework-specific live proof |
+| `input-raw` | **C** | **P** | **I** | **I** | WPF advertises true only after its raw-pipeline live proof; otherwise **U** |
 | `action` | **C** | **P** | **I** | **I** | Availability is node/provider-dependent |
 | `action.command` | **C** | **P** | **I** | **I** | Availability is node/command-slot-dependent |
 | `assets` | **S** | **P** | **I** | **I** | M13 promotes WPF to **S** only if the `*.g.resources` proof passes; otherwise **U** |
-| `open-asset` | **S** | **P** | **I** | **I** | Agent-issued identifier from `assets`; arbitrary file/remote reads forbidden |
+| `open-asset` | **S** | **P** | **I** | **I** | Same WPF proof/failure state as `assets`; identifier must come from `assets`; arbitrary file/remote reads forbidden |
 | mutation digest (`observe`) | **S** | **P** | **I** | **I** | MAUI may require a different multi-run-loop observation model |
 | scoped observed snapshot | **S** | **P** | **I** | **I** | New snapshot invalidates earlier node refs in the current contract |
 | optional pixel hash | **S** | **P** | **I** | **I** | Depends on the framework screenshot path |
