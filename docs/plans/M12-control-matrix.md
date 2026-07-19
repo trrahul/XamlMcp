@@ -1,0 +1,448 @@
+# M12 — Control-Interaction Matrix over SampleApp — Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Prove (or document as typed gaps) the agent's interaction semantics across Avalonia's
+control library, driven through the real MCP stack against SampleApp.
+
+**Architecture:** SampleApp grows a menu bar + `TabControl` of themed pages (staying a
+presentable public sample); a class fixture boots it `--headless` once and a live matrix suite
+drives every (control × pattern) cell through McpClient → stdio server → pipe → agent. A
+parallel in-proc headless suite runs the same control shapes on **both** Avalonia lines, where
+automation-peer differences actually live (live-process fixtures stay pinned to 11.3.18 per the
+TestHost precedent). Cell outcomes land in a findings doc — every cell **passes or is a
+documented gap asserted as a typed error**; silent no-ops are failures.
+
+**Tech Stack:** Avalonia 11.3.18 (SampleApp) / 11.3.18+12.1.0 (in-proc), xunit,
+ModelContextProtocol SDK client, existing `LiveMcpSupport` + `HeadlessFixture` harnesses.
+
+## Global Constraints
+
+- Existing SampleApp control names must survive unchanged (`heading`, `incrementButton`,
+  `counterText`, `inputBox`, `optionCheck`, `volumeSlider`, `fruitList`, `flyoutButton`,
+  `flyoutContent`, `commandButton`, `commandStatus`) — `LiveSampleAppTests` drives them by name.
+- SampleApp stays pinned to Avalonia **11.3.18** and takes **no new package dependencies**
+  (DataGrid lives in `Avalonia.Controls.DataGrid` → excluded, recorded in the findings doc).
+- Both-line rule: `dotnet test` and `dotnet test -p:AvaloniaTestVersion=12.1.0` green at every
+  commit; the in-proc matrix (T7) is the vehicle for genuine 12.x peer coverage.
+- **Discover-and-pin rule:** planned assertions state the *desired* semantics. When a cell's
+  real behavior differs (a peer without the provider, a popup that headless input can't open),
+  the executor pins the *actual* typed behavior in the test (`cannot-*`/typed error — never a
+  silent no-op), records the cell in `docs/specs/2026-07-19-control-matrix-findings.md`, and
+  notes the deviation on the task checkbox. A cell that mutates nothing AND throws nothing is a
+  bug — stop and investigate, do not pin it.
+- Commit cadence per governance; no AI signatures/trailers in commits.
+
+## File Structure
+
+- Modify: `samples/SampleApp/MainWindow.axaml` (+ `.axaml.cs`) — shell restructure + pages.
+- Create: `tests/XamlMcp.Tests/EndToEnd/SampleAppFixture.cs` — one boot per collection.
+- Create: `tests/XamlMcp.Tests/EndToEnd/LiveControlMatrixTests.cs` — the live matrix.
+- Create: `tests/XamlMcp.Tests/Interaction/ControlPatternMatrixTests.cs` — both-line in-proc matrix.
+- Create: `docs/specs/2026-07-19-control-matrix-findings.md` — the cell ledger.
+- Modify: `docs/roadmap.md` — status row at close.
+
+---
+
+### Task 1 [inline]: SampleApp shell + pages
+
+**Files:** Modify `samples/SampleApp/MainWindow.axaml`, `samples/SampleApp/MainWindow.axaml.cs`.
+
+**Interfaces produced:** control names consumed by every later task —
+`sections` (TabControl), tabs `basicsTab`/`selectionTab`/`treeTab`/`textTab`/`pickersTab`/`scrollTab`;
+`mainMenu`, `menuFile`, `menuFileNew`, `menuStatus`; `contextTarget` (Border with ContextMenu, item `contextCopy`);
+`fruitCombo`, `multiList` (SelectionMode=Multiple, items `Red/Green/Blue/Yellow`);
+`folderTree` (`docsNode`>`reportsNode`(leafs), `picturesNode`), `detailsExpander`,
+`darkSwitch`, `sizeSmall`/`sizeLarge` (RadioButtons), `triCheck` (IsThreeState);
+`notesBox` (AcceptsReturn), `secretBox` (PasswordChar `*`), `searchBox` (AutoCompleteBox),
+`quantityBox` (NumericUpDown 0..10);
+`datePicker`, `timePicker`;
+`scrollHost` (ScrollViewer, tall content incl. `scrollTail` TextBlock), `bigList`
+(1000 generated items `Item 0`…`Item 999`, fixed Height so it virtualizes).
+
+- [ ] **Step 1: Rewrite MainWindow.axaml** — DockPanel: `Menu` top, `TabControl x:Name="sections"` fill. `basicsTab` keeps ALL existing controls with their exact names (StackPanel as today). New tabs per the interface list above; complete XAML:
+
+```xml
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="SampleApp.MainWindow"
+        Width="700" Height="520" Title="XamlMcp Sample">
+  <Window.Resources>
+    <SolidColorBrush x:Key="AccentBrush" Color="#FF6A5ACD" />
+  </Window.Resources>
+  <Window.Styles>
+    <Style Selector="TextBlock.status">
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="TabItem">
+      <Setter Property="FontSize" Value="14" />
+    </Style>
+  </Window.Styles>
+  <DockPanel>
+    <Menu x:Name="mainMenu" DockPanel.Dock="Top">
+      <MenuItem x:Name="menuFile" Header="_File">
+        <MenuItem x:Name="menuFileNew" Header="_New note" Click="OnMenuNew" />
+        <MenuItem x:Name="menuFileExit" Header="E_xit" IsEnabled="False" />
+      </MenuItem>
+      <MenuItem x:Name="menuHelp" Header="_Help">
+        <MenuItem x:Name="menuHelpAbout" Header="_About" Click="OnMenuAbout" />
+      </MenuItem>
+    </Menu>
+    <TextBlock x:Name="menuStatus" DockPanel.Dock="Bottom" Margin="16,4" Text="(menu not used)" />
+    <TabControl x:Name="sections" Margin="8">
+      <TabItem x:Name="basicsTab" Header="Basics">
+        <StackPanel Margin="8" Spacing="8">
+          <TextBlock x:Name="heading" Classes="status" Text="XamlMcp sample - drive me from an AI client" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button x:Name="incrementButton" Content="Increment" Click="OnIncrement" />
+            <TextBlock x:Name="counterText" Text="0" VerticalAlignment="Center" />
+          </StackPanel>
+          <TextBox x:Name="inputBox" Watermark="Type here (input tool: kind=type)" />
+          <CheckBox x:Name="optionCheck" Content="Toggle me (action tool: toggle)" />
+          <Slider x:Name="volumeSlider" Minimum="0" Maximum="100" Value="25" />
+          <ListBox x:Name="fruitList" SelectionMode="Single">
+            <ListBoxItem Content="Apple" />
+            <ListBoxItem Content="Banana" />
+            <ListBoxItem Content="Cherry" />
+          </ListBox>
+          <Button x:Name="flyoutButton" Content="Open flyout (popup journal)" Click="OnFlyout">
+            <FlyoutBase.AttachedFlyout>
+              <Flyout>
+                <TextBlock x:Name="flyoutContent" Text="A transient popup" />
+              </Flyout>
+            </FlyoutBase.AttachedFlyout>
+          </Button>
+          <Button x:Name="commandButton" Content="Run command" Command="{Binding RunCommand}" CommandParameter="sample-42" />
+          <TextBlock x:Name="commandStatus" Text="(command not run)" />
+        </StackPanel>
+      </TabItem>
+      <TabItem x:Name="selectionTab" Header="Selection">
+        <StackPanel Margin="8" Spacing="8">
+          <TextBlock Text="Selection patterns: select / addToSelection / removeFromSelection" />
+          <ComboBox x:Name="fruitCombo" PlaceholderText="Pick a fruit">
+            <ComboBoxItem Content="Apple" />
+            <ComboBoxItem Content="Banana" />
+            <ComboBoxItem Content="Cherry" />
+          </ComboBox>
+          <ListBox x:Name="multiList" SelectionMode="Multiple">
+            <ListBoxItem Content="Red" />
+            <ListBoxItem Content="Green" />
+            <ListBoxItem Content="Blue" />
+            <ListBoxItem Content="Yellow" />
+          </ListBox>
+        </StackPanel>
+      </TabItem>
+      <TabItem x:Name="treeTab" Header="Tree &amp; toggles">
+        <StackPanel Margin="8" Spacing="8">
+          <TreeView x:Name="folderTree">
+            <TreeViewItem x:Name="docsNode" Header="Documents">
+              <TreeViewItem x:Name="reportsNode" Header="Reports">
+                <TreeViewItem Header="Q1.pdf" />
+                <TreeViewItem Header="Q2.pdf" />
+              </TreeViewItem>
+            </TreeViewItem>
+            <TreeViewItem x:Name="picturesNode" Header="Pictures" />
+          </TreeView>
+          <Expander x:Name="detailsExpander" Header="Details">
+            <TextBlock x:Name="detailsText" Text="Hidden until expanded" />
+          </Expander>
+          <ToggleSwitch x:Name="darkSwitch" OnContent="Dark" OffContent="Light" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <RadioButton x:Name="sizeSmall" GroupName="size" Content="Small" IsChecked="True" />
+            <RadioButton x:Name="sizeLarge" GroupName="size" Content="Large" />
+          </StackPanel>
+          <CheckBox x:Name="triCheck" Content="Tri-state" IsThreeState="True" />
+        </StackPanel>
+      </TabItem>
+      <TabItem x:Name="textTab" Header="Text &amp; numbers">
+        <StackPanel Margin="8" Spacing="8">
+          <TextBox x:Name="notesBox" AcceptsReturn="True" Height="70" Watermark="Multi-line notes" />
+          <TextBox x:Name="secretBox" PasswordChar="*" Watermark="Password" />
+          <AutoCompleteBox x:Name="searchBox" Watermark="Search a country" />
+          <NumericUpDown x:Name="quantityBox" Minimum="0" Maximum="10" Value="1" />
+        </StackPanel>
+      </TabItem>
+      <TabItem x:Name="pickersTab" Header="Pickers">
+        <StackPanel Margin="8" Spacing="8">
+          <Border x:Name="contextTarget" Background="#22000000" Padding="12" CornerRadius="4">
+            <Border.ContextMenu>
+              <ContextMenu>
+                <MenuItem x:Name="contextCopy" Header="Copy" Click="OnContextCopy" />
+              </ContextMenu>
+            </Border.ContextMenu>
+            <TextBlock Text="Right-click me (context menu)" />
+          </Border>
+          <DatePicker x:Name="datePicker" />
+          <TimePicker x:Name="timePicker" />
+        </StackPanel>
+      </TabItem>
+      <TabItem x:Name="scrollTab" Header="Scroll">
+        <Grid RowDefinitions="*,*" Margin="8">
+          <ScrollViewer x:Name="scrollHost" Grid.Row="0" Height="120">
+            <StackPanel>
+              <TextBlock Text="Top of the scroll host" />
+              <Border Height="600" />
+              <TextBlock x:Name="scrollTail" Text="Bottom of the scroll host" />
+            </StackPanel>
+          </ScrollViewer>
+          <ListBox x:Name="bigList" Grid.Row="1" Height="140" />
+        </Grid>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>
+```
+
+- [ ] **Step 2: Code-behind additions** in `MainWindow.axaml.cs` (keep existing members):
+
+```csharp
+// in the constructor, after InitializeComponent():
+searchBox.ItemsSource = new[] { "Austria", "Australia", "Belgium", "Brazil", "Canada" };
+bigList.ItemsSource = Enumerable.Range(0, 1000).Select(i => $"Item {i}").ToList();
+
+// new handlers:
+private void OnMenuNew(object? sender, RoutedEventArgs e) => menuStatus.Text = "menu:new";
+private void OnMenuAbout(object? sender, RoutedEventArgs e) => menuStatus.Text = "menu:about";
+private void OnContextCopy(object? sender, RoutedEventArgs e) => menuStatus.Text = "menu:copy";
+```
+
+- [ ] **Step 3:** `dotnet build`; run `dotnet test --filter "FullyQualifiedName~LiveSampleAppTests"` — the existing e2e must stay green (names preserved). Then both full legs.
+- [ ] **Step 4: Commit** — `feat(sample): menu bar + tabbed control pages for the M12 interaction matrix`.
+
+---
+
+### Task 2 [inline]: Live matrix fixture + tab-selection cells
+
+**Files:** Create `tests/XamlMcp.Tests/EndToEnd/SampleAppFixture.cs`,
+`tests/XamlMcp.Tests/EndToEnd/LiveControlMatrixTests.cs`.
+
+**Interfaces produced (consumed by T3-T6):**
+`SampleAppFixture : IAsyncLifetime` with `McpClient Client`, `Task<JsonElement> Tree()`,
+`Task<long> SnapshotId()`; test-side helpers on the class:
+`Task<(long Snap, int Node)> Find(string name)` (fresh tree each call),
+`Task<string> Prop(string name, string property)` (props filter → value text),
+`Task Action(string name, string pattern, string? args = null)`,
+`Task Click(string name)`, `Task SelectTab(string tabName)`.
+All built on `LiveMcpSupport.CallText`.
+
+- [ ] **Step 1:** `SampleAppFixture` — boots SampleApp once for the collection:
+
+```csharp
+using System.Diagnostics;
+using ModelContextProtocol.Client;
+using XamlMcp.Tests.Mcp;
+using Xunit;
+using static XamlMcp.Tests.Mcp.LiveMcpSupport;
+
+namespace XamlMcp.Tests.EndToEnd;
+
+/// <summary>One SampleApp (headless) + one MCP server + one attach, shared by the matrix suite.</summary>
+public sealed class SampleAppFixture : IAsyncLifetime
+{
+    private TempDiscoveryDirectory? _discovery;
+    private Process? _app;
+
+    public McpClient Client { get; private set; } = null!;
+
+    public async Task InitializeAsync()
+    {
+        _discovery = new TempDiscoveryDirectory();
+        var repoRoot = LocateRepoRoot();
+        var appDll = Path.Combine(repoRoot, "samples", "SampleApp", "bin",
+#if DEBUG
+            "Debug",
+#else
+            "Release",
+#endif
+            "net10.0", "SampleApp.dll");
+        var serverDll = BuildOutputPath(repoRoot, "src", "XamlMcp.Server", "XamlMcp.Server.dll");
+
+        var startInfo = new ProcessStartInfo("dotnet", $"\"{appDll}\" --headless")
+        { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+        startInfo.Environment["XAML_MCP"] = "1";
+        startInfo.Environment["XAML_MCP_DIR"] = _discovery.Path;
+        _app = Process.Start(startInfo) ?? throw new InvalidOperationException("SampleApp failed to start.");
+        await PollForFileAsync(Path.Combine(_discovery.Path, $"{_app.Id}.json"), TimeSpan.FromSeconds(15));
+
+        var transport = new StdioClientTransport(new StdioClientTransportOptions
+        {
+            Name = "xamlmcp-matrix",
+            Command = "dotnet",
+            Arguments = [serverDll],
+            EnvironmentVariables = new Dictionary<string, string?> { ["XAML_MCP_DIR"] = _discovery.Path },
+        });
+        Client = await McpClient.CreateAsync(transport);
+        await CallText(Client, "attach", new() { ["pid"] = _app.Id });
+    }
+
+    public async Task DisposeAsync()
+    {
+        if (Client is not null) await Client.DisposeAsync();
+        try { _app?.Kill(entireProcessTree: true); _app?.WaitForExit(5000); }
+        catch (InvalidOperationException) { }
+        _discovery?.Dispose();
+    }
+}
+
+[CollectionDefinition("sample-app-matrix")]
+public sealed class SampleAppMatrixCollection : ICollectionFixture<SampleAppFixture>;
+```
+
+- [ ] **Step 2:** `LiveControlMatrixTests` skeleton in `[Collection("sample-app-matrix")]` with the shared helpers (complete bodies):
+
+```csharp
+private async Task<(long Snap, int Node)> Find(string name)
+{
+    var tree = JsonDocument.Parse(await CallText(_fx.Client, "tree")).RootElement;
+    return (tree.GetProperty("snapshotId").GetInt64(), RequireNodeId(tree, name));
+}
+
+private async Task<string> Prop(string name, string property)
+{
+    var (snap, node) = await Find(name);
+    var props = JsonDocument.Parse(await CallText(_fx.Client, "props",
+        new() { ["snapshotId"] = snap, ["nodeId"] = node, ["filter"] = property })).RootElement;
+    foreach (var row in props.GetProperty("properties").EnumerateArray())
+        if (row.GetProperty("name").GetString() == property)
+            return row.GetProperty("value").TryGetProperty("text", out var t) ? t.GetString() ?? "" : "";
+    return "<missing>";
+}
+
+private async Task Action(string name, string pattern, string? args = null)
+{
+    var (snap, node) = await Find(name);
+    var call = new Dictionary<string, object?>
+    { ["snapshotId"] = snap, ["nodeId"] = node, ["pattern"] = pattern, ["settleMs"] = 0 };
+    if (args is not null) call["args"] = args;
+    await CallText(_fx.Client, "action", call);
+}
+
+private Task Click(string name) => Input(name, "click");
+
+private async Task Input(string name, string kind, string? text = null)
+{
+    var (snap, node) = await Find(name);
+    var call = new Dictionary<string, object?>
+    { ["snapshotId"] = snap, ["nodeId"] = node, ["kind"] = kind, ["settleMs"] = 0 };
+    if (text is not null) call["text"] = text;
+    await CallText(_fx.Client, "input", call);
+}
+
+private Task SelectTab(string tabName) => Action(tabName, "select");
+```
+
+- [ ] **Step 3: First cells** — TabControl selection (every later family depends on it):
+
+```csharp
+[Fact]
+public async Task Selecting_A_TabItem_Should_Switch_The_Visible_Page()
+{
+    await SelectTab("selectionTab");
+    Assert.Equal("True", await Prop("selectionTab", "IsSelected"));
+    await SelectTab("basicsTab");
+    Assert.Equal("True", await Prop("basicsTab", "IsSelected"));
+}
+```
+
+- [ ] **Step 4:** run, green, commit — `test(matrix): SampleApp collection fixture + tab-selection cells`.
+
+---
+
+### Task 3 [subagent]: Selection family (ComboBox, multi-select ListBox)
+
+**Files:** Modify `tests/XamlMcp.Tests/EndToEnd/LiveControlMatrixTests.cs`.
+**Consumes:** T2 helpers. Every test starts `await SelectTab("selectionTab");`.
+
+- [ ] Cell: ComboBox expand opens the dropdown popup — after `Action("fruitCombo", "expand")`, `Prop("fruitCombo", "IsDropDownOpen") == "True"`, and a fresh `tree` contains a `ComboBoxItem` with text `Banana` (popup root).
+- [ ] Cell: selecting a ComboBoxItem while open — search text `Banana` scoped to type `ComboBoxItem`, `action select` on it, then `Prop("fruitCombo", "SelectedIndex") == "1"`.
+- [ ] Cell: ComboBox collapse — `Action("fruitCombo", "collapse")`, `IsDropDownOpen == "False"`.
+- [ ] Cell: multi-select — `select` on `Red`'s item, `addToSelection` on `Blue`'s item → both items' `IsSelected == "True"`; `removeFromSelection` on `Red`'s → `False`/`True`.
+- [ ] Both legs green; commit `test(matrix): selection family cells`.
+
+---
+
+### Task 4 [subagent]: Toggle, range, and text families
+
+**Files:** Modify `LiveControlMatrixTests.cs`. Tabs: `treeTab` / `textTab`.
+
+- [ ] Cell: TreeViewItem expand/collapse — `expand` on `docsNode` → `Prop("docsNode","IsExpanded") == "True"`; nested `reportsNode` expand; `collapse` reverses.
+- [ ] Cell: TreeViewItem select — `select` on `picturesNode` → `IsSelected == "True"`.
+- [ ] Cell: Expander — `expand` on `detailsExpander` → `IsExpanded == "True"`; collapse back. (Discover-and-pin: if the Expander peer lacks the provider, pin the typed error and record the gap.)
+- [ ] Cell: ToggleSwitch — `toggle` flips `IsChecked` `False→True→False`.
+- [ ] Cell: RadioButton — `select` (or discovered pattern) on `sizeLarge` → `IsChecked == "True"` and `sizeSmall` `False`.
+- [ ] Cell: tri-state CheckBox — three `toggle`s cycle `IsChecked` `True→<null/indeterminate>→False` (pin the wire text for the indeterminate state).
+- [ ] Cell: Slider rangeValue (Basics tab) — `Action("volumeSlider","rangeValue","60")` → `Prop Value == "60"`.
+- [ ] Cell: NumericUpDown — `rangeValue 5` (or discovered path: `value` on the inner TextBox) → `Value == "5"`.
+- [ ] Cell: multi-line TextBox — `input type` `"line1"` after focusing via click → `Text` contains `line1`; `set-prop Text` round-trip equivalence.
+- [ ] Cell: password box discipline — `set-prop Text` works, then **record in the findings doc what `props` returns for `Text`** (if the secret comes back in clear text, flag it prominently at the T8 gate as a design question — do not silently pin).
+- [ ] Both legs green; commit `test(matrix): toggle, range, and text family cells`.
+
+---
+
+### Task 5 [inline]: Popup-hosted family (menus, context menu, pickers, autocomplete)
+
+**Files:** Modify `LiveControlMatrixTests.cs`. The fragile group — separate TopLevels.
+
+- [ ] Cell: menu bar — `expand` on `menuFile` (or `invoke`, discover) opens the submenu popup; fresh tree contains `menuFileNew`; `invoke` it → `Prop("menuStatus","Text") == "menu:new"`; menu closed after.
+- [ ] Cell: disabled MenuItem — `invoke` on `menuFileExit` is a typed `cannot-execute`-class error, not silence.
+- [ ] Cell: context menu — routed right-click on `contextTarget` (`input` kind=click button=right). Discover whether ContextRequested fires from routed injection; if the menu opens, `invoke` `contextCopy` → `menu:copy`. If routed can't open it, try `mechanism: "raw"`; if neither, pin the typed/no-effect behavior **as a documented gap** with the exact reason.
+- [ ] Cell: AutoCompleteBox — click to focus, `input type "Au"` → suggestion popup in tree; select `Austria` (pattern per discovery); `Prop("searchBox","Text")` reflects it.
+- [ ] Cell: DatePicker/TimePicker — discover the open pattern (`expand`/`invoke` on the picker or its inner presenter); drive one selection if reachable; otherwise pin + record. These are expected gap candidates — the exit bar only requires the gap to be *typed and documented*.
+- [ ] Both legs green; commit `test(matrix): popup-hosted family cells (+ documented gaps)`.
+
+---
+
+### Task 6 [subagent]: Scroll + virtualization identity
+
+**Files:** Modify `LiveControlMatrixTests.cs`. Tab: `scrollTab`.
+
+- [ ] Cell: ScrollViewer — `action scroll` with `scrollVertical: 100` on `scrollHost` → `Prop("scrollHost","Offset")` changed from initial (capture before/after); `scrollTail` present in tree either way (visual tree ≠ viewport).
+- [ ] Cell: virtualized list realization — before scrolling, search text `Item 990` scoped under `bigList` → expect no match (unrealized); `action scroll scrollVertical:100` on `bigList` (or wheel input, discover) → search again → found.
+- [ ] Cell: node identity across recycling — capture the node id of `Item 0`'s container before scrolling to the bottom; after scroll, re-query: the OLD id must fail typed (`stale-node`/`stale-snapshot`) or resolve to a container whose text is re-read fresh — assert whichever the registry actually guarantees and record the semantics in the findings doc.
+- [ ] Both legs green; commit `test(matrix): scroll + virtualization cells`.
+
+---
+
+### Task 7 [subagent]: In-proc both-line peer matrix
+
+**Files:** Create `tests/XamlMcp.Tests/Interaction/ControlPatternMatrixTests.cs`.
+**Consumes:** `HeadlessFixture.Dispatch`, `NodeRegistry`, `ActionService`, `PropertyService`
+(same shape as `ActionServiceTests`).
+
+Purpose: the live matrix runs against an 11.3.18 SampleApp; THIS suite runs the same control
+shapes in-proc on **both** lines, pinning each control's advertised pattern set so an
+Avalonia-12 peer regression fails the 12.1.0 leg.
+
+- [ ] One `[Theory]` over (control factory, expected patterns) covering: Button, CheckBox
+  (incl. three-state), ToggleSwitch, RadioButton, TextBox, Slider, NumericUpDown, ComboBox,
+  ComboBoxItem, ListBoxItem, TabItem, TreeViewItem, Expander, MenuItem, ScrollViewer,
+  DatePicker, TimePicker, AutoCompleteBox. Assert `props.Patterns` equals the pinned set
+  (fill the pins from discovery on 11.3.18, then run the 12.1.0 leg — differences become
+  per-line pins with a comment naming the fork, or findings-doc rows).
+- [ ] One dispatch smoke per pattern family in-proc (select a ListBoxItem, expand a
+  TreeViewItem, rangeValue a Slider, toggle a CheckBox) asserting the mutation on the control.
+- [ ] Both legs green; commit `test(matrix): in-proc both-line peer pattern pins`.
+
+---
+
+### Task 8 [inline]: Findings ledger + gates
+
+- [ ] Write `docs/specs/2026-07-19-control-matrix-findings.md`: the full matrix table —
+  control × pattern → `pass` / `gap: <slug + reason>` — from what T2-T7 pinned, plus the
+  DataGrid exclusion note and the password-box `props` disclosure verdict.
+- [ ] Both legs green; `/verify` (agent-surface client run per `.claude/skills/verify`).
+- [ ] `/code-review` + `/codex-review` on `git diff m11..HEAD`; findings fixed or rejected with
+  reasons appended here.
+- [ ] README: one line in the Sample section mentioning the control pages.
+- [ ] Roadmap row → `done`; tag `m12` on the closing commit.
+
+## Self-review notes
+
+- Spec coverage vs the roadmap's M12 section: selection ✓ (T3 + tabs in T2), expand/collapse ✓
+  (T3 combo + T4 tree/expander), range ✓ (T4), scroll + virtualization identity ✓ (T6),
+  popup-hosted ✓ (T5), text editing incl. password discipline ✓ (T4), toggle family ✓ (T4),
+  DataGrid decided-out ✓ (T8 ledger), drag-drop/third-party out of scope (no tasks — correct).
+- Both-line requirement satisfied structurally by T7 (live fixtures pinned per TestHost
+  precedent — recorded here as the deliberate choice).
+- Type consistency: helper signatures in T2 are the ones T3-T6 call; fixture exposes only
+  `Client` (helpers live on the test class).
