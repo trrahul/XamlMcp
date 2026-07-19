@@ -9,6 +9,7 @@ using XamlMcp.WinUI.Assets;
 using XamlMcp.WinUI.Dispatch;
 using XamlMcp.WinUI.Interaction;
 using XamlMcp.WinUI.Nodes;
+using XamlMcp.WinUI.Observation;
 using XamlMcp.WinUI.Rendering;
 using XamlMcp.WinUI.Values;
 using XamlMcp.WinUI.Windows;
@@ -26,6 +27,7 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
     private readonly WinUiScreenshotService? _screenshot;
     private readonly WinUiActionService? _actions;
     private readonly WinUiAssetService? _assets;
+    private readonly WinUiObservationService? _observation;
     private readonly FrozenDictionary<string, MethodEntry> _methods;
 
     /// <summary>Creates the endpoint with production services disabled until their slices are composed.</summary>
@@ -62,6 +64,12 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
             _screenshot = new WinUiScreenshotService(nodes, roots);
             _actions = new WinUiActionService(nodes);
             _assets = new WinUiAssetService();
+            _observation = new WinUiObservationService(
+                nodes,
+                roots,
+                windows,
+                new WinUiTopLevelJournal(),
+                _tree);
         }
 
         _methods = new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
@@ -89,8 +97,14 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
             ["setProp"] = ServiceMethod(
                 "set-prop",
                 _properties,
-                (request, cancellationToken) => Dispatch(
-                    () => _properties!.SetProp(Params<SetPropRequest>(request)), cancellationToken)),
+                (request, cancellationToken) =>
+                {
+                    var parameters = Params<SetPropRequest>(request);
+                    return DispatchObserved(
+                        () => ObservedSetProp(parameters, cancellationToken),
+                        parameters.Observe,
+                        cancellationToken);
+                }),
             ["getStyles"] = ServiceMethod(
                 "styles",
                 _styles,
@@ -113,8 +127,14 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
             ["invokeAction"] = ServiceMethod(
                 "action",
                 _actions,
-                (request, cancellationToken) => Dispatch(
-                    () => _actions!.InvokeAction(Params<ActionRequest>(request)), cancellationToken)),
+                (request, cancellationToken) =>
+                {
+                    var parameters = Params<ActionRequest>(request);
+                    return DispatchObserved(
+                        () => ObservedAction(parameters, cancellationToken),
+                        parameters.Observe,
+                        cancellationToken);
+                }),
             ["getAssets"] = ServiceMethod(
                 "assets",
                 _assets,
@@ -134,6 +154,40 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
         Func<Task<object?>> operation,
         CancellationToken cancellationToken)
         => _dispatcher!.RunAsync(operation, cancellationToken: cancellationToken);
+
+    private Task<object?> DispatchObserved(
+        Func<Task<object?>> operation,
+        ObserveOptionsDto? options,
+        CancellationToken cancellationToken)
+        => _dispatcher!.RunAsync(
+            operation,
+            timeout: WinUiDispatcher.DefaultTimeout
+                + TimeSpan.FromMilliseconds(WinUiObservationService.EffectiveSettleMs(options)),
+            cancellationToken: cancellationToken);
+
+    private async Task<object?> ObservedSetProp(
+        SetPropRequest request,
+        CancellationToken cancellationToken)
+    {
+        var observed = await _observation!.RunObservedAsync(
+            request.Observe,
+            request.Ref,
+            () => _properties!.SetProp(request),
+            cancellationToken);
+        return observed.Result with { Digest = observed.Digest, Snapshot = observed.Snapshot };
+    }
+
+    private async Task<object?> ObservedAction(
+        ActionRequest request,
+        CancellationToken cancellationToken)
+    {
+        var observed = await _observation!.RunObservedAsync(
+            request.Observe,
+            request.Ref,
+            () => _actions!.InvokeAction(request),
+            cancellationToken);
+        return observed.Result with { Digest = observed.Digest, Snapshot = observed.Snapshot };
+    }
 
     private MethodEntry TreeMethod(
         string capabilityKey,
@@ -163,7 +217,7 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
         tools["props.complete"] = false;
         tools["input-raw"] = false;
         tools["action.command"] = tools["action"];
-        tools["observe"] = false;
+        tools["observe"] = _observation is not null;
 
         return new CapabilitiesDto(
             Product: "XamlMcp.WinUI",

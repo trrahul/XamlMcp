@@ -91,6 +91,7 @@ public sealed class WinUiInspectorEndpointTests
             Assert.True(capabilities.Tools["action.command"]);
             Assert.True(capabilities.Tools["assets"]);
             Assert.True(capabilities.Tools["open-asset"]);
+            Assert.True(capabilities.Tools["observe"]);
             Assert.False(capabilities.Tools["tree.logical"]);
             Assert.False(capabilities.Tools["props.complete"]);
             Assert.False(capabilities.Tools["search.styleClass"]);
@@ -150,6 +151,7 @@ public sealed class WinUiInspectorEndpointTests
                     }),
                     CancellationToken.None));
                 Assert.Equal("72", set.EffectiveValue.Text);
+                Assert.NotNull(set.Digest);
 
                 var styles = Assert.IsType<StylesResult>(await endpoint.HandleAsync(
                     Request("getStyles", nodeRef), CancellationToken.None));
@@ -163,6 +165,7 @@ public sealed class WinUiInspectorEndpointTests
                     Request("invokeAction", new ActionRequest { Ref = nodeRef, Pattern = "invoke" }),
                     CancellationToken.None));
                 Assert.Equal("invoke", action.Pattern);
+                Assert.NotNull(action.Digest);
                 var screenshot = Assert.IsType<ScreenshotResult>(await endpoint.HandleAsync(
                     Request("screenshot", new ScreenshotRequest { Ref = nodeRef }),
                     CancellationToken.None));

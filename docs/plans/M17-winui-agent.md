@@ -180,11 +180,11 @@ explicit/unique command-slot execution; opaque `xamlmcp-asset:///` exact-byte ro
 **Interfaces:** Produces correlated mutation digests and scoped snapshots using a clamped 0–5000
 ms settle, one dispatcher flush, optional render hash, and monotonic Window/Popup journal entries.
 
-- [ ] **Step 1: Test add/remove/property/render-only diffs, category caps, and divergent display pairs**
-- [ ] **Step 2: Implement fingerprints/diff and verify GREEN**
-- [ ] **Step 3: Test zero/default/max settle, cancellation, animation, and transient Window/Popup events**
-- [ ] **Step 4: Implement journal/observation and attach it to set-prop/action**
-- [ ] **Step 5: Enable observe detail and commit `feat(winui): observe bounded mutations`**
+- [x] **Step 1: Test add/remove/property/render-only diffs, category caps, and divergent display pairs**
+- [x] **Step 2: Implement fingerprints/diff and verify GREEN**
+- [x] **Step 3: Test zero/default/max settle, cancellation, animation, and transient Window/Popup events**
+- [x] **Step 4: Implement journal/observation and attach it to set-prop/action**
+- [x] **Step 5: Enable observe detail and commit `feat(winui): observe bounded mutations`**
 
 ---
 
