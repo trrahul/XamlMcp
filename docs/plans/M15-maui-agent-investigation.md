@@ -14,9 +14,10 @@ pinned MAUI source classifies Android, iOS, and Mac Catalyst without claiming un
 The evidence becomes a complete logical contract ledger, a four-platform capability matrix, a
 transport threat model, and a final architecture that selects the first implementation platform.
 
-**Tech Stack:** .NET SDK 10.0.301 or newer, .NET MAUI 10.0.51, C# 14, XAML, Windows App SDK through
+**Tech Stack:** .NET SDK 10.0.301 or newer, .NET MAUI 10.0.80, C# 14, XAML, Windows App SDK through
 the MAUI workload, `IVisualTreeElement`, `BindableObject`, `IElementHandler`, WinUI 3, JSON-lines
-evidence, PowerShell, Context7 `/dotnet/maui/10.0.51`, and pinned official Microsoft GitHub source.
+evidence, PowerShell, Context7 `/dotnet/maui/10.0.51` cross-checked against 10.0.80, and pinned
+official Microsoft GitHub source.
 
 ## Global Constraints
 
@@ -25,7 +26,7 @@ evidence, PowerShell, Context7 `/dotnet/maui/10.0.51`, and pinned official Micro
 - Preserve `.mcp.json`, the malformed scratchpad path, `docs/plans/M18-packaging-release.md`, and
   every other pre-existing non-M15 change. Before each stage operation run `git status --short`
   and stage only paths named by that task.
-- Research the current supported MAUI release at milestone start: .NET MAUI 10.0.51 on .NET 10.
+- Research the current supported MAUI release at milestone start: .NET MAUI 10.0.80 on .NET 10.
   Record workload-manifest versions separately when the installed manifest is older than the
   package/source patch.
 - Cover Windows, Android, iOS, and Mac Catalyst. Tizen and community backends are outside the
@@ -59,7 +60,7 @@ evidence, PowerShell, Context7 `/dotnet/maui/10.0.51`, and pinned official Micro
 
 ### Standalone research harness
 
-- Create `research/M15.Maui.Spikes/M15.Maui.Spikes.csproj` — Windows-only MAUI 10.0.51 research
+- Create `research/M15.Maui.Spikes/M15.Maui.Spikes.csproj` — Windows-only MAUI 10.0.80 research
   executable, unpackaged and excluded from `XamlMcp.slnx`.
 - Create `research/M15.Maui.Spikes/MauiProgram.cs`, `App.xaml`, and `App.xaml.cs` — DI attach proof,
   application/window lifecycle, command-line case selection, and deterministic shutdown.
@@ -109,12 +110,13 @@ evidence, PowerShell, Context7 `/dotnet/maui/10.0.51`, and pinned official Micro
 - Modify: `docs/roadmap.md`
 
 **Interfaces:**
-- Consumes: approved M15 charter §§3, 8, and 10; Context7 `/dotnet/maui/10.0.51`; official .NET
+- Consumes: approved M15 charter §§3, 8, and 10; Context7 `/dotnet/maui/10.0.51` cross-checked
+  against pinned 10.0.80 source; official .NET
   MAUI supported-platform, lifecycle, workload, release, and deployment documentation.
 - Produces: the exact package/source pins, target frameworks, platform floors, CI hosts, local
   workload inventory, and evidence standard used by every later task.
 
-- [ ] **Step 1: Capture the machine, workload, and repository baseline**
+- [x] **Step 1: Capture the machine, workload, and repository baseline**
 
 Run:
 
@@ -130,25 +132,25 @@ Expected: SDK 10.0.301 or newer; Windows x64 build 26200 or newer; `maui-windows
 and `maccatalyst` workload components listed; all three pre-existing untracked paths recorded and
 untouched.
 
-- [ ] **Step 2: Pin the official MAUI source without changing shipping projects**
+- [x] **Step 2: Pin the official MAUI source without changing shipping projects**
 
 Run:
 
 ```powershell
-git clone --filter=blob:none --branch 10.0.51 https://github.com/dotnet/maui.git _reference/maui
+git clone --filter=blob:none --branch 10.0.80 https://github.com/dotnet/maui.git _reference/maui
 git -C _reference/maui rev-parse HEAD
 git -C _reference/maui describe --tags --exact-match
 ```
 
-If `_reference/maui` exists, fetch tag `10.0.51` and check it out without deleting the clone.
+If `_reference/maui` exists, fetch tag `10.0.80` and check it out without deleting the clone.
 Expected: the tag and commit are recorded; `_reference/` remains ignored.
 
-- [ ] **Step 3: Publish the four-platform support baseline**
+- [x] **Step 3: Publish the four-platform support baseline**
 
 Record a dated official link and pinned-source location for each of these decisions:
 
 ```text
-framework/source: .NET MAUI 10.0.51
+framework/source: .NET MAUI 10.0.80
 research SDK: .NET 10.0.301 or newer
 Windows TFM: net10.0-windows10.0.19041.0; SupportedOSPlatformVersion 10.0.17763.0
 Android TFM: net10.0-android; Microsoft-supported Android floor from the pinned release docs
@@ -159,10 +161,10 @@ future live hosts: configured Android emulator/device and macOS for iOS simulato
 ```
 
 Explain that the installed `maui-windows` manifest may report 10.0.20 while NuGet/source evidence
-is pinned to 10.0.51; the research project pins `Microsoft.Maui.Controls` 10.0.51 explicitly and
+is pinned to 10.0.80; the research project pins `Microsoft.Maui.Controls` 10.0.80 explicitly and
 records restore results.
 
-- [ ] **Step 4: Mark M15 in progress and commit the baseline**
+- [x] **Step 4: Mark M15 in progress and commit the baseline**
 
 Change the roadmap M15 status to `in progress (2026-07-19)`, then run:
 
@@ -174,6 +176,11 @@ git commit -m "docs(m15): establish MAUI support baseline"
 ```
 
 Expected: only the baseline and roadmap row are committed.
+
+**Recorded deviation:** Context7 indexed 10.0.51, but Microsoft's current support policy listed
+10.0.80 as the latest supported patch on 2026-07-19. Task 1 pinned tag 10.0.80 at
+`f9b311be07682fbe1714a18eba44d85ef24180fe` and amended this plan in the baseline commit. The
+10.0.51 Context7 API excerpts remain secondary evidence and require confirmation in 10.0.80 source.
 
 ### Task 2: Build the deterministic Windows MAUI spike harness
 
@@ -205,7 +212,7 @@ dotnet new maui -n M15.Maui.Spikes -o research/M15.Maui.Spikes
 ```
 
 Reduce the generated project to `net10.0-windows10.0.19041.0`, pin
-`Microsoft.Maui.Controls`/`Microsoft.Maui.Controls.Compatibility` to `10.0.51`, set
+`Microsoft.Maui.Controls`/`Microsoft.Maui.Controls.Compatibility` to `10.0.80`, set
 `WindowsPackageType=None`, `WindowsAppSDKSelfContained=true`,
 `SupportedOSPlatformVersion=10.0.17763.0`, and keep it outside `XamlMcp.slnx`. Remove generated
 Android, iOS, and Mac Catalyst implementation folders from this executable; Task 5 covers them from
@@ -287,7 +294,7 @@ Expected: `harness-smoke` passes from unpackaged publish output; only the harnes
 **Interfaces:**
 - Consumes: Task 2 fixture/case contract; `IApplication`, `IWindow`, `IVisualTreeElement`,
   `BindableObject`, `BindableProperty`, `Element.Handler`, `IElementHandler.VirtualView`, and
-  `PlatformView` from pinned MAUI 10.0.51.
+  `PlatformView` from pinned MAUI 10.0.80.
 - Produces: case ids `logical-tree`, `bindable-values`, `resources-commands-semantics`, and
   `handler-lifecycle`, plus the shared logical classifications used by Tasks 5, 7, and 8.
 
