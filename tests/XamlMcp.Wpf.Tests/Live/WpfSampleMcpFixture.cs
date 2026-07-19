@@ -1,0 +1,54 @@
+using ModelContextProtocol.Client;
+using Xunit;
+using static XamlMcp.Wpf.Tests.Live.LiveWpfMcpTests;
+
+namespace XamlMcp.Wpf.Tests.Live;
+
+/// <summary>One hidden WpfSampleApp and real MCP server shared by the M16 matrix.</summary>
+public sealed class WpfSampleMcpFixture : IAsyncLifetime
+{
+    private WpfProcessFixture? _host;
+
+    public McpClient Client { get; private set; } = null!;
+
+    public async Task InitializeAsync()
+    {
+        try
+        {
+            _host = await WpfProcessFixture.StartSampleAsync();
+            var transport = new StdioClientTransport(new StdioClientTransportOptions
+            {
+                Name = "xamlmcp-wpf-matrix",
+                Command = "dotnet",
+                Arguments = [WpfProcessFixture.ServerOutputPath()],
+                EnvironmentVariables = new Dictionary<string, string?>
+                {
+                    ["XAML_MCP_DIR"] = _host.DiscoveryDirectory,
+                },
+            });
+            Client = await McpClient.CreateAsync(transport);
+            await CallText(Client, "attach", new() { ["pid"] = _host.Process.Id });
+        }
+        catch
+        {
+            await DisposeAsync();
+            throw;
+        }
+    }
+
+    public async Task DisposeAsync()
+    {
+        if (Client is not null)
+        {
+            await Client.DisposeAsync();
+        }
+        if (_host is not null)
+        {
+            await _host.DisposeAsync();
+        }
+    }
+}
+
+/// <summary>Serializes tests that share the one mutable sample process.</summary>
+[CollectionDefinition("wpf-sample-matrix")]
+public sealed class WpfSampleMatrixCollection : ICollectionFixture<WpfSampleMcpFixture>;

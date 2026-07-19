@@ -59,11 +59,11 @@ public sealed class WpfInputService(WpfNodeRegistry nodes, IWpfRootsProvider roo
         var (target, attributed) = ResolvePointerTarget(request);
         var button = ParseButton(request.Button);
         var timestamp = Environment.TickCount;
-        target.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, timestamp, button)
+        RaisePointerEvent(target, new MouseButtonEventArgs(Mouse.PrimaryDevice, timestamp, button)
         {
             RoutedEvent = Mouse.MouseDownEvent,
         });
-        target.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, timestamp, button)
+        RaisePointerEvent(target, new MouseButtonEventArgs(Mouse.PrimaryDevice, timestamp, button)
         {
             RoutedEvent = Mouse.MouseUpEvent,
         });
@@ -73,7 +73,11 @@ public sealed class WpfInputService(WpfNodeRegistry nodes, IWpfRootsProvider roo
     private InputResult Move(InputRequest request)
     {
         var (target, attributed) = ResolvePointerTarget(request);
-        target.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
+        RaisePointerEvent(target, new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
+        {
+            RoutedEvent = Mouse.PreviewMouseMoveEvent,
+        });
+        RaisePointerEvent(target, new MouseEventArgs(Mouse.PrimaryDevice, Environment.TickCount)
         {
             RoutedEvent = Mouse.MouseMoveEvent,
         });
@@ -97,7 +101,7 @@ public sealed class WpfInputService(WpfNodeRegistry nodes, IWpfRootsProvider roo
         }
 
         var (target, attributed) = ResolvePointerTarget(request);
-        target.RaiseEvent(new MouseWheelEventArgs(
+        RaisePointerEvent(target, new MouseWheelEventArgs(
             Mouse.PrimaryDevice,
             Environment.TickCount,
             (int)request.DeltaY)
@@ -127,11 +131,27 @@ public sealed class WpfInputService(WpfNodeRegistry nodes, IWpfRootsProvider roo
                 Environment.TickCount,
                 key)
             {
+                RoutedEvent = Keyboard.PreviewKeyDownEvent,
+            });
+            target.RaiseEvent(new KeyEventArgs(
+                Keyboard.PrimaryDevice,
+                source,
+                Environment.TickCount,
+                key)
+            {
                 RoutedEvent = Keyboard.KeyDownEvent,
             });
         }
         if (request.Direction is "up" or "press")
         {
+            target.RaiseEvent(new KeyEventArgs(
+                Keyboard.PrimaryDevice,
+                source,
+                Environment.TickCount,
+                key)
+            {
+                RoutedEvent = Keyboard.PreviewKeyUpEvent,
+            });
             target.RaiseEvent(new KeyEventArgs(
                 Keyboard.PrimaryDevice,
                 source,
@@ -147,15 +167,24 @@ public sealed class WpfInputService(WpfNodeRegistry nodes, IWpfRootsProvider roo
     private InputResult TypeText(InputRequest request)
     {
         var target = ResolveDirectTarget(request);
-        var composition = new TextComposition(InputManager.Current, target, request.Text ?? "");
-        target.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, composition)
+        var text = request.Text ?? "";
+        target.RaiseEvent(new TextCompositionEventArgs(
+            Keyboard.PrimaryDevice,
+            new TextComposition(InputManager.Current, target, text))
+        {
+            RoutedEvent = TextCompositionManager.PreviewTextInputEvent,
+        });
+        target.RaiseEvent(new TextCompositionEventArgs(
+            Keyboard.PrimaryDevice,
+            new TextComposition(InputManager.Current, target, text))
         {
             RoutedEvent = TextCompositionManager.TextInputEvent,
         });
         return Describe(request.Kind, target);
     }
 
-    private (UIElement Receiver, UIElement Attributed) ResolvePointerTarget(InputRequest request)
+    private (DependencyObject Receiver, DependencyObject Attributed) ResolvePointerTarget(
+        InputRequest request)
     {
         if (request.Ref is { } nodeRef)
         {
@@ -166,9 +195,11 @@ public sealed class WpfInputService(WpfNodeRegistry nodes, IWpfRootsProvider roo
                 ?? throw Invalid("The target presentation source has no UIElement root.");
             var center = target.TransformToAncestor(root)
                 .Transform(new Point(target.RenderSize.Width / 2, target.RenderSize.Height / 2));
-            var hit = root.InputHitTest(center) as UIElement
-                ?? throw Invalid($"Nothing hit-testable at ({center.X}, {center.Y}).");
-            return (hit, target);
+            if (root.InputHitTest(center) is not DependencyObject)
+            {
+                throw Invalid($"Nothing hit-testable at ({center.X}, {center.Y}).");
+            }
+            return (target, target);
         }
 
         var primary = roots.GetRoots().OfType<UIElement>().FirstOrDefault()
@@ -178,9 +209,27 @@ public sealed class WpfInputService(WpfNodeRegistry nodes, IWpfRootsProvider roo
         {
             throw Invalid("Position-based input requires finite x and y root coordinates.");
         }
-        var receiver = primary.InputHitTest(new Point(x, y)) as UIElement
+        var receiver = primary.InputHitTest(new Point(x, y)) as DependencyObject
             ?? throw Invalid($"Nothing hit-testable at ({x}, {y}).");
         return (receiver, receiver);
+    }
+
+    private static void RaisePointerEvent(DependencyObject receiver, RoutedEventArgs args)
+    {
+        switch (receiver)
+        {
+            case UIElement element:
+                element.RaiseEvent(args);
+                break;
+            case ContentElement content:
+                content.RaiseEvent(args);
+                break;
+            case UIElement3D element3D:
+                element3D.RaiseEvent(args);
+                break;
+            default:
+                throw Invalid($"The hit target {receiver.GetType().Name} cannot receive routed input.");
+        }
     }
 
     private UIElement ResolveDirectTarget(InputRequest request)
@@ -197,8 +246,17 @@ public sealed class WpfInputService(WpfNodeRegistry nodes, IWpfRootsProvider roo
         => nodes.Resolve(nodeRef) as UIElement
             ?? throw Invalid("The target node is not a UIElement.");
 
-    private static InputResult Describe(string kind, UIElement element)
-        => new("routed", kind, element.GetType().Name, (element as FrameworkElement)?.Name);
+    private static InputResult Describe(string kind, DependencyObject element)
+        => new(
+            "routed",
+            kind,
+            element.GetType().Name,
+            element switch
+            {
+                FrameworkElement frameworkElement => frameworkElement.Name,
+                FrameworkContentElement contentElement => contentElement.Name,
+                _ => null,
+            });
 
     private static MouseButton ParseButton(string button)
         => button switch

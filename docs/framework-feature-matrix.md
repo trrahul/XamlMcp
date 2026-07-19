@@ -23,7 +23,7 @@ support; runtime capabilities remain authoritative for one process.
 | Framework | Product state | Milestone evidence | Supported execution model |
 |---|---|---|---|
 | Avalonia 11.3.x and 12.x | **S** | M1–M9; M12 control × interaction evidence in the [findings ledger](specs/2026-07-19-control-matrix-findings.md) | In-process desktop agent; cross-platform framework, with platform limits per tool |
-| WPF on modern .NET | **S** | [M10 ledger](specs/2026-07-19-m10-contract-ledger.md), [v1 recommendation](specs/2026-07-19-m10-protocol-recommendation.md), [M13 implementation](specs/2026-07-19-m13-wpf-agent-design.md), M16 control matrix | Windows desktop, one supported WPF UI dispatcher per process |
+| WPF on modern .NET | **S** | [M10 ledger](specs/2026-07-19-m10-contract-ledger.md), [v1 recommendation](specs/2026-07-19-m10-protocol-recommendation.md), [M13 implementation](specs/2026-07-19-m13-wpf-agent-design.md), [M16 control matrix](specs/2026-07-19-wpf-control-matrix-findings.md) | Windows desktop, one supported WPF UI dispatcher per process |
 | WinUI 3 | **S** | [M14 ledger](specs/2026-07-19-m14-winui-contract-ledger.md), [architecture](specs/2026-07-19-m14-winui-agent-design.md), [M17 implementation](plans/M17-winui-agent.md) | Self-contained unpackaged Windows desktop; explicit windows on one DispatcherQueue |
 | .NET MAUI | **C** | [M15 architecture](specs/2026-07-19-m15-maui-agent-design.md), [platform matrix](specs/2026-07-19-m15-maui-platform-matrix.md) | Windows-only logical agent on MAUI 10.0.80; native and device backends deferred |
 
@@ -92,8 +92,10 @@ Avalonia's representative tool coverage shipped before M12. M12 provided the exh
 control × interaction evidence ([findings ledger](specs/2026-07-19-control-matrix-findings.md)):
 every applicable cell passes or is a documented typed gap, and two silent no-op bugs were fixed
 (stale-scene pointer hit-testing; `scroll` on `ItemsControlAutomationPeer`-backed nodes).
-M13 provides representative WPF coverage; M16 will provide the WPF control × interaction
-matrix.
+M13 provides representative WPF coverage. M16 provides the exhaustive WPF control × interaction
+evidence ([findings ledger](specs/2026-07-19-wpf-control-matrix-findings.md)): provider/state
+variants either produce a durable effect or an asserted typed gap, including content elements,
+popup roots, routed input, recycling identity, DataGrid wrappers, and rich-document boundaries.
 
 ## Observation detail
 
@@ -125,7 +127,7 @@ choreography, including baseline/delta matching, cancellation, and stale refs af
 | Framework | Constraint recorded by current design |
 |---|---|
 | Avalonia | 11.3.x/12.x compatibility shim; some styles/raw-input behavior capability-gated. Tree responses are wire-depth-bounded; bare-name `Text` writes need `owner` once TextSearch loads; virtualized-container node identity is snapshot-scoped, not item-scoped; password-box `Text` reads back clear (by design — the pipe is a privileged dev surface) |
-| WPF | Modern .NET only; one supported UI dispatcher; no pseudo/style classes; styles degraded; asset enumeration convention-based |
+| WPF | Modern .NET only; one supported UI dispatcher; no pseudo/style classes; styles degraded; asset enumeration convention-based. Routed input does not claim physical/global gesture state; rich text automation has no protocol value verb; virtualized node identity is snapshot-scoped; DataGrid action support follows resolvable row/cell item peers |
 | WinUI | Windows App SDK 2.3.1; self-contained unpackaged x64; Windows 10 1809 floor; one DispatcherQueue; explicit windows; visual tree only; property/styles/screenshot degraded; input and pseudo/style classes unsupported; XAML Islands excluded |
 | MAUI | Windows only; MAUI 10.0.80; logical nodes only; public bindable-property inventory incomplete; command actions only; native nodes, styles, screenshots, input, assets, observation, and device transports unsupported |
 

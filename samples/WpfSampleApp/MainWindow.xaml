@@ -1,27 +1,322 @@
 <Window x:Class="WpfSampleApp.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="XamlMcp WPF Sample" Width="640" Height="600" Background="White">
-  <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Margin="24">
-      <TextBlock FontSize="26" Text="XamlMcp WPF Sample" />
-      <TextBlock Margin="0,4,0,16" Text="Inspect and mutate these controls through the MCP server." />
-      <Button x:Name="incrementButton" Click="Increment_Click">Increment counter</Button>
-      <TextBlock x:Name="counterText" Margin="0,8" FontSize="20" Text="0" />
-      <TextBox x:Name="inputText" Margin="0,8" Text="Editable text" />
-      <CheckBox x:Name="toggleCheck" Margin="0,8" Content="Toggle me" />
-      <Slider x:Name="rangeSlider" Margin="0,8" Minimum="0" Maximum="100" Value="25" />
-      <Expander x:Name="detailsExpander" Margin="0,8" Header="Expandable details">
-        <TextBlock Text="This content is in the logical and visual trees." />
-      </Expander>
-      <ListBox x:Name="choiceList" Height="90" Margin="0,8">
-        <ListBoxItem Content="Alpha" /><ListBoxItem Content="Beta" />
-      </ListBox>
-      <Button x:Name="openDialogButton" Margin="0,8" Click="OpenDialog_Click">Open native file dialog</Button>
-      <TextBlock x:Name="dialogStatus" Text="No dialog result" />
-      <Border Margin="0,16" Padding="10" Background="{StaticResource AccentBrush}">
-        <TextBlock Foreground="White" Text="Application resource" />
-      </Border>
-    </StackPanel>
-  </ScrollViewer>
+        Title="XamlMcp WPF Sample" Width="900" Height="700" Background="White">
+  <DockPanel>
+    <Menu x:Name="mainMenu" DockPanel.Dock="Top">
+      <MenuItem x:Name="menuFile" Header="_File">
+        <MenuItem x:Name="menuRun" Header="_Run" Click="MenuRun_Click" />
+        <MenuItem x:Name="menuDisabled" Header="_Disabled" IsEnabled="False" />
+      </MenuItem>
+    </Menu>
+    <TextBlock x:Name="matrixStatus" DockPanel.Dock="Bottom" Margin="16,6"
+               Text="Ready for MCP interaction" />
+    <TabControl x:Name="sections" Margin="12">
+      <TabItem x:Name="basicsTab" Header="Basics">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="20">
+            <TextBlock FontSize="26" Text="XamlMcp WPF control gallery" />
+            <TextBlock Margin="0,4,0,16"
+                       Text="Inspect and interact with inbox WPF controls through the MCP server." />
+            <UniformGrid Columns="2">
+              <GroupBox Header="Invoke" Margin="4">
+                <StackPanel Margin="10">
+                  <Button x:Name="incrementButton" Click="Increment_Click">Increment counter</Button>
+                  <TextBlock x:Name="counterText" Margin="0,6" Text="0" />
+                  <RepeatButton x:Name="repeatButton" Margin="0,6" Delay="100" Interval="75"
+                                Click="Repeat_Click">Repeat invoke</RepeatButton>
+                  <TextBlock x:Name="repeatStatus" Text="repeat:0" />
+                  <TextBlock Margin="0,6">
+                    <Hyperlink x:Name="hyperlinkInvoke" Click="Hyperlink_Click">Invoke hyperlink</Hyperlink>
+                  </TextBlock>
+                  <TextBlock x:Name="hyperlinkStatus" Text="hyperlink:not-run" />
+                </StackPanel>
+              </GroupBox>
+              <GroupBox Header="Existing M13 controls" Margin="4">
+                <StackPanel Margin="10">
+                  <TextBox x:Name="inputText" Text="Editable text" />
+                  <CheckBox x:Name="toggleCheck" Margin="0,6" Content="Toggle me" />
+                  <Slider x:Name="rangeSlider" Margin="0,6" Minimum="0" Maximum="100" Value="25" />
+                  <Expander x:Name="detailsExpander" Margin="0,6" Header="Expandable details">
+                    <TextBlock Text="This content is in the logical and visual trees." />
+                  </Expander>
+                  <ListBox x:Name="choiceList" Height="75" Margin="0,6">
+                    <ListBoxItem x:Name="choiceAlpha" Content="Alpha" />
+                    <ListBoxItem x:Name="choiceBeta" Content="Beta" />
+                  </ListBox>
+                </StackPanel>
+              </GroupBox>
+              <GroupBox Header="Commands" Margin="4">
+                <StackPanel Margin="10">
+                  <Button x:Name="commandButton" Command="{Binding RunCommand}"
+                          CommandParameter="sample-42">Run command</Button>
+                  <Button x:Name="disabledCommandButton" Margin="0,6"
+                          Command="{Binding DisabledCommand}">Disabled command</Button>
+                  <TextBlock x:Name="commandStatus" Text="command:not-run" />
+                </StackPanel>
+              </GroupBox>
+              <GroupBox Header="Native dialog and resource" Margin="4">
+                <StackPanel Margin="10">
+                  <Button x:Name="openDialogButton" Click="OpenDialog_Click">Open native file dialog</Button>
+                  <TextBlock x:Name="dialogStatus" Margin="0,6" Text="No dialog result" />
+                  <Border Margin="0,10,0,0" Padding="10" Background="{StaticResource AccentBrush}">
+                    <TextBlock Foreground="White" Text="Application resource" />
+                  </Border>
+                </StackPanel>
+              </GroupBox>
+            </UniformGrid>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem x:Name="valuesTab" Header="Values and ranges">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="20">
+            <TextBlock FontSize="22" Text="Toggle, value, and range providers" />
+            <UniformGrid Columns="2" Margin="0,12,0,0">
+              <GroupBox Header="Toggle and choice" Margin="4">
+                <StackPanel Margin="10">
+                  <ToggleButton x:Name="matrixToggleButton" Content="Toggle button" />
+                  <CheckBox x:Name="triStateCheck" Margin="0,8" Content="Three-state check box"
+                            IsThreeState="True" IsChecked="False" />
+                  <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="radioSmall" GroupName="sampleSize"
+                                 Content="Small" IsChecked="True" />
+                    <RadioButton x:Name="radioLarge" Margin="16,0,0,0"
+                                 GroupName="sampleSize" Content="Large" />
+                  </StackPanel>
+                </StackPanel>
+              </GroupBox>
+              <GroupBox Header="Text values" Margin="4">
+                <StackPanel Margin="10">
+                  <TextBlock Text="Editable TextBox" />
+                  <TextBox x:Name="valueTextBox" Text="Initial value" />
+                  <TextBlock Margin="0,8,0,0" Text="Read-only TextBox" />
+                  <TextBox x:Name="readOnlyTextBox" Text="Read-only value" IsReadOnly="True" />
+                  <TextBlock Margin="0,8,0,0" Text="PasswordBox (status exposes length only)" />
+                  <PasswordBox x:Name="passwordInput" PasswordChanged="Password_Changed" />
+                  <TextBlock x:Name="passwordStatus" Text="password:0" />
+                </StackPanel>
+              </GroupBox>
+              <GroupBox Header="Composite values" Margin="4">
+                <StackPanel Margin="10">
+                  <TextBlock Text="Editable ComboBox" />
+                  <ComboBox x:Name="editableCombo" IsEditable="True" Text="Initial choice">
+                    <ComboBoxItem Content="Alpha" />
+                    <ComboBoxItem Content="Beta" />
+                    <ComboBoxItem Content="Gamma" />
+                  </ComboBox>
+                  <TextBlock Margin="0,8,0,0" Text="DatePicker" />
+                  <DatePicker x:Name="datePicker" SelectedDate="2026-01-15" />
+                </StackPanel>
+              </GroupBox>
+              <GroupBox Header="Ranges" Margin="4">
+                <StackPanel Margin="10">
+                  <TextBlock Text="Slider" />
+                  <Slider x:Name="valueSlider" Minimum="0" Maximum="100" Value="25" />
+                  <TextBlock Margin="0,8,0,0" Text="ScrollBar" />
+                  <ScrollBar x:Name="valueScrollBar" Orientation="Horizontal"
+                             Minimum="0" Maximum="100" Value="25" ViewportSize="10" />
+                  <TextBlock Margin="0,8,0,0" Text="Read-only ProgressBar provider" />
+                  <ProgressBar x:Name="progressBar" Height="20"
+                               Minimum="0" Maximum="100" Value="25" />
+                </StackPanel>
+              </GroupBox>
+            </UniformGrid>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem x:Name="selectionTab" Header="Selection and trees">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="20">
+            <TextBlock FontSize="22" Text="Selection, hierarchy, and calendar providers" />
+            <UniformGrid Columns="2" Margin="0,12,0,0">
+              <GroupBox Header="Multi-selection list" Margin="4">
+                <StackPanel Margin="10">
+                  <TextBlock Text="Select, add, and remove independent colors." />
+                  <ListBox x:Name="multiList" Height="130" Margin="0,8,0,0"
+                           SelectionMode="Extended"
+                           VirtualizingPanel.IsVirtualizing="True"
+                           VirtualizingPanel.VirtualizationMode="Recycling">
+                    <ListBoxItem x:Name="multiRed" Content="Red" />
+                    <ListBoxItem x:Name="multiGreen" Content="Green" />
+                    <ListBoxItem x:Name="multiBlue" Content="Blue" />
+                    <ListBoxItem x:Name="multiYellow" Content="Yellow" />
+                  </ListBox>
+                </StackPanel>
+              </GroupBox>
+              <GroupBox Header="Single selection" Margin="4">
+                <StackPanel Margin="10">
+                  <TextBlock Text="Open the combo before searching its popup items." />
+                  <ComboBox x:Name="selectionCombo" Margin="0,8,0,0">
+                    <ComboBoxItem x:Name="comboApple" Content="Apple" />
+                    <ComboBoxItem x:Name="comboBanana" Content="Banana" />
+                    <ComboBoxItem x:Name="comboCherry" Content="Cherry" />
+                  </ComboBox>
+                </StackPanel>
+              </GroupBox>
+              <GroupBox Header="Tree hierarchy" Margin="4">
+                <StackPanel Margin="10">
+                  <TextBlock Text="Expand Documents to realize its descendants." />
+                  <TreeView x:Name="folderTree" Height="180" Margin="0,8,0,0">
+                    <TreeViewItem x:Name="docsNode" Header="Documents">
+                      <TreeViewItem x:Name="reportsNode" Header="Reports">
+                        <TreeViewItem x:Name="q1Node" Header="Q1" />
+                        <TreeViewItem x:Name="q2Node" Header="Q2" />
+                      </TreeViewItem>
+                    </TreeViewItem>
+                    <TreeViewItem x:Name="picturesNode" Header="Pictures" />
+                  </TreeView>
+                </StackPanel>
+              </GroupBox>
+              <GroupBox Header="Calendar" Margin="4">
+                <StackPanel Margin="10">
+                  <TextBlock Text="Select a realized day through its public automation peer." />
+                  <Calendar x:Name="selectionCalendar" Margin="0,8,0,0"
+                            DisplayDate="2026-07-19" SelectedDate="2026-07-19" />
+                </StackPanel>
+              </GroupBox>
+            </UniformGrid>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem x:Name="popupsTab" Header="Input and popups">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="20">
+            <TextBlock FontSize="22" Text="Routed input, menus, and transient roots" />
+            <UniformGrid Columns="2" Margin="0,12,0,0">
+              <GroupBox Header="Routed input" Margin="4">
+                <StackPanel Margin="10">
+                  <TextBlock Text="Editable target" />
+                  <TextBox x:Name="inputTarget" Text=""
+                           PreviewMouseMove="InputTarget_MouseMove"
+                           PreviewKeyDown="InputTarget_KeyDown"
+                           PreviewKeyUp="InputTarget_KeyUp"
+                           PreviewTextInput="InputTarget_TextInput" />
+                  <TextBlock Margin="0,8,0,0" Text="Read-only delivery target" />
+                  <TextBox x:Name="inputReadOnly" Text="read-only" IsReadOnly="True"
+                           PreviewTextInput="InputTarget_TextInput" />
+                  <TextBlock x:Name="inputStatus" Margin="0,8,0,0" Text="input:ready" />
+                </StackPanel>
+              </GroupBox>
+              <GroupBox Header="Context and tooltip" Margin="4">
+                <StackPanel Margin="10">
+                  <Border x:Name="contextTarget" Padding="12" Background="LightSteelBlue">
+                    <Border.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem x:Name="contextCopy" Header="Copy" Click="ContextCopy_Click" />
+                      </ContextMenu>
+                    </Border.ContextMenu>
+                    <TextBlock Text="Right-click for the context menu" />
+                  </Border>
+                  <Border x:Name="toolTipTarget" Margin="0,12,0,0" Padding="12"
+                          Background="Moccasin" ToolTip="Automatic tooltip"
+                          ToolTipService.ShowDuration="5000"
+                          PreviewMouseMove="InputTarget_MouseMove">
+                    <TextBlock Text="Move here to test tooltip hover" />
+                  </Border>
+                </StackPanel>
+              </GroupBox>
+              <GroupBox Header="Popup controls" Margin="4">
+                <StackPanel Margin="10">
+                  <ComboBox x:Name="popupCombo">
+                    <ComboBoxItem Content="Apple" />
+                    <ComboBoxItem Content="Banana" />
+                    <ComboBoxItem Content="Cherry" />
+                  </ComboBox>
+                  <DatePicker x:Name="popupDate" Margin="0,10,0,0"
+                              SelectedDate="2026-07-19" />
+                </StackPanel>
+              </GroupBox>
+              <GroupBox Header="Transient popup" Margin="4">
+                <Grid Margin="10">
+                  <StackPanel>
+                    <Button x:Name="transientPopupButton" Click="TransientPopup_Click">
+                      Open and close popup
+                    </Button>
+                    <TextBlock x:Name="popupStatus" Margin="0,8,0,0" Text="popup:ready" />
+                  </StackPanel>
+                  <Popup x:Name="transientPopup"
+                         PlacementTarget="{Binding ElementName=transientPopupButton}"
+                         Placement="Bottom" StaysOpen="True">
+                    <Border Padding="12" Background="LightYellow" BorderBrush="Goldenrod"
+                            BorderThickness="1">
+                      <TextBlock Text="Brief transient popup" />
+                    </Border>
+                  </Popup>
+                </Grid>
+              </GroupBox>
+            </UniformGrid>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem x:Name="dataTab" Header="Data and virtualization">
+        <StackPanel Margin="20">
+            <TextBlock FontSize="22" Text="Scrolling, recycling, and data-grid identity" />
+            <UniformGrid Columns="2" Margin="0,12,0,0">
+              <GroupBox Header="Bounded ScrollViewer" Margin="4">
+                <ScrollViewer x:Name="scrollHost" Height="160"
+                              VerticalScrollBarVisibility="Visible">
+                  <Grid Height="800" Background="AliceBlue">
+                    <TextBlock Margin="8" VerticalAlignment="Top" Text="Scroll start" />
+                    <TextBlock x:Name="scrollTail" Margin="8" VerticalAlignment="Bottom"
+                               Text="Scroll tail at 800 DIPs" />
+                  </Grid>
+                </ScrollViewer>
+              </GroupBox>
+              <GroupBox Header="Recycling ListBox" Margin="4">
+                <ListBox x:Name="virtualList" Height="180"
+                         ScrollViewer.CanContentScroll="True"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling" />
+              </GroupBox>
+              <GroupBox Header="Expandable tree" Margin="4">
+                <TreeView x:Name="virtualTree" Height="180" />
+              </GroupBox>
+              <GroupBox Header="Virtualized DataGrid" Margin="4">
+                <DataGrid x:Name="matrixGrid" Height="220" AutoGenerateColumns="False"
+                          EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                          IsReadOnly="True"
+                          SelectionUnit="CellOrRowHeader" LoadingRow="MatrixGrid_LoadingRow">
+                  <DataGrid.CellStyle>
+                    <Style TargetType="DataGridCell">
+                      <EventSetter Event="Loaded" Handler="MatrixGridCell_Loaded" />
+                    </Style>
+                  </DataGrid.CellStyle>
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="Id" Binding="{Binding Id}" Width="80" />
+                    <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
+                  </DataGrid.Columns>
+                </DataGrid>
+              </GroupBox>
+            </UniformGrid>
+        </StackPanel>
+      </TabItem>
+      <TabItem x:Name="documentsTab" Header="Rich text and documents">
+        <Grid Margin="20">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <GroupBox Grid.Column="0" Header="RichTextBox" Margin="4">
+            <DockPanel Margin="8">
+              <TextBlock x:Name="richTextStatus" DockPanel.Dock="Bottom" Margin="0,8,0,0"
+                         Text="richtext:ready" />
+              <RichTextBox x:Name="richTextBox"
+                           VerticalScrollBarVisibility="Visible">
+                <FlowDocument x:Name="richDocument">
+                  <Paragraph FontSize="20">
+                    Rich text uses WPF's text automation pattern, which is intentionally outside
+                    the current XamlMcp value-action vocabulary.
+                  </Paragraph>
+                </FlowDocument>
+              </RichTextBox>
+            </DockPanel>
+          </GroupBox>
+          <GroupBox Grid.Column="1" Header="DocumentViewer" Margin="4">
+            <DocumentViewer x:Name="documentViewer" Margin="8" />
+          </GroupBox>
+        </Grid>
+      </TabItem>
+    </TabControl>
+  </DockPanel>
 </Window>

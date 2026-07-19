@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -13,6 +14,126 @@ namespace XamlMcp.Wpf.Tests.Interaction;
 
 public sealed class WpfInputServiceTests
 {
+    [Fact]
+    public async Task Routed_Input_Should_Raise_Preview_Then_Bubble_For_Each_Delivery()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(() =>
+        {
+            var target = new TextBox { Name = "target", Width = 80, Height = 20 };
+            using var source = Host(target, 80, 20);
+            target.Measure(new Size(80, 20));
+            target.Arrange(new Rect(0, 0, 80, 20));
+            target.UpdateLayout();
+            var (service, targetRef) = CreateService(target, target);
+            var events = new List<RoutedEvent>();
+            target.AddHandler(Mouse.PreviewMouseDownEvent,
+                new MouseButtonEventHandler((_, e) => events.Add(e.RoutedEvent)));
+            target.AddHandler(Mouse.MouseDownEvent,
+                new MouseButtonEventHandler((_, e) => events.Add(e.RoutedEvent)));
+            target.AddHandler(Mouse.PreviewMouseUpEvent,
+                new MouseButtonEventHandler((_, e) => events.Add(e.RoutedEvent)));
+            target.AddHandler(Mouse.MouseUpEvent,
+                new MouseButtonEventHandler((_, e) => events.Add(e.RoutedEvent)));
+            target.AddHandler(Mouse.PreviewMouseMoveEvent,
+                new MouseEventHandler((_, e) => events.Add(e.RoutedEvent)));
+            target.AddHandler(Mouse.MouseMoveEvent,
+                new MouseEventHandler((_, e) => events.Add(e.RoutedEvent)));
+            target.AddHandler(Keyboard.PreviewKeyDownEvent,
+                new KeyEventHandler((_, e) => events.Add(e.RoutedEvent)));
+            target.AddHandler(Keyboard.KeyDownEvent,
+                new KeyEventHandler((_, e) => events.Add(e.RoutedEvent)));
+            target.AddHandler(Keyboard.PreviewKeyUpEvent,
+                new KeyEventHandler((_, e) => events.Add(e.RoutedEvent)));
+            target.AddHandler(Keyboard.KeyUpEvent,
+                new KeyEventHandler((_, e) => events.Add(e.RoutedEvent)));
+            target.AddHandler(TextCompositionManager.PreviewTextInputEvent,
+                new TextCompositionEventHandler((_, e) => events.Add(e.RoutedEvent)), true);
+            target.AddHandler(TextCompositionManager.TextInputEvent,
+                new TextCompositionEventHandler((_, e) => events.Add(e.RoutedEvent)), true);
+
+            service.Input(new InputRequest { Ref = targetRef, Kind = "click" });
+            service.Input(new InputRequest { Ref = targetRef, Kind = "move" });
+            service.Input(new InputRequest
+            {
+                Ref = targetRef,
+                Kind = "key",
+                Key = "A",
+                Direction = "press",
+            });
+            service.Input(new InputRequest { Ref = targetRef, Kind = "type", Text = "abc" });
+
+            Assert.Equal(
+            [
+                Mouse.MouseDownEvent, Mouse.MouseUpEvent,
+                Mouse.PreviewMouseMoveEvent, Mouse.MouseMoveEvent,
+                Keyboard.PreviewKeyDownEvent, Keyboard.KeyDownEvent,
+                Keyboard.PreviewKeyUpEvent, Keyboard.KeyUpEvent,
+                TextCompositionManager.PreviewTextInputEvent, TextCompositionManager.TextInputEvent,
+            ], events);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Routed_Pointer_Input_Should_Accept_A_ContentElement_Hit()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(() =>
+        {
+            var run = new Run("Run target") { Name = "runTarget" };
+            var root = new TextBlock { Width = 80, Height = 20, Background = Brushes.Red };
+            root.Inlines.Add(run);
+            using var source = Host(root, 80, 20);
+            root.Measure(new Size(80, 20));
+            root.Arrange(new Rect(0, 0, 80, 20));
+            root.UpdateLayout();
+            var (service, _) = CreateService(root, root);
+            var routed = false;
+            run.AddHandler(Mouse.MouseDownEvent,
+                new MouseButtonEventHandler((_, _) => routed = true));
+
+            var result = service.Input(new InputRequest { X = 40, Y = 10, Kind = "click" });
+
+            Assert.True(routed);
+            Assert.Equal(nameof(Run), result.TargetType);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Ref_Pointer_Input_Should_Deliver_To_The_Requested_Control()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(() =>
+        {
+            var content = new TextBlock();
+            content.Inlines.Add(new Run("Inner content"));
+            var button = new Button
+            {
+                Name = "requested",
+                Width = 100,
+                Height = 30,
+                Content = content,
+            };
+            using var source = Host(button, 100, 30);
+            button.Measure(new Size(100, 30));
+            button.Arrange(new Rect(0, 0, 100, 30));
+            button.UpdateLayout();
+            var (service, buttonRef) = CreateService(button, button);
+            object? sourceElement = null;
+            button.AddHandler(Mouse.MouseDownEvent,
+                new MouseButtonEventHandler((_, e) => sourceElement = e.Source),
+                handledEventsToo: true);
+
+            var result = service.Input(new InputRequest { Ref = buttonRef, Kind = "click" });
+
+            Assert.Same(button, sourceElement);
+            Assert.Equal("requested", result.TargetName);
+            return 0;
+        });
+    }
+
     [Fact]
     public async Task Routed_Pointer_Input_Should_Hit_Test_And_Raise_The_Expected_Events()
     {

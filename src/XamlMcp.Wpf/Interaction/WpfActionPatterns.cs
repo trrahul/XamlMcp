@@ -1,5 +1,8 @@
 using System.Windows;
 using System.Windows.Automation.Peers;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Media3D;
 
 namespace XamlMcp.Wpf.Interaction;
 
@@ -30,9 +33,9 @@ internal static class WpfActionPatterns
     ];
 
     /// <summary>Returns the public peer patterns that dispatch can execute.</summary>
-    public static IReadOnlyList<string> Discover(UIElement element, bool hasCommandSlot)
+    public static IReadOnlyList<string> Discover(DependencyObject element, bool hasCommandSlot)
     {
-        var peer = UIElementAutomationPeer.CreatePeerForElement(element);
+        var peer = CreatePeer(element);
         var result = new List<string>();
         if (peer is not null)
         {
@@ -56,5 +59,61 @@ internal static class WpfActionPatterns
             result.Add(Command);
         }
         return result;
+    }
+
+    /// <summary>Creates the actionable public peer for either visual or content nodes.</summary>
+    internal static AutomationPeer? CreatePeer(DependencyObject element)
+    {
+        if (element is DataGridCell { DataContext: { } cellItem, Column: { } column })
+        {
+            return new DataGridCellItemAutomationPeer(cellItem, column);
+        }
+        var peer = element switch
+        {
+            UIElement ui => UIElementAutomationPeer.CreatePeerForElement(ui),
+            ContentElement content => ContentElementAutomationPeer.CreatePeerForElement(content),
+            _ => null,
+        };
+        if (peer is null || peer.EventsSource is not null || element is not UIElement uiElement)
+        {
+            return peer?.EventsSource ?? peer;
+        }
+
+        // Selector items and Calendar buttons expose wrapper peers. Their owning container peer
+        // creates the actionable item peer and assigns it to the wrapper's EventsSource.
+        if (ItemsControl.ItemsControlFromItemContainer(uiElement) is { } itemsControl)
+        {
+            var item = itemsControl.ItemContainerGenerator.ItemFromContainer(uiElement);
+            var children = UIElementAutomationPeer.CreatePeerForElement(itemsControl)?.GetChildren();
+            if (peer.EventsSource is not null)
+            {
+                return peer.EventsSource;
+            }
+            var itemPeers = children?.OfType<ItemAutomationPeer>()
+                .Where(candidate => ReferenceEquals(candidate.Item, item))
+                .ToArray();
+            if (itemPeers is { Length: 1 })
+            {
+                return itemPeers[0];
+            }
+        }
+
+        for (DependencyObject? ancestor = VisualTreeHelper.GetParent(uiElement);
+             ancestor is not null;
+             ancestor = ancestor is Visual or Visual3D
+                 ? VisualTreeHelper.GetParent(ancestor)
+                 : null)
+        {
+            if (ancestor is UIElement ancestorElement)
+            {
+                _ = UIElementAutomationPeer.CreatePeerForElement(ancestorElement)?.GetChildren();
+                if (peer.EventsSource is not null)
+                {
+                    return peer.EventsSource;
+                }
+            }
+        }
+
+        return peer;
     }
 }

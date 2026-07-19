@@ -183,6 +183,33 @@ public sealed class WpfActionServiceTests
         });
     }
 
+    [Fact]
+    public async Task Value_Action_Should_Reject_A_Provider_Silent_NoOp()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(() =>
+        {
+            var picker = new DatePicker { SelectedDate = new DateTime(2026, 7, 19) };
+            using var source = Host(picker);
+            Layout(picker);
+            var textBefore = picker.Text;
+            var selectedBefore = picker.SelectedDate;
+            var (service, refs) = CreateService(picker);
+
+            AssertCode(InspectorErrorCode.CannotExecute, () => service.InvokeAction(
+                new ActionRequest
+                {
+                    Ref = refs[0],
+                    Pattern = "value",
+                    Args = Text("not-a-date"),
+                }));
+
+            Assert.Equal(textBefore, picker.Text);
+            Assert.Equal(selectedBefore, picker.SelectedDate);
+            return 0;
+        });
+    }
+
     private static (WpfActionService Service, NodeRef[] Refs) CreateService(params DependencyObject[] controls)
     {
         var nodes = new WpfNodeRegistry();

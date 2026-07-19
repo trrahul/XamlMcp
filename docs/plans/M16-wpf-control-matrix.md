@@ -60,7 +60,7 @@
 - Produces test helpers `Find`, `SearchExact`, `Prop`, `Patterns`, `Action`, `TryAction`, `Input`, `TryInput`, `SelectTab`, and `SetProp`.
 - Produces sample names `sections`, `basicsTab`, `matrixStatus`, `repeatButton`, `repeatStatus`, `hyperlinkInvoke`, `hyperlinkStatus`, `commandButton`, `disabledCommandButton`, and `commandStatus`.
 
-- [ ] **Step 1: Add the sample build edge**
+- [x] **Step 1: Add the sample build edge**
 
 Add this project reference to `tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj`:
 
@@ -69,7 +69,7 @@ Add this project reference to `tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj`
                   ReferenceOutputAssembly="false" />
 ```
 
-- [ ] **Step 2: Add a sample launcher without changing the existing host API**
+- [x] **Step 2: Add a sample launcher without changing the existing host API**
 
 Refactor `WpfProcessFixture.StartAsync` through one private core and add:
 
@@ -89,7 +89,7 @@ The private core must retain the current discovery polling, stdout/stderr draini
 connection, failure cleanup, and `IAsyncDisposable` behavior. Its command line remains
 `"<dll>" --hidden` when `hidden` is true.
 
-- [ ] **Step 3: Create the real MCP collection fixture**
+- [x] **Step 3: Create the real MCP collection fixture**
 
 Create `WpfSampleMcpFixture.cs` with this public surface:
 
@@ -147,7 +147,7 @@ public sealed class WpfSampleMcpFixture : IAsyncLifetime
 public sealed class WpfSampleMatrixCollection : ICollectionFixture<WpfSampleMcpFixture>;
 ```
 
-- [ ] **Step 4: Write the first failing live MCP test and exact helpers**
+- [x] **Step 4: Write the first failing live MCP test and exact helpers**
 
 Create `LiveWpfControlMatrixTests.cs`. Port the M12 helper shapes, but use WPF property names and
 the existing `LiveWpfMcpTests.CallText`, `Text`, and `Ref` methods. The first test is:
@@ -202,7 +202,7 @@ response's own `snapshotId` and `nodeId`. `SearchExact` must do the same with `t
 string for a JSON null without `text`. Every mutating helper must call `Find` itself and pass
 `settleMs: 0`; no helper stores a node id.
 
-- [ ] **Step 5: Run the test to prove the gallery page is absent**
+- [x] **Step 5: Run the test to prove the gallery page is absent**
 
 Run:
 
@@ -212,7 +212,7 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 
 Expected: FAIL because `basicsTab` is absent from the current one-page sample.
 
-- [ ] **Step 6: Replace the sample shell and preserve the M13 controls**
+- [x] **Step 6: Replace the sample shell and preserve the M13 controls**
 
 Change `MainWindow.xaml` to a 900x700 `DockPanel` with a top `Menu`, this bottom status, and a
 filling `TabControl x:Name="sections"`:
@@ -283,7 +283,7 @@ The first page must contain this exact named inventory:
 Retain `AccentBrush` usage in the window so the existing resource and screenshot demonstrations
 remain useful.
 
-- [ ] **Step 7: Add observable commands and event counters**
+- [x] **Step 7: Add observable commands and event counters**
 
 In `MainWindow.xaml.cs`, set `DataContext = this`, add `RunCommand` and `DisabledCommand`, and use
 this command type:
@@ -323,7 +323,7 @@ private void Hyperlink_Click(object sender, RoutedEventArgs e)
 
 Keep the existing counter and native-dialog handlers unchanged in behavior.
 
-- [ ] **Step 8: Support hidden live execution**
+- [x] **Step 8: Support hidden live execution**
 
 After `base.OnStartup(e)` in `App.OnStartup`, copy the proven `WpfTestHost` off-screen behavior:
 
@@ -340,7 +340,7 @@ if (e.Args.Contains("--hidden", StringComparer.Ordinal))
 }
 ```
 
-- [ ] **Step 9: Run the focused test and existing M13 live gates**
+- [x] **Step 9: Run the focused test and existing M13 live gates**
 
 Run:
 
@@ -350,7 +350,7 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 
 Expected: PASS. The original WpfTestHost gates must remain unchanged.
 
-- [ ] **Step 10: Commit the vertical slice**
+- [x] **Step 10: Commit the vertical slice**
 
 ```powershell
 git add -- samples/WpfSampleApp tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj tests/XamlMcp.Wpf.Tests/Live/WpfProcessFixture.cs tests/XamlMcp.Wpf.Tests/Live/WpfSampleMcpFixture.cs tests/XamlMcp.Wpf.Tests/Live/LiveWpfControlMatrixTests.cs
@@ -370,10 +370,10 @@ git commit -m "feat(m16): add the WPF gallery and live MCP fixture"
 - Test and, only if a defect is proved, modify: `src/XamlMcp.Wpf/Interaction/WpfActionPatterns.cs`, `WpfActionService.cs`, `src/XamlMcp.Wpf/Values/WpfPropertyService.cs`
 
 **Interfaces:**
-- Produces sample names `valuesTab`, `toggleButton`, `triStateCheck`, `radioSmall`, `radioLarge`, `valueTextBox`, `readOnlyTextBox`, `passwordInput`, `passwordStatus`, `editableCombo`, `datePicker`, `valueSlider`, `valueScrollBar`, and `progressBar`.
+- Produces sample names `valuesTab`, `matrixToggleButton`, `triStateCheck`, `radioSmall`, `radioLarge`, `valueTextBox`, `readOnlyTextBox`, `passwordInput`, `passwordStatus`, `editableCombo`, `datePicker`, `valueSlider`, `valueScrollBar`, and `progressBar`.
 - Produces the ledger schema used by every later task.
 
-- [ ] **Step 1: Create the findings ledger before adjudication**
+- [x] **Step 1: Create the findings ledger before adjudication**
 
 Create the document with headings `Method`, `Provider and action cells`, `Routed input and popup
 cells`, `Virtualization and identity cells`, `Product defects fixed`, and `Verification`. Begin the
@@ -386,7 +386,7 @@ provider table with these columns:
 
 Do not enter a final outcome until its executable test has run.
 
-- [ ] **Step 2: Write failing live cells for the page and basic families**
+- [x] **Step 2: Write failing live cells for the page and basic families**
 
 Add tests with these exact postconditions:
 
@@ -395,8 +395,8 @@ Add tests with these exact postconditions:
 public async Task Toggle_Controls_Should_Expose_Their_Distinct_Wpf_Semantics()
 {
     await SelectTab("valuesTab");
-    await Action("toggleButton", "toggle");
-    Assert.Equal("True", await Prop("toggleButton", "IsChecked"));
+    await Action("matrixToggleButton", "toggle");
+    Assert.Equal("True", await Prop("matrixToggleButton", "IsChecked"));
 
     await Action("triStateCheck", "toggle");
     Assert.Equal("True", await Prop("triStateCheck", "IsChecked"));
@@ -436,7 +436,7 @@ Add typed-failure tests for read-only `TextBox`, `ProgressBar`, disabled `Button
 command. Each test must capture the value before and after the failed call and assert
 `cannot-execute`.
 
-- [ ] **Step 3: Run the live cells to verify the page is absent**
+- [x] **Step 3: Run the live cells to verify the page is absent**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~Toggle_Controls|FullyQualifiedName~Value_And_Range"
@@ -444,11 +444,11 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 
 Expected: FAIL because `valuesTab` is not yet present.
 
-- [ ] **Step 4: Add the Values and ranges page**
+- [x] **Step 4: Add the Values and ranges page**
 
 Add `valuesTab` with the exact controls named in the interface block. Configure:
 
-- `toggleButton.IsThreeState = false`;
+- `matrixToggleButton.IsThreeState = false`;
 - `triStateCheck.IsThreeState = true` and initial `IsChecked = false`;
 - grouped `radioSmall` and `radioLarge`, with `radioSmall` initially selected;
 - writable and read-only text boxes;
@@ -466,7 +466,7 @@ private void Password_Changed(object sender, RoutedEventArgs e)
     => passwordStatus.Text = $"password:{((PasswordBox)sender).Password.Length}";
 ```
 
-- [ ] **Step 5: Write the in-process advertisement/dispatch matrix**
+- [x] **Step 5: Write the in-process advertisement/dispatch matrix**
 
 Create a real `HwndSource` host and a `Harness` that records all controls into one
 `WpfNodeRegistry` snapshot and exposes:
@@ -499,7 +499,7 @@ table, apply the global discover-and-pin rule: classify the actual typed result,
 and record the source-guided expectation plus live result in the ledger. Never change a failed
 postcondition into an assertion of method completion.
 
-- [ ] **Step 6: Prove commands independently of invoke providers**
+- [x] **Step 6: Prove commands independently of invoke providers**
 
 Add live tests that assert:
 
@@ -538,7 +538,7 @@ Keep routed input UIElement-only because a content-element provider pass does no
 hit-testing semantics. The live test must still invoke the hyperlink through MCP and assert
 `hyperlinkStatus == "hyperlink:invoked"` before the ledger marks it pass.
 
-- [ ] **Step 7: Fix only proved advertisement/dispatch defects**
+- [x] **Step 7: Fix only proved advertisement/dispatch defects**
 
 If an advertised row silently no-ops or dispatch rejects it, add a failing method to
 `WpfControlPatternMatrixTests` first. Keep discovery and dispatch keyed to the same usable provider
@@ -546,7 +546,7 @@ predicate. If WPF exposes a read-only provider, keep it advertised and return `c
 WPF returns a forwarding provider that performs no observable work, omit it from advertisement and
 return `cannot-execute` from direct dispatch.
 
-- [ ] **Step 8: Run focused tests and update ledger rows**
+- [x] **Step 8: Run focused tests and update ledger rows**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~WpfControlPatternMatrixTests|FullyQualifiedName~Toggle_Controls|FullyQualifiedName~Value_And_Range|FullyQualifiedName~Command|FullyQualifiedName~Invoke"
@@ -554,7 +554,7 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 
 Expected: PASS with every exercised row entered in the findings ledger.
 
-- [ ] **Step 9: Commit the vertical slice**
+- [x] **Step 9: Commit the vertical slice**
 
 ```powershell
 git add -- samples/WpfSampleApp tests/XamlMcp.Wpf.Tests/Interaction/WpfControlPatternMatrixTests.cs tests/XamlMcp.Wpf.Tests/Live/LiveWpfControlMatrixTests.cs docs/specs/2026-07-19-wpf-control-matrix-findings.md src/XamlMcp.Wpf/Interaction/WpfActionPatterns.cs src/XamlMcp.Wpf/Interaction/WpfActionService.cs src/XamlMcp.Wpf/Values/WpfPropertyService.cs
@@ -577,7 +577,7 @@ Before committing, unstage either production file if it did not require a proved
 **Interfaces:**
 - Produces `selectionTab`, `multiList`, `multiRed`, `multiBlue`, `selectionCombo`, `comboBanana`, `folderTree`, `docsNode`, `reportsNode`, `picturesNode`, and `selectionCalendar`.
 
-- [ ] **Step 1: Write failing live selection cells**
+- [x] **Step 1: Write failing live selection cells**
 
 Add tests for:
 
@@ -600,7 +600,7 @@ Add independent tests for:
 
 Every popup or newly realized descendant must be searched after its parent opens.
 
-- [ ] **Step 2: Run the cells to verify the page is absent**
+- [x] **Step 2: Run the cells to verify the page is absent**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~Selection|FullyQualifiedName~Tree|FullyQualifiedName~Calendar"
@@ -608,7 +608,7 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 
 Expected: FAIL because `selectionTab` is absent.
 
-- [ ] **Step 3: Add the Selection and trees page**
+- [x] **Step 3: Add the Selection and trees page**
 
 Add a page with:
 
@@ -621,7 +621,7 @@ Set `VirtualizingPanel.IsVirtualizing="True"` and
 `VirtualizingPanel.VirtualizationMode="Recycling"` on the list. Keep every label and status
 visible to a person running the sample.
 
-- [ ] **Step 4: Extend the in-process matrix**
+- [x] **Step 4: Extend the in-process matrix**
 
 Host each container with realized items and assert:
 
@@ -633,13 +633,13 @@ Host each container with realized items and assert:
 - calendar's realized day representation is classified using the actual node/peer the agent sees,
   not the private WPF template type assumed from source.
 
-- [ ] **Step 5: Adjudicate exact provider behavior and update findings**
+- [x] **Step 5: Adjudicate exact provider behavior and update findings**
 
 For each cell, compare `Patterns(name)` with the requested action, assert state, and record pass or
 typed gap. `addToSelection`/`removeFromSelection` may be advertised by the provider but rejected by
 container rules; that is a typed state-dependent gap, not advertisement drift.
 
-- [ ] **Step 6: Run and commit**
+- [x] **Step 6: Run and commit**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~WpfControlPatternMatrixTests|FullyQualifiedName~Selection|FullyQualifiedName~Tree|FullyQualifiedName~Calendar"
@@ -664,11 +664,13 @@ Expected: tests PASS; unstage unchanged production files before the commit.
 **Interfaces:**
 - Produces `mainMenu`, `menuFile`, `menuRun`, `menuDisabled`, `popupsTab`, `contextTarget`, `contextCopy`, `popupCombo`, `popupDate`, `toolTipTarget`, `transientPopupButton`, `transientPopup`, `popupStatus`, and `inputStatus`.
 
-- [ ] **Step 1: Write the routed-input cells before adding popup content**
+- [x] **Step 1: Write the routed-input cells before adding popup content**
 
 Add live tests that prove:
 
-- left click invokes `incrementButton` exactly once;
+- left click delivers to `incrementButton`; if WPF's public routed event construction cannot
+  reproduce pressed-device state, prove no counter mutation and verify `action(invoke)` advances it
+  exactly once as the supported alternative;
 - right click on `contextTarget` either opens its menu and exposes `contextCopy`, or returns a
   documented mechanism limitation without claiming the popup opened;
 - move reaches the named target as reported by `InputResult.TargetName`;
@@ -682,7 +684,7 @@ Use visible `PreviewMouseMove`, `PreviewKeyDown`, and `PreviewKeyUp` handlers on
 to write `inputStatus`, so tests verify the routed event without a private backchannel.
 Task 5 owns the wheel cell because it introduces the bounded scroll and virtualized targets.
 
-- [ ] **Step 2: Write popup choreography cells**
+- [x] **Step 2: Write popup choreography cells**
 
 Add one test per host:
 
@@ -696,7 +698,7 @@ For each open/close operation, request observation with a settle window and asse
 popup change when the protocol returns one. Add one rapid open-and-close test that invokes
 `transientPopupButton` and verifies the transient journal even when before/after roots match.
 
-- [ ] **Step 3: Run the tests to prove popup names are absent**
+- [x] **Step 3: Run the tests to prove popup names are absent**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~Popup|FullyQualifiedName~Menu|FullyQualifiedName~Routed_Input|FullyQualifiedName~Modifier"
@@ -704,7 +706,7 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 
 Expected: FAIL because the popup page and statuses are absent.
 
-- [ ] **Step 4: Add popup UI and observable handlers**
+- [x] **Step 4: Add popup UI and observable handlers**
 
 Add a window-level menu and `popupsTab` with the interface names. Handlers must write only these
 stable values:
@@ -743,21 +745,21 @@ private async void TransientPopup_Click(object sender, RoutedEventArgs e)
 }
 ```
 
-- [ ] **Step 5: Classify the ToolTip boundary honestly**
+- [x] **Step 5: Classify the ToolTip boundary honestly**
 
 If routed move arrives but the tooltip does not open because WPF global hover state is absent,
 leave `input.move` as pass and record automatic tooltip open as non-applicable to the current
 routed-input vocabulary. Do not change `WpfInputService` to fail all moves on tooltip-bearing
 controls. A timer-only or direct `ToolTip.IsOpen` test does not count as input proof.
 
-- [ ] **Step 6: Fix only focused input/root defects**
+- [x] **Step 6: Fix only focused input/root defects**
 
 For any wrong-target hit test, omitted supported popup root, or missing transient journal entry,
 add the smallest failing service test in `WpfInputServiceTests`, `WpfRootsProviderTests`, or
 `WpfTopLevelJournalTests` before modifying production. Re-run the live choreography after the
 focused test passes.
 
-- [ ] **Step 7: Run focused and M13 popup regressions, then commit**
+- [x] **Step 7: Run focused and M13 popup regressions, then commit**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~WpfInputServiceTests|FullyQualifiedName~WpfRootsProviderTests|FullyQualifiedName~WpfTopLevelJournalTests|FullyQualifiedName~Popup|FullyQualifiedName~Menu|FullyQualifiedName~Routed_Input|FullyQualifiedName~Modifier"
@@ -782,7 +784,7 @@ Expected: tests PASS; unstage unchanged conditional files before committing.
 **Interfaces:**
 - Produces `dataTab`, `scrollHost`, `scrollTail`, `virtualList`, `virtualTree`, `matrixGrid`, and stable items `List item 0000` through `List item 0999` plus grid rows 0 through 499.
 
-- [ ] **Step 1: Write failing ScrollViewer and stale-reference tests**
+- [x] **Step 1: Write failing ScrollViewer and stale-reference tests**
 
 Add live tests that:
 
@@ -798,7 +800,7 @@ Add live tests that:
 
 The stale test must bypass `Find` only for the deliberate stale call.
 
-- [ ] **Step 2: Write list/tree/grid realization tests**
+- [x] **Step 2: Write list/tree/grid realization tests**
 
 Add independent live tests that prove:
 
@@ -811,7 +813,7 @@ Add independent live tests that prove:
 
 Use exact type-plus-text search and assert `totalMatches`, not a fixed visual-child depth.
 
-- [ ] **Step 3: Run the tests to prove the data page is absent**
+- [x] **Step 3: Run the tests to prove the data page is absent**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~Scroll|FullyQualifiedName~Virtual|FullyQualifiedName~DataGrid|FullyQualifiedName~Stale"
@@ -819,7 +821,7 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 
 Expected: FAIL because `dataTab` is absent.
 
-- [ ] **Step 4: Add the data and virtualization page**
+- [x] **Step 4: Add the data and virtualization page**
 
 Add:
 
@@ -851,10 +853,11 @@ matrixGrid.ItemsSource = Enumerable.Range(0, 500)
 Define `private sealed record GridRow(int Id, string Name);` and explicit text columns for `Id`
 and `Name` so generated values remain stable.
 
-- [ ] **Step 5: Extend the STA matrix for scrolling and DataGrid wrappers**
+- [x] **Step 5: Extend the STA matrix for scrolling and DataGrid wrappers**
 
 Assert `ScrollViewer` advertises and executes `scroll`. Then host scrollable/non-scrollable
-variants of `ListBox`, `TreeView`, `RichTextBox`, `DocumentViewer`, and `DataGrid`. For each
+variants of `ListBox`, `TreeView`, and `DataGrid`. Task 6 owns the equivalent template-dependent
+`RichTextBox` and `DocumentViewer` cells alongside their document-action boundary. For each
 provider returned by `GetPattern(PatternInterface.Scroll)`, invoke through `WpfActionService` and
 assert an offset or realization change. If a forwarding provider silently no-ops, add a regression
 that requires discovery to omit `scroll` and direct action to return `cannot-execute`.
@@ -864,7 +867,7 @@ For DataGrid, distinguish visual wrapper peers (`DataGridRowAutomationPeer`,
 agent actually returns. Do not infer selection support from a logical UI Automation peer that is
 not a resolvable XamlMcp node.
 
-- [ ] **Step 6: Verify item identity within and across snapshots**
+- [x] **Step 6: Verify item identity within and across snapshots**
 
 Add one focused in-process regression that forces container recycling and proves:
 
@@ -875,7 +878,7 @@ Add one focused in-process regression that forces container recycling and proves
 If this proof fails, treat it as an M16 blocker under design section 10; do not document the
 wrong-item success as a framework gap.
 
-- [ ] **Step 7: Run focused tests, update the ledger, and commit**
+- [x] **Step 7: Run focused tests, update the ledger, and commit**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~WpfControlPatternMatrixTests|FullyQualifiedName~Scroll|FullyQualifiedName~Virtual|FullyQualifiedName~DataGrid|FullyQualifiedName~Stale"
@@ -899,17 +902,18 @@ Expected: tests PASS; unstage unchanged production files before committing.
 **Interfaces:**
 - Produces `documentsTab`, `richTextBox`, and `documentViewer`.
 
-- [ ] **Step 1: Write the vocabulary-boundary tests**
+- [x] **Step 1: Write the vocabulary-boundary tests**
 
 Add tests that assert:
 
 - `RichTextBox` does not advertise protocol `value` merely because WPF exposes a text pattern;
 - `RichTextBox` advertises `scroll` only when its real forwarding scroll provider is usable;
-- `DocumentViewer` advertises `scroll` only after its template creates a usable `ScrollViewer`;
+- attached `DocumentViewer` advertises `scroll` only when its peer exposes the template-created
+  `ScrollViewer`; pre-attachment peer materialization is not treated as a client-visible state;
 - `action value` on both controls returns `cannot-execute` without changing document content;
 - supported document scrolling changes the visible offset or page state.
 
-- [ ] **Step 2: Run tests to prove the page is absent**
+- [x] **Step 2: Run tests to prove the page is absent**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~RichText|FullyQualifiedName~DocumentViewer"
@@ -917,20 +921,20 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 
 Expected: FAIL because `documentsTab` is absent.
 
-- [ ] **Step 3: Add a public document page**
+- [x] **Step 3: Add a public document page**
 
 Add a multiline `RichTextBox` with a named `FlowDocument` and a `DocumentViewer`. Construct a
 two-page `FixedDocument` in code using public `PageContent`, `FixedPage`, and `TextBlock` objects;
 set each page to 600x800 and include visible page labels. Assign it to `documentViewer.Document`
 after `InitializeComponent()`.
 
-- [ ] **Step 4: Classify and record the boundary**
+- [x] **Step 4: Classify and record the boundary**
 
 Run both STA and live tests. Record WPF text-pattern support as outside the current action
 vocabulary, not as hidden support. Record usable scroll providers as conditional, including the
 template/attachment state required for discovery.
 
-- [ ] **Step 5: Run and commit**
+- [x] **Step 5: Run and commit**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~WpfControlPatternMatrixTests|FullyQualifiedName~RichText|FullyQualifiedName~DocumentViewer"
@@ -954,7 +958,7 @@ Expected: PASS.
 **Interfaces:**
 - Produces completed M16 ledger, current framework matrix, roadmap status, cumulative review record, and tag `m16`.
 
-- [ ] **Step 1: Audit every design cell against executable evidence**
+- [x] **Step 1: Audit every design cell against executable evidence**
 
 Build a final ledger table containing every row from design section 3.2 and each relevant state
 variant. For every row, include the exact test method that proves the result. Search for an
@@ -966,7 +970,7 @@ rg -n "T[B]D|T[O]DO|unclassified|investigate|expected result" docs/specs/2026-07
 
 Expected: no matches. A missing row blocks closure.
 
-- [ ] **Step 2: Verify advertisement/dispatch equality mechanically**
+- [x] **Step 2: Verify advertisement/dispatch equality mechanically**
 
 Run the complete in-process matrix and inspect every theory row:
 
@@ -977,7 +981,7 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 Expected: PASS; no advertised verb lacks either a successful semantic assertion or an explicit
 state-dependent typed failure.
 
-- [ ] **Step 3: Run the complete live WPF matrix**
+- [x] **Step 3: Run the complete live WPF matrix**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName~LiveWpfControlMatrixTests" --logger "console;verbosity=detailed"
@@ -985,7 +989,7 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 
 Expected: PASS through a real `McpClient`, stdio server, named pipe, WPF agent, and sample process.
 
-- [ ] **Step 4: Re-run all M13 WPF and MCP regressions**
+- [x] **Step 4: Re-run all M13 WPF and MCP regressions**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQualifiedName!~WpfDriverLiveTests"
@@ -993,7 +997,7 @@ dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj --filter "FullyQual
 
 Expected: PASS with only the environment-gated Driver test skipped.
 
-- [ ] **Step 5: Run the interactive Driver choreography**
+- [x] **Step 5: Run the interactive Driver choreography**
 
 On an interactive Windows desktop:
 
@@ -1005,7 +1009,7 @@ Remove-Item Env:XAMLMCP_DESKTOP_TESTS
 
 Expected: PASS for window activation/move/resize, dialog discovery, cancel, and stale dialog ref.
 
-- [ ] **Step 6: Run solution and cross-framework compatibility gates**
+- [x] **Step 6: Run solution and cross-framework compatibility gates**
 
 ```powershell
 dotnet test XamlMcp.slnx
@@ -1016,7 +1020,7 @@ Expected: PASS for the default Avalonia line, WPF, Driver, protocol/server tests
 12.1.0 compatibility. Environment-gated desktop tests may report their documented skips outside
 an interactive session.
 
-- [ ] **Step 7: Run the public sample manually**
+- [x] **Step 7: Run the public sample manually**
 
 ```powershell
 dotnet run --project samples/WpfSampleApp/WpfSampleApp.csproj
@@ -1026,7 +1030,7 @@ Verify at 900x700 that all six pages are navigable, labels are readable, scroll 
 bounded, statuses are user-visible, the native dialog still opens, and the sample looks like a
 gallery rather than a dense test fixture. Close the sample normally.
 
-- [ ] **Step 8: Update living documentation from the ledger**
+- [x] **Step 8: Update living documentation from the ledger**
 
 In `docs/framework-feature-matrix.md`, link the M16 findings from the WPF interaction note and
 change a WPF cell only when its final evidence changes the existing conditional state. Keep action
@@ -1038,7 +1042,7 @@ In `docs/roadmap.md`, set M16 to `done (2026-07-19)` and link the design, plan, 
 the M16 section. In the design, change status to `implemented and verified (2026-07-19)` only after
 all gates above pass.
 
-- [ ] **Step 9: Run documentation and diff checks**
+- [x] **Step 9: Run documentation and diff checks**
 
 ```powershell
 rg -n "M16|WPF control-interaction|wpf-control-matrix" docs/roadmap.md docs/framework-feature-matrix.md docs/specs/2026-07-19-m16-wpf-control-matrix-design.md docs/specs/2026-07-19-wpf-control-matrix-findings.md
@@ -1049,7 +1053,7 @@ git status --short
 Expected: links and statuses agree; no whitespace errors; only intentional M16 paths are staged or
 modified.
 
-- [ ] **Step 10: Perform cumulative correctness review**
+- [x] **Step 10: Perform cumulative correctness review**
 
 Review the full range from the design commit through `HEAD`:
 
@@ -1061,7 +1065,7 @@ Check every silent-success path, advertisement predicate, error code, stale-ref 
 cleanup path, popup reset, and ledger claim. Fix each finding with a focused regression and rerun
 the affected gate. Record the review result in the findings document.
 
-- [ ] **Step 11: Commit closure documentation and any review fixes**
+- [x] **Step 11: Commit closure documentation and any review fixes**
 
 ```powershell
 git add -- samples/WpfSampleApp src/XamlMcp.Wpf tests/XamlMcp.Wpf.Tests docs/roadmap.md docs/framework-feature-matrix.md docs/specs/2026-07-19-m16-wpf-control-matrix-design.md docs/specs/2026-07-19-wpf-control-matrix-findings.md
@@ -1071,7 +1075,7 @@ git commit -m "docs(m16): close the WPF control matrix"
 
 Ensure unrelated WinUI and local configuration files are not staged.
 
-- [ ] **Step 12: Tag the verified milestone**
+- [x] **Step 12: Tag the verified milestone**
 
 ```powershell
 git status --short

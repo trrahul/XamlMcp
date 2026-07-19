@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Wpf.Nodes;
@@ -41,6 +42,47 @@ public sealed class WpfSearchTests
             Assert.Single(page.Matches);
             Assert.Equal("cancel", page.Matches[0].Name);
             Assert.True(page.SnapshotId > combined.SnapshotId);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Search_Should_Expose_Named_Hyperlink_Content_Elements()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(() =>
+        {
+            var hyperlink = new Hyperlink(new Run("Invoke")) { Name = "contentLink" };
+            var text = new TextBlock();
+            text.Inlines.Add(hyperlink);
+            var service = new WpfTreeService(new WpfNodeRegistry(), new StaticRoots(text));
+
+            var result = service.Search(new SearchRequest { Name = "contentLink" });
+
+            var match = Assert.Single(result.Matches);
+            Assert.Equal(nameof(Hyperlink), match.Type);
+            Assert.Equal("contentLink", match.Name);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Search_Should_Match_Headered_Items_Control_Text()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(() =>
+        {
+            var item = new TreeViewItem { Name = "treeItem", Header = "Tree item 000" };
+            var service = new WpfTreeService(new WpfNodeRegistry(), new StaticRoots(item));
+
+            var result = service.Search(new SearchRequest
+            {
+                Type = nameof(TreeViewItem),
+                TypeMatch = "exact",
+                Text = "tree item 000",
+            });
+
+            Assert.Equal("treeItem", Assert.Single(result.Matches).Name);
             return 0;
         });
     }

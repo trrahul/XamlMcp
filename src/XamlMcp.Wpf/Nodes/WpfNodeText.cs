@@ -19,6 +19,7 @@ public static class WpfNodeText
             TextBox textBox => textBox.Text,
             AccessText accessText => accessText.Text,
             Run run => run.Text,
+            HeaderedItemsControl { Header: string header } => header,
             HeaderedContentControl { Header: string header } => header,
             ContentControl { Content: string content } => content,
             _ => null,
