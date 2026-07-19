@@ -40,7 +40,7 @@ public sealed class AndroidBackendSourceTests
 
         Assert.Contains("CreateAccessibilityNodeInfo", actions, StringComparison.Ordinal);
         Assert.Contains("view.PerformAccessibilityAction", actions, StringComparison.Ordinal);
-        Assert.Contains("Verify(request", actions, StringComparison.Ordinal);
+        Assert.Contains("Verify(target, request", actions, StringComparison.Ordinal);
         Assert.Contains("ActionArgumentSetTextCharsequence", actions, StringComparison.Ordinal);
         Assert.Contains("ActionArgumentProgressValue", actions, StringComparison.Ordinal);
         Assert.Contains("FileSystem.Current.OpenAppPackageFileAsync", assets, StringComparison.Ordinal);

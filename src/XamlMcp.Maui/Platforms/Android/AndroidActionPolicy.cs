@@ -52,6 +52,29 @@ internal static class AndroidActionPolicy
             _ => throw new ArgumentException($"Unknown Android action pattern '{pattern}'.", nameof(pattern)),
         };
 
+    public static float ToNativeRangeValue(
+        double logicalValue,
+        double logicalMinimum,
+        double logicalMaximum,
+        float nativeMinimum,
+        float nativeMaximum)
+    {
+        if (!double.IsFinite(logicalValue)
+            || !double.IsFinite(logicalMinimum)
+            || !double.IsFinite(logicalMaximum)
+            || logicalMaximum <= logicalMinimum
+            || logicalValue < logicalMinimum
+            || logicalValue > logicalMaximum
+            || !float.IsFinite(nativeMinimum)
+            || !float.IsFinite(nativeMaximum)
+            || nativeMaximum <= nativeMinimum)
+        {
+            throw new ArgumentOutOfRangeException(nameof(logicalValue));
+        }
+        var fraction = (logicalValue - logicalMinimum) / (logicalMaximum - logicalMinimum);
+        return (float)(nativeMinimum + fraction * (nativeMaximum - nativeMinimum));
+    }
+
     private static IReadOnlyList<string> Order(IEnumerable<string> patterns)
     {
         string[] order = [

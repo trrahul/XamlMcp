@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="MauiAndroidTestHost.MainPage">
+    <ContentPage.Resources>
+        <Thickness x:Key="FixturePadding">24</Thickness>
+        <Style x:Key="BaseStatusStyle" TargetType="Label">
+            <Setter Property="FontSize" Value="16" />
+        </Style>
+        <Style x:Key="DerivedStatusStyle"
+               TargetType="Label"
+               BasedOn="{StaticResource BaseStatusStyle}">
+            <Setter Property="FontAttributes" Value="Bold" />
+        </Style>
+        <Style TargetType="Label" Class="fixtureClass">
+            <Setter Property="Opacity" Value="0.9" />
+        </Style>
+    </ContentPage.Resources>
+
+    <ScrollView AutomationId="fixtureScroll">
+        <VerticalStackLayout Padding="{StaticResource FixturePadding}" Spacing="12">
+            <Label
+                x:Name="statusLabel"
+                AutomationId="statusLabel"
+                Style="{StaticResource DerivedStatusStyle}"
+                StyleClass="fixtureClass"
+                Text="Ready"
+                TextColor="{StaticResource AppAccentColor}">
+                <VisualStateManager.VisualStateGroups>
+                    <VisualStateGroup x:Name="CommonStates">
+                        <VisualState x:Name="Normal" />
+                        <VisualState x:Name="FixtureActive">
+                            <VisualState.Setters>
+                                <Setter Property="Opacity" Value="0.75" />
+                            </VisualState.Setters>
+                        </VisualState>
+                    </VisualStateGroup>
+                </VisualStateManager.VisualStateGroups>
+            </Label>
+            <Entry
+                x:Name="nameEntry"
+                AutomationId="nameEntry"
+                Placeholder="Name"
+                Text="Initial" />
+            <Button
+                x:Name="runButton"
+                AutomationId="runButton"
+                Text="Run"
+                Command="{Binding RunCommand}"
+                CommandParameter="from-android" />
+            <CheckBox
+                x:Name="toggleCheck"
+                AutomationId="toggleCheck"
+                IsChecked="False" />
+            <Slider
+                x:Name="rangeSlider"
+                AutomationId="rangeSlider"
+                Minimum="0"
+                Maximum="10"
+                Value="2" />
+            <Picker
+                x:Name="expandPicker"
+                AutomationId="expandPicker"
+                Title="Choose"
+                SelectedIndex="0" />
+            <VerticalStackLayout x:Name="dynamicHost" AutomationId="dynamicHost" />
+            <Button
+                x:Name="mutationButton"
+                AutomationId="mutationButton"
+                Text="Toggle child"
+                Command="{Binding MutationCommand}" />
+            <Label AutomationId="transientStatus" Text="Stable" />
+            <BoxView AutomationId="renderMarker" HeightRequest="48" Color="#FF336699" />
+            <BoxView AutomationId="scrollMarker" HeightRequest="480" Color="#FFE6E0EC" />
+            <Label AutomationId="scrollTarget" Text="End of Android fixture" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

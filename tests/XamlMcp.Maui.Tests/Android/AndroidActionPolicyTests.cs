@@ -35,4 +35,27 @@ public sealed class AndroidActionPolicyTests
     [InlineData("rangeValue", 16908349)]
     public void Pattern_Should_Map_To_The_Android_Action_Id(string pattern, int actionId)
         => Assert.Equal(actionId, AndroidActionPolicy.ActionId(pattern));
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(5, 1073741824)]
+    [InlineData(7, 1503238528)]
+    [InlineData(10, 2147483648)]
+    public void Logical_Range_Values_Should_Scale_To_The_Native_Accessibility_Range(
+        double logicalValue,
+        float expectedNative)
+        => Assert.Equal(expectedNative, AndroidActionPolicy.ToNativeRangeValue(
+            logicalValue,
+            logicalMinimum: 0,
+            logicalMaximum: 10,
+            nativeMinimum: 0,
+            nativeMaximum: 2147483648));
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(11)]
+    [InlineData(double.NaN)]
+    public void Invalid_Logical_Range_Values_Should_Be_Rejected(double value)
+        => Assert.Throws<ArgumentOutOfRangeException>(() =>
+            AndroidActionPolicy.ToNativeRangeValue(value, 0, 10, 0, 100));
 }

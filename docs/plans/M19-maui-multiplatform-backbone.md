@@ -1071,14 +1071,14 @@ FileSystem-based package access; and activity/window/platform-view journal entri
 **Produces:** A debuggable deterministic MAUI Android host and Windows-run ADB tests that are
 explicitly skipped unless opted in.
 
-- [ ] **Step 1: Build the deterministic host surface**
+- [x] **Step 1: Build the deterministic host surface**
 
   Mirror the Windows capability fixture with stable names/state for every shared feature and every
   Android input/action path. Add a scroll target, text input, toggle, range control, selection,
   expanding content, styled/visual-state content, resources, command, transient content, and exact
   raw asset.
 
-- [ ] **Step 2: Implement strict opt-in fixtures**
+- [x] **Step 2: Implement strict opt-in fixtures**
 
   `AndroidLiveFact` skips unless `XAMLMCP_ANDROID_LIVE=1`. It reports explicit skips for missing
   ADB, no authorized matching device, or missing configured package. `AndroidPhysicalFact` also
@@ -1111,6 +1111,20 @@ explicitly skipped unless opted in.
   Remove-Item Env:XAMLMCP_ANDROID_LIVE
   git commit -m "test(maui): prove the Android emulator workflow"
   ```
+
+  Progress evidence (2026-07-19): installed Android emulator 36.6.11 and the API 35 Google APIs
+  x86_64 image in the per-user SDK, created `XamlMcp_API_35`, and verified Android 15/API 35 over
+  ADB. The standalone debuggable host APK builds with embedded assemblies and installs without IDE
+  fast deployment. Three opt-in tests passed against the emulator: private-descriptor/token
+  rejection, authenticated reconnect and process replacement; live logical inspection, PixelCopy
+  root/node capture, accessibility invoke/value/range actions, assets and typed rejections; and
+  real stdio MCP list/opaque attach/inspect/action/screenshot/assets with Driver tools absent. The
+  live range test exposed MAUI's `SeekBar` `int.MaxValue` scaling; the backend now maps logical
+  `IRange` values into the native accessibility range and verifies the MAUI value. Fifty focused
+  Android tests pass with the three opt-in cells skipped by default; the full MAUI matrix passes
+  168 neutral and 15 Windows tests with only documented live skips; the Android test host Release
+  build completes with zero warnings and errors. Steps 3-5 remain open for their exhaustive
+  pause/resume/device-loss, every-route/action, and complete MCP workflow assertions.
 
 ---
 

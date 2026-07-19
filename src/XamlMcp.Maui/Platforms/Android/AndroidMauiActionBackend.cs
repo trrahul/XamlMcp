@@ -2,6 +2,7 @@ using System.Globalization;
 using Android.OS;
 using Android.Views;
 using Android.Views.Accessibility;
+using Microsoft.Maui;
 using XamlMcp.Maui.Platform;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
@@ -30,7 +31,7 @@ internal sealed class AndroidMauiActionBackend : IMauiActionBackend
             actions,
             node.Enabled,
             node.Editable,
-            range is not null,
+            range is not null && target.LogicalElement is IRange,
             collection?.SelectionMode == 2);
     }
 
@@ -54,7 +55,7 @@ internal sealed class AndroidMauiActionBackend : IMauiActionBackend
 
         using var before = view.CreateAccessibilityNodeInfo()
             ?? throw Cannot(request.Pattern, view, "the accessibility node is unavailable");
-        using var arguments = CreateArguments(before, request);
+        using var arguments = CreateArguments(target, before, request);
         var actionId = request.Pattern == "scroll"
             ? ScrollAction(before, request)
             : AndroidActionPolicy.ActionId(request.Pattern);
@@ -76,11 +77,14 @@ internal sealed class AndroidMauiActionBackend : IMauiActionBackend
         target.EnsureCurrent();
         using var after = view.CreateAccessibilityNodeInfo()
             ?? throw Cannot(request.Pattern, view, "the post-action accessibility node is unavailable");
-        var state = Verify(request, view, before, after, scrollX, scrollY);
+        var state = Verify(target, request, view, before, after, scrollX, scrollY);
         return new ActionResult(request.Pattern, state);
     }
 
-    private static Bundle CreateArguments(AccessibilityNodeInfo node, ActionRequest request)
+    private static Bundle CreateArguments(
+        MauiPlatformViewLease target,
+        AccessibilityNodeInfo node,
+        ActionRequest request)
     {
         if (request.Pattern == "value")
         {
@@ -93,19 +97,29 @@ internal sealed class AndroidMauiActionBackend : IMauiActionBackend
         }
         if (request.Pattern == "rangeValue")
         {
-            if (!float.TryParse(request.Args?.Text, NumberStyles.Float,
-                CultureInfo.InvariantCulture, out var value) || !float.IsFinite(value))
+            if (!double.TryParse(request.Args?.Text, NumberStyles.Float,
+                CultureInfo.InvariantCulture, out var value) || !double.IsFinite(value))
             {
                 throw Invalid("rangeValue requires a finite numeric args.text");
             }
+            if (target.LogicalElement is not IRange logicalRange)
+            {
+                throw Cannot(request.Pattern, null, "the MAUI logical range is unavailable");
+            }
+            if (value < logicalRange.Minimum || value > logicalRange.Maximum)
+            {
+                throw Invalid($"rangeValue must be between {logicalRange.Minimum.ToString(CultureInfo.InvariantCulture)} and {logicalRange.Maximum.ToString(CultureInfo.InvariantCulture)}");
+            }
             using var range = node.GetRangeInfo()
                 ?? throw Cannot(request.Pattern, null, "the range metadata is unavailable");
-            if (value < range.Min || value > range.Max)
-            {
-                throw Invalid($"rangeValue must be between {range.Min.ToString(CultureInfo.InvariantCulture)} and {range.Max.ToString(CultureInfo.InvariantCulture)}");
-            }
+            var nativeValue = AndroidActionPolicy.ToNativeRangeValue(
+                value,
+                logicalRange.Minimum,
+                logicalRange.Maximum,
+                range.Min,
+                range.Max);
             var bundle = new Bundle();
-            bundle.PutFloat(AccessibilityNodeInfo.ActionArgumentProgressValue, value);
+            bundle.PutFloat(AccessibilityNodeInfo.ActionArgumentProgressValue, nativeValue);
             return bundle;
         }
         return new Bundle();
@@ -129,6 +143,7 @@ internal sealed class AndroidMauiActionBackend : IMauiActionBackend
     }
 
     private static ValueDto? Verify(
+        MauiPlatformViewLease target,
         ActionRequest request,
         View view,
         AccessibilityNodeInfo before,
@@ -161,10 +176,13 @@ internal sealed class AndroidMauiActionBackend : IMauiActionBackend
             case "rangeValue":
                 using (var range = after.GetRangeInfo())
                 {
-                    var requested = float.Parse(request.Args!.Text!, CultureInfo.InvariantCulture);
-                    Ensure(range is not null && Math.Abs(range.Current - requested) <= 0.001f,
-                        request.Pattern, view, "the node did not retain the requested range value");
-                    return Encode(range!.Current);
+                    var requested = double.Parse(request.Args!.Text!, CultureInfo.InvariantCulture);
+                    var logicalRange = target.LogicalElement as IRange;
+                    Ensure(range is not null
+                            && logicalRange is not null
+                            && Math.Abs(logicalRange.Value - requested) <= 0.001,
+                        request.Pattern, view, "the MAUI range did not retain the requested value");
+                    return Encode(logicalRange!.Value);
                 }
             case "scroll":
                 Ensure(view.ScrollX != scrollX || view.ScrollY != scrollY,
@@ -196,6 +214,8 @@ internal sealed class AndroidMauiActionBackend : IMauiActionBackend
         {
             bool boolean => new ValueDto(ValueKind.Boolean, boolean ? "true" : "false", null, null, false),
             float number => new ValueDto(ValueKind.Number,
+                number.ToString("R", CultureInfo.InvariantCulture), null, null, false),
+            double number => new ValueDto(ValueKind.Number,
                 number.ToString("R", CultureInfo.InvariantCulture), null, null, false),
             _ => new ValueDto(ValueKind.String,
                 Convert.ToString(value, CultureInfo.InvariantCulture), null, null, false),
