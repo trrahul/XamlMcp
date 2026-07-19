@@ -291,14 +291,14 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
   `WpfInspectorEndpoint : IAgentEndpoint`; consumer API
   `[Conditional("DEBUG")] void AttachXamlMcp(this Application application)`.
 
-- [ ] **Step 1: Create project/test shells and failing tests**
+- [x] **Step 1: Create project/test shells and failing tests**
 
   The WPF package references Protocol and Hosting and sets `<UseWPF>true</UseWPF>`. The test project
   references WPF, Hosting, Protocol, and Server. Tests assert package TFM, `FrameworkId == "wpf"`,
   protocol version 1, false extension flags, idempotent/null attach behavior, and dispatcher
   execution on the fixture thread.
 
-- [ ] **Step 2: Build to verify RED**
+- [x] **Step 2: Build to verify RED**
 
   ```powershell
   dotnet test tests/XamlMcp.Wpf.Tests
@@ -306,28 +306,28 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
 
   Expected: compile failures for the unimplemented fixture/dispatcher/endpoint/attach types.
 
-- [ ] **Step 3: Implement a leak-safe STA fixture**
+- [x] **Step 3: Implement a leak-safe STA fixture**
 
   Start a named background thread, call `SetApartmentState(ApartmentState.STA)`, create an
   `HwndSource` or hidden `Window`, and run `Dispatcher.Run`. `InvokeAsync` marshals test delegates;
   `DisposeAsync` closes presentation sources, calls `BeginInvokeShutdown`, and joins within five
   seconds. A test repeats fixture creation/disposal and asserts every thread terminates.
 
-- [ ] **Step 4: Implement dispatcher timeout semantics**
+- [x] **Step 4: Implement dispatcher timeout semantics**
 
   Use a per-instance `SemaphoreSlim` and `Dispatcher.InvokeAsync` at a named priority. On timeout,
   inspect/abort the `DispatcherOperation`: an aborted queued operation becomes `AppUnresponsive`;
   a running operation becomes `OutcomeIndeterminate`, and the semaphore follows it to completion.
   Caller cancellation aborts queued work and observes any abandoned task.
 
-- [ ] **Step 5: Implement the endpoint registry and attach lifecycle**
+- [x] **Step 5: Implement the endpoint registry and attach lifecycle**
 
   Start with all UI methods disabled except `getCapabilities`; bind each future method to one
   capability entry so routing and advertisement cannot drift. Attach validates the application,
   enforces one process server, composes over `application.Dispatcher`, posts title refresh at
   `DispatcherPriority.Background`, and registers best-effort process/application shutdown cleanup.
 
-- [ ] **Step 6: Test and commit**
+- [x] **Step 6: Test and commit**
 
   ```powershell
   dotnet test tests/XamlMcp.Wpf.Tests

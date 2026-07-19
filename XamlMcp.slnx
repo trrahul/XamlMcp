@@ -2,12 +2,14 @@
   <Folder Name="/src/">
     <Project Path="src/XamlMcp.Agent.Hosting/XamlMcp.Agent.Hosting.csproj" />
     <Project Path="src/XamlMcp.Avalonia/XamlMcp.Avalonia.csproj" />
+    <Project Path="src/XamlMcp.Wpf/XamlMcp.Wpf.csproj" />
     <Project Path="src/XamlMcp.Server/XamlMcp.Server.csproj" />
     <Project Path="src/XamlMcp.Protocol/XamlMcp.Protocol.csproj" />
     <Project Path="src/XamlMcp.Driver/XamlMcp.Driver.csproj" />
     <Project Path="src/XamlMcp.Driver.Contracts/XamlMcp.Driver.Contracts.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj" />
     <Project Path="tests/XamlMcp.Tests/XamlMcp.Tests.csproj" />
     <Project Path="tests/TestHost/TestHost.csproj" />
     <Project Path="tests/XamlMcp.Driver.Tests/XamlMcp.Driver.Tests.csproj" />

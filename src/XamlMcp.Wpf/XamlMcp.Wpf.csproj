@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>In-process XamlMcp inspection agent for modern .NET WPF desktop apps. Add the package and call AttachXamlMcp().</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\XamlMcp.Agent.Hosting\XamlMcp.Agent.Hosting.csproj" />
+    <ProjectReference Include="..\XamlMcp.Protocol\XamlMcp.Protocol.csproj" />
+  </ItemGroup>
+</Project>
