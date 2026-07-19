@@ -248,32 +248,32 @@ git commit -m "feat(m15): add MAUI values resources and commands"
 - `MauiInspectorEndpoint : IAgentEndpoint`.
 - `public static MauiAppBuilder UseXamlMcp(this MauiAppBuilder builder)`.
 
-- [ ] **Step 1: Write failing endpoint contract tests**
+- [x] **Step 1: Write failing endpoint contract tests**
 
 Assert framework/product/version fields, exact capability keys, `getCapabilities`, enabled method
 dispatch, malformed params, unknown method, logical-scope enforcement, and typed errors for every
 disabled RPC. Assert advertised `props` patterns equal executable verbs.
 
-- [ ] **Step 2: Implement the capability-gated endpoint**
+- [x] **Step 2: Implement the capability-gated endpoint**
 
 Dispatch enabled services through `MauiDispatcher`. Register disabled method entries for
 `getStyles`, `screenshot`, `pseudoClass`, `input`, `getAssets`, and `openAsset`; reject non-command
 `invokeAction` patterns inside the enabled action service. Keep parsing/error text framework-specific
 and use current protocol error codes.
 
-- [ ] **Step 3: Write failing builder/lifetime tests**
+- [x] **Step 3: Write failing builder/lifetime tests**
 
 Prove null checks, fluent builder return, idempotent first-window startup, one desktop server,
 process cleanup registration, and main-window title refresh. Introduce internal seams for server
 creation and application lookup; do not add test-only public API.
 
-- [ ] **Step 4: Implement builder and runtime lifecycle**
+- [x] **Step 4: Implement builder and runtime lifecycle**
 
 Register a Windows `OnWindowCreated` lifecycle callback. On the first callback, resolve
 `Application.Current`, its dispatcher, and windows roots; create the endpoint and start
 `DesktopAgentServer`. Refresh title after the logical window exists. Dispose at process exit.
 
-- [ ] **Step 5: Run endpoint/attach tests and commit**
+- [x] **Step 5: Run endpoint/attach tests and commit**
 
 ```powershell
 dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj --filter "FullyQualifiedName~Endpoint|FullyQualifiedName~Attach"

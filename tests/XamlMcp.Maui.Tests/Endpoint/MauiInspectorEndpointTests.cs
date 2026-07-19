@@ -1,0 +1,182 @@
+using System.Text.Json;
+using System.Windows.Input;
+using Microsoft.Maui;
+using Microsoft.Maui.Controls;
+using Microsoft.Maui.Dispatching;
+using XamlMcp.Maui.Dispatch;
+using XamlMcp.Maui.Nodes;
+using XamlMcp.Protocol;
+using XamlMcp.Protocol.JsonRpc;
+using Xunit;
+
+namespace XamlMcp.Maui.Tests.Endpoint;
+
+public sealed class MauiInspectorEndpointTests
+{
+    [Fact]
+    public void Building_Capabilities_Should_Advertise_Only_The_Logical_Slice()
+    {
+        var endpoint = CreateEndpoint(new Button());
+
+        var capabilities = endpoint.BuildCapabilities();
+
+        Assert.Equal("XamlMcp.Maui", capabilities.Product);
+        Assert.Equal("maui", capabilities.FrameworkId);
+        Assert.Equal(ProtocolInfo.ProtocolVersion, capabilities.ProtocolVersion);
+        Assert.Equal(
+            ["action", "action.command", "ancestors", "assets", "input", "input-raw", "observe",
+             "open-asset", "props", "pseudo-class", "resources", "screenshot", "search",
+             "search.pseudoClass", "search.styleClass", "set-prop", "styles", "tree"],
+            capabilities.Tools.Keys.OrderBy(key => key, StringComparer.Ordinal));
+        Assert.All(
+            ["tree", "search", "ancestors", "props", "set-prop", "resources", "action", "action.command"],
+            key => Assert.True(capabilities.Tools[key]));
+        Assert.All(
+            capabilities.Tools.Where(item => item.Key is not "tree" and not "search"
+                and not "ancestors" and not "props" and not "set-prop" and not "resources"
+                and not "action" and not "action.command"),
+            item => Assert.False(item.Value));
+    }
+
+    [Fact]
+    public async Task Calling_GetCapabilities_Should_Return_The_Same_Table()
+    {
+        var endpoint = CreateEndpoint(new Button());
+
+        var result = Assert.IsType<CapabilitiesDto>(await endpoint.HandleAsync(
+            new JsonRpcRequest { Method = "getCapabilities" },
+            CancellationToken.None));
+
+        Assert.Equal(
+            JsonSerializer.Serialize(endpoint.BuildCapabilities(), InspectorJson.Options),
+            JsonSerializer.Serialize(result, InspectorJson.Options));
+    }
+
+    [Fact]
+    public async Task Calling_Enabled_Routes_Should_Inspect_Mutate_Resource_And_Command()
+    {
+        var command = new RecordingCommand();
+        var button = new Button
+        {
+            AutomationId = "run",
+            Text = "Run",
+            Command = command,
+            CommandParameter = "from-button",
+        };
+        button.Resources["accent"] = "blue";
+        var endpoint = CreateEndpoint(button);
+
+        var tree = Assert.IsType<TreeResult>(await endpoint.HandleAsync(
+            Request("getTree", new TreeRequest { Scope = "logical" }),
+            CancellationToken.None));
+        Assert.Single(tree.Roots);
+        var search = Assert.IsType<SearchResult>(await endpoint.HandleAsync(
+            Request("search", new SearchRequest { Name = "run" }),
+            CancellationToken.None));
+        var reference = new NodeRef(search.SnapshotId, Assert.Single(search.Matches).NodeId);
+        var props = Assert.IsType<PropsResult>(await endpoint.HandleAsync(
+            Request("getProps", new PropsRequest { Ref = reference, Filter = "Text" }),
+            CancellationToken.None));
+        Assert.Contains(props.Properties, row => row.Name == nameof(Button.Text));
+        Assert.Contains("command", props.Patterns);
+
+        var set = Assert.IsType<SetPropResult>(await endpoint.HandleAsync(
+            Request("setProp", new SetPropRequest
+            {
+                Ref = reference,
+                Name = nameof(Button.Text),
+                Value = new ValueDto(ValueKind.String, "Changed", null, null, false),
+            }),
+            CancellationToken.None));
+        Assert.Equal("Changed", set.EffectiveValue.Text);
+
+        var resources = Assert.IsType<ResourcesResult>(await endpoint.HandleAsync(
+            Request("getResources", new ResourcesRequest { Ref = reference }),
+            CancellationToken.None));
+        Assert.Contains(resources.Resources, row => row.Key == "accent");
+
+        Assert.IsType<ActionResult>(await endpoint.HandleAsync(
+            Request("invokeAction", new ActionRequest { Ref = reference, Pattern = "command" }),
+            CancellationToken.None));
+        Assert.Equal("from-button", command.LastParameter);
+    }
+
+    [Theory]
+    [InlineData("getStyles")]
+    [InlineData("screenshot")]
+    [InlineData("pseudoClass")]
+    [InlineData("input")]
+    [InlineData("getAssets")]
+    [InlineData("openAsset")]
+    public async Task Calling_A_Disabled_Method_Should_Return_Unsupported_Capability(string method)
+    {
+        var endpoint = CreateEndpoint(new Button());
+
+        var exception = await Assert.ThrowsAsync<InspectorRpcException>(
+            () => endpoint.HandleAsync(new JsonRpcRequest { Method = method }, CancellationToken.None));
+
+        Assert.Equal(InspectorErrorCode.UnsupportedCapability, exception.Code);
+    }
+
+    [Fact]
+    public async Task Calling_An_Unknown_Method_Should_Return_Method_Not_Found()
+    {
+        var endpoint = CreateEndpoint(new Button());
+
+        var exception = await Assert.ThrowsAsync<InspectorRpcException>(
+            () => endpoint.HandleAsync(
+                new JsonRpcRequest { Method = "missing" },
+                CancellationToken.None));
+
+        Assert.Equal(InspectorErrorCode.MethodNotFound, exception.Code);
+    }
+
+    [Fact]
+    public async Task Calling_With_Malformed_Params_Should_Return_Invalid_Query()
+    {
+        var endpoint = CreateEndpoint(new Button());
+        using var document = JsonDocument.Parse("42");
+
+        var exception = await Assert.ThrowsAsync<InspectorRpcException>(
+            () => endpoint.HandleAsync(
+                new JsonRpcRequest { Method = "getTree", Params = document.RootElement.Clone() },
+                CancellationToken.None));
+
+        Assert.Equal(InspectorErrorCode.InvalidQuery, exception.Code);
+    }
+
+    private static MauiInspectorEndpoint CreateEndpoint(IVisualTreeElement root)
+        => new(
+            new MauiDispatcher(new InlineDispatcher()),
+            new StaticRoots(root),
+            applicationResources: static () => null);
+
+    private static JsonRpcRequest Request<T>(string method, T value)
+        => new()
+        {
+            Method = method,
+            Params = JsonSerializer.SerializeToElement(value, InspectorJson.Options),
+        };
+
+    private sealed class StaticRoots(params IVisualTreeElement[] roots) : IMauiRootsProvider
+    {
+        public IReadOnlyList<IVisualTreeElement> GetRoots() => roots;
+    }
+
+    private sealed class InlineDispatcher : IDispatcher
+    {
+        public bool IsDispatchRequired => false;
+        public bool Dispatch(Action action) { action(); return true; }
+        public bool DispatchDelayed(TimeSpan delay, Action action) => Dispatch(action);
+        public IDispatcherTimer CreateTimer() => throw new NotSupportedException();
+    }
+
+    private sealed class RecordingCommand : ICommand
+    {
+        public object? LastParameter { get; private set; }
+        public event EventHandler? CanExecuteChanged;
+        public bool CanExecute(object? parameter) => true;
+        public void Execute(object? parameter) => LastParameter = parameter;
+        public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
+    }
+}
