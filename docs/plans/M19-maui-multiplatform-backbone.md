@@ -847,30 +847,30 @@ public static class StreamAgentServer
 }
 ```
 
-- [ ] **Step 1: Pin shared authentication behavior before extraction**
+- [x] **Step 1: Pin shared authentication behavior before extraction**
 
   Add stream-host tests for first-call auth, wrong token disconnect, capabilities, one-at-a-time
   calls, malformed frames, cancellation, and shutdown. Run existing desktop hosting tests alongside
   them.
 
-- [ ] **Step 2: Extract authenticated connection handling and keep desktop green**
+- [x] **Step 2: Extract authenticated connection handling and keep desktop green**
 
   Let `DesktopAgentServer` own only discovery/title/named-pipe acceptance and delegate an accepted
   stream to the shared runner. Preserve discovery JSON and same-user pipe flags exactly.
 
-- [ ] **Step 3: Add failing Android descriptor and lifecycle policy tests**
+- [x] **Step 3: Add failing Android descriptor and lifecycle policy tests**
 
   Assert a 256-bit base64url token, loopback-only ephemeral port, private-files descriptor,
   device PID/start marker/framework/schema fields, atomic replace, restart rotation, descriptor
   removal, create/resume/pause/destroy idempotence, and main-looper pre/post-entry errors.
 
-- [ ] **Step 4: Implement Android hosting and lifecycle**
+- [x] **Step 4: Implement Android hosting and lifecycle**
 
   Register MAUI Android lifecycle callbacks, start only after an inspectable activity/root exists,
   listen on `IPAddress.Loopback` port 0, atomically write the private descriptor, serialize one
   authenticated client at a time, and clean up on destroy/process exit.
 
-- [ ] **Step 5: Verify shared and Android policy tests**
+- [x] **Step 5: Verify shared and Android policy tests**
 
   ```powershell
   dotnet test tests/XamlMcp.Tests --filter "FullyQualifiedName~Hosting|FullyQualifiedName~AgentClient"
@@ -879,11 +879,22 @@ public static class StreamAgentServer
   dotnet test -p:AvaloniaTestVersion=12.1.0
   ```
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
   ```powershell
   git commit -m "feat(maui): host Android agents on authenticated loopback"
   ```
+
+  Verification: 17 authenticated-stream/desktop-host tests passed over real duplex TCP and named
+  pipes, covering first-call authentication, wrong-token close, ordered dispatch, malformed and
+  oversized frames, cancellation, reconnect, and unchanged discovery behavior. Nineteen focused
+  MAUI tests passed for 256-bit base64url token rotation, `/proc` start-marker parsing, atomic
+  app-private descriptor replacement/removal, idempotent activity state, restartable lifetime,
+  loopback-only source invariants, and shared pre/post-entry dispatcher classification. Both
+  Android and Windows Release package TFMs built with zero warnings/errors. The default and
+  Avalonia 12.1 repository legs each passed 435 shared, 47 Driver, 130 WPF, 70 WinUI, 133 neutral
+  MAUI, and 15 Windows MAUI tests with only documented opt-in lanes skipped. A rebuilt real Windows
+  MAUI sample then passed its live agent startup/interaction smoke test after the target-agent split.
 
 ---
 

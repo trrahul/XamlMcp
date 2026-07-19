@@ -1,8 +1,6 @@
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Security.Cryptography;
-using System.Text;
-using System.Text.Json;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 
@@ -139,48 +137,12 @@ public sealed class DesktopAgentServer : IAsyncDisposable
                 continue;
             }
 
-            JsonRpcConnection? connection = null;
-            connection = new JsonRpcConnection(
+            await StreamAgentServer.RunConnectionAsync(
                 pipe,
-                (request, cancellationToken) =>
-                    HandleWithAuthAsync(connection!, request, cancellationToken),
-                leaveOpen: true);
-            await connection.RunAsync(stopping).ConfigureAwait(false);
-
-            try
-            {
-                pipe.Disconnect();
-            }
-            catch (InvalidOperationException)
-            {
-                // Peer already disconnected.
-            }
+                _endpoint,
+                new StreamAgentServerOptions { Token = Token, Handler = _handler },
+                stopping).ConfigureAwait(false);
         }
     }
 
-    private Task<object?> HandleWithAuthAsync(
-        JsonRpcConnection connection,
-        JsonRpcRequest request,
-        CancellationToken cancellationToken)
-    {
-        if (request.Method == JsonRpcConnection.AuthenticateMethod)
-        {
-            var authentication = request.Params?.Deserialize<AuthenticateRequest>(InspectorJson.Options);
-            if (authentication is null || !TokensMatch(authentication.Token))
-            {
-                throw new InspectorRpcException(InspectorErrorCode.Unauthenticated, "Invalid token.");
-            }
-
-            connection.IsAuthenticated = true;
-            return Task.FromResult<object?>(new AuthenticateResult(_endpoint.BuildCapabilities()));
-        }
-
-        return _handler(request, cancellationToken);
-    }
-
-    private bool TokensMatch(string? presented)
-        => presented is not null
-           && CryptographicOperations.FixedTimeEquals(
-               Encoding.UTF8.GetBytes(presented),
-               Encoding.UTF8.GetBytes(Token));
 }

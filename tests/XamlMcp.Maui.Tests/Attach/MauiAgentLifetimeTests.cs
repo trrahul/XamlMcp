@@ -44,6 +44,32 @@ public sealed class MauiAgentLifetimeTests
         Assert.Equal(1, server.DisposeCount);
     }
 
+    [Fact]
+    public void Stop_Should_Dispose_And_Allow_A_Later_Restart_Without_Duplicate_Cleanup()
+    {
+        var servers = new List<RecordingServer>();
+        var registrations = 0;
+        var lifetime = new MauiAgentLifetime(
+            () =>
+            {
+                var server = new RecordingServer();
+                servers.Add(server);
+                return server;
+            },
+            () => null,
+            _ => registrations++);
+
+        lifetime.EnsureStarted();
+        lifetime.Stop();
+        lifetime.Stop();
+        lifetime.EnsureStarted();
+
+        Assert.Equal(2, servers.Count);
+        Assert.Equal(1, servers[0].DisposeCount);
+        Assert.Equal(0, servers[1].DisposeCount);
+        Assert.Equal(1, registrations);
+    }
+
     private sealed class RecordingServer : IMauiAgentServer
     {
         public List<string?> Titles { get; } = [];

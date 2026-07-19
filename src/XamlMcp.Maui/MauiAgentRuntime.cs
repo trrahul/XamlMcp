@@ -1,8 +1,4 @@
-#if WINDOWS
 using Microsoft.Maui.Controls;
-using XamlMcp.Agent.Hosting;
-using XamlMcp.Maui.Dispatch;
-using XamlMcp.Maui.Nodes;
 
 namespace XamlMcp.Maui;
 
@@ -15,29 +11,13 @@ internal static class MauiAgentRuntime
 
     public static void EnsureStarted() => s_lifetime.EnsureStarted();
 
+    public static void Stop() => s_lifetime.Stop();
+
     private static IMauiAgentServer StartServer()
     {
         var application = Application.Current
             ?? throw new InvalidOperationException(
                 "UseXamlMcp requires an initialized MAUI Application.");
-        var dispatcher = application.Dispatcher
-            ?? throw new InvalidOperationException(
-                "UseXamlMcp requires an initialized MAUI dispatcher.");
-        var endpoint = new MauiInspectorEndpoint(
-            new MauiDispatcher(dispatcher),
-            new MauiRootsProvider(application),
-            () => application.Resources);
-        return new DesktopMauiAgentServer(DesktopAgentServer.Start(endpoint));
-    }
-
-    private sealed class DesktopMauiAgentServer(DesktopAgentServer server) : IMauiAgentServer
-    {
-        public void RefreshMainWindowTitle(string? title) => server.RefreshMainWindowTitle(title);
-
-        public void Dispose()
-        {
-            server.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2));
-        }
+        return MauiTargetAgent.Start(application);
     }
 }
-#endif

@@ -1,11 +1,10 @@
 using Microsoft.Maui.Hosting;
+using XamlMcp.Maui.Platforms.Android;
 
 namespace XamlMcp.Maui;
 
 internal static class MauiTargetLifecycle
 {
     public static void Configure(MauiAppBuilder builder)
-    {
-        // Task 10 replaces this inert target seam with Android activity lifecycle hosting.
-    }
+        => AndroidMauiLifecycle.Configure(builder);
 }

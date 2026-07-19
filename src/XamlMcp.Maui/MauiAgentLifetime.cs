@@ -29,6 +29,8 @@ internal sealed class MauiAgentLifetime(
         }
     }
 
+    public void Stop() => DisposeServer();
+
     private void DisposeServer()
     {
         IMauiAgentServer? server;

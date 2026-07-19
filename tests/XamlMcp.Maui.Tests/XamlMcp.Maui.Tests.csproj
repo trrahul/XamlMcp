@@ -32,6 +32,12 @@
   </ItemGroup>
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'windows'">
     <Compile Remove="Windows\**\*.cs" />
+    <Compile Include="..\..\src\XamlMcp.Maui\Platforms\Android\AndroidAgentDescriptor.cs"
+             Link="Android\Policies\AndroidAgentDescriptor.cs" />
+    <Compile Include="..\..\src\XamlMcp.Maui\Platforms\Android\AndroidDescriptorStore.cs"
+             Link="Android\Policies\AndroidDescriptorStore.cs" />
+    <Compile Include="..\..\src\XamlMcp.Maui\Platforms\Android\AndroidMauiLifecyclePolicy.cs"
+             Link="Android\Policies\AndroidMauiLifecyclePolicy.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\XamlMcp.Maui\XamlMcp.Maui.csproj" />
