@@ -61,6 +61,11 @@ internal sealed class WinUiProcessFixture : IAsyncDisposable
         }
     }
 
+    public static Task<WinUiProcessFixture> StartSampleAsync(
+        bool hidden = true,
+        bool connect = false)
+        => StartAsync(connect, SamplePath(), hidden);
+
     public async Task ConnectAsync()
     {
         var result = await ConnectAndAuthenticateAsync(Instance.Token);
@@ -114,7 +119,8 @@ internal sealed class WinUiProcessFixture : IAsyncDisposable
     private async Task<JsonElement> ConnectAndAuthenticateAsync(string token)
     {
         _pipe = new NamedPipeClientStream(
-            ".", Instance.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            ".", Instance.PipeName, PipeDirection.InOut,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         await _pipe.ConnectAsync(15_000);
         return await CallAsync("authenticate", new { token });
     }
@@ -192,6 +198,18 @@ internal sealed class WinUiProcessFixture : IAsyncDisposable
         return Path.Combine(
             RepoRoot(), "tests", "WinUiTestHost", "bin", configuration,
             "net10.0-windows10.0.26100.0", "win-x64", "WinUiTestHost.exe");
+    }
+
+    private static string SamplePath()
+    {
+#if DEBUG
+        const string configuration = "Debug";
+#else
+        const string configuration = "Release";
+#endif
+        return Path.Combine(
+            RepoRoot(), "samples", "WinUiSampleApp", "bin", configuration,
+            "net10.0-windows10.0.26100.0", "win-x64", "WinUiSampleApp.exe");
     }
 
     public static string ServerOutputPath()

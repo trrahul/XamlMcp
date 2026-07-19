@@ -1,4 +1,8 @@
+using Microsoft.UI;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Windows.Graphics;
+using WinRT.Interop;
 using XamlMcp.WinUI;
 
 namespace WinUiSampleApp;
@@ -17,6 +21,13 @@ public partial class App : Application
     {
         _ = args;
         _window = new MainWindow();
+        if (Environment.GetCommandLineArgs().Contains("--hidden", StringComparer.Ordinal)
+            && _window.Content is FrameworkElement root)
+        {
+            root.Loaded += (_, _) => AppWindow.GetFromWindowId(
+                    Win32Interop.GetWindowIdFromWindow(WindowNative.GetWindowHandle(_window)))
+                .Move(new PointInt32(-32_000, -32_000));
+        }
 #if DEBUG
         _xamlMcp = WinUiXamlMcp.Attach();
         _windowRegistration = _xamlMcp.RegisterWindow(_window);

@@ -1,0 +1,66 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using ModelContextProtocol.Client;
+using Xunit;
+
+namespace XamlMcp.WinUI.Tests.Live;
+
+public sealed class WinUiSampleMcpFixture : IAsyncLifetime
+{
+    public const string CollectionName = "winui-sample-matrix";
+
+    private WinUiProcessFixture? _host;
+
+    public McpClient Client { get; private set; } = null!;
+    public int ProcessId => _host?.Process.Id
+        ?? throw new InvalidOperationException("The WinUI sample has not started.");
+
+    public async Task InitializeAsync()
+    {
+        var serverErrors = new ConcurrentQueue<string>();
+        try
+        {
+            _host = await WinUiProcessFixture.StartSampleAsync();
+            var transport = new StdioClientTransport(new StdioClientTransportOptions
+            {
+                Name = "xamlmcp-winui-sample",
+                Command = "dotnet",
+                Arguments = [WinUiProcessFixture.ServerOutputPath()],
+                EnvironmentVariables = new Dictionary<string, string?>
+                {
+                    ["XAML_MCP_DIR"] = _host.DiscoveryDirectory,
+                },
+                StandardErrorLines = line => serverErrors.Enqueue(line),
+            });
+            Client = await McpClient.CreateAsync(transport);
+            await LiveWinUiMcpTests.CallText(Client, "attach", new() { ["pid"] = _host.Process.Id });
+        }
+        catch (Exception exception)
+        {
+            await DisposeAsync();
+            throw new InvalidOperationException(
+                $"WinUI sample MCP startup failed. Server stderr:{Environment.NewLine}" +
+                string.Join(Environment.NewLine, serverErrors),
+                exception);
+        }
+    }
+
+    public async Task<JsonElement> TreeAsync()
+        => JsonDocument.Parse(await LiveWinUiMcpTests.CallText(Client, "tree"))
+            .RootElement.Clone();
+
+    public async Task DisposeAsync()
+    {
+        if (Client is not null)
+        {
+            await Client.DisposeAsync();
+        }
+        if (_host is not null)
+        {
+            await _host.DisposeAsync();
+        }
+    }
+}
+
+[CollectionDefinition(WinUiSampleMcpFixture.CollectionName)]
+public sealed class WinUiSampleMcpCollection : ICollectionFixture<WinUiSampleMcpFixture>;

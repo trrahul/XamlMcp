@@ -50,7 +50,7 @@
 - Consumes: WinUiProcessFixture.StartAsync and McpClient.
 - Produces: WinUiProcessFixture.StartSampleAsync, WinUiSampleMcpFixture.Client, and collection winui-sample-matrix.
 
-- [ ] **Step 1: Write the failing launch test**
+- [x] **Step 1: Write the failing launch test**
 
 ~~~csharp
 internal sealed class WinUiSampleFactAttribute : FactAttribute
@@ -77,7 +77,7 @@ public sealed class LiveWinUiSampleTests(WinUiSampleMcpFixture fixture)
 }
 ~~~
 
-- [ ] **Step 2: Run the test to verify RED**
+- [x] **Step 2: Run the test to verify RED**
 
 ~~~powershell
 dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj -c Debug --no-restore --filter "FullyQualifiedName~LiveWinUiSampleTests.Sample_Should_Attach"
@@ -85,7 +85,7 @@ dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj -c Debug --no-r
 
 Expected: compile failure because WinUiSampleMcpFixture and StartSampleAsync do not exist.
 
-- [ ] **Step 3: Implement the fixture and hidden launch**
+- [x] **Step 3: Implement the fixture and hidden launch**
 
 Add this process-fixture seam, using its existing repo-root and configuration helpers:
 
@@ -102,7 +102,7 @@ build it in BuildLiveWinUiDependencies.
 In App.OnLaunched, move the window off-screen after the root loads when command-line arguments
 contain --hidden. Visible and hidden launches use the same MainWindow and handlers.
 
-- [ ] **Step 4: Run focused Debug test and Release build**
+- [x] **Step 4: Run focused Debug test and Release build**
 
 ~~~powershell
 dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj -c Debug --no-restore --filter "FullyQualifiedName~LiveWinUiSampleTests.Sample_Should_Attach"
@@ -111,7 +111,7 @@ dotnet build samples/WinUiSampleApp/WinUiSampleApp.csproj -c Release --no-restor
 
 Expected: one passing test and a warning-free Release build.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ~~~powershell
 git add -- samples/WinUiSampleApp/App.xaml.cs tests/XamlMcp.WinUI.Tests/Live/WinUiProcessFixture.cs tests/XamlMcp.WinUI.Tests/Live/WinUiSampleMcpFixture.cs tests/XamlMcp.WinUI.Tests/Live/LiveWinUiSampleTests.cs tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj
