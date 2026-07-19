@@ -118,6 +118,41 @@ public class TreeServiceTests
     }
 
     [Fact]
+    public async Task GetTree_Above_The_Wire_Safe_Depth_Should_Error_Invalid_Query()
+    {
+        var registry = new NodeRegistry();
+        var service = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window { Content = new Button() };
+            window.Show();
+            return new TreeService(registry, new ListRootsProvider(window));
+        });
+
+        var ex = await HeadlessFixture.Dispatch(() => Assert.Throws<InspectorRpcException>(
+            () => service.GetTree(new TreeRequest { Depth = TreeRequest.MaximumDepth + 1 })));
+
+        Assert.Equal(InspectorErrorCode.InvalidQuery, ex.Code);
+    }
+
+    [Fact]
+    public async Task SnapshotSubtree_Should_Use_The_Wire_Safe_Depth()
+    {
+        var registry = new NodeRegistry();
+        var (service, root) = await HeadlessFixture.Dispatch(() =>
+        {
+            var root = NestedBorders(TreeRequest.MaximumDepth + 2);
+            var window = new Window { Content = root };
+            window.Show();
+            return (new TreeService(registry, new ListRootsProvider(window)), root);
+        });
+
+        var result = await HeadlessFixture.Dispatch(() => service.SnapshotSubtree(root, maxNodes: 500));
+
+        Assert.Equal(TreeRequest.MaximumDepth + 1, Flatten(result.Roots).Count());
+        Assert.Null(Flatten(result.Roots).Last().Children);
+    }
+
+    [Fact]
     public async Task A_Long_Text_Value_Should_Be_Truncated_In_KeyProps()
     {
         var registry = new NodeRegistry();
@@ -314,6 +349,35 @@ public class TreeServiceTests
         }
 
         return null;
+    }
+
+    private static Border NestedBorders(int edges)
+    {
+        var root = new Border();
+        var current = root;
+        for (var index = 0; index < edges; index++)
+        {
+            var child = new Border();
+            current.Child = child;
+            current = child;
+        }
+        return root;
+    }
+
+    private static IEnumerable<TreeNodeDto> Flatten(IEnumerable<TreeNodeDto> roots)
+    {
+        var stack = new Stack<TreeNodeDto>(roots.Reverse());
+        while (stack.TryPop(out var current))
+        {
+            yield return current;
+            if (current.Children is not null)
+            {
+                foreach (var child in current.Children.Reverse())
+                {
+                    stack.Push(child);
+                }
+            }
+        }
     }
 
 }

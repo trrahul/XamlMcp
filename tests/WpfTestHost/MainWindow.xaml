@@ -12,13 +12,15 @@
       </StackPanel>
       <TextBox x:Name="inputText" Margin="0,12,0,0" Text="initial" />
       <CheckBox x:Name="toggleCheck" Margin="0,12,0,0" Content="Toggle fixture" />
+      <RadioButton x:Name="selectionRadio" Margin="0,8,0,0" GroupName="fixture"
+                   Content="Selection fixture" />
       <Slider x:Name="rangeSlider" Margin="0,12,0,0" Minimum="0" Maximum="100" Value="25" />
       <Expander x:Name="detailsExpander" Margin="0,12,0,0" Header="Details">
         <TextBlock Text="Expanded content" />
       </Expander>
-      <ListBox x:Name="choiceList" Margin="0,12,0,0" Height="80">
-        <ListBoxItem Content="Alpha" />
-        <ListBoxItem Content="Beta" />
+      <ListBox x:Name="choiceList" Margin="0,12,0,0" Height="80" SelectionMode="Multiple">
+        <ListBoxItem x:Name="choiceAlpha" Content="Alpha" />
+        <ListBoxItem x:Name="choiceBeta" Content="Beta" />
       </ListBox>
       <Button x:Name="commandButton" Margin="0,12,0,0"
               Command="{Binding RunCommand}" CommandParameter="42">Run command</Button>

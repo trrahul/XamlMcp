@@ -26,7 +26,9 @@
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackDriverPayload</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
   <Target Name="BuildDriverPayload" AfterTargets="Build" Condition="$([MSBuild]::IsOSPlatform('Windows'))">
-    <MSBuild Projects="..\XamlMcp.Driver\XamlMcp.Driver.csproj" Targets="Build" Properties="Configuration=$(Configuration)">
+    <MSBuild Projects="..\XamlMcp.Driver\XamlMcp.Driver.csproj" Targets="Build"
+             Properties="Configuration=$(Configuration)"
+             RemoveProperties="TargetFramework;RuntimeIdentifier">
       <Output TaskParameter="TargetOutputs" ItemName="DriverTargetOutput" />
     </MSBuild>
     <PropertyGroup>

@@ -1,7 +1,7 @@
 # M13 — WPF agent implementation and desktop protocol stabilization
 
 - **Date:** 2026-07-19
-- **Status:** approved design; milestone not started
+- **Status:** implemented and verified (2026-07-19)
 - **Depends on:** approved M10 contract and architecture design
 
 ## 1. Decision
@@ -35,6 +35,17 @@ M13 adds:
 - WPF packaging and documentation.
 
 M13 supports modern .NET WPF only. .NET Framework 4.8 remains outside scope.
+
+### 2.1 Inspector prior art
+
+Visual Studio's [Live Visual Tree and Live Property Explorer](https://learn.microsoft.com/en-us/visualstudio/debugger/debugging-wpf?view=visualstudio)
+are the closest first-party behavioral benchmark for inspecting a running WPF app, but their
+implementation is proprietary. M13 therefore uses them only to calibrate user expectations.
+[Snoop](https://github.com/snoopwpf/snoopwpf) is
+the relevant open-source implementation reference; the implementation plan pins commit `c04241f`
+where it informed public visual-tree, dependency-property, and resource traversal techniques. M13
+does not copy Snoop's private-field shortcuts or treat either inspector's behavior as protocol
+proof: repository tests and live package gates remain authoritative.
 
 ## 3. Package boundaries
 
@@ -238,10 +249,11 @@ typed contract errors and never return partial PNG data.
 
 ### 11.1 Routed input
 
-`WpfInputService` first implements routed click, move, wheel, key, and text operations. It resolves
-the target, coordinates, focus, button, modifiers, and protocol key name before raising events.
-Each kind has a live test proving that the target control receives the expected WPF event and that
-the intended state changes.
+`WpfInputService` implements routed click, move, wheel, key, and text operations. It resolves the
+target, coordinates, button, and protocol key name before raising events. WPF's public routed-event
+constructors cannot inject modifier state, so any non-empty `modifiers` request returns
+`unsupported-capability` instead of silently running unmodified. Live tests prove the supported
+event and state behavior without claiming focus, capture, or physical-input equivalence.
 
 The protocol key vocabulary remains all 223 names accepted by both shipping Avalonia lines. WPF
 maps the 202 same-named `System.Windows.Input.Key` members, returns `unsupported-capability` for the
@@ -324,12 +336,34 @@ The initial WPF capability table is:
 | screenshot | true |
 | pseudo-class | false |
 | input | true |
-| input-raw | true only if M10's minimum kind set passes live proofs; otherwise false |
+| input-raw | false; the public `InputManager.ProcessInput` proof failed target/state/order requirements |
 | action/action.command | true |
-| assets/open-asset | true only if convention-based enumeration passes live and package proofs; otherwise false |
+| assets/open-asset | true; convention-based enumeration passed live and fresh-package proofs |
 | observe | true |
 
 Authentication returns this table, and attach surfaces the same values to the MCP client.
+
+### 14.1 Closing evidence
+
+- The direct out-of-process WPF agent loop authenticates by discovery pid/start time and exercises
+  every enabled RPC, every disabled predicate, stale refs, PNG bytes, mutation observation, and
+  packaged asset opening.
+- A real `ModelContextProtocol` 1.4.1 client lists and invokes the complete 15-tool MCP surface and
+  verifies image plus text/metadata content blocks.
+- The opt-in Driver loop verifies all four Driver tools against a live WPF process: window
+  activation/move/resize, baseline-then-delta native picker discovery, structure-only dialog data,
+  cancellation, and stale dialog refs.
+- The raw-input probe delivered routed events but failed physical target/state/order invariants, so
+  `input-raw` remains false. See
+  [the findings](2026-07-19-wpf-raw-input-proof-findings.md).
+- A fresh SDK 10.0.301 WPF template installed `XamlMcp.Wpf` 0.1.0-dev from a local feed, copied the
+  README attach snippet, appeared in `list-apps`, and returned a non-empty tree in Debug. Its
+  Release build emitted no discovery file.
+- WPF resource enumeration/open passed in both the dedicated fresh-template proof and the package
+  consumer gate. It remains explicitly convention-based because WPF exposes no public enumeration
+  API.
+- Tree output now defaults to and rejects requests above a wire-safe depth of 24, closing M12's
+  serializer-depth failure with a typed `invalid-query` for over-depth requests.
 
 ## 15. Error handling
 

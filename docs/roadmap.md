@@ -20,8 +20,8 @@ done*. Update the status table in the same commit that completes the work it des
 | M9 | SampleApp, end-to-end, packaging, docs | mixed | done (2026-07-18) — "e2e in CI" satisfied by the local both-leg matrix; CI lands with the future GitHub remote (see plan) |
 | M10 | WPF contract validation + architecture design | inline | done (2026-07-19) |
 | M11 | XamlMcp.Driver: native dialogs & window management | mixed | done (2026-07-19) — pulled ahead of M10; verified live against DedupAI (folder picker → scan) and via opt-in desktop choreography tests; spike Win10/locale cells remain open validation items |
-| M12 | Control-interaction matrix over SampleApp | mixed | done (2026-07-19) — every applicable (control × pattern) cell passes or is a documented typed gap ([findings ledger](specs/2026-07-19-control-matrix-findings.md)); two silent no-op product bugs found and fixed (stale-scene pointer hit-testing, dead ItemsControl scroll provider); tree-depth untyped error pinned and tracked to M13 |
-| M13 | WPF agent implementation + desktop protocol stabilization | inline | plan written (2026-07-19) |
+| M12 | Control-interaction matrix over SampleApp | mixed | done (2026-07-19) — every applicable (control × pattern) cell passes or is a documented typed gap ([findings ledger](specs/2026-07-19-control-matrix-findings.md)); two silent no-op product bugs found and fixed (stale-scene pointer hit-testing, dead ItemsControl scroll provider); tree-depth untyped error resolved in M13 |
+| M13 | WPF agent implementation + desktop protocol stabilization | inline | done (2026-07-19) |
 | M14 | WinUI agent investigation + design | inline | in progress (2026-07-19) |
 | M15 | MAUI agent investigation + design | inline | not started |
 | M16 | WPF control-interaction matrix | — | not started |
@@ -217,13 +217,12 @@ third-party control libraries (FluentAvalonia et al.), native dialogs (M11).
 **Exit:** every applicable (control × pattern) cell either passes or is a *documented*
 capability gap asserted as a typed error — no silent no-ops; suites green on both Avalonia
 lines; SampleApp still reads as a sample, not a test rig.
-**Open follow-up (found at the M12 gate):** a bare `tree` call (no depth scoping) fails
+**Resolved by M13:** a bare `tree` call (no depth scoping) formerly failed
 server-side as an *untyped* -32603 once a real visual tree nests past System.Text.Json's
 default `MaxDepth` of 64 (a two-level TreeView expansion suffices, and realized containers are
 never un-mounted). The current wire shape is pinned by the matrix suite
-(`Bare_Tree_On_A_Deepened_Visual_Tree_Should_Fail_Untyped_But_Leave_The_Session_Alive`); the
-product fix — a bounded default depth / typed over-depth error for the tree DTO — belongs to
-M13's desktop protocol stabilization, where the response contract is already open for change.
+(`Bare_Tree_On_A_Deepened_Visual_Tree_Should_Succeed_Within_The_Wire_Depth_Bound`). M13 added a
+wire-safe default/maximum depth of 24 and a typed `invalid-query` response above that bound.
 
 ### M13 — WPF agent implementation and desktop protocol stabilization
 Implements the approved M10 design: framework-neutral desktop hosting extracted to

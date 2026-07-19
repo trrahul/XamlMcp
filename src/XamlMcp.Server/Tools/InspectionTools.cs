@@ -33,7 +33,7 @@ public sealed class InspectionTools
         [Description("\"visual\" or \"logical\".")] string scope = "visual",
         [Description("Snapshot id of the root to scope the walk to; omit with nodeId to walk every app root.")] long? snapshotId = null,
         [Description("Node id of the root to scope the walk to; omit with snapshotId to walk every app root.")] int? nodeId = null,
-        [Description("Levels below each root to include; omit for unlimited.")] int? depth = null,
+        [Description("Levels below each root to include; defaults to and cannot exceed 24.")] int? depth = TreeRequest.MaximumDepth,
         [Description("Cap on emitted nodes across the whole walk.")] int maxNodes = 500,
         CancellationToken cancellationToken = default)
     {

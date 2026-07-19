@@ -5,6 +5,11 @@ Every cell either passes or is a documented gap asserted as a typed error — a 
 always a failure. Rows are appended by task as the matrix suites are built; this file may receive
 concurrent appends from multiple tasks.
 
+**M13 resolution:** the historical tree-depth row below records the M12 result. M13 closed it by
+making 24 the wire-safe default and maximum `TreeRequest.Depth`; bare deep-tree calls now succeed,
+and larger explicit depths return typed `invalid-query`. The live regression is now
+`Bare_Tree_On_A_Deepened_Visual_Tree_Should_Succeed_Within_The_Wire_Depth_Bound`.
+
 | Control | Pattern | Outcome | Notes |
 |---|---|---|---|
 | TreeViewItem | expand/collapse | gap: no-provider | `TreeViewItemAutomationPeer` never implements `IExpandCollapseProvider` on either Avalonia line (`_reference/Avalonia{-11}/src/Avalonia.Controls/Automation/Peers/TreeViewItemAutomationPeer.cs`); `IsExpanded` has no action-pattern hook. `ActionService.InvokeAction` reports a typed `CannotExecute`, never a silent no-op. Pinned by `ControlPatternMatrixTests.Calling_Expand_On_A_TreeViewItem_Should_Report_Cannot_Execute`. |

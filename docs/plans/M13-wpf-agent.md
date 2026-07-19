@@ -560,7 +560,9 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
   Test click/move/wheel hit testing and center coordinates; direct key down/up/press; Unicode text;
   button/click-count/delta/modifier parsing; no-ref primary-root coordinates; actual target type/name;
   and focus/capture/`Mouse.DirectlyOver` limitations. Construct public WPF event args and raise them
-  on the resolved route; return mechanism `routed` and never claim OS input.
+  on the resolved route; return mechanism `routed` and never claim OS input. Reject every non-empty
+  modifier request as `unsupported-capability`, because the public event constructors cannot inject
+  modifier state.
 
 - [x] **Step 3: Write action/provider tests, then implement**
 
@@ -674,37 +676,37 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
 - Produces a presentable sample and automated out-of-process proof through agent RPC, real MCP SDK
   client, and opt-in Driver.
 
-- [ ] **Step 1: Build the deterministic test host**
+- [x] **Step 1: Build the deterministic test host**
 
   Add named Button, TextBox, Slider, Expander, ListBox, ScrollViewer, resource-backed text/image,
   popup/context menu, command target, and native `Microsoft.Win32.OpenFileDialog` trigger. Call
   `Application.AttachXamlMcp()` from `OnStartup`; expose no test-only RPC.
 
-- [ ] **Step 2: Add live agent loop**
+- [x] **Step 2: Add live agent loop**
 
   Launch the built host hidden, isolate `XAML_MCP_DIR`, discover by pid/start time, authenticate,
   and call every enabled RPC. Assert disabled predicates/pseudo-class, stale refs, screenshot PNG,
   mutation digest, and the evidence-selected raw/assets states.
 
-- [ ] **Step 3: Build the public sample**
+- [x] **Step 3: Build the public sample**
 
   Use the same feature families but present them as an inspector playground with readable sections,
   status text, and a non-destructive native-dialog button. Do not turn the sample into a hidden test
   rig.
 
-- [ ] **Step 4: Add the real MCP SDK loop**
+- [x] **Step 4: Add the real MCP SDK loop**
 
   Start `XamlMcp.Server` through `StdioClientTransport`; invoke list-apps, attach, tree, search,
   props, set-prop, styles, resources, screenshot, input, action, observe, and evidence-enabled asset
   tools. Assert image content blocks and text/metadata blocks, not merely JSON-RPC success.
 
-- [ ] **Step 5: Add opt-in Driver coverage for all four tools**
+- [x] **Step 5: Add opt-in Driver coverage for all four tools**
 
   With `--enable-driver`, run window-list; activate/move/resize through window-act; trigger the
   native picker via input/action; run dialog-wait and dialog-act cancel. Assert attached-process
   ownership, baseline-before-delta, stale ref after close, and no control values in dialog output.
 
-- [ ] **Step 6: Run live/full gates and commit**
+- [x] **Step 6: Run live/full gates and commit**
 
   ```powershell
   dotnet test tests/XamlMcp.Wpf.Tests
@@ -730,21 +732,21 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
 - Produces installable `XamlMcp.Agent.Hosting` and `XamlMcp.Wpf` packages, verified consumer setup,
   accurate support docs, protocol-v1 desktop stability statement, closing commit, and tag `m13`.
 
-- [ ] **Step 1: Run the fresh-template package gate**
+- [x] **Step 1: Run the fresh-template package gate**
 
   Pack Protocol, Hosting, WPF, and Server to a disposable local feed. Create a fresh `dotnet new
   wpf` app, add the local `XamlMcp.Wpf` package, copy only the README attach snippet, and build/run
   Debug. Assert it appears in list-apps and answers tree. Build/run Release and assert no discovery
   file appears because the `[Conditional("DEBUG")]` call site is absent.
 
-- [ ] **Step 2: Update public documentation from live evidence**
+- [x] **Step 2: Update public documentation from live evidence**
 
   Add WPF install/attach/security/single-dispatcher/capability/style/screenshot/input/assets/Driver
   sections. Promote matrix cells to **S** or **C** only for live-proved behavior; mark raw/assets
   **U** if their proofs failed. State that version 1 is stable only for Avalonia and WPF desktop
   in-process agents; M14/M15 may bump it.
 
-- [ ] **Step 3: Run the complete verification gate**
+- [x] **Step 3: Run the complete verification gate**
 
   ```powershell
   dotnet test tests/XamlMcp.Wpf.Tests
@@ -759,21 +761,21 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
 
   Then rerun the real MCP, opt-in Driver, and fresh-template package gates from clean committed HEAD.
 
-- [ ] **Step 4: Audit every M13 requirement**
+- [x] **Step 4: Audit every M13 requirement**
 
   Map each M13 design exit criterion and every enabled/disabled capability to an authoritative test,
   live log, package artifact, or documentation row. Mechanically prove the Hosting assembly has no
   UI reference, all endpoint routes share capability entries, all public Protocol DTO names remain
   v1-compatible, and no M12 file entered an M13 commit.
 
-- [ ] **Step 5: Run cumulative review and resolve findings**
+- [x] **Step 5: Run cumulative review and resolve findings**
 
   Review from `m10..HEAD` for security/transport regressions, UI-thread ownership, weak identity,
   unbounded allocation, exception leakage, false capability claims, raw/asset assumption drift,
   package consumer friction, and documentation contradictions. Record every finding and disposition
   under `## Review disposition` below.
 
-- [ ] **Step 6: Close and tag**
+- [x] **Step 6: Close and tag**
 
   Check every plan box, set the M13 design and roadmap to `done (2026-07-19)`, commit only M13-owned
   files, and tag the closing commit:
@@ -785,9 +787,50 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
   git show --stat --oneline m13
   ```
 
-  Expected final status: only the pre-existing M12 files and `.mcp.json` remain.
+  Expected final status: only concurrent M14 work and unrelated `.mcp.json`/scratch files remain.
 
 ## Review disposition
 
-Populate during Task 10 with the reviewed range, concrete findings, fixes or reasoned rejections,
-test/package evidence, and any proof-gated capability that closed as unsupported.
+Reviewed M13's cumulative commits from `m10..HEAD`, separating interleaved M12/M14 commits by path,
+plus the closing worktree diff. The review covered transport/authentication, UI-thread ownership,
+identity and bounds, exception translation, capabilities, package consumption, and documentation.
+
+### Findings and resolutions
+
+| Finding | Severity | Resolution |
+|---|---|---|
+| M12's bare deep-tree regression was still open although the roadmap assigned it to M13 stabilization. | high | Added a wire-safe default/maximum depth of 24 in both agents and the MCP schema. Larger values return typed `invalid-query`; the former failing live cell now succeeds. The DTO property name/type/null default remain v1-compatible. |
+| `dotnet pack XamlMcp.Server` leaked the server's `net10.0` global property into the `net10.0-windows` Driver child build. | high | Removed `TargetFramework`/`RuntimeIdentifier` from the nested MSBuild invocation. A normal Release pack now contains the Driver payload under `tools/net10.0/any/driver/`. |
+| The first out-of-process test covered every action RPC but only one action verb. | medium | Expanded the deterministic host and live pipe loop to execute invoke, toggle, value, rangeValue, expand, collapse, select, add/remove selection, scroll, and command. |
+| Native file-dialog cancellation may initially report `still-open` because UIA invocation returns before HWND destruction. | medium | The Driver live gate now accepts the documented intermediate state and polls the same opaque ref until `stale-dialog`, proving closure and ref lifetime. |
+| Visual Studio's closest WPF inspector is a useful benchmark but has no reusable public source. | documentation | Recorded Visual Studio as behavioral prior art and pinned open-source Snoop as the source-level reference; neither substitutes for repository live evidence. |
+| Public `InputManager.ProcessInput` did not preserve requested mouse target/state/modifiers/order. | capability decision | `input-raw` closes as false/unsupported. Routed input remains enabled with explicit synthetic limitations and mechanism attribution. |
+| WPF exposes no public asset enumeration API. | capability decision | Fresh SDK template and package-consumer proofs passed `*.g.resources` enumeration and pack opening, so `assets`/`open-asset` close true with the compiler-convention caveat. |
+| Valid routed-input modifiers were parsed but discarded, so a modified gesture could report success after running unmodified. | high | Added a typed `unsupported-capability` failure for every non-empty valid modifier list while retaining `invalid-query` for unknown names; focused and live input tests cover the honest boundary. |
+| WPF display truncation could retain a lone high surrogate and duplicated Avalonia's pure text rule. | high | Moved surrogate-safe display truncation and divergent digest text windows into Protocol rules used by both agents; boundary and tail-only-change tests pin the behavior. |
+| WPF screenshot, render-hash, and asset ceilings were independently declared. | medium | Added the planned WPF `ResponseLimits` source and routed all three services through its shared byte/pixel ceilings. |
+| The three WPF observed-mutation wrappers repeated result/digest/snapshot splice logic. | low | Added one typed `RunObserved<TResult>` helper; each mutating route now supplies only its mutation and record attachment expression. Timeout budgeting remains centralized at route registration. |
+| Avalonia and WPF diff implementations duplicated protocol constants and text-window behavior. | medium | Moved the category cap, attribution text, first-difference, and surrogate-safe window rules to Protocol. Kept framework-specific node comparison local: Avalonia has typed facts while WPF intentionally diffs a normalized property map, and a generic UI-facts abstraction would widen the rejected cross-framework boundary. |
+| Avalonia and WPF value codecs duplicated invariant safe text, numeric recognition, and bounded `ValueDto` construction. | medium | Moved those pure CLR rules to Protocol and used them from both agents. The shared bound now also avoids splitting surrogate pairs. |
+| The two live-test fixtures repeat some process/framing scaffolding and intentionally differ. | low | No product change. A shared project would add test-infrastructure scope while preserving WPF's start-time anti-PID-reuse check, Windows TFM paths, readiness loop, and 16 MiB frame ceiling (needed for an 8 MiB binary screenshot after JSON/base64); Avalonia's 4 MiB ceiling is a separate assertion. Consolidation is rejected until a third live fixture establishes a stable common boundary. |
+| `OpenAsset` re-enumerated every candidate assembly to validate each identifier. | medium | `GetAssets` now atomically publishes the exact issued identifier map; `OpenAsset` validates against that immutable snapshot and never re-enumerates. Tests require prior issuance and count enumeration calls. |
+| `getProps` discovered command slots twice. | low | Discover command slots once, build DTOs from that result, and pass its presence to action-pattern discovery. |
+| The synchronous and asynchronous dispatcher overloads duplicated timeout/abort/gate logic. | medium | The synchronous overload now delegates through `Task.FromResult` to the single asynchronous implementation. Dispatcher affinity, cancellation, queued abort, and started-operation timeout tests remain authoritative. |
+| Observed subtree snapshots bypassed the new wire-safe tree depth. | high | Both agents now cap observation snapshots at `TreeRequest.MaximumDepth`; direct snapshot tests prove the serialized tree stops at 24 edges. |
+
+No unresolved finding remains. The targeted edits to M12's live regression and historical findings
+ledger are intentional M13 ownership of the follow-up explicitly assigned by the M12 roadmap; no
+other M12 implementation or sample change is included in the M13 closeout.
+
+### Audit evidence
+
+| Requirement | Evidence |
+|---|---|
+| Hosting has no UI dependency | Release assembly references only BCL assemblies and `XamlMcp.Protocol`; hosting boundary reflection tests pass. |
+| Route/capability lockstep | All 13 WPF UI RPC routes are declared through `Enabled`/`Disabled` entries in one endpoint dictionary; endpoint tests assert routing and advertised flags. |
+| Protocol v1 compatibility | Serialization suites pass on both Avalonia lines and WPF. Public DTO property names/types remain unchanged; the key vocabulary retains 223 names. Tree's existing nullable depth receives a bounded semantic default. |
+| Enabled/disabled WPF surface | 87 non-Driver WPF tests pass plus the opt-in Driver live test. Direct agent and real MCP loops cover enabled tools; pseudo/style predicates and raw input return typed capability errors. |
+| Avalonia migration | 418 tests pass on each of Avalonia 11.3.18 and 12.1.0, with only the two opt-in Avalonia Driver tests skipped in normal runs; Driver unit suite passes 47. |
+| Packages | Release build has zero warnings/errors. Hosting, WPF, and Server packages build; WPF nuspec depends on Hosting/Protocol and the server nupkg contains its Windows Driver payload. |
+| Fresh consumer | SDK 10.0.301 WPF template + local `XamlMcp.Wpf` 0.1.0-dev package: Debug appears in `list-apps` and returns one tree root; Release emits zero discovery files. |
+| Driver | Interactive WPF live test passes window-list, activate/move/resize, dialog-wait, cancel, structure-only output, and stale-ref checks. |

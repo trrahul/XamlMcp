@@ -1,0 +1,146 @@
+using System.Globalization;
+
+namespace XamlMcp.Protocol;
+
+/// <summary>Framework-neutral bounds and UTF-16-safe text projection rules.</summary>
+public static class ProtocolText
+{
+    /// <summary>Maximum retained UTF-16 units in a display projection.</summary>
+    public const int DisplayLength = 256;
+
+    /// <summary>Returns a bounded display prefix and never strands a high surrogate.</summary>
+    public static string? TruncateDisplay(string? text, int maximumLength = DisplayLength)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumLength);
+        if (text is null || text.Length <= maximumLength)
+        {
+            return text;
+        }
+
+        var cut = SafePrefixLength(text, maximumLength);
+        return string.Concat(text.AsSpan(0, cut), "…");
+    }
+
+    internal static int SafePrefixLength(string text, int maximumLength)
+    {
+        var cut = Math.Min(text.Length, maximumLength);
+        if (cut > 0 && char.IsHighSurrogate(text[cut - 1]))
+        {
+            cut--;
+        }
+        return cut;
+    }
+}
+
+/// <summary>Framework-neutral limits and text rules for change digests.</summary>
+public static class ProtocolDigestRules
+{
+    /// <summary>Maximum retained entries in each digest category.</summary>
+    public const int MaxEntriesPerCategory = 20;
+
+    /// <summary>The correlation warning carried by every digest.</summary>
+    public const string AttributionNote =
+        "Changes are correlated by settle window, not proven causality: unrelated app "
+        + "activity (timers, async work) inside the window is reported too.";
+
+    /// <summary>
+    /// Bounds two unequal display values while keeping a difference beyond the shared prefix visible.
+    /// </summary>
+    public static (string? Old, string? New) DivergentDisplayPair(
+        string? before,
+        string? after,
+        int maximumLength = ProtocolText.DisplayLength)
+    {
+        var oldText = ProtocolText.TruncateDisplay(before, maximumLength);
+        var newText = ProtocolText.TruncateDisplay(after, maximumLength);
+        if (!string.Equals(oldText, newText, StringComparison.Ordinal)
+            || before is null
+            || after is null
+            || string.Equals(before, after, StringComparison.Ordinal))
+        {
+            return (oldText, newText);
+        }
+
+        var divergence = FirstDifference(before, after);
+        return (
+            WindowFrom(before, divergence, maximumLength),
+            WindowFrom(after, divergence, maximumLength));
+    }
+
+    private static int FirstDifference(string before, string after)
+    {
+        var shared = Math.Min(before.Length, after.Length);
+        for (var index = 0; index < shared; index++)
+        {
+            if (before[index] != after[index])
+            {
+                return index;
+            }
+        }
+        return shared;
+    }
+
+    private static string WindowFrom(string text, int start, int maximumLength)
+    {
+        if (start > 0 && start < text.Length && char.IsLowSurrogate(text[start]))
+        {
+            start--;
+        }
+        var remaining = text[start..];
+        return "…" + ProtocolText.TruncateDisplay(remaining, maximumLength);
+    }
+}
+
+/// <summary>Framework-neutral rules for bounded wire values.</summary>
+public static class ProtocolValueRules
+{
+    /// <summary>Maximum retained UTF-16 units in <see cref="ValueDto.Text"/>.</summary>
+    public const int MaxTextLength = 256;
+
+    /// <summary>Formats an inspected value invariantly and contains hostile ToString implementations.</summary>
+    public static string SafeText(object value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        try
+        {
+            return value is IFormattable formattable
+                ? formattable.ToString(null, CultureInfo.InvariantCulture) ?? string.Empty
+                : value.ToString() ?? string.Empty;
+        }
+        catch (Exception exception)
+        {
+            return $"<{exception.GetType().Name} in ToString()>";
+        }
+    }
+
+    /// <summary>Returns whether the type is one of the numeric primitives supported by the wire codec.</summary>
+    public static bool IsNumericPrimitive(Type type)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        return type == typeof(byte) || type == typeof(sbyte)
+            || type == typeof(short) || type == typeof(ushort)
+            || type == typeof(int) || type == typeof(uint)
+            || type == typeof(long) || type == typeof(ulong)
+            || type == typeof(float) || type == typeof(double)
+            || type == typeof(decimal);
+    }
+
+    /// <summary>Builds a bounded value DTO without splitting a UTF-16 surrogate pair.</summary>
+    public static ValueDto Bounded(
+        ValueKind kind,
+        string? text,
+        string? typeName,
+        string? summary,
+        bool truncated = false,
+        int maximumLength = MaxTextLength)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maximumLength);
+        if (text is null || text.Length <= maximumLength)
+        {
+            return new ValueDto(kind, text, typeName, summary, truncated);
+        }
+
+        var cut = ProtocolText.SafePrefixLength(text, maximumLength);
+        return new ValueDto(kind, text[..cut], typeName, summary, true);
+    }
+}

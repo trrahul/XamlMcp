@@ -77,6 +77,36 @@ public sealed class WpfAssetServiceTests
             new OpenAssetRequest { Uri = uri }));
     }
 
+    [Fact]
+    public void OpenAsset_Should_Require_GetAssets_And_Not_Reenumerate_Issued_Identifiers()
+    {
+        var enumerations = 0;
+        var payload = Encoding.UTF8.GetBytes("fixture");
+        var service = new WpfAssetService(
+            typeof(WpfAssetService).Assembly,
+            () =>
+            {
+                enumerations++;
+                return [typeof(WpfAssetServiceTests).Assembly];
+            },
+            _ => new MemoryStream(payload, writable: false));
+        const string expectedUri =
+            "pack://application:,,,/XamlMcp.Wpf.Tests;component/assets/fixture.txt";
+
+        AssertCode(InspectorErrorCode.InvalidQuery, () => service.OpenAsset(
+            new OpenAssetRequest { Uri = expectedUri }));
+
+        var uri = Assert.Single(
+            service.GetAssets().Assets,
+            asset => asset.EndsWith("fixture.txt", StringComparison.Ordinal));
+        Assert.Equal(1, enumerations);
+
+        service.OpenAsset(new OpenAssetRequest { Uri = uri });
+        service.OpenAsset(new OpenAssetRequest { Uri = uri });
+
+        Assert.Equal(1, enumerations);
+    }
+
     private static WpfAssetService CreateService(Func<string, Stream?> opener)
         => new(
             typeof(WpfAssetService).Assembly,

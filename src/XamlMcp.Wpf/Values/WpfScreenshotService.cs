@@ -16,10 +16,6 @@ namespace XamlMcp.Wpf.Values;
 /// </summary>
 public sealed class WpfScreenshotService(WpfNodeRegistry nodes, IWpfRootsProvider roots)
 {
-    private const int MaxBytes = 8 * 1024 * 1024;
-    private const int MaxSidePixels = 8192;
-    private const int MaxTotalPixels = 16_777_216;
-
     /// <summary>Renders one snapshot node, or the first current root, as a bounded PNG.</summary>
     public ScreenshotResult Capture(ScreenshotRequest request)
     {
@@ -85,7 +81,7 @@ public sealed class WpfScreenshotService(WpfNodeRegistry nodes, IWpfRootsProvide
         using var stream = new MemoryStream();
         encoder.Save(stream);
         var data = stream.ToArray();
-        var effectiveMaxBytes = Math.Min(request.MaxBytes, MaxBytes);
+        var effectiveMaxBytes = Math.Min(request.MaxBytes, ResponseLimits.MaxBytes);
         if (data.Length > effectiveMaxBytes)
         {
             throw new InspectorRpcException(
@@ -156,18 +152,18 @@ public sealed class WpfScreenshotService(WpfNodeRegistry nodes, IWpfRootsProvide
     private static void GuardPixelSize(double width, double height)
     {
         if (!double.IsFinite(width) || !double.IsFinite(height)
-            || width > MaxSidePixels || height > MaxSidePixels)
+            || width > ResponseLimits.MaxSidePixels || height > ResponseLimits.MaxSidePixels)
         {
             throw new InspectorRpcException(
                 InspectorErrorCode.TooLarge,
-                $"screenshot dimensions exceed the {MaxSidePixels}px per-side cap");
+                $"screenshot dimensions exceed the {ResponseLimits.MaxSidePixels}px per-side cap");
         }
         var total = width * height;
-        if (total > MaxTotalPixels)
+        if (total > ResponseLimits.MaxTotalPixels)
         {
             throw new InspectorRpcException(
                 InspectorErrorCode.TooLarge,
-                $"screenshot exceeds the {MaxTotalPixels} pixel cap");
+                $"screenshot exceeds the {ResponseLimits.MaxTotalPixels} pixel cap");
         }
     }
 

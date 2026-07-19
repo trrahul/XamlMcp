@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using XamlMcp.Protocol;
 
 namespace XamlMcp.Wpf.Nodes;
 
@@ -8,7 +9,7 @@ namespace XamlMcp.Wpf.Nodes;
 public static class WpfNodeText
 {
     /// <summary>Maximum UTF-16 units exposed in tree key properties.</summary>
-    public const int DisplayLimit = 256;
+    public const int DisplayLimit = ProtocolText.DisplayLength;
 
     /// <summary>Returns untruncated searchable text when a public control surface exposes it.</summary>
     public static string? Extract(DependencyObject node)
@@ -24,22 +25,5 @@ public static class WpfNodeText
         };
 
     /// <summary>Truncates display text without splitting a UTF-16 surrogate pair.</summary>
-    public static string? Truncate(string? text)
-    {
-        if (text is null || text.Length <= DisplayLimit)
-        {
-            return text;
-        }
-
-        var length = DisplayLimit;
-        if (length > 0
-            && char.IsHighSurrogate(text[length - 1])
-            && length < text.Length
-            && char.IsLowSurrogate(text[length]))
-        {
-            length--;
-        }
-
-        return text[..length] + "…";
-    }
+    public static string? Truncate(string? text) => ProtocolText.TruncateDisplay(text);
 }

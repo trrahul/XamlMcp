@@ -7,12 +7,10 @@ namespace XamlMcp.Wpf.Observation;
 public static class WpfChangeDiff
 {
     /// <summary>Maximum retained entries in each digest category.</summary>
-    public const int MaxEntriesPerCategory = 20;
+    public const int MaxEntriesPerCategory = ProtocolDigestRules.MaxEntriesPerCategory;
 
     /// <summary>Correlation warning carried by every digest.</summary>
-    public const string AttributionNote =
-        "Changes are correlated by settle window, not proven causality: unrelated app "
-        + "activity (timers, async work) inside the window is reported too.";
+    public const string AttributionNote = ProtocolDigestRules.AttributionNote;
 
     /// <summary>Builds one digest while preserving uncapped totals.</summary>
     public static ChangeDigestDto Diff(
@@ -89,7 +87,7 @@ public static class WpfChangeDiff
             }
             if (name == "text")
             {
-                (oldValue, newValue) = DisplayTextPair(oldValue, newValue);
+                (oldValue, newValue) = ProtocolDigestRules.DivergentDisplayPair(oldValue, newValue);
             }
             total++;
             if (changes.Count < MaxEntriesPerCategory)
@@ -99,36 +97,6 @@ public static class WpfChangeDiff
             }
         }
     }
-
-    private static (string? Old, string? New) DisplayTextPair(string? before, string? after)
-    {
-        var oldText = WpfNodeText.Truncate(before);
-        var newText = WpfNodeText.Truncate(after);
-        if (!string.Equals(oldText, newText, StringComparison.Ordinal)
-            || before is null
-            || after is null)
-        {
-            return (oldText, newText);
-        }
-        var divergence = FirstDifference(before, after);
-        return (Window(before, divergence), Window(after, divergence));
-    }
-
-    private static int FirstDifference(string before, string after)
-    {
-        var shared = Math.Min(before.Length, after.Length);
-        for (var index = 0; index < shared; index++)
-        {
-            if (before[index] != after[index])
-            {
-                return index;
-            }
-        }
-        return shared;
-    }
-
-    private static string Window(string text, int start)
-        => "…" + WpfNodeText.Truncate(text[start..]);
 
     private static DigestNodeDto Node(WpfNodeFacts facts)
         => new(facts.Path, facts.Type, facts.Name);

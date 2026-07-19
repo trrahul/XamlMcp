@@ -16,12 +16,14 @@ namespace XamlMcp.Wpf.Assets;
 /// </summary>
 public sealed class WpfAssetService
 {
-    private const int ServerMaxBytes = 8 * 1024 * 1024;
     private const int MaxAssemblies = 256;
     private const int MaxAssets = 10_000;
     private readonly Assembly _applicationAssembly;
     private readonly Func<IEnumerable<Assembly>> _referencedAssemblies;
     private readonly Func<string, Stream?> _open;
+    private readonly object _issuedGate = new();
+    private IReadOnlyDictionary<string, bool> _issuedAssets =
+        new Dictionary<string, bool>(StringComparer.Ordinal);
 
     /// <summary>Creates the production service for the current process entry assembly.</summary>
     public WpfAssetService()
@@ -49,7 +51,14 @@ public sealed class WpfAssetService
 
     /// <summary>Returns every generated WPF resource identifier in ordinal order.</summary>
     public AssetsResult GetAssets()
-        => new(CollectAssets().Keys.Order(StringComparer.Ordinal).ToArray());
+    {
+        var assets = CollectAssets();
+        lock (_issuedGate)
+        {
+            _issuedAssets = assets;
+        }
+        return new AssetsResult(assets.Keys.Order(StringComparer.Ordinal).ToArray());
+    }
 
     private IReadOnlyDictionary<string, bool> CollectAssets()
     {
@@ -89,9 +98,13 @@ public sealed class WpfAssetService
         {
             throw Invalid("maxBytes must be non-negative");
         }
-        if (!CollectAssets().TryGetValue(request.Uri, out var compiledBaml))
+        bool compiledBaml;
+        lock (_issuedGate)
         {
-            throw Invalid("asset id was not issued by the current WPF enumeration");
+            if (!_issuedAssets.TryGetValue(request.Uri, out compiledBaml))
+            {
+                throw Invalid("asset id was not issued by the current WPF enumeration");
+            }
         }
 
         Stream? stream;
@@ -110,7 +123,7 @@ public sealed class WpfAssetService
 
         using (stream)
         {
-            var cap = Math.Min(request.MaxBytes, ServerMaxBytes);
+            var cap = Math.Min(request.MaxBytes, ResponseLimits.MaxBytes);
             var probe = new byte[cap + 1];
             var total = 0;
             while (total < probe.Length)

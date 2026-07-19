@@ -35,10 +35,11 @@ public sealed partial class TreeService(
                 InspectorErrorCode.InvalidQuery, "MaxNodes must be positive.");
         }
 
-        if (request.Depth is < 0)
+        if (request.Depth is < 0 or > TreeRequest.MaximumDepth)
         {
             throw new InspectorRpcException(
-                InspectorErrorCode.InvalidQuery, "Depth must not be negative.");
+                InspectorErrorCode.InvalidQuery,
+                $"Depth must be between 0 and {TreeRequest.MaximumDepth}.");
         }
 
         var maxNodes = Math.Min(request.MaxNodes, MaxNodesCeiling);
@@ -51,7 +52,8 @@ public sealed partial class TreeService(
         var emitted = 0;
         var truncated = false;
 
-        var resultRoots = WalkSiblings(rootObjects, isLogical, request.Depth, maxNodes, ref emitted, ref truncated)
+        var depth = request.Depth ?? TreeRequest.MaximumDepth;
+        var resultRoots = WalkSiblings(rootObjects, isLogical, depth, maxNodes, ref emitted, ref truncated)
             ?? (IReadOnlyList<TreeNodeDto>)Array.Empty<TreeNodeDto>();
 
         return new TreeResult(snapshotId, resultRoots, truncated, emitted);
@@ -65,7 +67,7 @@ public sealed partial class TreeService(
         var truncated = false;
 
         var resultRoots = WalkSiblings(
-                new[] { root }, isLogical: false, depth: null,
+                new[] { root }, isLogical: false, depth: TreeRequest.MaximumDepth,
                 Math.Min(maxNodes, MaxNodesCeiling), ref emitted, ref truncated)
             ?? (IReadOnlyList<TreeNodeDto>)Array.Empty<TreeNodeDto>();
 

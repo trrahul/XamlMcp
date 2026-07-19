@@ -42,15 +42,19 @@ public sealed class WpfTreeService
         {
             throw Invalid("MaxNodes must be positive.");
         }
-        if (request.Depth is < 0)
+        if (request.Depth is < 0 or > TreeRequest.MaximumDepth)
         {
-            throw Invalid("Depth must not be negative.");
+            throw Invalid($"Depth must be between 0 and {TreeRequest.MaximumDepth}.");
         }
 
         var roots = request.Root is { } nodeRef
             ? new[] { _nodes.Resolve(nodeRef) }
             : _roots.GetRoots();
-        return BuildTree(roots, logical, request.Depth, Math.Min(request.MaxNodes, MaxNodesCeiling));
+        return BuildTree(
+            roots,
+            logical,
+            request.Depth ?? TreeRequest.MaximumDepth,
+            Math.Min(request.MaxNodes, MaxNodesCeiling));
     }
 
     /// <summary>Walks an already-resolved subtree and mints a fresh visual snapshot.</summary>
@@ -61,7 +65,11 @@ public sealed class WpfTreeService
         {
             throw Invalid("MaxNodes must be positive.");
         }
-        return BuildTree([root], logical: false, depth: null, Math.Min(maxNodes, MaxNodesCeiling));
+        return BuildTree(
+            [root],
+            logical: false,
+            depth: TreeRequest.MaximumDepth,
+            Math.Min(maxNodes, MaxNodesCeiling));
     }
 
     /// <summary>Searches the visual tree and records the requested result page in a new snapshot.</summary>

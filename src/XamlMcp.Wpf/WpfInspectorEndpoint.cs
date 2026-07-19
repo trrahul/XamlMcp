@@ -189,43 +189,35 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
         Func<JsonRpcRequest, CancellationToken, Task<object?>> handler)
         => new(capabilityKey, Enabled: true, handler);
 
-    private async Task<object?> ObservedSetProp(SetPropRequest request)
-    {
-        var observed = await _observation.RunObservedAsync(
+    private Task<object?> ObservedSetProp(SetPropRequest request)
+        => RunObserved(
             request.Observe,
             request.Ref,
-            () => _properties.SetProp(request));
-        return observed.Result with
-        {
-            Digest = observed.Digest,
-            Snapshot = observed.Snapshot,
-        };
-    }
+            () => _properties.SetProp(request),
+            (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot });
 
-    private async Task<object?> ObservedInput(InputRequest request)
-    {
-        var observed = await _observation.RunObservedAsync(
+    private Task<object?> ObservedInput(InputRequest request)
+        => RunObserved(
             request.Observe,
             request.Ref,
-            () => _input.Input(request));
-        return observed.Result with
-        {
-            Digest = observed.Digest,
-            Snapshot = observed.Snapshot,
-        };
-    }
+            () => _input.Input(request),
+            (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot });
 
-    private async Task<object?> ObservedAction(ActionRequest request)
-    {
-        var observed = await _observation.RunObservedAsync(
+    private Task<object?> ObservedAction(ActionRequest request)
+        => RunObserved(
             request.Observe,
             request.Ref,
-            () => _actions.InvokeAction(request));
-        return observed.Result with
-        {
-            Digest = observed.Digest,
-            Snapshot = observed.Snapshot,
-        };
+            () => _actions.InvokeAction(request),
+            (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot });
+
+    private async Task<object?> RunObserved<TResult>(
+        ObserveOptionsDto? options,
+        NodeRef? scope,
+        Func<TResult> mutate,
+        Func<TResult, ChangeDigestDto?, ObservedSnapshotDto?, TResult> attach)
+    {
+        var observed = await _observation.RunObservedAsync(options, scope, mutate);
+        return attach(observed.Result, observed.Digest, observed.Snapshot);
     }
 
     private static TimeSpan ObservedTimeout(ObserveOptionsDto? options)

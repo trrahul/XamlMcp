@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using XamlMcp.Protocol;
 
 namespace XamlMcp.Avalonia.Nodes;
 
@@ -8,7 +9,7 @@ internal static class NodeText
 {
     // Cap on displayed text values; extraction stays untruncated so search matching and
     // change detection see the full string - truncating first hides tail-only differences.
-    public const int MaxDisplayLength = 256;
+    public const int MaxDisplayLength = ProtocolText.DisplayLength;
 
     public static string? Extract(AvaloniaObject node)
         => node switch
@@ -19,16 +20,5 @@ internal static class NodeText
             _ => null,
         };
 
-    public static string? Truncate(string? text)
-    {
-        if (text is not { Length: > MaxDisplayLength })
-        {
-            return text;
-        }
-
-        // Back off one unit when the cut would strand a high surrogate - an unpaired
-        // surrogate serializes as mojibake.
-        var cut = char.IsHighSurrogate(text[MaxDisplayLength - 1]) ? MaxDisplayLength - 1 : MaxDisplayLength;
-        return string.Concat(text.AsSpan(0, cut), "…");
-    }
+    public static string? Truncate(string? text) => ProtocolText.TruncateDisplay(text);
 }

@@ -149,16 +149,11 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         Assert.Equal("True", await Prop("picturesNode", "IsSelected"));
     }
 
-    // Pins the T4-discovered infra gap (findings ledger tree-depth row; roadmap tracks the
-    // product fix): a two-level TreeView expansion permanently deepens the visual tree past
-    // System.Text.Json's default MaxDepth (64), and a bare `tree` call then fails SERVER-side.
-    // Today that failure is an UNTYPED -32603 internal error - this cell pins that exact wire
-    // shape so the planned depth cap (or any regression toward a hang/session kill) fails
-    // loudly, and proves the session survives the error. Self-contained: it deepens the tree
-    // itself, so it holds regardless of cell order; every other cell is immune via the
-    // search-based Find().
+    // M13 regression gate for the T4-discovered infra gap: a two-level TreeView expansion can
+    // deepen the visual tree beyond System.Text.Json's default MaxDepth. A bare tree call now uses
+    // the protocol's wire-safe depth bound and must succeed without killing the session.
     [Fact]
-    public async Task Bare_Tree_On_A_Deepened_Visual_Tree_Should_Fail_Untyped_But_Leave_The_Session_Alive()
+    public async Task Bare_Tree_On_A_Deepened_Visual_Tree_Should_Succeed_Within_The_Wire_Depth_Bound()
     {
         await SelectTab("treeTab");
         await SetProp("docsNode", "IsExpanded", "true");
@@ -166,10 +161,10 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
 
         var result = await _fx.Client.CallToolAsync("tree", new Dictionary<string, object?>());
         var text = result.Content.OfType<TextContentBlock>().FirstOrDefault()?.Text ?? "";
-        Assert.True(result.IsError == true, $"bare tree unexpectedly succeeded: {text}");
-        Assert.Contains("depth", text, StringComparison.OrdinalIgnoreCase);
+        Assert.NotEqual(true, result.IsError);
+        Assert.Contains("snapshotId", text, StringComparison.Ordinal);
 
-        // The session survives the serialization failure: reads still answer.
+        // The bounded response leaves the session usable for later interactions.
         Assert.Equal("True", await Prop("docsNode", "IsExpanded"));
         await SetProp("docsNode", "IsExpanded", "false");
     }

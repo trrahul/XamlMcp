@@ -21,9 +21,6 @@ public sealed class WpfObservationService(
     /// <summary>Maximum accepted settle period.</summary>
     public const int MaxSettleMs = 5000;
 
-    private const int MaxHashSidePixels = 8192;
-    private const int MaxHashTotalPixels = 16_777_216;
-
     /// <summary>Runs a synchronous mutation under observation.</summary>
     public Task<(T Result, ChangeDigestDto? Digest, ObservedSnapshotDto? Snapshot)>
         RunObservedAsync<T>(ObserveOptionsDto? options, NodeRef? scope, Func<T> mutate)
@@ -129,8 +126,9 @@ public sealed class WpfObservationService(
                 var width = (int)Math.Ceiling(size.Width * scaling);
                 var height = (int)Math.Ceiling(size.Height * scaling);
                 if (width <= 0 || height <= 0
-                    || width > MaxHashSidePixels || height > MaxHashSidePixels
-                    || (long)width * height > MaxHashTotalPixels)
+                    || width > ResponseLimits.MaxSidePixels
+                    || height > ResponseLimits.MaxSidePixels
+                    || (long)width * height > ResponseLimits.MaxTotalPixels)
                 {
                     continue;
                 }

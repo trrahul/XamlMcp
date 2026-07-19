@@ -100,6 +100,8 @@ public sealed class WpfInputServiceTests
             AssertCode(InspectorErrorCode.InvalidQuery, () => service.Input(
                 new InputRequest { Ref = nodeRef, Kind = "key", Key = "Enter", Modifiers = "hyper" }));
             AssertCode(InspectorErrorCode.UnsupportedCapability, () => service.Input(
+                new InputRequest { Ref = nodeRef, Kind = "click", Modifiers = "control" }));
+            AssertCode(InspectorErrorCode.UnsupportedCapability, () => service.Input(
                 new InputRequest { Ref = nodeRef, Kind = "click", ClickCount = 2 }));
             AssertCode(InspectorErrorCode.UnsupportedCapability, () => service.Input(
                 new InputRequest { Ref = nodeRef, Kind = "wheel", DeltaX = 1 }));

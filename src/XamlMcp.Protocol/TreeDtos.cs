@@ -3,13 +3,16 @@ namespace XamlMcp.Protocol;
 /// <summary>Request for the tree RPC; <see cref="Root"/> null means "all app roots".</summary>
 public sealed record TreeRequest
 {
+    /// <summary>Maximum depth that remains safely serializable by the version-1 wire profile.</summary>
+    public const int MaximumDepth = 24;
+
     /// <summary>"visual" or "logical".</summary>
     public string Scope { get; init; } = "visual";
 
     /// <summary>Subtree to scope the walk to; null walks every app root.</summary>
     public NodeRef? Root { get; init; }
 
-    /// <summary>Levels below each root to include; null is unlimited.</summary>
+    /// <summary>Levels below each root to include; null uses the wire-safe maximum of 24.</summary>
     public int? Depth { get; init; }
 
     /// <summary>Cap on emitted nodes across the whole walk.</summary>

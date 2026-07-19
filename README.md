@@ -5,9 +5,9 @@ drive a running app you build: walk the visual/logical tree, read and write prop
 styles and resources, take screenshots, synthesize input, invoke commands and automation
 patterns, and observe what changed — over a local named pipe.
 
-**Status: early preview.** The wire protocol is provisional until the second framework agent
-validates it. Supported matrix: **Avalonia today; WPF planned; WinUI and MAUI investigations
-planned, with implementation subject to those findings.**
+**Status: early preview.** Avalonia and modern .NET WPF agents ship. Protocol version 1 is stable
+for desktop, in-process agents with one supported UI dispatcher; the WinUI and MAUI investigations
+may still require version 2 for different identity, run-loop, device, or transport models.
 
 See the [framework feature and tool matrix](docs/framework-feature-matrix.md) for per-tool support,
 capability limits, and milestone evidence.
@@ -17,6 +17,8 @@ capability limits, and milestone evidence.
 | Package | What it is |
 |---|---|
 | `XamlMcp.Avalonia` | In-process agent for Avalonia apps (net8.0, Avalonia 11.3.18+ and 12.x) |
+| `XamlMcp.Wpf` | In-process agent for modern .NET WPF apps (net8.0-windows) |
+| `XamlMcp.Agent.Hosting` | Framework-neutral desktop discovery, authentication, and named-pipe host used by both agents |
 | `XamlMcp.Protocol` | Shared JSON-RPC contract — DTOs and framing; no UI-framework dependency |
 | `XamlMcp.Server` | Stdio MCP server: a `dotnet tool` named `xamlmcp` that connects AI clients to running agents |
 
@@ -25,11 +27,12 @@ capability limits, and milestone evidence.
 Prerequisite: the app you inspect can target .NET 8 or later, but the `xamlmcp` tool (and
 building this repo or the sample from source) needs the **.NET 10 SDK/runtime**.
 
-Add the agent to the app you want to inspect (all packages are previews for now — the
+Add the agent for the framework you want to inspect (all packages are previews for now — the
 `--prerelease` flag is required until a stable version ships):
 
 ```
 dotnet add package XamlMcp.Avalonia --prerelease
+dotnet add package XamlMcp.Wpf --prerelease
 ```
 
 The agent's floor is **Avalonia 11.3.18**. If your project pins older references (the
@@ -47,7 +50,7 @@ dotnet tool install --global XamlMcp.Server --prerelease
 your NuGet configuration uses package source mapping, source flags are rejected — map
 `XamlMcp.*` to the feed in a `nuget.config` instead.)
 
-## Attach the agent
+## Attach the Avalonia agent
 
 Two entry points, both **dev-gated** — nothing listens unless you opt in per build
 (option B) or per launch (option A):
@@ -81,6 +84,29 @@ Know the difference: option B's call is **gone** from your Release binaries; opt
 code ships in Release but stays inert unless `XAML_MCP=1` is present at launch — anyone
 who controls the launch environment can enable it. If you need hard exclusion with the
 fluent shape, wrap the `.AttachXamlMcp()` line in your own `#if DEBUG`.
+
+## Attach the WPF agent
+
+Call the extension on the WPF `Application` in `OnStartup`:
+
+```csharp
+using System.Windows;
+using XamlMcp.Wpf;
+
+public partial class App : Application
+{
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        this.AttachXamlMcp();
+        base.OnStartup(e);
+    }
+}
+```
+
+The WPF method is `[Conditional("DEBUG")]`, so the call site disappears from the consuming app's
+Release build. There is no environment-enabled WPF overload. M13 supports modern .NET WPF and the
+`Application.Dispatcher` that performs attachment. Windows and controls owned by secondary WPF UI
+threads are deliberately excluded.
 
 When attached, the agent writes a discovery file under `%LOCALAPPDATA%/XamlMcp/instances/`
 (override the directory with `XAML_MCP_DIR`) and serves JSON-RPC 2.0 on the named pipe
@@ -122,7 +148,7 @@ call **`list-apps`** → **`attach(pid)`** → any tool below.
 | `screenshot` | PNG of a window or node — returned as a real MCP image |
 | `input` | Synthesized clicks, keys, text, wheel |
 | `action` | Automation patterns (invoke/toggle/select/…) and bound `ICommand`s |
-| `assets` | Enumerate `avares://` assets |
+| `assets` | Enumerate opaque framework asset identifiers (`avares://` or WPF pack identifiers) |
 | `open-asset` | Read an asset (images as images, text as text) |
 | `dialog-wait` | Driver, opt-in: wait for a native dialog (file picker, message box) the app opened |
 | `dialog-act` | Driver, opt-in: act on it — `set-file-name`, `accept`, `cancel`, `select-button` |
@@ -137,6 +163,26 @@ Two things AI-client authors should know:
 - **Snapshots:** node ids are valid for the snapshot that issued them. `tree`, `search`,
   and any call requesting a non-`"none"` snapshot mint a new one and invalidate all
   earlier ids — a `stale-snapshot` error means re-query, not retry.
+
+### WPF capability notes
+
+- `tree`, type/name/text `search`, `ancestors`, properties, resources, screenshots, routed input,
+  actions, observation, and packaged assets are enabled and live-verified.
+- WPF has no Avalonia-style class or pseudo-class collection. Style-class/pseudo-class search and
+  `pseudo-class` mutation return `unsupported-capability`.
+- `styles` is enabled but deliberately degraded: WPF exposes declared styles, setters, triggers,
+  and value sources, not a complete applied selector cascade. Read `degraded` and
+  `degradationReason` in the result.
+- Routed input raises WPF events and reports mechanism `routed`; it does not claim physical mouse,
+  focus, capture, or `Mouse.DirectlyOver` equivalence. Non-empty `modifiers` return
+  `unsupported-capability` because routed event construction cannot inject modifier state.
+  `input-raw` is false because the public `InputManager.ProcessInput` proof failed those
+  requirements too.
+- WPF screenshots render through `RenderTargetBitmap`. Separate popups must be captured by their
+  own tree ref; native child HWND and GPU/airspace content are outside that render.
+- `assets` enumerates SDK-generated `*.g.resources` and opens only identifiers it issued. This is a
+  compiler convention—WPF has no public package-resource enumeration API—and ordinary copied
+  `Content` files are not advertised.
 
 ## Native dialogs & window management (Windows, opt-in)
 
@@ -193,6 +239,13 @@ XAML_MCP=1 dotnet run --project samples/SampleApp
 ```
 
 (PowerShell: `$env:XAML_MCP="1"; dotnet run --project samples/SampleApp`.)
+
+[`samples/WpfSampleApp`](https://github.com/trrahul/AvaloniaAiInspector/tree/master/samples/WpfSampleApp)
+is the WPF playground. Its Debug build attaches automatically:
+
+```
+dotnet run --project samples/WpfSampleApp
+```
 
 ## Building from source
 

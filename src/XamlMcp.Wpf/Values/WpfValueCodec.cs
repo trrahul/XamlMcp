@@ -13,7 +13,7 @@ namespace XamlMcp.Wpf.Values;
 public static class WpfValueCodec
 {
     /// <summary>Maximum wire text length.</summary>
-    public const int MaxTextLength = 256;
+    public const int MaxTextLength = ProtocolValueRules.MaxTextLength;
 
     private const int CollectionSampleCount = 3;
     private const int CollectionSampleLength = 32;
@@ -25,24 +25,24 @@ public static class WpfValueCodec
             null => new(ValueKind.Null, null, null, null, false),
             _ when ReferenceEquals(value, DependencyProperty.UnsetValue)
                 => new(ValueKind.Unset, null, null, null, false),
-            bool boolean => Bounded(ValueKind.Boolean, SafeText(boolean), nameof(Boolean), null),
-            _ when IsNumber(value.GetType())
-                => Bounded(ValueKind.Number, SafeText(value), value.GetType().Name, null),
-            string text => Bounded(ValueKind.String, text, nameof(String), null),
-            Enum member => Bounded(ValueKind.Enum, SafeText(member), member.GetType().Name, null),
-            Color color => Bounded(
+            bool boolean => ProtocolValueRules.Bounded(ValueKind.Boolean, ProtocolValueRules.SafeText(boolean), nameof(Boolean), null),
+            _ when ProtocolValueRules.IsNumericPrimitive(value.GetType())
+                => ProtocolValueRules.Bounded(ValueKind.Number, ProtocolValueRules.SafeText(value), value.GetType().Name, null),
+            string text => ProtocolValueRules.Bounded(ValueKind.String, text, nameof(String), null),
+            Enum member => ProtocolValueRules.Bounded(ValueKind.Enum, ProtocolValueRules.SafeText(member), member.GetType().Name, null),
+            Color color => ProtocolValueRules.Bounded(
                 ValueKind.Color,
                 color.ToString(CultureInfo.InvariantCulture),
                 nameof(Color),
                 null),
             Brush brush => EncodeBrush(brush),
-            Thickness thickness => Bounded(
+            Thickness thickness => ProtocolValueRules.Bounded(
                 ValueKind.Thickness, InvariantConvert(thickness), nameof(Thickness), null),
-            Rect rect => Bounded(ValueKind.Rect, InvariantConvert(rect), nameof(Rect), null),
-            Point point => Bounded(ValueKind.Point, InvariantConvert(point), nameof(Point), null),
+            Rect rect => ProtocolValueRules.Bounded(ValueKind.Rect, InvariantConvert(rect), nameof(Rect), null),
+            Point point => ProtocolValueRules.Bounded(ValueKind.Point, InvariantConvert(point), nameof(Point), null),
             BindingBase or BindingExpressionBase => ReadOnly(ValueKind.Binding, value),
             FrameworkTemplate => ReadOnly(ValueKind.Template, value),
-            FrameworkElement element => Bounded(
+            FrameworkElement element => ProtocolValueRules.Bounded(
                 ValueKind.ControlRef,
                 null,
                 element.GetType().Name,
@@ -51,9 +51,9 @@ public static class WpfValueCodec
                     : $"{element.GetType().Name}#{element.Name}",
                 false),
             IEnumerable enumerable => EncodeCollection(enumerable),
-            _ => Bounded(
+            _ => ProtocolValueRules.Bounded(
                 ValueKind.Complex,
-                SafeText(value),
+                ProtocolValueRules.SafeText(value),
                 value.GetType().Name,
                 value.GetType().Name),
         };
@@ -109,7 +109,7 @@ public static class WpfValueCodec
             {
                 return Enum.Parse(targetType, text, ignoreCase: true);
             }
-            if (IsNumber(targetType))
+            if (ProtocolValueRules.IsNumericPrimitive(targetType))
             {
                 return Convert.ChangeType(text, targetType, CultureInfo.InvariantCulture);
             }
@@ -142,13 +142,14 @@ public static class WpfValueCodec
         if (brush is SolidColorBrush solid)
         {
             var color = solid.Color.ToString(CultureInfo.InvariantCulture);
-            return Bounded(
+            return ProtocolValueRules.Bounded(
                 ValueKind.Brush,
                 color,
                 brush.GetType().Name,
                 $"{color}, opacity {solid.Opacity.ToString(CultureInfo.InvariantCulture)}");
         }
-        return Bounded(ValueKind.Brush, null, brush.GetType().Name, brush.GetType().Name);
+        return ProtocolValueRules.Bounded(
+            ValueKind.Brush, null, brush.GetType().Name, brush.GetType().Name);
     }
 
     private static ValueDto EncodeCollection(IEnumerable enumerable)
@@ -161,7 +162,9 @@ public static class WpfValueCodec
             enumerator = enumerable.GetEnumerator();
             while (samples.Count < CollectionSampleCount && enumerator.MoveNext())
             {
-                var sample = enumerator.Current is null ? "null" : SafeText(enumerator.Current);
+                var sample = enumerator.Current is null
+                    ? "null"
+                    : ProtocolValueRules.SafeText(enumerator.Current);
                 samples.Add(sample.Length <= CollectionSampleLength
                     ? sample
                     : sample[..CollectionSampleLength]);
@@ -187,7 +190,8 @@ public static class WpfValueCodec
         var summary = enumerable is ICollection collection
             ? $"count: {SafeCount(collection)}; {body}"
             : body;
-        return Bounded(ValueKind.Collection, null, enumerable.GetType().Name, summary);
+        return ProtocolValueRules.Bounded(
+            ValueKind.Collection, null, enumerable.GetType().Name, summary);
     }
 
     private static string SafeCount(ICollection collection)
@@ -203,7 +207,7 @@ public static class WpfValueCodec
     }
 
     private static ValueDto ReadOnly(ValueKind kind, object value)
-        => Bounded(kind, null, value.GetType().Name, value.GetType().Name);
+        => ProtocolValueRules.Bounded(kind, null, value.GetType().Name, value.GetType().Name);
 
     private static string InvariantConvert(object value)
     {
@@ -214,36 +218,8 @@ public static class WpfValueCodec
         }
         catch (Exception)
         {
-            return SafeText(value);
+            return ProtocolValueRules.SafeText(value);
         }
-    }
-
-    private static string SafeText(object value)
-    {
-        try
-        {
-            return value is IFormattable formattable
-                ? formattable.ToString(null, CultureInfo.InvariantCulture) ?? string.Empty
-                : value.ToString() ?? string.Empty;
-        }
-        catch (Exception exception)
-        {
-            return $"<{exception.GetType().Name} in ToString()>";
-        }
-    }
-
-    private static ValueDto Bounded(
-        ValueKind kind,
-        string? text,
-        string? typeName,
-        string? summary,
-        bool truncated = false)
-    {
-        if (text is null || text.Length <= MaxTextLength)
-        {
-            return new ValueDto(kind, text, typeName, summary, truncated);
-        }
-        return new ValueDto(kind, text[..MaxTextLength], typeName, summary, true);
     }
 
     private static InspectorRpcException Invalid(Type targetType)
@@ -251,11 +227,4 @@ public static class WpfValueCodec
             InspectorErrorCode.InvalidQuery,
             $"value is not a valid invariant {targetType.Name}");
 
-    private static bool IsNumber(Type type)
-        => type == typeof(byte) || type == typeof(sbyte)
-            || type == typeof(short) || type == typeof(ushort)
-            || type == typeof(int) || type == typeof(uint)
-            || type == typeof(long) || type == typeof(ulong)
-            || type == typeof(float) || type == typeof(double)
-            || type == typeof(decimal);
 }

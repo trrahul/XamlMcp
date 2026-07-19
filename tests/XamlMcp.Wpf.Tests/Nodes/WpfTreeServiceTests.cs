@@ -92,6 +92,7 @@ public sealed class WpfTreeServiceTests
                          new TreeRequest { Scope = "other" },
                          new TreeRequest { MaxNodes = 0 },
                          new TreeRequest { Depth = -1 },
+                         new TreeRequest { Depth = TreeRequest.MaximumDepth + 1 },
                      })
             {
                 var exception = Assert.Throws<InspectorRpcException>(() => service.GetTree(request));
@@ -99,6 +100,34 @@ public sealed class WpfTreeServiceTests
             }
             return 0;
         });
+    }
+
+    [Fact]
+    public async Task SnapshotSubtree_Should_Use_The_Wire_Safe_Depth()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(() =>
+        {
+            var root = NestedBorders(TreeRequest.MaximumDepth + 2);
+            var result = NewService(root).SnapshotSubtree(root, maxNodes: 500);
+
+            Assert.Equal(TreeRequest.MaximumDepth + 1, Flatten(result.Roots).Count());
+            Assert.Null(Flatten(result.Roots).Last().Children);
+            return 0;
+        });
+    }
+
+    private static Border NestedBorders(int edges)
+    {
+        var root = new Border();
+        var current = root;
+        for (var index = 0; index < edges; index++)
+        {
+            var child = new Border();
+            current.Child = child;
+            current = child;
+        }
+        return root;
     }
 
     private static WpfTreeService NewService(DependencyObject root)

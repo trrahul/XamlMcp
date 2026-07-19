@@ -30,7 +30,7 @@ internal static class WpfActionPatterns
     ];
 
     /// <summary>Returns the public peer patterns that dispatch can execute.</summary>
-    public static IReadOnlyList<string> Discover(UIElement element)
+    public static IReadOnlyList<string> Discover(UIElement element, bool hasCommandSlot)
     {
         var peer = UIElementAutomationPeer.CreatePeerForElement(element);
         var result = new List<string>();
@@ -51,7 +51,7 @@ internal static class WpfActionPatterns
                 }
             }
         }
-        if (WpfCommandSlots.Discover(element).Count != 0)
+        if (hasCommandSlot)
         {
             result.Add(Command);
         }

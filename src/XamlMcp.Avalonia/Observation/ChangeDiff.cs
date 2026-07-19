@@ -7,12 +7,10 @@ namespace XamlMcp.Avalonia.Observation;
 public static class ChangeDiff
 {
     /// <summary>First-N cap per digest category; the *Total counts carry the real magnitude.</summary>
-    public const int MaxEntriesPerCategory = 20;
+    public const int MaxEntriesPerCategory = ProtocolDigestRules.MaxEntriesPerCategory;
 
     /// <summary>The attribution reminder carried on every digest.</summary>
-    public const string AttributionNote =
-        "Changes are correlated by settle window, not proven causality: unrelated app "
-        + "activity (timers, async work) inside the window is reported too.";
+    public const string AttributionNote = ProtocolDigestRules.AttributionNote;
 
     /// <summary>Diffs two fingerprints into a capped digest; journalTotal is the real count, journal may be truncated.</summary>
     public static ChangeDigestDto Diff(
@@ -91,46 +89,10 @@ public static class ChangeDiff
         // count) but reports display-truncated values to keep the digest bounded.
         if (!string.Equals(before.Text, after.Text, StringComparison.Ordinal))
         {
-            var (oldText, newText) = DisplayTextPair(before.Text, after.Text);
+            var (oldText, newText) = ProtocolDigestRules.DivergentDisplayPair(before.Text, after.Text);
             Add(node, "text", oldText, newText, changes, ref total);
         }
     }
-
-    // When the difference lies entirely past the display cap, plain prefix truncation would
-    // report identical old/new values - shift the window to the first differing character.
-    private static (string? Old, string? New) DisplayTextPair(string? before, string? after)
-    {
-        var oldText = NodeText.Truncate(before);
-        var newText = NodeText.Truncate(after);
-        if (!string.Equals(oldText, newText, StringComparison.Ordinal))
-        {
-            return (oldText, newText);
-        }
-
-        // Identical truncations of unequal texts imply both are non-null and diverge at or
-        // past the cap.
-        var divergence = FirstDifference(before!, after!);
-        return (WindowFrom(before!, divergence), WindowFrom(after!, divergence));
-    }
-
-    private static int FirstDifference(string before, string after)
-    {
-        var shared = Math.Min(before.Length, after.Length);
-        for (var i = 0; i < shared; i++)
-        {
-            if (before[i] != after[i])
-            {
-                return i;
-            }
-        }
-
-        return shared;
-    }
-
-    private static string WindowFrom(string text, int start)
-        => "…" + (text.Length - start <= NodeText.MaxDisplayLength
-            ? text[start..]
-            : string.Concat(text.AsSpan(start, NodeText.MaxDisplayLength), "…"));
 
     private static void AddIfChanged(
         DigestNodeDto node, string property, string? oldValue, string? newValue,

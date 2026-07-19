@@ -30,6 +30,12 @@ public sealed class LiveWpfAgentTests
         var counter = RequireNodeId(tree, "counterText");
         var toggle = RequireNodeId(tree, "toggleCheck");
         var input = RequireNodeId(tree, "inputText");
+        var increment = RequireNodeId(tree, "incrementButton");
+        var slider = RequireNodeId(tree, "rangeSlider");
+        var expander = RequireNodeId(tree, "detailsExpander");
+        var selection = RequireNodeId(tree, "selectionRadio");
+        var scroll = RequireNodeId(tree, "rootScroll");
+        var command = RequireNodeId(tree, "commandButton");
 
         var ancestors = await host.CallResultAsync("getAncestors", new { snapshotId, nodeId = counter });
         Assert.NotEmpty(ancestors.GetProperty("ancestors").EnumerateArray());
@@ -61,6 +67,41 @@ public sealed class LiveWpfAgentTests
             observe = new { settleMs = 0 },
         });
         Assert.Equal("toggle", toggled.GetProperty("pattern").GetString());
+        foreach (var (nodeId, pattern, args, horizontal, vertical) in new[]
+                 {
+                     (increment, "invoke", (string?)null, (double?)null, (double?)null),
+                     (input, "value", "action-value", null, null),
+                     (slider, "rangeValue", "60", null, null),
+                     (expander, "expand", null, null, null),
+                     (expander, "collapse", null, null, null),
+                     (selection, "select", null, null, null),
+                     (selection, "addToSelection", null, null, null),
+                     (scroll, "scroll", null, null, 50),
+                     (command, "command", null, null, null),
+                 })
+        {
+            var action = await host.CallResultAsync("invokeAction", new
+            {
+                @ref = new { snapshotId, nodeId },
+                pattern,
+                args = args is null ? null : new { kind = "string", text = args },
+                scrollHorizontal = horizontal,
+                scrollVertical = vertical,
+                observe = new { settleMs = 0 },
+            });
+            Assert.Equal(pattern, action.GetProperty("pattern").GetString());
+        }
+        await host.CallResultAsync("setProp", new
+        {
+            @ref = new { snapshotId, nodeId = selection }, owner = "ToggleButton", name = "IsChecked",
+            value = new { kind = "boolean", text = "false" }, observe = new { enabled = false },
+        });
+        var removed = await host.CallResultAsync("invokeAction", new
+        {
+            @ref = new { snapshotId, nodeId = selection }, pattern = "removeFromSelection",
+            observe = new { settleMs = 0 },
+        });
+        Assert.Equal("removeFromSelection", removed.GetProperty("pattern").GetString());
 
         var written = await host.CallResultAsync("setProp", new
         {

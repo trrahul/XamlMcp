@@ -25,7 +25,12 @@ public sealed class WpfInputService(WpfNodeRegistry nodes, IWpfRootsProvider roo
                 "WPF input-raw is unavailable; use mechanism 'routed'.");
         }
 
-        ParseModifiers(request.Modifiers);
+        if (ParseModifiers(request.Modifiers))
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.UnsupportedCapability,
+                "WPF routed input cannot synthesize modifier state; omit modifiers.");
+        }
         return request.Kind switch
         {
             "click" => Click(request),
@@ -204,11 +209,12 @@ public sealed class WpfInputService(WpfNodeRegistry nodes, IWpfRootsProvider roo
             _ => throw Invalid($"Unknown button '{button}'; expected left, right or middle."),
         };
 
-    private static void ParseModifiers(string modifiers)
+    private static bool ParseModifiers(string modifiers)
     {
-        foreach (var token in modifiers.Split(
+        var tokens = modifiers.Split(
             ',',
-            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var token in tokens)
         {
             if (token.ToLowerInvariant() is not ("control" or "ctrl" or "shift" or "alt" or "meta"))
             {
@@ -216,6 +222,7 @@ public sealed class WpfInputService(WpfNodeRegistry nodes, IWpfRootsProvider roo
                     $"Unknown modifier '{token}'; expected control, shift, alt or meta.");
             }
         }
+        return tokens.Length != 0;
     }
 
     private static InspectorRpcException Invalid(string message)

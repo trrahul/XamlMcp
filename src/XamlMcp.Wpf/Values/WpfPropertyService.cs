@@ -19,12 +19,13 @@ public sealed class WpfPropertyService(WpfNodeRegistry nodes)
                 || entry.Property.Name.Contains(request.Filter, StringComparison.OrdinalIgnoreCase))
             .Select(entry => Row(node, entry))
             .ToArray();
-        var patterns = node is UIElement element
-            ? WpfActionPatterns.Discover(element)
-            : [];
-        var commandSlots = WpfCommandSlots.Discover(node)
+        var discoveredSlots = WpfCommandSlots.Discover(node);
+        var commandSlots = discoveredSlots
             .Select(slot => WpfCommandSlots.Describe(node, slot))
             .ToArray();
+        var patterns = node is UIElement element
+            ? WpfActionPatterns.Discover(element, discoveredSlots.Count != 0)
+            : [];
         return new PropsResult(rows, patterns, commandSlots);
     }
 

@@ -24,50 +24,13 @@ public sealed class WpfDispatcher
 
     /// <summary>Runs a synchronous operation on the attached WPF dispatcher.</summary>
     /// <exception cref="InspectorRpcException">Queued timeout or started-but-incomplete timeout.</exception>
-    public async Task<T> RunAsync<T>(
+    public Task<T> RunAsync<T>(
         Func<T> operation,
         TimeSpan? timeout = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(operation);
-        var effectiveTimeout = timeout ?? DefaultTimeout;
-
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        var releaseDeferred = false;
-        try
-        {
-            var dispatched = _dispatcher.InvokeAsync(operation, OperationPriority);
-            var task = dispatched.Task;
-            using var delayCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            var completed = await Task.WhenAny(
-                    task,
-                    Task.Delay(effectiveTimeout, delayCancellation.Token))
-                .ConfigureAwait(false);
-            if (completed == task)
-            {
-                delayCancellation.Cancel();
-                return await task.ConfigureAwait(false);
-            }
-
-            if (cancellationToken.IsCancellationRequested)
-            {
-                releaseDeferred = !dispatched.Abort();
-                ObserveAndRelease(task, releaseDeferred);
-                throw new OperationCanceledException(cancellationToken);
-            }
-
-            var aborted = dispatched.Abort();
-            releaseDeferred = !aborted;
-            ObserveAndRelease(task, releaseDeferred);
-            throw TimeoutException(effectiveTimeout, aborted);
-        }
-        finally
-        {
-            if (!releaseDeferred)
-            {
-                _gate.Release();
-            }
-        }
+        return RunAsync(() => Task.FromResult(operation()), timeout, cancellationToken);
     }
 
     /// <summary>Runs an asynchronous operation from the attached WPF dispatcher.</summary>
