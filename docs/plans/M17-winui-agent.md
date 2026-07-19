@@ -215,11 +215,11 @@ ms settle, one dispatcher flush, optional render hash, and monotonic Window/Popu
 - Modify: `src/XamlMcp.WinUI/XamlMcp.WinUI.csproj`
 - Modify package/readme documentation as required by the consumer.
 
-- [ ] **Step 1: Pack `0.1.0-dev` and consume it from a clean probe without project references**
-- [ ] **Step 2: Publish self-contained `win-x64` to a fresh directory and assert XBF/PRI presence**
-- [ ] **Step 3: Launch only from publish output and complete attach/tree/action/asset calls**
-- [ ] **Step 4: Add and pass the WinUI native-dialog/window Driver smoke**
-- [ ] **Step 5: Commit `test(winui): prove unpackaged package consumption`**
+- [x] **Step 1: Pack `0.1.0-dev` and consume it from a clean probe without project references**
+- [x] **Step 2: Publish self-contained `win-x64` to a fresh directory and assert XBF/PRI presence**
+- [x] **Step 3: Launch only from publish output and complete attach/tree/action/asset calls**
+- [x] **Step 4: Add and pass the WinUI native-dialog/window Driver smoke**
+- [x] **Step 5: Commit `test(winui): prove unpackaged package consumption`**
 
 ---
 

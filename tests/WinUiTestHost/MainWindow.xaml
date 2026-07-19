@@ -29,6 +29,8 @@
                 </ListBox>
                 <Button x:Name="commandButton" Content="Run command" />
                 <TextBlock x:Name="commandStatus" Text="not-run" />
+                <Button x:Name="openDialogButton" Content="Open file" Click="OpenDialog_Click" />
+                <TextBlock x:Name="dialogStatus" Text="dialog-idle" />
                 <Border x:Name="renderProbe" Width="96" Height="48"
                         HorizontalAlignment="Left" Background="{StaticResource AccentBrush}" />
                 <Border Height="500" Background="#FFF3F3F3">

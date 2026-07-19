@@ -22,12 +22,14 @@ internal sealed class WinUiProcessFixture : IAsyncDisposable
     public string DiscoveryDirectory { get; }
     public DiscoveryInstanceDto Instance { get; }
 
-    public static async Task<WinUiProcessFixture> StartAsync(bool connect = true)
+    public static async Task<WinUiProcessFixture> StartAsync(
+        bool connect = true, string? hostPath = null, bool hidden = true,
+        IReadOnlyDictionary<string, string?>? environment = null)
     {
         var discoveryDirectory = Path.Combine(
             Path.GetTempPath(), "xamlmcp-winui-live-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(discoveryDirectory);
-        var info = new ProcessStartInfo(HostPath(), "--hidden")
+        var info = new ProcessStartInfo(hostPath ?? HostPath(), hidden ? "--hidden" : "")
         {
             UseShellExecute = false,
             RedirectStandardOutput = true,
@@ -35,6 +37,10 @@ internal sealed class WinUiProcessFixture : IAsyncDisposable
             CreateNoWindow = true,
         };
         info.Environment["XAML_MCP_DIR"] = discoveryDirectory;
+        if (environment is not null)
+        {
+            foreach (var (name, value) in environment) info.Environment[name] = value;
+        }
         var process = Process.Start(info)
             ?? throw new InvalidOperationException("Failed to start WinUiTestHost.");
         process.BeginOutputReadLine();

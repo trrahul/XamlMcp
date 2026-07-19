@@ -12,6 +12,8 @@
     <WindowsAppSdkPackageVersion>2.3.1</WindowsAppSdkPackageVersion>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Microsoft.WinUI.props treats every file under an Assets directory as package content. -->
+    <Content Remove="Assets\**\*.cs" />
     <AssemblyMetadata Include="WindowsAppSdkPackageVersion" Value="$(WindowsAppSdkPackageVersion)" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="$(WindowsAppSdkPackageVersion)" />
     <ProjectReference Include="..\XamlMcp.Agent.Hosting\XamlMcp.Agent.Hosting.csproj" />
