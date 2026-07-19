@@ -530,6 +530,50 @@ Rejected:
    behavior) is exactly the shipped m11 behavior, and the fault-observation is covered by the
    `ContinueWith` being unconditional. Complexity outweighs the risk retired.
 
+### T8 review disposition (`/code-review`, 8-angle high-effort pass, M12-scoped diff)
+
+Ten findings survived verification (1 CONFIRMED correctness, 2 documented-semantics, 4 cleanup,
+2 accepted design tradeoffs, 1 process).
+
+Fixed (cleanup, behavior-preserving, existing tests cover):
+
+1. `RawInput`'s dead duplicate capability/wheel checks removed (validation lives in
+   `InputAsync`, ahead of the flush, single copy of the message).
+2. `ActionService.Scroll` restructured to one provider lookup on the happy path with no
+   guaranteed-throw `RequireProvider` masquerading as a fallback.
+3. `LiveControlMatrixTests`: `Prop`/`Action` delegate to `PropAt`/`ActionAt`; the action-call
+   wire shape is single-sourced in `ActionCall` (used by `Action`/`ActionScroll`/`TryAction`/
+   `ActionAt`).
+4. The two new `ActionServiceTests` use the file's `Snapshot` helper.
+
+Documented (semantics findings, ledger rows added; product changes deferred to design
+amendments per change control):
+
+5. **[CONFIRMED] Wrong-item click on recycled virtualized containers** — within one valid
+   snapshot, container recycling (including layout run by the input call's own flush) can
+   silently retarget a click; inherent to recycling UIs, predates the flush (same race exists
+   between any two RPCs). Client guidance + a possible item-identity pin recorded in the
+   ledger; candidate for M13 protocol stabilization.
+6. **[PLAUSIBLE] Dead-scroller IS-A check misclassifies subclasses that fix the base methods**
+   (evaluating `Scroller` / re-implementing `IScrollProvider`) — undetectable from outside;
+   residual accepted and documented at the predicate and in the ledger.
+7. **[CONFIRMED] Bare `set-prop Text` becomes permanently ambiguous once TextSearch loads** —
+   the ambiguity contract working as designed but a real client footgun; ledger row added.
+
+Accepted with rationale:
+
+8. **Unconditional per-pointer-input flush cost** — ≤1 render frame in the common case; the
+   500 ms bound is the stalled-loop ceiling, not the typical cost. Move-heavy synthesized
+   sequences are rare for AI drivers; a dirty-tracking skip is real complexity against the
+   compositor's non-public invalidation state. Revisit only if profiling shows material cost.
+9. **Flush timeout degrades silently (no wire signal)** — signaling scene-staleness would be a
+   response-contract change; the degraded mode equals shipped m11 behavior. Candidate field
+   for a future protocol rev, not an in-gate change.
+10. **[process] `eba2e32` bundled several review-finding fixes with their tests** in one
+    commit, against the guidelines' failing-test-first pattern for bug fixes. History is not
+    rewritten on this repo; recorded here. Later gate fixes (`6c624b6`→`f72a6cc`) followed the
+    pattern correctly.
+
 ## Self-review notes
 
 - Spec coverage vs the roadmap's M12 section: selection ✓ (T3 + tabs in T2), expand/collapse ✓
