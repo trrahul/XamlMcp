@@ -484,33 +484,40 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
 - Produces `ScreenshotResult`; either a complete `AssetsResult`/`OpenAssetResult` service with both
   capability flags true, or a disabled route with recorded proof evidence.
 
-- [ ] **Step 1: Test screenshot dimensions, DPI, background, limits, and caveats**
+- [x] **Step 1: Test screenshot dimensions, DPI, background, limits, and caveats**
 
   Host a visible-layout control in hidden HWND content. Assert PNG signature, pixel dimensions,
   `VisualTreeHelper.GetDpi` scaling, transparent/background captures, first-root fallback, stale
   refs, zero/unarranged target rejection, and encoded-byte `too-large`.
 
-- [ ] **Step 2: Implement `RenderTargetBitmap` capture**
+- [x] **Step 2: Implement `RenderTargetBitmap` capture**
 
   Validate finite positive layout dimensions and checked pixel allocation before constructing the
   bitmap. Render the requested `Visual`, encode through `PngBitmapEncoder`, probe the response cap,
   and document separate-popup/native-child-HWND limitations without returning partial data.
 
-- [ ] **Step 3: Write asset unit tests and run a fresh-template proof**
+- [x] **Step 3: Write asset unit tests and run a fresh-template proof**
 
   In a disposable temp directory, run `dotnet new wpf`, add Page/Resource/Content files, build, and
   inspect the output assembly manifest. Prove `ResourceManager($"{assemblyName}.g", assembly)`
   enumerates stable logical names and each emitted pack URI round-trips through
   `Application.GetResourceStream`. Include a referenced resource assembly.
 
-- [ ] **Step 4: Choose the asset capability from evidence**
+  Proof evidence (2026-07-19, SDK 10.0.301): a fresh `dotnet new wpf` app referencing a fresh
+  `dotnet new wpflib` project built with zero warnings/errors. App and library `Resource` items and
+  compiled `Page` items appeared in their `*.g.resources` sets and all five emitted identifiers
+  round-tripped through `Application.GetResourceStream`. Manifest `.baml` keys require projection
+  back to their public `.xaml` pack paths; raw `.baml` pack paths fail. A `Content` item copied to
+  output but did not appear in the manifest and is therefore not advertised.
+
+- [x] **Step 4: Choose the asset capability from evidence**
 
   If the proof passes, implement sorted app/referenced-assembly pack identifiers, enumeration-bound
   opening, content-type inference, one-byte-over-cap detection, and no file/remote URI access. If
   any required cell fails, keep both methods disabled and write the exact command/result to the
   findings document. Do not ship partial `open-asset` support.
 
-- [ ] **Step 5: Run gates and commit**
+- [x] **Step 5: Run gates and commit**
 
   Enable screenshot and the evidence-selected asset state. Run WPF tests, both Avalonia legs,
   Release, and pack `XamlMcp.Wpf`, then commit:

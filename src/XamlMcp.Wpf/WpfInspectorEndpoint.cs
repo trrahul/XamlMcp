@@ -4,6 +4,7 @@ using System.Windows;
 using XamlMcp.Agent.Hosting;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
+using XamlMcp.Wpf.Assets;
 using XamlMcp.Wpf.Dispatch;
 using XamlMcp.Wpf.Nodes;
 using XamlMcp.Wpf.Values;
@@ -18,6 +19,8 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
     private readonly WpfPropertyService _properties;
     private readonly WpfStyleService _styles;
     private readonly WpfResourceService _resources;
+    private readonly WpfScreenshotService _screenshots;
+    private readonly WpfAssetService _assets;
     private readonly IReadOnlyDictionary<string, MethodEntry> _methods;
 
     private sealed record MethodEntry(
@@ -26,14 +29,20 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
         Func<JsonRpcRequest, CancellationToken, Task<object?>> Handler);
 
     /// <summary>Creates the capability-gated WPF endpoint for one attachment dispatcher.</summary>
-    public WpfInspectorEndpoint(WpfDispatcher dispatcher, IWpfRootsProvider? roots = null)
+    public WpfInspectorEndpoint(
+        WpfDispatcher dispatcher,
+        IWpfRootsProvider? roots = null,
+        WpfAssetService? assets = null)
     {
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         var nodes = new WpfNodeRegistry();
-        _tree = new WpfTreeService(nodes, roots ?? EmptyRoots.Instance);
+        var effectiveRoots = roots ?? EmptyRoots.Instance;
+        _tree = new WpfTreeService(nodes, effectiveRoots);
         _properties = new WpfPropertyService(nodes);
         _styles = new WpfStyleService(nodes);
         _resources = new WpfResourceService(nodes);
+        _screenshots = new WpfScreenshotService(nodes, effectiveRoots);
+        _assets = assets ?? new WpfAssetService();
         _methods = new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
         {
             ["getTree"] = Enabled("tree", (request, cancellationToken) =>
@@ -64,12 +73,21 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
                 _dispatcher.RunAsync<object?>(
                     () => _resources.GetResources(Params<ResourcesRequest>(request)),
                     cancellationToken: cancellationToken)),
-            ["screenshot"] = Disabled("screenshot"),
+            ["screenshot"] = Enabled("screenshot", (request, cancellationToken) =>
+                _dispatcher.RunAsync<object?>(
+                    () => _screenshots.Capture(Params<ScreenshotRequest>(request)),
+                    cancellationToken: cancellationToken)),
             ["pseudoClass"] = Disabled("pseudo-class"),
             ["input"] = Disabled("input"),
             ["invokeAction"] = Disabled("action"),
-            ["getAssets"] = Disabled("assets"),
-            ["openAsset"] = Disabled("open-asset"),
+            ["getAssets"] = Enabled("assets", (_, cancellationToken) =>
+                _dispatcher.RunAsync<object?>(
+                    _assets.GetAssets,
+                    cancellationToken: cancellationToken)),
+            ["openAsset"] = Enabled("open-asset", (request, cancellationToken) =>
+                _dispatcher.RunAsync<object?>(
+                    () => _assets.OpenAsset(Params<OpenAssetRequest>(request)),
+                    cancellationToken: cancellationToken)),
         };
     }
 

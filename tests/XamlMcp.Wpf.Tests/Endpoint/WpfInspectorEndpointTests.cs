@@ -1,11 +1,14 @@
 using System.Runtime.Versioning;
 using System.Reflection;
 using System.Text.Json;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Wpf;
+using XamlMcp.Wpf.Assets;
 using XamlMcp.Wpf.Dispatch;
 using XamlMcp.Wpf.Nodes;
 using Xunit;
@@ -39,10 +42,14 @@ public sealed class WpfInspectorEndpointTests
         Assert.True(capabilities.Tools["set-prop"]);
         Assert.True(capabilities.Tools["styles"]);
         Assert.True(capabilities.Tools["resources"]);
+        Assert.True(capabilities.Tools["screenshot"]);
+        Assert.True(capabilities.Tools["assets"]);
+        Assert.True(capabilities.Tools["open-asset"]);
         Assert.All(
             capabilities.Tools.Where(capability =>
                 capability.Key is not "tree" and not "search" and not "ancestors"
-                    and not "props" and not "set-prop" and not "styles" and not "resources"),
+                    and not "props" and not "set-prop" and not "styles" and not "resources"
+                    and not "screenshot" and not "assets" and not "open-asset"),
             capability => Assert.False(capability.Value));
     }
 
@@ -67,10 +74,10 @@ public sealed class WpfInspectorEndpointTests
         var endpoint = new WpfInspectorEndpoint(new WpfDispatcher(fixture.Dispatcher));
 
         var exception = await Assert.ThrowsAsync<InspectorRpcException>(() => endpoint.HandleAsync(
-            new JsonRpcRequest { Method = "screenshot" }, CancellationToken.None));
+            new JsonRpcRequest { Method = "pseudoClass" }, CancellationToken.None));
 
         Assert.Equal(InspectorErrorCode.UnsupportedCapability, exception.Code);
-        Assert.Contains("screenshot", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("pseudo-class", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -151,6 +158,59 @@ public sealed class WpfInspectorEndpointTests
             Request("getResources", new ResourcesRequest { Ref = nodeRef }),
             CancellationToken.None));
         Assert.Contains(resources.Resources, resource => resource.Key == "accent");
+    }
+
+    [Fact]
+    public async Task Enabled_Media_Routes_Should_Capture_And_Open_Enumerated_Assets()
+    {
+        await using var fixture = new WpfStaFixture();
+        HwndSource? source = null;
+        try
+        {
+            var root = await fixture.InvokeAsync(() =>
+            {
+                source = new HwndSource(new HwndSourceParameters("endpoint-media")
+                {
+                    Width = 4,
+                    Height = 4,
+                    WindowStyle = 0,
+                })
+                {
+                    RootVisual = new Border { Width = 4, Height = 4 },
+                };
+                return (Border)source.RootVisual;
+            });
+            var payload = new byte[] { 1, 2, 3 };
+            var assets = new WpfAssetService(
+                typeof(WpfInspectorEndpoint).Assembly,
+                () => [typeof(WpfInspectorEndpointTests).Assembly],
+                _ => new MemoryStream(payload, writable: false));
+            var endpoint = new WpfInspectorEndpoint(
+                new WpfDispatcher(fixture.Dispatcher),
+                new StaticRoots(root),
+                assets);
+
+            var screenshot = Assert.IsType<ScreenshotResult>(await endpoint.HandleAsync(
+                Request("screenshot", new ScreenshotRequest()), CancellationToken.None));
+            Assert.Equal("png", screenshot.Format);
+
+            var listed = Assert.IsType<AssetsResult>(await endpoint.HandleAsync(
+                Request("getAssets", new { }), CancellationToken.None));
+            var uri = Assert.Single(
+                listed.Assets,
+                asset => asset.EndsWith("fixture.txt", StringComparison.Ordinal));
+            var opened = Assert.IsType<OpenAssetResult>(await endpoint.HandleAsync(
+                Request("openAsset", new OpenAssetRequest { Uri = uri }), CancellationToken.None));
+            Assert.Equal(payload, opened.Data);
+        }
+        finally
+        {
+            await fixture.InvokeAsync(() =>
+            {
+                source?.Dispose();
+                return 0;
+            });
+        }
     }
 
     [Fact]

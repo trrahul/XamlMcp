@@ -16,4 +16,8 @@
     <ProjectReference Include="..\..\src\XamlMcp.Wpf\XamlMcp.Wpf.csproj" />
     <ProjectReference Include="..\WpfAttachProbe\WpfAttachProbe.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets\fixture.txt" />
+    <Resource Include="Assets\compiled-page.baml" />
+  </ItemGroup>
 </Project>
