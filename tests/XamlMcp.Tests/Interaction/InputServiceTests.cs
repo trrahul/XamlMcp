@@ -116,6 +116,54 @@ public class InputServiceTests
         Assert.NotNull(result.TargetType);
     }
 
+    // M12 matrix finding: pointer input hit-tests the compositor's SERVER-side scene, which only
+    // reflects UI state after a commit is applied (a render tick). A mutation followed immediately
+    // by a click - the settleMs:0 rapid sequence the README explicitly recommends - can therefore
+    // hit-test the PRE-mutation scene and silently route the click to a stale element. Live
+    // symptom: switch TabControl page, right-click a control on the new page, the click lands on
+    // the old page's element and nothing happens.
+    [Fact]
+    public async Task Calling_Input_Click_After_An_Unsettled_Visual_Change_Should_Hit_The_Fresh_Scene()
+    {
+        var (staleClicks, freshClicks) = await HeadlessFixture.Dispatch(() =>
+        {
+            var staleButton = new Button { Content = "stale" };
+            var freshButton = new Button { Content = "fresh", IsVisible = false };
+            var stale = 0;
+            var fresh = 0;
+            staleButton.Click += (_, _) => stale++;
+            freshButton.Click += (_, _) => fresh++;
+            // Both fill the window; freshButton is later in the Panel so it sits on top once visible.
+            var window = new Window
+            {
+                Width = 200,
+                Height = 100,
+                Content = new global::Avalonia.Controls.Grid { Children = { staleButton, freshButton } },
+            };
+            window.Show();
+            RenderTick(); // committed scene: staleButton visible, freshButton not
+
+            staleButton.IsVisible = false;
+            freshButton.IsVisible = true;
+            // Layout/dispatcher jobs run, but NO render tick: the server scene still shows the
+            // pre-mutation state - exactly the state after a settleMs:0 mutating call.
+            global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+            var (service, registry) = CreateService(window);
+            service.Input(new InputRequest
+            {
+                Ref = Snapshot(registry, freshButton),
+                Kind = "click",
+            });
+
+            window.Close();
+            return (stale, fresh);
+        });
+
+        Assert.Equal(0, staleClicks);
+        Assert.Equal(1, freshClicks);
+    }
+
     [Fact]
     public async Task Calling_Input_Key_Press_Should_Raise_KeyDown_And_KeyUp()
     {
