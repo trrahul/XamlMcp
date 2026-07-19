@@ -139,6 +139,9 @@ public sealed class MauiTreeService
         return new AncestorsResult(_nodes.CurrentSnapshotId, ancestors);
     }
 
+    internal TreeResult SnapshotSubtree(IVisualTreeElement root)
+        => BuildTree([root], TreeRequest.MaximumDepth, maxNodes: 500);
+
     private TreeResult BuildTree(
         IReadOnlyList<IVisualTreeElement> roots,
         int depth,

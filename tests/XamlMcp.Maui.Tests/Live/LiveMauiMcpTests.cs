@@ -50,13 +50,13 @@ public sealed class LiveMauiMcpTests
         {
             ["name"] = "Text",
             ["value"] = "live-mcp",
-            ["observe"] = false,
+            ["observe"] = true,
         })), StringComparison.Ordinal);
         await CallText(client, "set-prop", Ref(snapshotId, entryId, new()
         {
             ["name"] = "Text",
             ["unset"] = true,
-            ["observe"] = false,
+            ["observe"] = true,
         }));
         Assert.Contains("FixturePadding", await CallText(
             client, "resources", Ref(snapshotId, entryId)), StringComparison.Ordinal);
@@ -64,7 +64,7 @@ public sealed class LiveMauiMcpTests
         await CallText(client, "action", Ref(snapshotId, buttonId, new()
         {
             ["pattern"] = "command",
-            ["observe"] = false,
+            ["observe"] = true,
         }));
         Assert.Contains("Ran: from-sample", await CallText(
             client, "props", Ref(snapshotId, labelId, new() { ["filter"] = "Text" })),

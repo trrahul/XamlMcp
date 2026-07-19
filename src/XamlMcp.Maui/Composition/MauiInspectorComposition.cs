@@ -1,6 +1,7 @@
 using Microsoft.Maui.Controls;
 using XamlMcp.Maui.Assets;
 using XamlMcp.Maui.Nodes;
+using XamlMcp.Maui.Observation;
 using XamlMcp.Maui.Platform;
 using XamlMcp.Maui.Styles;
 using XamlMcp.Maui.Values;
@@ -19,6 +20,7 @@ internal sealed class MauiInspectorComposition
         MauiResourceService resources,
         MauiCommandService commands,
         MauiAssetService? assets,
+        MauiObservationService observation,
         MauiPlatformServices platform)
     {
         Dispatcher = dispatcher;
@@ -29,6 +31,7 @@ internal sealed class MauiInspectorComposition
         Resources = resources;
         Commands = commands;
         Assets = assets;
+        Observation = observation;
         Platform = platform;
     }
 
@@ -40,6 +43,7 @@ internal sealed class MauiInspectorComposition
     public MauiResourceService Resources { get; }
     public MauiCommandService Commands { get; }
     public MauiAssetService? Assets { get; }
+    public MauiObservationService Observation { get; }
     public MauiPlatformServices Platform { get; }
 
     public static MauiInspectorComposition Create(
@@ -52,10 +56,12 @@ internal sealed class MauiInspectorComposition
         ArgumentNullException.ThrowIfNull(roots);
         ArgumentNullException.ThrowIfNull(platform);
         var nodes = new MauiNodeRegistry();
+        var tree = new MauiTreeService(nodes, roots);
+        var logicalJournal = new MauiLogicalJournal();
         return new MauiInspectorComposition(
             dispatcher,
             nodes,
-            new MauiTreeService(nodes, roots),
+            tree,
             new MauiPropertyService(nodes, platform.ViewResolver, platform.Action),
             new MauiStyleService(nodes),
             new MauiResourceService(nodes, applicationResources),
@@ -63,6 +69,14 @@ internal sealed class MauiInspectorComposition
             platform.PackagedFilesAvailable
                 ? new MauiAssetService(platform.PackagedFiles)
                 : null,
+            new MauiObservationService(
+                nodes,
+                roots,
+                logicalJournal,
+                tree,
+                platform.Journal,
+                platform.ViewResolver,
+                platform.Screenshot),
             platform);
     }
 }

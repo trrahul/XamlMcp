@@ -66,7 +66,8 @@ public sealed class MauiDispatcher : IMauiPlatformDispatcher
             {
                 try
                 {
-                    completion.TrySetResult(await callback(cancellationToken).ConfigureAwait(false));
+                    // Preserve the MAUI UI synchronization context across asynchronous observation work.
+                    completion.TrySetResult(await callback(cancellationToken));
                 }
                 catch (OperationCanceledException exception)
                 {

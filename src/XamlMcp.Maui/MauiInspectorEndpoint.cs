@@ -7,6 +7,7 @@ using XamlMcp.Maui.Assets;
 using XamlMcp.Maui.Composition;
 using XamlMcp.Maui.Dispatch;
 using XamlMcp.Maui.Nodes;
+using XamlMcp.Maui.Observation;
 using XamlMcp.Maui.Platform;
 using XamlMcp.Maui.Styles;
 using XamlMcp.Maui.Values;
@@ -25,6 +26,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
     private readonly MauiResourceService _resources;
     private readonly MauiCommandService _commands;
     private readonly MauiAssetService? _assets;
+    private readonly MauiObservationService _observation;
     private readonly IReadOnlyList<MauiCapabilityDescriptor> _descriptors;
     private readonly FrozenDictionary<string, MauiCapabilityDescriptor> _methods;
 
@@ -51,6 +53,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         _resources = composition.Resources;
         _commands = composition.Commands;
         _assets = composition.Assets;
+        _observation = composition.Observation;
 
         _descriptors =
         [
@@ -80,7 +83,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
             Flag("props.complete", enabled: false),
             Flag("input-raw", enabled: false),
             Flag("action.command", enabled: true),
-            Flag("observe", enabled: false),
+            Flag("observe", enabled: true),
         ];
         _methods = _descriptors
             .Where(descriptor => descriptor.Method is not null)
@@ -140,8 +143,19 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         CancellationToken cancellationToken)
     {
         var parameters = Params<SetPropRequest>(request);
-        RequireObservationDisabled(parameters.Observe);
-        return Dispatch(() => _properties.SetProp(parameters), cancellationToken);
+        return _dispatcher.RunAsync<object?>(async token =>
+        {
+            var observed = await _observation.RunObservedAsync(
+                parameters.Observe,
+                parameters.Ref,
+                _ => Task.FromResult(_properties.SetProp(parameters)),
+                token);
+            return observed.Result with
+            {
+                Digest = observed.Digest,
+                Snapshot = observed.Snapshot,
+            };
+        }, cancellationToken: cancellationToken);
     }
 
     private Task<object?> HandleAction(
@@ -149,8 +163,19 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         CancellationToken cancellationToken)
     {
         var parameters = Params<ActionRequest>(request);
-        RequireObservationDisabled(parameters.Observe);
-        return Dispatch(() => _commands.InvokeAction(parameters), cancellationToken);
+        return _dispatcher.RunAsync<object?>(async token =>
+        {
+            var observed = await _observation.RunObservedAsync(
+                parameters.Observe,
+                parameters.Ref,
+                _ => Task.FromResult(_commands.InvokeAction(parameters)),
+                token);
+            return observed.Result with
+            {
+                Digest = observed.Digest,
+                Snapshot = observed.Snapshot,
+            };
+        }, cancellationToken: cancellationToken);
     }
 
     private async Task<object?> HandleGetAssets(
@@ -164,16 +189,6 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         => await _assets!.OpenAssetAsync(
             Params<OpenAssetRequest>(request),
             cancellationToken).ConfigureAwait(false);
-
-    private static void RequireObservationDisabled(ObserveOptionsDto? options)
-    {
-        if (options is null || options.Enabled)
-        {
-            throw new InspectorRpcException(
-                InspectorErrorCode.UnsupportedCapability,
-                "MAUI observation is unavailable; explicitly disable observation for this mutation.");
-        }
-    }
 
     private static MauiCapabilityDescriptor Route(
         string capabilityKey,

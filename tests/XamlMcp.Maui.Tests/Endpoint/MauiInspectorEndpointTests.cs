@@ -32,12 +32,13 @@ public sealed class MauiInspectorEndpointTests
              "search.pseudoClass", "search.styleClass", "set-prop", "styles", "tree"],
             capabilities.Tools.Keys.OrderBy(key => key, StringComparer.Ordinal));
         Assert.All(
-            ["tree", "search", "search.styleClass", "ancestors", "props", "set-prop", "styles", "resources", "action", "action.command"],
+            ["tree", "search", "search.styleClass", "ancestors", "props", "set-prop", "styles", "resources", "action", "action.command", "observe"],
             key => Assert.True(capabilities.Tools[key]));
         Assert.All(
             capabilities.Tools.Where(item => item.Key is not "tree" and not "search"
                 and not "ancestors" and not "props" and not "set-prop" and not "resources"
-                and not "action" and not "action.command" and not "search.styleClass" and not "styles"),
+                and not "action" and not "action.command" and not "search.styleClass" and not "styles"
+                and not "observe"),
             item => Assert.False(item.Value));
     }
 
@@ -189,18 +190,29 @@ public sealed class MauiInspectorEndpointTests
     [Theory]
     [InlineData("setProp")]
     [InlineData("invokeAction")]
-    public async Task Calling_A_Mutator_Without_Explicitly_Disabling_Observation_Should_Be_Rejected(
+    public async Task Calling_A_Mutator_Without_Observation_Options_Should_Return_A_Digest(
         string method)
     {
-        var endpoint = CreateEndpoint(new Button());
-
-        var exception = await Assert.ThrowsAsync<InspectorRpcException>(() => endpoint.HandleAsync(
-            Request(method, method == "setProp"
-                ? (object)new SetPropRequest()
-                : new ActionRequest()),
+        var endpoint = CreateEndpoint(new Button { Command = new RecordingCommand() });
+        var tree = Assert.IsType<TreeResult>(await endpoint.HandleAsync(
+            Request("getTree", new TreeRequest { Scope = "logical" }),
             CancellationToken.None));
+        var reference = new NodeRef(tree.SnapshotId, Assert.Single(tree.Roots).NodeId);
 
-        Assert.Equal(InspectorErrorCode.UnsupportedCapability, exception.Code);
+        var result = await endpoint.HandleAsync(
+            Request(method, method == "setProp"
+                ? (object)new SetPropRequest
+                {
+                    Ref = reference,
+                    Name = nameof(Button.Text),
+                    Value = new ValueDto(ValueKind.String, "changed", null, null, false),
+                }
+                : new ActionRequest { Ref = reference, Pattern = "command" }),
+            CancellationToken.None);
+
+        Assert.NotNull(method == "setProp"
+            ? Assert.IsType<SetPropResult>(result).Digest
+            : Assert.IsType<ActionResult>(result).Digest);
     }
 
     private static MauiInspectorEndpoint CreateEndpoint(IVisualTreeElement root)
