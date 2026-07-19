@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
+using XamlMcp.Agent.Hosting;
 using XamlMcp.Avalonia.Assets;
 using XamlMcp.Avalonia.Compat;
 using XamlMcp.Avalonia.Dispatch;
@@ -13,7 +14,7 @@ using XamlMcp.Protocol.JsonRpc;
 namespace XamlMcp.Avalonia;
 
 /// <summary>Maps wire methods onto the agent services, camelCased, through the serialized dispatcher.</summary>
-public sealed class InspectorService
+public sealed class InspectorService : IAgentEndpoint
 {
     private readonly AvaloniaCompat _compat;
     private readonly TreeService _tree;

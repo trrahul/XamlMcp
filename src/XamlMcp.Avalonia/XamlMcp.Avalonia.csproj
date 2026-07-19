@@ -9,6 +9,7 @@
     <!-- Compile floor: lowest supported Avalonia. Consumer apps unify upward (11.3.x or 12.x);
          line differences are absorbed by the Compat shim (design §5.3). -->
     <PackageReference Include="Avalonia" Version="11.3.18" />
+    <ProjectReference Include="..\XamlMcp.Agent.Hosting\XamlMcp.Agent.Hosting.csproj" />
     <ProjectReference Include="..\XamlMcp.Protocol\XamlMcp.Protocol.csproj" />
   </ItemGroup>
 </Project>

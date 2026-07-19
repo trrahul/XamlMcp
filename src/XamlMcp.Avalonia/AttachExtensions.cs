@@ -2,9 +2,9 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
+using XamlMcp.Agent.Hosting;
 using XamlMcp.Avalonia.Compat;
 using XamlMcp.Avalonia.Dispatch;
-using XamlMcp.Avalonia.Hosting;
 using XamlMcp.Avalonia.Nodes;
 
 namespace XamlMcp.Avalonia;
@@ -13,7 +13,7 @@ namespace XamlMcp.Avalonia;
 public static class AttachExtensions
 {
     private static readonly object s_gate = new();
-    private static InspectorServer? s_server;
+    private static DesktopAgentServer? s_server;
 
     /// <summary>Attaches the inspector; disappears from the consumer's Release builds at the call site.</summary>
     // [Conditional("DEBUG")], not #if DEBUG - a preprocessor check here would gate on this
@@ -56,7 +56,7 @@ public static class AttachExtensions
                 new DesktopRootsProvider(popups),
                 popups,
                 new UiDispatcher());
-            s_server = InspectorServer.Start(service);
+            s_server = DesktopAgentServer.Start(service);
 
             // AttachCore runs before the classic desktop lifetime creates MainWindow, so the title
             // can't be read yet; posting at Background priority defers the read until it exists (or leaves the title null harmlessly).

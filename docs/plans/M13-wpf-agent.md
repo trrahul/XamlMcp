@@ -219,7 +219,7 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
   }
   ```
 
-- [ ] **Step 1: Rewrite hosting tests against the new seam**
+- [x] **Step 1: Rewrite hosting tests against the new seam**
 
   Replace Avalonia service composition in hosting-only tests with a `FakeEndpoint` returning a
   fixed `CapabilitiesDto`. Retain tests for right/wrong token, first-call authentication, discovery
@@ -227,7 +227,7 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
   backlog. Add reflection assertions that Hosting references Protocol but no assembly whose name
   starts with `Avalonia` or `Presentation`.
 
-- [ ] **Step 2: Verify RED**
+- [x] **Step 2: Verify RED**
 
   ```powershell
   dotnet test tests/XamlMcp.Tests --filter FullyQualifiedName~InspectorServerTests
@@ -235,20 +235,20 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
 
   Expected: compile failure because `XamlMcp.Agent.Hosting` and `IAgentEndpoint` do not exist.
 
-- [ ] **Step 3: Move the host without behavioral edits**
+- [x] **Step 3: Move the host without behavioral edits**
 
   Create the `net8.0` packable project referencing Protocol. Move the pipe/discovery code, rename
   the types exactly as above, and replace the concrete `InspectorService` field with
   `IAgentEndpoint`. Authentication must call `endpoint.BuildCapabilities()` and post-auth dispatch
   must call the option handler or `endpoint.HandleAsync`.
 
-- [ ] **Step 4: Migrate Avalonia composition**
+- [x] **Step 4: Migrate Avalonia composition**
 
   Make `InspectorService : IAgentEndpoint`, reference Hosting from the Avalonia project, and update
   `AttachExtensions` to hold `DesktopAgentServer`. Delete the old framework-owned host files only
   after all call sites compile.
 
-- [ ] **Step 5: Run focused and both-line gates**
+- [x] **Step 5: Run focused and both-line gates**
 
   ```powershell
   dotnet test tests/XamlMcp.Tests --filter "FullyQualifiedName~Hosting|FullyQualifiedName~Framing|FullyQualifiedName~LiveAttachTests|FullyQualifiedName~LiveMcpTests"
@@ -259,7 +259,12 @@ and the pinned `_reference/wpf` source at `83e6cbd`.
 
   Expected: byte-compatible auth/discovery/framing behavior and both Avalonia lines green.
 
-- [ ] **Step 6: Commit**
+  Verification record: the clean M13-only snapshot passed the full default suite (402 XamlMcp +
+  47 Driver; 2 opt-in Driver tests skipped), while the isolated 12.1 non-M12 suite passed 383
+  XamlMcp + 47 Driver tests (2 opt-in Driver tests skipped). Shared-worktree full runs reproduced
+  only the two actively edited M12 virtualized-list failures, which remain outside M13 ownership.
+
+- [x] **Step 6: Commit**
 
   ```powershell
   git commit -m "refactor(hosting): extract the desktop agent host"

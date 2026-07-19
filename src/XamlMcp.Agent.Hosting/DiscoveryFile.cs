@@ -1,13 +1,11 @@
 using System.Text.Json;
 using XamlMcp.Protocol;
 
-namespace XamlMcp.Avalonia.Hosting;
+namespace XamlMcp.Agent.Hosting;
 
 /// <summary>The agent's discovery file, written on attach and deleted on shutdown; the token is the credential.</summary>
 public sealed class DiscoveryFile : IDisposable
 {
-    // Serializes Rewrite against Dispose: a disposed-flag check alone would still let a racing
-    // rewrite recreate the file between the check and the delete.
     private readonly object _gate = new();
     private bool _disposed;
 
@@ -33,22 +31,20 @@ public sealed class DiscoveryFile : IDisposable
         }
         else
         {
-            // Owner-only permissions: the pipe's OS protection is weaker on Unix, so the token
-            // file itself must not be world-readable.
-            Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-
-            // CreateDirectory doesn't tighten an already-existing directory's mode, so force it
-            // every time - otherwise a leftover looser mode would let the token file inherit it.
-            File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Directory.CreateDirectory(
+                directory,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            File.SetUnixFileMode(
+                directory,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
 
         var path = System.IO.Path.Combine(directory, $"{instance.Pid}.json");
         WriteInstanceFile(path, instance);
-
         return new DiscoveryFile(path);
     }
 
-    /// <summary>Rewrites the same discovery file with an updated DTO (e.g. lazy <c>MainWindowTitle</c>); no-op once disposed.</summary>
+    /// <summary>Rewrites the same discovery file with an updated DTO; no-op once disposed.</summary>
     public void Rewrite(DiscoveryInstanceDto instance)
     {
         lock (_gate)
@@ -62,11 +58,9 @@ public sealed class DiscoveryFile : IDisposable
         }
     }
 
-    /// <summary>Writes the instance JSON atomically via a temp file, then moves it into place.</summary>
     private static void WriteInstanceFile(string path, DiscoveryInstanceDto instance)
     {
         var json = JsonSerializer.Serialize(instance, InspectorJson.Options);
-        // ".tmp" (not ".json") so a racing catalog listing never even reads the temp file.
         var temporary = path + ".tmp";
         if (OperatingSystem.IsWindows())
         {
@@ -74,8 +68,6 @@ public sealed class DiscoveryFile : IDisposable
         }
         else
         {
-            // Must create the temp file already 0600 via UnixCreateMode - WriteAllText then
-            // chmod would leave a window where the token is world-readable at the umask default.
             using var stream = new FileStream(temporary, new FileStreamOptions
             {
                 Mode = FileMode.Create,
@@ -89,7 +81,7 @@ public sealed class DiscoveryFile : IDisposable
         File.Move(temporary, path, overwrite: true);
     }
 
-    /// <summary>Best-effort delete; missing file or IO failure at shutdown is not an error.</summary>
+    /// <summary>Deletes the discovery credential file on a best-effort basis.</summary>
     public void Dispose()
     {
         lock (_gate)

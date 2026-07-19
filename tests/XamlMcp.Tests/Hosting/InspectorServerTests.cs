@@ -1,14 +1,10 @@
 using System.IO.Pipes;
 using System.Text.Json;
-using XamlMcp.Avalonia;
-using XamlMcp.Avalonia.Compat;
-using XamlMcp.Avalonia.Dispatch;
-using XamlMcp.Avalonia.Hosting;
-using XamlMcp.Avalonia.Nodes;
+using XamlMcp.Agent.Hosting;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.Framing;
+using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Tests.Mcp;
-using XamlMcp.Tests.Nodes;
 using Xunit;
 
 namespace XamlMcp.Tests.Hosting;
@@ -19,15 +15,10 @@ public class InspectorServerTests : IDisposable
 
     public void Dispose() => _discovery.Dispose();
 
-    private InspectorServer StartServer()
-        => InspectorServer.Start(
-            new InspectorService(
-                AvaloniaCompat.Create(),
-                new NodeRegistry(),
-                new ListRootsProvider(),
-                new PopupRegistry(),
-                new UiDispatcher()),
-            new InspectorServerOptions { DiscoveryDirectory = _discovery.Path });
+    private DesktopAgentServer StartServer(DesktopAgentServerOptions? options = null)
+        => DesktopAgentServer.Start(
+            new FakeEndpoint(),
+            options ?? new DesktopAgentServerOptions { DiscoveryDirectory = _discovery.Path });
 
     private static async Task<NamedPipeClientStream> ConnectAsync(string pipeName)
     {
@@ -54,7 +45,7 @@ public class InspectorServerTests : IDisposable
 
         var auth = await CallAsync(client, "authenticate", new { token = server.Token }, 1);
         Assert.Equal(
-            "XamlMcp.Avalonia",
+            "Test.Agent",
             auth!.Value.GetProperty("result").GetProperty("capabilities").GetProperty("product").GetString());
 
         var capabilities = await CallAsync(client, "getCapabilities", null, 2);
@@ -94,8 +85,8 @@ public class InspectorServerTests : IDisposable
             Assert.Equal(server.PipeName, instance.PipeName);
             Assert.Equal(server.Token, instance.Token);
             Assert.NotEmpty(instance.ProcessName);
-            Assert.Equal("avalonia", instance.FrameworkId);
-            Assert.NotEmpty(instance.FrameworkVersion);
+            Assert.Equal("test-framework", instance.FrameworkId);
+            Assert.Equal("1.2.3", instance.FrameworkVersion);
         }
 
         Assert.False(File.Exists(path));
@@ -159,5 +150,69 @@ public class InspectorServerTests : IDisposable
         var auth = await CallAsync(secondConnect, "authenticate", new { token = server.Token }, 1);
         Assert.True(auth!.Value.TryGetProperty("result", out _));
         secondConnect.Dispose();
+    }
+
+    [Fact]
+    public async Task The_First_Call_Must_Be_Authenticate()
+    {
+        await using var server = StartServer();
+        using var client = await ConnectAsync(server.PipeName);
+
+        var response = await CallAsync(client, "getCapabilities", null, 1);
+
+        Assert.Equal(
+            (int)InspectorErrorCode.Unauthenticated,
+            response!.Value.GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Null(await new FrameReader(client, () => 1024).ReadFrameAsync());
+    }
+
+    [Fact]
+    public async Task A_Post_Authentication_Handler_Override_Should_Win()
+    {
+        var options = new DesktopAgentServerOptions
+        {
+            DiscoveryDirectory = _discovery.Path,
+            Handler = (request, _) => Task.FromResult<object?>(new { source = request.Method }),
+        };
+        await using var server = StartServer(options);
+        using var client = await ConnectAsync(server.PipeName);
+        await CallAsync(client, "authenticate", new { token = server.Token }, 1);
+
+        var response = await CallAsync(client, "custom", null, 2);
+
+        Assert.Equal("custom", response!.Value.GetProperty("result").GetProperty("source").GetString());
+    }
+
+    [Fact]
+    public void Hosting_Assembly_Should_Reference_Protocol_But_No_UI_Framework()
+    {
+        var references = typeof(DesktopAgentServer).Assembly
+            .GetReferencedAssemblies()
+            .Select(reference => reference.Name ?? string.Empty)
+            .ToArray();
+
+        Assert.Contains("XamlMcp.Protocol", references);
+        Assert.DoesNotContain(references, name => name.StartsWith("Avalonia", StringComparison.Ordinal));
+        Assert.DoesNotContain(references, name => name.StartsWith("Presentation", StringComparison.Ordinal));
+    }
+
+    private sealed class FakeEndpoint : IAgentEndpoint
+    {
+        private static readonly CapabilitiesDto Capabilities = new(
+            Product: "Test.Agent",
+            ProductVersion: "4.5.6",
+            ProtocolVersion: ProtocolInfo.ProtocolVersion,
+            FrameworkId: "test-framework",
+            FrameworkVersion: "1.2.3",
+            Tools: new Dictionary<string, bool> { ["tree"] = true });
+
+        public CapabilitiesDto BuildCapabilities() => Capabilities;
+
+        public Task<object?> HandleAsync(JsonRpcRequest request, CancellationToken cancellationToken)
+            => request.Method == "getCapabilities"
+                ? Task.FromResult<object?>(Capabilities)
+                : throw new InspectorRpcException(
+                    InspectorErrorCode.MethodNotFound,
+                    $"Unknown method '{request.Method}'.");
     }
 }
