@@ -21,7 +21,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M10 | WPF contract validation + architecture design | inline | done (2026-07-19) |
 | M11 | XamlMcp.Driver: native dialogs & window management | mixed | done (2026-07-19) — pulled ahead of M10; verified live against DedupAI (folder picker → scan) and via opt-in desktop choreography tests; spike Win10/locale cells remain open validation items |
 | M12 | Control-interaction matrix over SampleApp | mixed | plan written (2026-07-19) — scoped at M11 close: M11's gates proved the tool surface, not per-control interaction semantics |
-| M13 | WPF agent implementation + desktop protocol stabilization | — | not started |
+| M13 | WPF agent implementation + desktop protocol stabilization | inline | plan written (2026-07-19) |
 | M14 | WinUI agent investigation + design | inline | not started |
 | M15 | MAUI agent investigation + design | inline | not started |
 | M16 | WPF control-interaction matrix | — | not started |
