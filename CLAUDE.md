@@ -4,8 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-**XamlMcp** — an MCP-based AI inspection toolkit for XAML UI frameworks (Avalonia today, WPF
-planned as M10, WinUI/MAUI not planned). Free and license-clean vs. Avalonia Accelerate's AI
+**XamlMcp** — an MCP-based AI inspection toolkit for XAML UI frameworks (Avalonia today; WPF
+design in M10 and implementation planned as M13; WinUI and MAUI investigations planned as M14 and
+M15). Free and license-clean vs. Avalonia Accelerate's AI
 tooling: an in-process agent NuGet package (`XamlMcp.Avalonia`, net8.0, Avalonia 11.3+/12.x)
 serving UI inspection over a named pipe (JSON-RPC 2.0, hand-rolled System.Text.Json framing),
 plus a stdio **MCP server** (`XamlMcp.Server`, net10.0, ModelContextProtocol SDK).
@@ -35,6 +36,8 @@ app for live out-of-process tests; `--headless` switch).
 - [docs/roadmap.md](docs/roadmap.md) — milestone order, status table, and **task governance**
   (execution model per milestone, definition of done, review gates). Update its status table in
   the same commit that completes the work.
+- [docs/framework-feature-matrix.md](docs/framework-feature-matrix.md) — living per-framework tool,
+  capability, action, observation, and Driver support; update it at milestone close.
 - [docs/coding-guidelines.md](docs/coding-guidelines.md) — Avalonia/.NET-runtime style; test
   naming (`Calling_Foo_Should_Increment_Bar`); the failing-test-commit-then-fix-commit pattern
   for bug fixes.

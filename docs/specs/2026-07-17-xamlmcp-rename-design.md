@@ -1,5 +1,9 @@
 # XamlMcp rename & multi-framework direction — design
 
+> **Historical scope notice (draft 2026-07-19):** Amendment A3 in the main design supersedes this
+> document's WPF milestone number and permanent WinUI/MAUI non-goal. M10 now owns WPF contract and
+> architecture design, M13 owns WPF implementation, and M14/M15 investigate WinUI/MAUI.
+
 Status: approved in brainstorming 2026-07-17; reviewed by Codex (findings folded in below).
 This spec is the change-control vehicle for the rename: M5.5's first commit amends the
 [main design doc](2026-07-11-avalonia-ai-inspector-design.md) per the governance rule

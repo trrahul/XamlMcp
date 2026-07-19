@@ -6,7 +6,11 @@ styles and resources, take screenshots, synthesize input, invoke commands and au
 patterns, and observe what changed — over a local named pipe.
 
 **Status: early preview.** The wire protocol is provisional until the second framework agent
-validates it. Supported matrix: **Avalonia today, WPF planned, WinUI/MAUI not planned.**
+validates it. Supported matrix: **Avalonia today; WPF planned; WinUI and MAUI investigations
+planned, with implementation subject to those findings.**
+
+See the [framework feature and tool matrix](docs/framework-feature-matrix.md) for per-tool support,
+capability limits, and milestone evidence.
 
 ## Packages
 

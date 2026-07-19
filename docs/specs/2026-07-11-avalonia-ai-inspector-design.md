@@ -496,8 +496,9 @@ WPF mapping: [2026-07-17-wpf-contract-spike.md](2026-07-17-wpf-contract-spike.md
   pruned. The `KeyProps["classes"]` tree key and the search StyleClass/PseudoClass predicates
   are framework extensions gated by `search.styleClass`/`search.pseudoClass` capability flags;
   an unsupported predicate fails with `unsupported-capability` (1012).
-- §12 scope: Avalonia is the reference implementation; WPF (modern .NET only,
-  net8.0-windows+) follows as M10 per the spike doc. WinUI/MAUI are non-goals.
+- §12 scope at M5.5: Avalonia is the reference implementation; WPF (modern .NET only,
+  net8.0-windows+) was assigned to M10, and WinUI/MAUI were non-goals. Amendment A3 supersedes
+  this milestone assignment and future-framework scope.
 - `XamlMcp.Server` ships as a .NET global tool, command `xamlmcp` (M8/M9).
 
 ## Amendment A2 (2026-07-18): props advertises invokable action verbs
@@ -510,3 +511,34 @@ WPF mapping: [2026-07-17-wpf-contract-spike.md](2026-07-17-wpf-contract-spike.md
 - The provider→verb mapping is single-sourced in the Agent (`ActionPatterns`), and dispatch
   uses the same constants. Rationale: the 2026-07-18 principles-scan (F3) found two hand-synced
   string vocabularies with 2 of 8 families not invokable as advertised.
+
+## Amendment A3 (draft 2026-07-19): second-framework design and future XAML frameworks
+
+This draft supersedes A1's milestone number for WPF and its permanent WinUI/MAUI non-goal. The
+review documents are:
+
+- [M10 WPF contract and architecture design](2026-07-19-m10-wpf-contract-and-architecture-design.md);
+- [M13 WPF agent design](2026-07-19-m13-wpf-agent-design.md);
+- [M14 WinUI investigation charter](2026-07-19-m14-winui-investigation-design.md);
+- [M15 MAUI investigation charter](2026-07-19-m15-maui-investigation-design.md).
+
+The revised direction is:
+
+- **M10** validates the complete contract against WPF and approves the WPF architecture. It makes
+  documentation changes only and performs a shallow WinUI/MAUI contract sanity check.
+- **M13** implements `XamlMcp.Wpf` for modern .NET WPF, extracts only desktop hosting into
+  `XamlMcp.Agent.Hosting`, and stabilizes the protocol for desktop in-process agents after live
+  validation. M14 or M15 may still require a version bump for other execution models.
+- **M14** investigates and designs a WinUI 3 agent. It does not ship production agent code.
+- **M15** investigates and designs a logical-tree-first, cross-platform MAUI agent. It does not
+  ship production agent code.
+- **M16** validates WPF control-by-control interaction semantics after M13 proves the tool surface.
+
+WinUI and MAUI are planned investigations, not promised supported frameworks. Their milestones
+must establish feasibility, capability fidelity, package boundaries, tests, and implementation
+scope before the roadmap adds production-agent milestones.
+
+The protocol remains the UI-framework boundary. `XamlMcp.Agent.Hosting` shares only desktop pipe,
+authentication, discovery, framing, and generic request dispatch. Framework packages retain their
+own node, property, render, input, action, and observation implementations. Future MAUI device
+transport does not have to use desktop discovery files or named pipes.

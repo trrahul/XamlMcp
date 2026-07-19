@@ -18,9 +18,13 @@ done*. Update the status table in the same commit that completes the work it des
 | M7 | Interaction effect observation | inline | done (2026-07-18) |
 | M8 | MCP server | subagent | done (2026-07-18) |
 | M9 | SampleApp, end-to-end, packaging, docs | mixed | done (2026-07-18) — "e2e in CI" satisfied by the local both-leg matrix; CI lands with the future GitHub remote (see plan) |
-| M10 | WPF agent (XamlMcp.Wpf, net8.0-windows) | — | not started |
+| M10 | WPF contract validation + architecture design | inline | not started |
 | M11 | XamlMcp.Driver: native dialogs & window management | mixed | done (2026-07-19) — pulled ahead of M10; verified live against DedupAI (folder picker → scan) and via opt-in desktop choreography tests; spike Win10/locale cells remain open validation items |
 | M12 | Control-interaction matrix over SampleApp | mixed | plan written (2026-07-19) — scoped at M11 close: M11's gates proved the tool surface, not per-control interaction semantics |
+| M13 | WPF agent implementation + desktop protocol stabilization | — | not started |
+| M14 | WinUI agent investigation + design | inline | not started |
+| M15 | MAUI agent investigation + design | inline | not started |
+| M16 | WPF control-interaction matrix | — | not started |
 
 Status values: `not started` → `plan written` → `in progress` → `gates` → `done (YYYY-MM-DD)`.
 
@@ -35,6 +39,9 @@ Status values: `not started` → `plan written` → `in progress` → `gates` �
   This roadmap tracks only milestone-level status. No external tracker until the repo has a
   GitHub remote; if/when it does, milestones map to GitHub milestones and open plan tasks to
   issues, with this file remaining authoritative until the migration commit says otherwise.
+- The [framework feature matrix](framework-feature-matrix.md) tracks shipped, capability-gated,
+  planned, and investigated tool support. Milestone closeout updates it with the roadmap and user
+  documentation; paper mappings never count as shipped support.
 
 ### Execution model (per the Status table)
 
@@ -78,9 +85,10 @@ A milestone moves to `done` only when all of the following hold, in order:
 
 ## Milestones
 
-Dependencies are strictly linear — each milestone builds on the previous one. (M5's exit gate
-verifies pseudo-classes through `props`, so it depends on M4 like everything else depends on its
-predecessor.)
+Dependencies are explicit rather than strictly numeric. Each milestone or plan names its
+prerequisites; independent work may be pulled ahead. M12 is independent of M10, while the
+future-framework chain is M10 → M13 → M14 → M15. M16 depends on M13 but is independent of M14
+and M15.
 
 ### M1 — Scaffold, Protocol, JSON-RPC framing
 Solution + `Directory.Build.props` (guidelines settings), `Protocol` project with the full DTO
@@ -160,10 +168,24 @@ with correct metadata.
 **Exit:** e2e green in CI; packages install into a fresh Avalonia template app and work by
 following only the README.
 
-### M10 — WPF agent
-`XamlMcp.Wpf` (net8.0-windows) speaking the existing protocol; spec written when M9 closes,
-against the [WPF contract spike](specs/2026-07-17-wpf-contract-spike.md). Protocol is
-provisional until this milestone validates it.
+### M10 — WPF contract validation and architecture design
+Documentation-only validation of the complete post-M9 contract against WPF, including assets and
+interaction-effect observation that the M5.5 paper spike predates. Produces a complete contract
+ledger, a definite protocol-version recommendation, the narrow `XamlMcp.Agent.Hosting` boundary,
+and the approved M13 design. A shallow WinUI/MAUI sanity check catches obvious framework leaks;
+M14 and M15 own the full investigations.
+**Exit:** every contract member has a concrete WPF path, degradation rule, or unsupported
+classification; the future-framework sanity check finds no obvious contradiction; the M13–M15
+documents have bounded scope, evidence rules, deliverables, and exit gates. No production code
+changes in this milestone.
+
+### M11 — XamlMcp.Driver: native dialogs and window management
+Opt-in Windows Driver using Win32 and UI Automation for app-owned native dialogs and top-level
+windows: `dialog-wait`, `dialog-act`, `window-list`, and `window-act`. It remains outside the
+in-process framework agent and scopes every operation to the attached process.
+**Exit:** live DedupAI folder-picker-to-scan choreography and opt-in desktop tests pass; README and
+tool descriptions document trust, path, ownership, and destructive-action boundaries. Completed
+2026-07-19; Win10 and locale validation cells remain open follow-up evidence.
 
 ### M12 — Control-interaction matrix over SampleApp
 M11's gates verified every *tool* end-to-end but only against a handful of control types;
@@ -194,3 +216,40 @@ third-party control libraries (FluentAvalonia et al.), native dialogs (M11).
 **Exit:** every applicable (control × pattern) cell either passes or is a *documented*
 capability gap asserted as a typed error — no silent no-ops; suites green on both Avalonia
 lines; SampleApp still reads as a sample, not a test rig.
+
+### M13 — WPF agent implementation and desktop protocol stabilization
+Implements the approved M10 design: framework-neutral desktop hosting extracted to
+`XamlMcp.Agent.Hosting`; `XamlMcp.Wpf` targeting `net8.0-windows`; WPF STA/hidden-HWND tests;
+live test host; public sample; package and MCP gates. WPF uses native tree, dependency-property,
+resource, render, input, command, and automation-provider APIs. Pseudo-classes and style-class
+search remain explicit capability gaps.
+**Exit:** every enabled tool passes unit and live WPF tests; disabled tools return typed capability
+errors; Avalonia remains green after hosting/protocol migration; a real MCP client completes the
+full WPF workflow; a fresh WPF template passes the package gate. The protocol becomes stable for
+desktop in-process agents; M14/M15 may still require a version bump for other execution models.
+
+### M14 — WinUI agent investigation and design
+Evidence-backed investigation of a future `XamlMcp.WinUI` agent over WinUI 3 and the Windows App
+SDK. Covers the complete stable contract, packaged/unpackaged lifecycle, dispatcher queues,
+windows/popups, dependency properties, rendering, input, automation, resources, assets, testing,
+and desktop hosting. Disposable spikes may prove risky mappings; no production agent ships.
+**Exit:** every contract member has a WinUI path or explicit capability classification; risky
+mappings have executable evidence; support floor, package shape, test strategy, protocol impact,
+and a bounded implementation milestone are approved.
+
+### M15 — MAUI agent investigation and design
+Designs a logical-tree-first `XamlMcp.Maui` agent across all Microsoft-supported MAUI platforms at
+milestone start. The MAUI object model defines the baseline; handler/native-view capabilities vary
+by platform. Covers logical/native identity, properties, resources, commands, observation,
+screenshots, input, assets, device discovery, transport, security, packaging, and CI.
+**Exit:** the logical contract ledger and platform matrix contain no unresolved cells; the first
+implementation platform and transport are selected; security and testing have live-proof paths;
+implementation is decomposed into bounded platform stages.
+
+### M16 — WPF control-interaction matrix
+Extends `WpfSampleApp` with a presentable matrix of WPF control families and drives every applicable
+automation-provider verb, routed-input kind, popup path, virtualization case, and text/toggle/range
+interaction through the real MCP stack. This is the WPF counterpart to M12: M13 proves the tool
+surface and representative controls; M16 proves per-control semantics.
+**Exit:** every applicable WPF control × interaction cell passes or is asserted as a documented
+typed capability gap; no silent no-ops; the sample remains public-facing rather than a test rig.
