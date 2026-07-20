@@ -365,7 +365,7 @@ git commit -m "fix(maui): require focused raw keyboard targets"
 - Produces: `WinUiWindowRegistry.ResolveInputOwner(FrameworkElement?) -> WinUiInputOwner`.
 - Produces: `WinUiInputService.Input(InputRequest, CancellationToken) -> InputResult`.
 
-- [ ] **Step 1: Write registry and service tests**
+- [x] **Step 1: Write registry and service tests**
 
 ```csharp
 [Fact]
@@ -421,13 +421,13 @@ public async Task Input_Should_Reject_An_Unfocusable_Explicit_Keyboard_Target(st
 
 Construct the service with an injectable `WindowsInputSender` fake path so unit tests never inject global input.
 
-- [ ] **Step 2: Run the new tests and verify RED**
+- [x] **Step 2: Run the new tests and verify RED**
 
 Run: `dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj --filter "FullyQualifiedName~WinUiInputServiceTests|FullyQualifiedName~WinUiWindowRegistryTests"`
 
 Expected: compilation fails because `WinUiInputService` and `ResolveInputOwner` do not exist.
 
-- [ ] **Step 3: Add owner resolution and the input service**
+- [x] **Step 3: Add owner resolution and the input service**
 
 ```csharp
 internal sealed record WinUiInputOwner(Window Window, nint Hwnd, FrameworkElement Root);
@@ -449,13 +449,13 @@ internal WinUiInputOwner ResolveInputOwner(FrameworkElement? element)
 
 `WinUiInputService` resolves `request.Ref` as `FrameworkElement`, computes client origin plus `TransformToVisual(root)` and `RasterizationScale`, translates explicit root coordinates, calls `EnsureForeground`, enforces explicit key/type focus, plans, sends, and returns `new InputResult("raw", request.Kind, target?.GetType().Name, target?.Name)`.
 
-- [ ] **Step 4: Run the focused WinUI tests and verify GREEN**
+- [x] **Step 4: Run the focused WinUI tests and verify GREEN**
 
 Run: `dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj --filter "FullyQualifiedName~WinUiInputServiceTests|FullyQualifiedName~WinUiWindowRegistryTests|FullyQualifiedName~WindowsInputSenderTests"`
 
 Expected: all focused tests pass without sending OS input.
 
-- [ ] **Step 5: Commit the WinUI input service**
+- [x] **Step 5: Commit the WinUI input service**
 
 ```powershell
 git add src/XamlMcp.WinUI tests/XamlMcp.WinUI.Tests/Interaction/WinUiInputServiceTests.cs tests/XamlMcp.WinUI.Tests/Windows/WinUiWindowRegistryTests.cs

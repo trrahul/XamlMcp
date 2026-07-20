@@ -18,5 +18,6 @@
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="$(WindowsAppSdkPackageVersion)" />
     <ProjectReference Include="..\XamlMcp.Agent.Hosting\XamlMcp.Agent.Hosting.csproj" />
     <ProjectReference Include="..\XamlMcp.Protocol\XamlMcp.Protocol.csproj" />
+    <ProjectReference Include="..\XamlMcp.Windows.Input\XamlMcp.Windows.Input.csproj" />
   </ItemGroup>
 </Project>
