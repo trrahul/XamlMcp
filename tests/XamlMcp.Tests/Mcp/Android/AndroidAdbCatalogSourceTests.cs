@@ -72,7 +72,7 @@ public sealed class AndroidAdbCatalogSourceTests
     }
 
     [Fact]
-    public async Task Descriptor_Replacement_And_Device_Loss_Should_Dispose_Stale_Connectors()
+    public async Task Descriptor_Replacement_Should_Dispose_Stale_Connectors()
     {
         var adb = new CatalogAdbClient([new AdbDevice("device", AdbDeviceState.Device, null)]);
         adb.Descriptors[("device", "dev.xamlmcp.app")] = Descriptor(port: 41001, token: Token);
@@ -97,10 +97,6 @@ public sealed class AndroidAdbCatalogSourceTests
         Assert.Equal(initial.InstanceId, replacement.InstanceId);
         Assert.NotSame(initial.Connector, replacement.Connector);
         Assert.True(connectors[0].Disposed);
-
-        adb.Devices = [];
-        Assert.Empty(await source.ListAsync(CancellationToken.None));
-        Assert.True(connectors[1].Disposed);
     }
 
     [Theory]
@@ -168,6 +164,45 @@ public sealed class AndroidAdbCatalogSourceTests
         adb.ListDevicesFailure = false;
         var recovered = Assert.Single(await catalog.ListAsync(CancellationToken.None));
         Assert.Same(initial.Connector, recovered.Connector);
+    }
+
+    [Fact]
+    public async Task NonAuthoritative_Device_States_Should_Hide_Items_Without_Disposing_Cached_Connectors()
+    {
+        var package = "dev.xamlmcp.app";
+        var adb = new CatalogAdbClient([new AdbDevice("device", AdbDeviceState.Device, null)]);
+        adb.Descriptors[("device", package)] = Descriptor();
+        adb.Stats[("device", package, 812)] = Stat("987654");
+        var connectors = new List<RecordingConnector>();
+        await using var source = new AndroidAdbCatalogSource(
+            adb,
+            new AndroidServerOptions([package], null),
+            (serial, port) =>
+            {
+                var connector = new RecordingConnector(serial, port);
+                connectors.Add(connector);
+                return connector;
+            });
+
+        var initial = Assert.Single(await source.ListAsync(CancellationToken.None));
+        foreach (var devices in new IReadOnlyList<AdbDevice>[]
+        {
+            [new AdbDevice("device", AdbDeviceState.Offline, null)],
+            [new AdbDevice("device", AdbDeviceState.Unauthorized, null)],
+            [],
+        })
+        {
+            adb.Devices = devices;
+
+            Assert.Empty(await source.ListAsync(CancellationToken.None));
+            Assert.False(connectors[0].Disposed);
+        }
+
+        adb.Devices = [new AdbDevice("device", AdbDeviceState.Device, null)];
+        var recovered = Assert.Single(await source.ListAsync(CancellationToken.None));
+
+        Assert.Same(initial.Connector, recovered.Connector);
+        Assert.Single(connectors);
     }
 
     [Fact]

@@ -46,6 +46,7 @@ internal sealed class AndroidAdbCatalogSource : IAgentCatalogSource, IAsyncDispo
             var next = new Dictionary<string, CacheEntry>(StringComparer.Ordinal);
             var items = new List<AgentCatalogItem>();
             var unreadPackages = new HashSet<PackageIdentity>();
+            var authoritativeOnlineSerials = new HashSet<string>(StringComparer.Ordinal);
             foreach (var device in devices)
             {
                 if (device.State != AdbDeviceState.Device
@@ -54,6 +55,7 @@ internal sealed class AndroidAdbCatalogSource : IAgentCatalogSource, IAsyncDispo
                 {
                     continue;
                 }
+                authoritativeOnlineSerials.Add(device.Serial);
                 foreach (var package in _options.Packages)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -116,7 +118,8 @@ internal sealed class AndroidAdbCatalogSource : IAgentCatalogSource, IAsyncDispo
 
             foreach (var stale in _cache.Where(pair => !next.ContainsKey(pair.Key)))
             {
-                if (unreadPackages.Contains(stale.Value.PackageIdentity))
+                if (unreadPackages.Contains(stale.Value.PackageIdentity)
+                    || !authoritativeOnlineSerials.Contains(stale.Value.PackageIdentity.Serial))
                 {
                     next.Add(stale.Key, stale.Value);
                     continue;
