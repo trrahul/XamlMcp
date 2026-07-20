@@ -56,21 +56,19 @@ public sealed class AndroidMauiHostingSourceTests
     }
 
     [Fact]
-    public void Server_Should_Surface_Unexpected_Accept_Faults_And_Complete_Cleanup()
+    public void Server_Should_Surface_Unexpected_Accept_Faults_Without_Duplicating_Cleanup_Faults()
     {
         var source = Read("AndroidMauiAgentServer.cs");
         var observerStart = source.IndexOf(
             "private async Task CompleteShutdownAsync()", StringComparison.Ordinal);
-        var cleanupStart = source.IndexOf(
-            "private async Task CleanupAsync()", observerStart, StringComparison.Ordinal);
-        var observer = source[observerStart..cleanupStart];
-        var cleanup = source[cleanupStart..];
+        var observer = source[observerStart..];
 
         Assert.DoesNotContain("catch (Exception) { }", observer, StringComparison.Ordinal);
         Assert.Contains("Dispose();", observer, StringComparison.Ordinal);
         Assert.Contains("throw;", observer, StringComparison.Ordinal);
-        Assert.Contains("finally", cleanup, StringComparison.Ordinal);
-        Assert.Contains("_stopping.Dispose();", cleanup, StringComparison.Ordinal);
+        Assert.Contains("AndroidAgentServerCleanup.RunAsync", source, StringComparison.Ordinal);
+        Assert.Contains("await _cleanup.ConfigureAwait(false)", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("Task.WhenAll(_shutdown", source, StringComparison.Ordinal);
     }
 
     [Fact]

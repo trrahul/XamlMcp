@@ -13,6 +13,10 @@ rerun after the last packaged-binary change before integration or creation of `m
 
 **Tech Stack:** C#, xUnit, Markdown governance documents, PowerShell, .NET 10, .NET MAUI 10.0.80, Android SDK/ADB, Git.
 
+**Status:** Reopened at `gates`. Tasks 1–3 and the bounded runtime corrections are implemented;
+Task 4 evidence, Task 5 final review/closeout, integration, and the annotated `m19` tag are pending.
+Earlier evidence remains historical and must not be used as current-tree proof.
+
 ## Global Constraints
 
 - One clean API-26-or-later Android emulator run is M19's required Android runtime gate.
@@ -231,7 +235,11 @@ is `docs/specs/2026-07-20-m19-android-release-gate-amendment.md` plus the option
   event, dispose its resources, and let the next lifecycle activation create a replacement.
 - [x] Move Android accepted-client recovery into an injectable connection-loop seam with behavioral
   tests. Accepted-client `SocketException`, `IOException`, and `ObjectDisposedException` continue
-  the loop; unexpected accept faults remain observable; requested shutdown completes normally.
+  the loop; unexpected accept faults remain observable; canceled accept completes as normal
+  shutdown.
+- [x] Keep `Completion` as the sole listener-fault channel. Private cleanup observes and consumes
+  that already-authoritative fault, always disposes its cancellation source, and completes
+  housekeeping without producing a duplicate raw fault.
 - [x] Detach the ADB catalog cache before disposal, attempt every connector, and report only a
   bounded aggregate count after all attempts. A second disposal remains a no-op.
 

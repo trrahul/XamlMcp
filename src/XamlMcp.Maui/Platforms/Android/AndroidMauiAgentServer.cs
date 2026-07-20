@@ -41,7 +41,10 @@ internal sealed class AndroidMauiAgentServer : IDisposable, IAsyncDisposable
             ClearActiveClient,
             _stopping.Token));
         _shutdown = CompleteShutdownAsync();
-        _cleanup = CleanupAsync();
+        _cleanup = AndroidAgentServerCleanup.RunAsync(
+            _shutdown,
+            _stopRequested.Task,
+            _stopping.Dispose);
     }
 
     public static AndroidMauiAgentServer Start(IAgentEndpoint endpoint)
@@ -135,15 +138,4 @@ internal sealed class AndroidMauiAgentServer : IDisposable, IAsyncDisposable
         }
     }
 
-    private async Task CleanupAsync()
-    {
-        try
-        {
-            await Task.WhenAll(_shutdown, _stopRequested.Task).ConfigureAwait(false);
-        }
-        finally
-        {
-            _stopping.Dispose();
-        }
-    }
 }

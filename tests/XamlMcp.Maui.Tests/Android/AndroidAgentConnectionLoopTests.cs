@@ -22,8 +22,12 @@ public sealed class AndroidAgentConnectionLoopTests
         Assert.Same(expected, failure);
     }
 
-    [Fact]
-    public async Task Accepted_Client_Fault_Should_Be_Cleared_And_Continue_Accepting()
+    [Theory]
+    [InlineData("socket")]
+    [InlineData("io")]
+    [InlineData("disposed")]
+    public async Task Accepted_Client_Fault_Should_Be_Cleared_And_Continue_Accepting(
+        string failureKind)
     {
         using var stopping = new CancellationTokenSource();
         var clients = new Queue<FakeClient>([new(), new()]);
@@ -43,7 +47,7 @@ public sealed class AndroidAgentConnectionLoopTests
                 return ValueTask.FromResult(clients.Dequeue());
             },
             (_, _) => ++served == 1
-                ? Task.FromException(new SocketException())
+                ? Task.FromException(ClientFailure(failureKind))
                 : Task.CompletedTask,
             _ => true,
             _ => cleared++,
@@ -53,6 +57,32 @@ public sealed class AndroidAgentConnectionLoopTests
         Assert.Equal(2, served);
         Assert.Equal(2, cleared);
     }
+
+    [Fact]
+    public async Task Canceled_Accept_Should_Complete_As_Normal_Shutdown()
+    {
+        using var stopping = new CancellationTokenSource();
+        stopping.Cancel();
+        var served = 0;
+
+        await AndroidAgentConnectionLoop.RunAsync<FakeClient>(
+            cancellationToken => ValueTask.FromCanceled<FakeClient>(cancellationToken),
+            (_, _) => { served++; return Task.CompletedTask; },
+            _ => true,
+            _ => { },
+            stopping.Token);
+
+        Assert.Equal(0, served);
+    }
+
+    private static Exception ClientFailure(string kind)
+        => kind switch
+        {
+            "socket" => new SocketException(),
+            "io" => new IOException("client failed"),
+            "disposed" => new ObjectDisposedException("client"),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
 
     private sealed class FakeClient : IDisposable
     {

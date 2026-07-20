@@ -22,6 +22,12 @@ Android SDK/ADB, xUnit 2.9.3, ModelContextProtocol 1.4.1, JSON-RPC framing over 
 forwarded TCP streams, MSBuild build-transitive targets, and the pinned `_reference/maui` clone at
 tag `10.0.80` / commit `f9b311be07`.
 
+**Status:** Implementation is complete, but closeout gates are reopened after final-review changes
+to packaged Android listener cleanup and catalog lifecycle behavior. Evidence recorded below for
+earlier commits remains historical; Task 15 must rerun the emulator, Windows live, package
+consumer, package inspection, and full regression gates on the final binary before M19 returns to
+`done` or receives an `m19` tag.
+
 ## Global Constraints
 
 - The approved design is
@@ -1193,8 +1199,8 @@ proofs.
   git commit -m "test(maui): prove physical and package consumers"
   ```
 
-  The package-consumer probes and initial evidence were committed as `15708c0` without claiming
-  the unrun physical lane. Package-consumer verification (2026-07-20) packed one exact candidate,
+  Historical package-consumer proof was committed as `15708c0` without claiming the unrun physical
+  lane. That 2026-07-20 run packed one exact candidate,
   `XamlMcp.Maui.0.19.0-consumer.20260720092008.nupkg`, with SHA-256
   `43B7FE3409839D42FA36AC38A0ED18E4CDFEEF52E811921A2CA6A8BF4F4651DB`. The package-only Windows
   and Android probes both consumed that candidate with no project references. The proof inspected
@@ -1204,7 +1210,8 @@ proofs.
   See `docs/evidence/m19/fresh-consumers.md`. The physical lane is implemented, default-skipped,
   and proven to reject `emulator-5554`; it remains unrun because no physical device is attached.
   See `docs/evidence/m19/android-physical.md`. The retained physical lane is optional and does not
-  block M19 closeout.
+  block M19 closeout. Subsequent packaged-runtime changes make these results proof of the probes,
+  not current closeout evidence; Task 15 must run both consumers again.
 
 ---
 
@@ -1234,7 +1241,7 @@ proofs.
   and the unimplemented Apple targets. Android is release-gated on emulator evidence; the
   physical-device lane remains optional and unrun.
 
-- [x] **Step 2: Run the deterministic clean regression matrix**
+- [ ] **Step 2: Run the deterministic clean regression matrix**
 
   From a clean source snapshot with the documented workload installed:
 
@@ -1249,7 +1256,8 @@ proofs.
   Expected: default tests skip device lanes explicitly and remain green; both Avalonia legs,
   Protocol, Hosting, Server, Driver, WPF, WinUI, and MAUI deterministic suites pass.
 
-  Current-tree verification (2026-07-20, `1889bd1`): clean restore and Release build passed with
+  Historical verification (2026-07-20, `1889bd1`; stale for the current packaged binary): clean
+  restore and Release build passed with
   zero warnings and errors. Both sequential Debug matrices passed with 975 tests passed, 19
   explicit opt-in/live skips, and zero failures. Project-level parallelism is disabled because
   independent Windows UI test hosts can contend for the interactive desktop. A build-backed
@@ -1257,45 +1265,49 @@ proofs.
   `artifacts/m19-final/XamlMcp.Maui.0.1.0-dev.nupkg` with SHA-256
   `7F754F471FAD27C281C3E19DD67908D918BB5248658ADE8ADDA1C5990E13679C`. A diagnostic
   `--no-build` pack was rejected because it omitted the Windows PRI; the documented gate therefore
-  requires a normal pack that regenerates all platform resources.
+  requires a normal pack that regenerates all platform resources. These totals and the package
+  hash must be replaced by a fresh Task 15 run after the final listener-cleanup correction.
 
-- [x] **Step 3: Re-run required live closeout lanes**
+- [ ] **Step 3: Re-run required live closeout lanes**
 
   Re-run complete Windows live/MCP/Driver/fresh-consumer tests and Android emulator live/MCP/
   fresh-consumer tests. Link their sanitized evidence from the plan. The physical-device lane stays
   optional and unrun unless a non-emulator device is available.
 
-  Current-tree verification (2026-07-20, `1889bd1`): the Windows host/MCP/Driver collection
+  Historical verification (2026-07-20, `1889bd1`; stale for the current packaged binary): the
+  Windows host/MCP/Driver collection
   passed 5/5. The Android emulator host/MCP collection passed 3/3, with only the separately gated
   package-consumer and optional physical-device facts skipped. One exact candidate,
   `XamlMcp.Maui.0.19.0-consumer.20260720110859.nupkg`
   (`692D96A44A145709F8C0B487FDF876E3C7F8EA4DD10F54FD159381D7D60D3FAC`), passed both
   fresh-consumer probes; see `docs/evidence/m19/fresh-consumers.md`. The physical lane is optional
-  and remains unrun; the required closeout run is the API-26-or-later emulator workflow.
+  and remains unrun; the required closeout run is the API-26-or-later emulator workflow. The
+  Windows, emulator, and both consumer lanes must all be rerun before these results become current.
 
-- [x] **Step 4: Audit all design exit gates and capability rows**
+- [ ] **Step 4: Audit all design exit gates and capability rows**
 
   For each design section 17 gate and section 18 statement, add the exact passing test/command and
   evidence path to this plan. Check every task only after its evidence exists. Verify every enabled
   capability has unit, live-agent, and real-MCP proof on both advertised platforms and every
   disabled method/mode/predicate has a typed-error proof.
 
-  Exit-gate audit (2026-07-20):
+  Reopened exit-gate audit (2026-07-20). Earlier passing results remain historical, but every gate
+  below is pending current-tree evidence or final closeout work:
 
   | Gate | Status | Evidence |
   |---|---|---|
-  | 1 package shape/API | Passed | Normal Release pack and both package-only probes on current tree |
-  | 2 platform gates | Passed | Android API-35 emulator 3/3; physical Android validation remains optional and unrun |
-  | 3 enabled capabilities | Passed | Windows live 5/5; Android emulator live/MCP 3/3; package consumers 1/1 on each platform |
-  | 4 typed disabled paths | Passed | Deterministic policy tests and Windows/Android live capability suites |
-  | 5 Android security/cleanup | Passed | Emulator transport lifecycle plus catalog/server teardown tests |
-  | 6 fresh consumers | Passed | `docs/evidence/m19/fresh-consumers.md` candidate `0.19.0-consumer.20260720110859` |
-  | 7 regression/live matrix | Passed | Both Debug matrices 975 passed/19 explicit skips; Windows live 5/5; Android emulator 3/3 |
-  | 8 documentation | Passed for emulator-gated state | README, matrix, plan, and evidence agree |
-  | 9 governance | Passed | M15 remains immutable; M19 owns the backbone; Apple work remains future |
-  | 10 closeout tag | Pending controller integration and annotated tag | This closeout commit completes the plan; the controller creates `m19` only after the final cumulative review is clean and the commit is integrated |
+  | 1 package shape/API | Pending fresh Task 15 run | Repack and inspect the final binary; rerun both package-only consumers |
+  | 2 platform gates | Pending fresh Task 15 run | Rerun the API-26-or-later emulator; physical Android validation remains optional and unrun |
+  | 3 enabled capabilities | Pending fresh Task 15 run | Rerun Windows live, Android emulator live/MCP, and both consumers |
+  | 4 typed disabled paths | Pending fresh Task 15 run | Rerun deterministic policy and live capability suites |
+  | 5 Android security/cleanup | Pending fresh Task 15 run | Focused cleanup tests pass, but final emulator transport and full teardown evidence remain pending |
+  | 6 fresh consumers | Pending fresh Task 15 run | The historical candidate `0.19.0-consumer.20260720110859` predates the final runtime changes |
+  | 7 regression/live matrix | Pending fresh Task 15 run | Replace the historical 975/19 totals and both historical live results |
+  | 8 documentation | Pending evidence refresh | Governance now records the reopened state; evidence files remain historical until Task 15 updates them |
+  | 9 governance | Pending final audit | M15 remains immutable and Apple work remains future; rerun the final audit before closeout |
+  | 10 closeout tag | Pending integration and annotated tag | `m19` remains absent; create it only after gates 1–9 pass, final review is clean, and the closeout commit is integrated |
 
-- [x] **Step 5: Run milestone reviews**
+- [ ] **Step 5: Run milestone reviews**
 
   Review the cumulative diff from the immutable M15 anchor:
 
@@ -1308,15 +1320,15 @@ proofs.
   Run both repository review gates over `git diff m15..HEAD`. Fix actionable findings or record a
   technically grounded rejection in this plan, then rerun affected gates.
 
-  Review reconciliation (2026-07-20): the supplied major/minor review was checked against the
-  current implementation. Actionable findings were fixed for catalog source isolation, transient
-  Android identity retention, observation timeout budgeting, exact Windows foreground/focus and
+  Historical review reconciliation (2026-07-20): the supplied major/minor review was checked
+  against the current implementation. Actionable findings were fixed for catalog source isolation,
+  transient Android identity retention, observation timeout budgeting, exact Windows foreground/focus and
   input units/bounds, Android teardown/disposal/lifecycle containment, selection-provider rules,
   and manifest fallback/incremental behavior. Focused recovery audits then passed for catalog,
-  Android, and shared Windows input slices. The full matrices, both live platforms, and the exact
-  same-package consumers were rerun after recovery.
+  Android, and shared Windows input slices. Later cumulative review found additional listener
+  cleanup and governance issues. Those fixes require a fresh cumulative review after Task 15.
 
-- [x] **Step 6: Scan for leaks, drafting markers, and governance errors**
+- [ ] **Step 6: Scan for leaks, drafting markers, and governance errors**
 
   ```powershell
   rg -n "TO[D]O|TB[D]|placeholde[r]|10\.0\.51|m15 tag moves|docs/superpowers/specs" README.md docs src tests samples
@@ -1330,18 +1342,20 @@ proofs.
   user-owned local configuration such as `.mcp.json` and `.claude/settings.local.json` remains
   untracked.
 
-  Scan result (2026-07-20): no conflict markers, stale M19 evidence hashes, moved-tag wording, or
-  M19 drafting placeholders remain. Broad placeholder hits are existing MAUI template manifests
-  and historical design text. Credential-name hits were inspected; no token, descriptor path, or
+  Historical scan result (2026-07-20): no conflict markers, stale M19 evidence hashes, moved-tag
+  wording, or M19 drafting placeholders remain. Broad placeholder hits are existing MAUI template
+  manifests and historical design text. Credential-name hits were inspected; no token, descriptor path, or
   forwarded port value was added to MCP output, errors, logs, or evidence. `m19` is absent and
-  `m15^{}` remains `d8897a4e0fa0bdf7ce333bfa1c58bed76faa947a`.
+  `m15^{}` remains `d8897a4e0fa0bdf7ce333bfa1c58bed76faa947a`. Rerun this scan after
+  evidence refresh and final review.
 
-- [x] **Step 7: Create the closeout commit; leave final integration and tag pending**
+- [ ] **Step 7: Create the closeout commit; leave final integration and tag pending**
 
-  This commit marks the roadmap `done (2026-07-20)` and closes the documented M19 plan work from
-  the approved evidence. The optional physical-device lane remains unrun and non-governing. The
-  controller must first complete the final cumulative review, then integrate this commit and create
-  the immutable annotated `m19` tag:
+  The earlier closeout commit is superseded by subsequent packaged-runtime corrections. After
+  Tasks 15.2 through 15.6 pass again, create a new closeout commit that marks the roadmap
+  `done (2026-07-20)`. The optional physical-device lane remains unrun and non-governing. The
+  controller must then complete the final cumulative review, integrate the new closeout commit,
+  and create the immutable annotated `m19` tag:
 
   ```powershell
   git commit -m "docs(m19): close the MAUI multiplatform backbone"
@@ -1350,7 +1364,6 @@ proofs.
   git rev-parse m15^{}
   ```
 
-  At this point `m19` is intentionally absent. After the controller's final cumulative review and
-  integration, `m19` must point to this closeout commit and `m15^{}` must still point to its
-  original closeout commit. The roadmap, plan, README, matrix, package contents, and retained
-  evidence agree.
+  At this reopened-gates point `m19` is intentionally absent and the roadmap is not done. After the
+  controller's final cumulative review and integration, `m19` must point to the new closeout commit
+  and `m15^{}` must still point to its original closeout commit.
