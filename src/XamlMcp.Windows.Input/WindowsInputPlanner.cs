@@ -1,7 +1,7 @@
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 
-namespace XamlMcp.Maui.Platforms.Windows;
+namespace XamlMcp.Windows.Input;
 
 internal readonly record struct WindowsInputTarget(double X, double Y, double Width, double Height);
 internal readonly record struct WindowsVirtualScreen(double X, double Y, double Width, double Height);
@@ -36,7 +36,7 @@ internal sealed record WindowsInputPlan(
     double? ScreenY);
 
 /// <summary>Pure validation and Win32 record planning for the Windows raw-input backend.</summary>
-internal static class WindowsMauiInputPlanner
+internal static class WindowsInputPlanner
 {
     private static readonly IReadOnlyDictionary<string, ushort> s_keys =
         new Dictionary<string, ushort>(StringComparer.OrdinalIgnoreCase)

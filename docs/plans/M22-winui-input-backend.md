@@ -70,7 +70,7 @@ Completed by commit `a49402a` (`docs(winui): require exact input window ownershi
 - Produces: `WindowsInputSender.Send(nint ownerHwnd, WindowsInputPlan plan, CancellationToken)` with the existing process-wide foreground behavior only.
 - Preserves: `WindowsMauiInputBackend.SendAsync` behavior, error codes, messages, geometry, journal attribution, and result shape.
 
-- [ ] **Step 1: Point the MAUI planner tests at the wished-for shared namespace and class**
+- [x] **Step 1: Point the MAUI planner tests at the wished-for shared namespace and class**
 
 ```csharp
 using XamlMcp.Windows.Input;
@@ -83,7 +83,7 @@ var click = WindowsInputPlanner.Plan(
 
 Add the same representative click/wheel, modifier/key, Unicode text, invalid-coordinate, and unsupported-mechanism assertions to `WindowsInputPlannerTests` in the WinUI test assembly. These tests exercise only the shared planner and contain no WinUI production code.
 
-- [ ] **Step 2: Run the focused tests and verify RED**
+- [x] **Step 2: Run the focused tests and verify RED**
 
 Run: `dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -f net10.0-windows10.0.26100.0 --filter FullyQualifiedName~WindowsMauiInputBackendTests`
 
@@ -91,7 +91,7 @@ Run: `dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj --filter 
 
 Expected: compilation fails because `XamlMcp.Windows.Input` and `WindowsInputPlanner` do not exist.
 
-- [ ] **Step 3: Add the shared project and move planner/native/sender code without hardening it**
+- [x] **Step 3: Add the shared project and move planner/native/sender code without hardening it**
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -119,11 +119,11 @@ using System.Runtime.CompilerServices;
 
 Rename `WindowsMauiInputPlanner` to `WindowsInputPlanner`; preserve every validation branch, key mapping, normalization rule, and record shape from the source file. Move the existing MAUI native structs, marshalling, `OwnsForeground`, `TryAcquireForeground`, virtual-screen metrics, `ClientToScreen`, and partial-send classification into the shared project. Do not add `WindowFromPoint`, `GetAncestor`, exact-HWND comparison, or focus logic in this task.
 
-- [ ] **Step 4: Switch MAUI to the behavior-equivalent shared core and add project references**
+- [x] **Step 4: Switch MAUI to the behavior-equivalent shared core and add project references**
 
 Add `XamlMcp.Windows.Input` to `XamlMcp.slnx`; reference it from MAUI production/tests only when the target platform identifier is `windows`, and reference it unconditionally from WinUI tests. Replace MAUI's embedded planner/native/send code with calls to the shared types while retaining the process-wide foreground predicate and the original order of cancellation, acquisition, send, journal, and result steps. Confirm the project remains unsigned so plain `InternalsVisibleTo` names are valid, and confirm `Directory.Build.props` contributes the repository README and package metadata during `dotnet pack`.
 
-- [ ] **Step 5: Verify the behavior-preserving extraction**
+- [x] **Step 5: Verify the behavior-preserving extraction**
 
 Run: `dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -f net10.0-windows10.0.26100.0 --filter FullyQualifiedName~WindowsMauiInputBackendTests`
 
@@ -133,7 +133,7 @@ Run: `dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj --filter 
 
 Expected: planner tests and the complete MAUI Windows suite pass with no behavior changes.
 
-- [ ] **Step 6: Commit the extraction alone**
+- [x] **Step 6: Commit the extraction alone**
 
 ```powershell
 git add XamlMcp.slnx src/XamlMcp.Windows.Input src/XamlMcp.Maui/Platforms/Windows/WindowsMauiInputBackend.cs src/XamlMcp.Maui/Platforms/Windows/WindowsMauiInputPlanner.cs src/XamlMcp.Maui/XamlMcp.Maui.csproj tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj tests/XamlMcp.Maui.Tests/Windows/WindowsMauiInputBackendTests.cs tests/XamlMcp.WinUI.Tests/Interaction/WindowsInputPlannerTests.cs tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj

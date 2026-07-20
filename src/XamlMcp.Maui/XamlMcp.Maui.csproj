@@ -16,6 +16,7 @@
     <!-- Microsoft.WinUI.props treats every file under an Assets directory as package content.
          Source files must not enter the PRI or become copy-local package payload. -->
     <Content Remove="Assets\**\*.cs" />
+    <ProjectReference Include="..\XamlMcp.Windows.Input\XamlMcp.Windows.Input.csproj" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\XamlMcp.Agent.Hosting\XamlMcp.Agent.Hosting.csproj" />
