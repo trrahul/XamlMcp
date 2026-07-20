@@ -26,8 +26,8 @@ public class InputServiceTests
         return new NodeRef(snapshotId, nodeId);
     }
 
-    /// <summary>Pointer events hit-test the rendered scene; tick the headless render timer the
-    /// same way <c>InputCompatTests</c> does (a live app's render loop ticks continuously).</summary>
+    /// <summary>Ticks the headless render timer so pointer events hit-test a committed scene,
+    /// mimicking a live app's continuously ticking render loop.</summary>
     private static void RenderTick()
     {
         global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -116,7 +116,7 @@ public class InputServiceTests
         Assert.NotNull(result.TargetType);
     }
 
-    // M12 matrix finding: pointer input hit-tests the compositor's SERVER-side scene, which only
+    // Pointer input hit-tests the compositor's SERVER-side scene, which only
     // reflects UI state after a commit is applied (a render tick). A mutation followed immediately
     // by a click - the settleMs:0 rapid sequence the README explicitly recommends - can therefore
     // hit-test the PRE-mutation scene and silently route the click to a stale element. Live

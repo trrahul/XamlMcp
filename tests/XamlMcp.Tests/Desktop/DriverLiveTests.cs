@@ -10,10 +10,10 @@ using static XamlMcp.Tests.Mcp.LiveMcpSupport;
 namespace XamlMcp.Tests.Desktop;
 
 /// <summary>
-/// M11 T7 exit criterion: a real MCP client drives the out-of-process driver end to end -
-/// server started with --enable-driver, a real TestHost window (not headless, native dialogs
-/// need a real desktop), a real Win32 save dialog. Opt-in via <see cref="DesktopFactAttribute"/>
-/// because it pops visible windows/dialogs and needs an interactive session.
+/// A real MCP client drives the out-of-process driver end to end: server started with
+/// --enable-driver, a real TestHost window (not headless - native dialogs need a real desktop),
+/// and a real Win32 save dialog. Opt-in via <see cref="DesktopFactAttribute"/> because it pops
+/// visible windows/dialogs and needs an interactive session.
 /// </summary>
 [Trait("Category", "Desktop")]
 public sealed class DriverLiveTests : IDisposable
@@ -98,8 +98,8 @@ public sealed class DriverLiveTests : IDisposable
             var saveDialogButtonId = RequireNodeId(tree, "saveDialogButton");
 
             // 2. Click opens a NATIVE save dialog behind an awaited SaveFilePickerAsync; the RPC
-            //    may complete normally or report outcome-indeterminate (spike F7) - either is
-            //    fine, dialog-wait is the real assertion.
+            //    may complete normally or report outcome-indeterminate - either is fine,
+            //    dialog-wait is the real assertion.
             await client.CallToolAsync("input", new Dictionary<string, object?>
             {
                 ["kind"] = "click",
@@ -178,8 +178,8 @@ public sealed class DriverLiveTests : IDisposable
         }
     }
 
-    // Folder mode is a distinct dialog template (edit aid 1152, not 1001/1148) — the DedupAI
-    // verify caught the adapter rejecting it, so folder pickers get their own live choreography.
+    // Folder mode is a distinct dialog template (edit aid 1152, not 1001/1148), so folder
+    // pickers get their own live choreography.
     [DesktopFact]
     public async Task The_Driver_Should_Complete_The_Folder_Picker_Choreography()
     {
@@ -237,7 +237,6 @@ public sealed class DriverLiveTests : IDisposable
             var dialogRef = ReadRef(wait);
             Assert.False(string.IsNullOrEmpty(dialogRef));
 
-            // The regression the DedupAI verify caught: the folder edit must be recognized.
             Assert.True(
                 wait.GetProperty("description").GetProperty("hasFileNameEdit").GetBoolean(),
                 "The folder picker's edit (aid 1152) was not recognized as a file-name edit.");

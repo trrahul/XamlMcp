@@ -59,7 +59,7 @@ public class AssetServiceTests
     public async Task Calling_OpenAsset_With_A_Resm_Uri_Should_Report_Invalid_Query()
     {
         // The loader also serves legacy resm: manifest resources; the advertised surface is
-        // avares-only (design §7), so any other scheme must be rejected up front.
+        // avares-only, so any other scheme must be rejected up front.
         var exception = await HeadlessFixture.Dispatch(() =>
         {
             var service = new AssetService();

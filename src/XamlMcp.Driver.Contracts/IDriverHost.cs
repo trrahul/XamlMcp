@@ -3,14 +3,13 @@ using System.Threading;
 namespace XamlMcp.Driver.Contracts;
 
 /// Seam between the MCP server and the Windows-only driver.
-/// Implementations throw DriverException with the plan's Global-Constraints slugs
-/// ("driver-unavailable", "non-interactive-session", "different-session",
-/// "integrity-level-blocked", "stale-dialog", "unsupported-dialog", "path-not-allowed",
-/// "ambiguous-target", "no-dialog", "driver-busy", "confirmation-required", "act-failed");
-/// the server layer maps these to McpException.
+/// Implementations throw DriverException with one of these slugs: "driver-unavailable",
+/// "non-interactive-session", "different-session", "integrity-level-blocked", "stale-dialog",
+/// "unsupported-dialog", "path-not-allowed", "ambiguous-target", "no-dialog", "driver-busy",
+/// "confirmation-required", "act-failed".
 public interface IDriverHost
 {
-    /// <summary>False on the null host; tool registration is gated on this.</summary>
+    /// <summary>False for the null host implementation.</summary>
     bool Enabled { get; }
 
     /// <summary>Pins the newly attached target; a failed pin leaves the driver detached.</summary>

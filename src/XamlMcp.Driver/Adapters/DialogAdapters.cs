@@ -3,15 +3,14 @@ using XamlMcp.Driver.Uia;
 
 namespace XamlMcp.Driver.Adapters;
 
-/// File-dialog and message-box selectors/actions, derived from the spike's Draft v1 adapter
-/// selector table (docs/specs/2026-07-18-driver-uia-spike-findings.md, F4-F6).
+/// File-dialog and message-box selectors and actions.
 public static class DialogAdapters
 {
     private const int StructureCap = 40;
 
-    // spike F4: the item-dialog edit carries aid='1001', the classic-template edit carries
-    // aid='1148'; the folder-picker edit carries aid='1152' (verified live on the Win11
-    // IFileDialog folder mode, M11 T8) — no other aid is a valid file-name edit.
+    // The item-dialog edit carries aid='1001', the classic-template edit carries aid='1148',
+    // and the folder-picker edit carries aid='1152' (verified live on Win11 IFileDialog folder
+    // mode) — no other aid is a valid file-name edit.
     private static readonly string[] s_fileNameEditAutomationIds = ["1001", "1148", "1152"];
 
     /// Classifies the dialog and produces a bounded structure description — never control values.
@@ -31,7 +30,7 @@ public static class DialogAdapters
         var truncated = false;
         foreach (var child in children)
         {
-            // design §dialog-wait: password controls never appear in the structure, not even as a count.
+            // Password controls never appear in the structure, not even as a count.
             if (child.IsPassword) continue;
 
             if (described == StructureCap)
@@ -50,7 +49,6 @@ public static class DialogAdapters
         return new DialogDescription(kind, buttons, hasFileNameEdit, described, truncated);
     }
 
-    /// Sets the file-name edit's value (spike F4: ValuePattern.SetValue).
     public static void SetFileName(IUiaNode dialog, string path)
     {
         var edit = FindFileNameEdit(dialog)
@@ -58,8 +56,8 @@ public static class DialogAdapters
         edit.SetValue(path);
     }
 
-    /// Invokes the direct-child Button matching automationId (spike F4 caveat: never AutomationId alone —
-    /// scoped to direct children, ControlType=Button, so nested ListItems sharing the same aid never match).
+    /// Invokes the direct-child Button matching automationId; scoped to direct children so a nested
+    /// ListItem sharing the same id never matches instead.
     public static void InvokeButton(IUiaNode dialog, string automationId)
     {
         var matches = dialog.Children
@@ -79,18 +77,17 @@ public static class DialogAdapters
         matches[0].Invoke();
     }
 
-    /// spike F5: Save/Open/OK = Button aid='1' (Win32 IDOK).
+    /// Save/Open/OK button (Win32 IDOK, aid='1').
     public static void Accept(IUiaNode dialog) => InvokeButton(dialog, "1");
 
-    /// spike F5: Cancel = Button aid='2' (Win32 IDCANCEL).
+    /// Cancel button (Win32 IDCANCEL, aid='2').
     public static void Cancel(IUiaNode dialog) => InvokeButton(dialog, "2");
 
     private static IUiaNode? FindFileNameEdit(IUiaNode dialog)
     {
-        // spike F4: ControlType+ClassName narrows past decoys sharing the aid (e.g. a ToolBar
-        // aid='1001'), which aren't ControlType Edit; the aid allow-list stays as the safety net
-        // (this method's caller WRITES a path into the winner) but must not be defeated by an
-        // unrelated Edit earlier in tree order (review finding Codex M7).
+        // ControlType+ClassName narrows past decoys sharing the aid (e.g. a ToolBar aid='1001') that
+        // aren't ControlType Edit; the aid allow-list is a safety net, since a path is written into
+        // whichever edit this returns, so an unrelated Edit earlier in tree order must not win instead.
         return dialog.FindDescendants("Edit", className: "Edit", maxDepth: 4)
             .FirstOrDefault(e => e.AutomationId is { } aid && s_fileNameEditAutomationIds.Contains(aid));
     }

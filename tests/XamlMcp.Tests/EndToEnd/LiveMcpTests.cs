@@ -11,14 +11,14 @@ using static XamlMcp.Tests.Mcp.LiveMcpSupport;
 namespace XamlMcp.Tests.EndToEnd;
 
 /// <summary>
-/// The M8 exit criterion (roadmap): a REAL MCP client — the SDK's own <see cref="McpClient"/>
-/// over stdio — lists and calls every tool against a live instrumented app. The chain under
-/// test is the full production stack: McpClient → stdio → XamlMcp.Server exe → named pipe →
-/// TestHost's in-process agent. No in-process shortcuts anywhere.
+/// A real MCP client — the SDK's own <see cref="McpClient"/> over stdio — lists and calls every
+/// tool against a live instrumented app. The chain under test is the full production stack:
+/// McpClient → stdio → XamlMcp.Server exe → named pipe → TestHost's in-process agent. No
+/// in-process shortcuts anywhere.
 /// </summary>
 public class LiveMcpTests : IDisposable
 {
-    /// <summary>All 15 tools the server must advertise (design §7 + list-apps/attach).</summary>
+    /// <summary>All 15 tools the server must advertise.</summary>
     private static readonly string[] ExpectedTools =
     [
         "list-apps", "attach", "tree", "search", "ancestors", "props", "set-prop",
@@ -86,14 +86,14 @@ public class LiveMcpTests : IDisposable
             var caps = await CallText(client, "attach", new() { ["pid"] = testHost.Id });
             Assert.Contains("avalonia", caps, StringComparison.Ordinal);
 
-            // 4. search FIRST — it mints a snapshot of its own (§6), so it must precede the
-            //    tree whose refs the rest of the drive uses.
+            // 4. search FIRST — it mints a snapshot of its own, so it must precede the tree
+            //    whose refs the rest of the drive uses.
             var search = await CallText(client, "search", new() { ["name"] = "counterText" });
             Assert.Contains("counterText", search, StringComparison.Ordinal);
 
             // 5. tree — the LAST snapshot-minting call; all later refs come from it, and
             //    every mutating call below uses snapshot:"none" (the default) so the refs
-            //    stay valid throughout (§6).
+            //    stay valid throughout.
             var tree = JsonDocument.Parse(await CallText(client, "tree")).RootElement;
             var snapshotId = tree.GetProperty("snapshotId").GetInt64();
             var counterTextId = RequireNodeId(tree, "counterText");
@@ -159,8 +159,8 @@ public class LiveMcpTests : IDisposable
                 Ref(snapshotId, counterTextId, new() { ["filter"] = "Text" }));
             Assert.Contains("mcp-e2e", written, StringComparison.Ordinal);
 
-            // 11. screenshot arrives as an IMAGE content block (design §5.4 — the SDK's
-            //     fallback would have base64-text-serialized it).
+            // 11. screenshot arrives as an IMAGE content block — the SDK's fallback would have
+            //     base64-text-serialized it otherwise.
             var shot = await client.CallToolAsync("screenshot");
             Assert.NotEqual(true, shot.IsError);
             var image = Assert.Single(shot.Content.OfType<ImageContentBlock>());

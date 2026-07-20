@@ -101,7 +101,7 @@ public sealed class WinUiObservationService(
         return (result, digest, snapshot);
     }
 
-    /// <summary>Returns the clamped settle used by observation and dispatcher timeout extension.</summary>
+    /// <summary>Returns the effective settle duration, clamped to 0-<see cref="MaxSettleMs"/> ms (default 250 ms).</summary>
     public static int EffectiveSettleMs(ObserveOptionsDto? options)
         => options is { Enabled: false }
             ? 0

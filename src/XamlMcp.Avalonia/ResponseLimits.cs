@@ -1,6 +1,5 @@
 namespace XamlMcp.Avalonia;
 
-/// <summary>Server-side bounded-response ceilings shared by screenshot, asset, and pixel-hash paths.</summary>
 internal static class ResponseLimits
 {
     // A client's MaxBytes can only lower this cap, never raise it.

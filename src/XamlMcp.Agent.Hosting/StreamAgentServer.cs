@@ -3,10 +3,7 @@ namespace XamlMcp.Agent.Hosting;
 /// <summary>Runs the shared authenticated JSON-RPC protocol over an already-connected stream.</summary>
 public static class StreamAgentServer
 {
-    /// <summary>
-    /// Serves one connection until peer disconnect, fatal input, or cancellation, then disposes
-    /// the stream so the peer observes the closed session.
-    /// </summary>
+    /// <summary>Serves one connection until peer disconnect, fatal input, or cancellation, then disposes the stream so the peer observes the closed session.</summary>
     public static Task RunConnectionAsync(
         Stream stream,
         IAgentEndpoint endpoint,

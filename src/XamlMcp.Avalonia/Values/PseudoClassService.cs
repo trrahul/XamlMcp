@@ -6,7 +6,7 @@ using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Avalonia.Values;
 
-/// <summary>Pseudo-class toggling for one node via the public, guard-free IPseudoClasses route.</summary>
+/// <summary>Toggles a pseudo-class on one node.</summary>
 public sealed class PseudoClassService(NodeRegistry nodes)
 {
     /// <summary>Executes one pseudoClass toggle. UI thread only; not sticky against later input.</summary>

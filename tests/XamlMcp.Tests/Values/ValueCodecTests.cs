@@ -14,7 +14,7 @@ namespace XamlMcp.Tests.Values;
 
 public class ValueCodecTests
 {
-    // --- Encode: one fact per ValueKind (design §7.1, classification order in the M4 plan) ---
+    // --- Encode: one fact per ValueKind ---
 
     [Fact]
     public void Encode_Null_Should_Return_Null_Kind()
@@ -191,7 +191,7 @@ public class ValueCodecTests
     public void Encode_StylingTemplate_Should_Return_Template_Kind()
     {
         // global::Avalonia.Styling.ITemplate does not cover the 2-arg ITemplate<TParam,TControl> family
-        // (IDataTemplate) - this test exercises that other branch (M4 plan verified fact).
+        // (IDataTemplate) - this test exercises that other branch.
         global::Avalonia.Styling.ITemplate template = new FuncTemplate<Control>(() => new TextBlock());
 
         var dto = ValueCodec.Encode(template);

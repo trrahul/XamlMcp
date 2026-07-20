@@ -5,7 +5,7 @@ using static XamlMcp.Wpf.Tests.Live.LiveWpfMcpTests;
 
 namespace XamlMcp.Wpf.Tests.Live;
 
-/// <summary>M16 control semantics through McpClient, server, pipe, agent, and WpfSampleApp.</summary>
+/// <summary>Exercises WPF control semantics end-to-end through the live MCP stack.</summary>
 [Collection("wpf-sample-matrix")]
 public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
 {

@@ -133,7 +133,6 @@ internal static class InputCompat
             };
         });
 
-    /// <summary>Builds an accessor for the app's registered <see cref="IKeyboardDevice"/>.</summary>
     private static Func<IKeyboardDevice> ResolveKeyboardDeviceAccessor()
     {
         var currentProperty = CompatReflection.RequireProperty(typeof(AvaloniaLocator), "Current");

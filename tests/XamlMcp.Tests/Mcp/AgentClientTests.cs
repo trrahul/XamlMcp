@@ -275,7 +275,7 @@ public class AgentClientTests
         var exception = await Assert.ThrowsAsync<McpException>(() => AgentClient.ConnectAsync(instance));
 
         // Neither secret ever crosses the MCP boundary; the pid is the only identifying detail
-        // that is safe to surface (design: token/pipeName never appear in any message).
+        // that is safe to surface.
         Assert.DoesNotContain(instance.PipeName, exception.Message);
         Assert.DoesNotContain(instance.Token, exception.Message);
         Assert.Contains($"pid {instance.Pid}", exception.Message);

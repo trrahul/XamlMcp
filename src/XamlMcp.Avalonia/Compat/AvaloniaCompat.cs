@@ -42,13 +42,13 @@ public sealed class AvaloniaCompat
     /// <summary>Live input root of a shown TopLevel (11.x: the TopLevel itself; 12.x: reflection).</summary>
     public CompatMember<Func<TopLevel, IInputRoot>> GetInputRoot { get; }
 
-    /// <summary>Factory for raw pointer events (mechanism B).</summary>
+    /// <summary>Factory for raw pointer events.</summary>
     public CompatMember<Func<IInputRoot, RawPointerKind, Point, RawInputModifiers, ulong, RawInputEventArgs>> CreatePointerEvent { get; }
 
-    /// <summary>Factory for raw key events (mechanism B).</summary>
+    /// <summary>Factory for raw key events.</summary>
     public CompatMember<Func<IInputRoot, RawKeyKind, Key, RawInputModifiers, PhysicalKey, string?, ulong, RawInputEventArgs>> CreateKeyEvent { get; }
 
-    /// <summary>Factory for raw text-input events (mechanism B).</summary>
+    /// <summary>Factory for raw text-input events.</summary>
     public CompatMember<Func<IInputRoot, string, ulong, RawInputEventArgs>> CreateTextEvent { get; }
 
     /// <summary>Dispatches a raw event into a TopLevel's real input pipeline.</summary>
@@ -57,7 +57,7 @@ public sealed class AvaloniaCompat
     /// <summary>Applied value frames (styles, themes, local values) of an AvaloniaObject.</summary>
     public CompatMember<Func<AvaloniaObject, IReadOnlyList<StyleFrameInfo>>> GetAppliedStyleFrames { get; }
 
-    /// <summary>Flag snapshot for the GetCapabilities RPC; members resolve once, so this is computed once.</summary>
+    /// <summary>Capability flags, computed once when the shim members resolve.</summary>
     public CompatCapabilities Capabilities { get; }
 
     /// <summary>Probes the loaded Avalonia and resolves all shim members.</summary>

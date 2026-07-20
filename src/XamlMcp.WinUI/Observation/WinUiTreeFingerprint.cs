@@ -37,7 +37,7 @@ public sealed class WinUiTreeFingerprint
     /// <summary>Whether capture stopped at <see cref="MaxNodes"/>.</summary>
     public bool Truncated { get; }
 
-    /// <summary>Captures every supplied visual root depth-first without recursive calls.</summary>
+    /// <summary>Captures every supplied visual root depth-first.</summary>
     public static WinUiTreeFingerprint Capture(IReadOnlyList<DependencyObject> roots)
     {
         ArgumentNullException.ThrowIfNull(roots);

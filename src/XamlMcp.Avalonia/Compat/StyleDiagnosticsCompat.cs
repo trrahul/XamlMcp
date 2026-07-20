@@ -66,7 +66,7 @@ internal static class StyleDiagnosticsCompat
             };
         });
 
-    /// <summary>Frame sources downcast to fully-public styling types for display text.</summary>
+    /// <summary>Selector text for a frame's source, or null when the source isn't a style or theme.</summary>
     private static string? SelectorTextFor(object? source) => source switch
     {
         Style style => style.Selector?.ToString(),

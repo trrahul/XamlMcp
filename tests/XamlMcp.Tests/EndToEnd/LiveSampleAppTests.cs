@@ -9,10 +9,10 @@ using static XamlMcp.Tests.Mcp.LiveMcpSupport;
 namespace XamlMcp.Tests.EndToEnd;
 
 /// <summary>
-/// The design §11 end-to-end: boot the PUBLIC sample (samples/SampleApp) and run the full
-/// inspect → set-prop → input+digest → screenshot → verify loop through the real MCP server.
-/// LiveMcpTests proves the 15-tool surface against TestHost; this test proves the shipped
-/// sample's wiring — what a user who follows the README actually runs.
+/// Boots the public sample (samples/SampleApp) and runs the full inspect → set-prop →
+/// input+digest → screenshot → verify loop through the real MCP server. LiveMcpTests proves the
+/// tool surface against TestHost; this test proves the shipped sample's wiring — what a user who
+/// follows the README actually runs.
 /// </summary>
 public class LiveSampleAppTests : IDisposable
 {
@@ -97,8 +97,8 @@ public class LiveSampleAppTests : IDisposable
             Assert.Contains("AccentBrush", resources, StringComparison.Ordinal);
 
             // set-prop + read-back. owner: TextBlock — TextBox.Text is an AddOwner of
-            // TextBlock's property, and since the M12 pages loaded TextSearch's statics its
-            // attached Text is also applicable, making the bare name ambiguous by design.
+            // TextBlock's property, and the loaded pages also register TextSearch's attached
+            // Text, making the bare name ambiguous by design.
             await CallText(client, "set-prop", Ref(snapshotId, inputBoxId, new()
             {
                 ["name"] = "Text",
@@ -110,7 +110,7 @@ public class LiveSampleAppTests : IDisposable
                 Ref(snapshotId, inputBoxId, new() { ["filter"] = "Text" }));
             Assert.Contains("sample-e2e", written, StringComparison.Ordinal);
 
-            // input + digest: the §8.5 observe cycle through the FULL stack — the click's
+            // input + digest: the observe cycle through the full stack — the click's
             // effect (counterText 0 -> 1) must come back in the same tool result.
             var click = JsonDocument.Parse(await CallText(client, "input", Ref(snapshotId, incrementButtonId, new()
             {

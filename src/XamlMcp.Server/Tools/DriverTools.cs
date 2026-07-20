@@ -5,10 +5,7 @@ using XamlMcp.Driver.Contracts;
 
 namespace XamlMcp.Server.Tools;
 
-/// <summary>
-/// Native-dialog and window tools backed by the out-of-process driver. Registered only when the
-/// server runs with --enable-driver (design §Tool surface); all calls are scoped to the attached app.
-/// </summary>
+/// <summary>Native-dialog and window tools backed by the out-of-process driver; registered only with --enable-driver, scoped to the attached app.</summary>
 [McpServerToolType]
 public sealed class DriverTools
 {

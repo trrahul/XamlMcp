@@ -43,9 +43,7 @@ public static class ProtocolDigestRules
         "Changes are correlated by settle window, not proven causality: unrelated app "
         + "activity (timers, async work) inside the window is reported too.";
 
-    /// <summary>
-    /// Bounds two unequal display values while keeping a difference beyond the shared prefix visible.
-    /// </summary>
+    /// <summary>Bounds two unequal display values while keeping a difference beyond the shared prefix visible.</summary>
     public static (string? Old, string? New) DivergentDisplayPair(
         string? before,
         string? after,

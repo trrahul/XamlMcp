@@ -101,7 +101,7 @@ public class DriverServiceTests
         Assert.Equal("stale-dialog", ex.Slug);
     }
 
-    // Review finding (A1/Codex H3): a failed process open must leave the driver detached, not
+    // A failed process open must leave the driver detached, not
     // half-attached with every later act failing confusingly.
     [Fact]
     public void An_Attach_Whose_Process_Open_Fails_Should_Leave_The_Driver_Detached()
@@ -116,7 +116,7 @@ public class DriverServiceTests
         Assert.Equal("no app is attached", ex.Message);
     }
 
-    // Review finding (C2/Codex M8): pattern-unsupported window mutations must surface as typed
+    // Pattern-unsupported window mutations must surface as typed
     // driver errors, never as raw InvalidOperationException across the MCP boundary.
     [Fact]
     public void A_Window_Act_On_An_Unsupported_Pattern_Should_Report_A_Typed_Error()
@@ -131,7 +131,7 @@ public class DriverServiceTests
         Assert.Equal("unsupported-dialog", ex.Slug);
     }
 
-    // Review finding (R2): the driver must serialize on the project wire profile - enums as
+    // The driver must serialize on the project wire profile - enums as
     // camelCase strings, not bare numbers.
     [Fact]
     public void DialogWait_Should_Serialize_The_Dialog_Kind_As_A_String()
@@ -161,7 +161,7 @@ public class DriverServiceTests
         Assert.Equal(1, uia.DisposeCalls);
     }
 
-    // Review finding (Codex B2): an HWND recycled by another process must not be actionable,
+    // An HWND recycled by another process must not be actionable,
     // even while the attached app itself is alive.
     [Fact]
     public void An_Act_On_A_Window_Recycled_By_Another_Process_Should_Report_Stale()

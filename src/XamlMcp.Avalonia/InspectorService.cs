@@ -13,7 +13,7 @@ using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Avalonia;
 
-/// <summary>Maps wire methods onto the agent services, camelCased, through the serialized dispatcher.</summary>
+/// <summary>Routes each camelCased wire method to its backing inspection service.</summary>
 public sealed class InspectorService : IAgentEndpoint
 {
     private readonly AvaloniaCompat _compat;
@@ -36,7 +36,7 @@ public sealed class InspectorService : IAgentEndpoint
         bool Enabled,
         Func<JsonRpcRequest, CancellationToken, Task<object?>> Handler);
 
-    /// <summary>Creates the service, composing the sub-services over one shared nodes registry.</summary>
+    /// <summary>Creates the service.</summary>
     public InspectorService(
         AvaloniaCompat compat, NodeRegistry nodes, IRootsProvider roots,
         PopupRegistry popups, UiDispatcher dispatcher)
@@ -110,7 +110,7 @@ public sealed class InspectorService : IAgentEndpoint
         };
     }
 
-    /// <summary>Agent self-description for authenticate/getCapabilities.</summary>
+    /// <summary>Builds the capabilities descriptor for this agent, including its enabled tools.</summary>
     public CapabilitiesDto BuildCapabilities()
     {
         var compatCapabilities = _compat.Capabilities;
@@ -143,7 +143,7 @@ public sealed class InspectorService : IAgentEndpoint
         return tools;
     }
 
-    /// <summary>The post-auth JSON-RPC handler (the pipe host handles authenticate itself).</summary>
+    /// <summary>Dispatches every JSON-RPC method except authenticate.</summary>
     public Task<object?> HandleAsync(JsonRpcRequest request, CancellationToken cancellationToken)
     {
         if (request.Method == "getCapabilities")
@@ -199,7 +199,7 @@ public sealed class InspectorService : IAgentEndpoint
         }, timeout, cancellationToken);
     }
 
-    /// <summary>Deserializes params, defaulting when omitted; a missing ref reports as stale-snapshot.</summary>
+    /// <summary>Deserializes params into T, or returns a default instance when omitted.</summary>
     /// <exception cref="InspectorRpcException">Params does not deserialize as T.</exception>
     private static T Params<T>(JsonRpcRequest request) where T : new()
     {

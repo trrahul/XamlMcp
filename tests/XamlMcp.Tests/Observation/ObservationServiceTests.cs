@@ -15,9 +15,9 @@ using Xunit;
 
 namespace XamlMcp.Tests.Observation;
 
-/// <summary>The §8.5 observe cycle: fingerprint → mutate → settle → fingerprint → diff, plus
-/// the journal merge, scoped snapshot and pixel hash. Settle windows are short (25 ms) —
-/// there is no public DispatcherTimer fast-forward on either Avalonia line.</summary>
+/// <summary>The observe cycle: fingerprint → mutate → settle → fingerprint → diff, plus
+/// the journal merge, scoped snapshot and pixel hash. Settle windows are short (25 ms)
+/// because there is no public DispatcherTimer fast-forward on either Avalonia line.</summary>
 public class ObservationServiceTests
 {
     private sealed record Harness(
@@ -105,7 +105,7 @@ public class ObservationServiceTests
             window.Show();
 
             var harness = CreateHarness(window);
-            // §11: open AND close inside the observed window - both fingerprints agree, so
+            // Open AND close inside the observed window - both fingerprints agree, so
             // only the journal can report it.
             var observed = await harness.Service.RunObservedAsync(
                 new ObserveOptionsDto { SettleMs = 25 }, null,

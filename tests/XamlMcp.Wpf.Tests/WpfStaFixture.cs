@@ -29,13 +29,11 @@ public sealed class WpfStaFixture : IAsyncDisposable
         Dispatcher = _ready.Task.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
     }
 
-    /// <summary>The fixture's WPF dispatcher.</summary>
     public Dispatcher Dispatcher { get; }
 
     /// <summary>Managed id of the fixture's owning thread.</summary>
     public int ThreadId => _thread.ManagedThreadId;
 
-    /// <summary>Whether the fixture thread remains alive.</summary>
     public bool IsThreadAlive => _thread.IsAlive;
 
     /// <summary>Runs a synchronous delegate on the fixture dispatcher.</summary>

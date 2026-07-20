@@ -34,7 +34,7 @@ public sealed class InteractionTools
     private readonly AgentSession _session;
     private readonly IDriverHost _driver;
 
-    /// <summary>Creates the tool, bound to the server's single <see cref="AgentSession"/>.</summary>
+    /// <summary>Binds the tool to the given session and driver host.</summary>
     public InteractionTools(AgentSession session, IDriverHost? driver = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
@@ -193,14 +193,14 @@ public sealed class InteractionTools
 
     // The one chokepoint every mutating tool forwards through: the driver baseline must be
     // snapshotted BEFORE the agent call so dialog-wait can match only dialogs that appear after
-    // it (design §dialog-wait, baseline-then-delta) - a tool bypassing this breaks that contract.
+    // it - a tool bypassing this breaks that contract.
     private Task<string> Forward(string method, object request, CancellationToken cancellationToken)
     {
         _driver.NoteBaseline();
         return ToolCall.CallAsync(_session, method, request, cancellationToken);
     }
 
-    /// <summary>Builds the wire ValueDto for set-prop/action; unset wins over kind/text.</summary>
+    /// <summary>Builds a ValueDto; unset wins over kind/text.</summary>
     /// <exception cref="McpException">kind is numeric, names Unset, or isn't a defined ValueKind member.</exception>
     private static ValueDto BuildValue(string? text, string kind, bool unset)
     {

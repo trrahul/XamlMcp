@@ -1,6 +1,6 @@
 namespace XamlMcp.Driver;
 
-/// <summary>Driver limits: allowed filesystem roots and bounded waits (design §Concurrency &amp; limits).</summary>
+/// <summary>Driver limits: allowed filesystem roots and bounded waits.</summary>
 public sealed record DriverOptions(
     IReadOnlyList<string> FileRoots,
     TimeSpan DefaultWait,

@@ -47,7 +47,7 @@ public sealed class ResourceService(NodeRegistry nodes)
             new object[] { application }, application, GetHostThemeVariant(application), request.MaxResources);
     }
 
-    // Each host contributes candidate keys nearest-first for Collect's nearest-wins shadowing.
+    // Hosts are yielded nearest-first.
     private static IEnumerable<object> HostChain(AvaloniaObject node)
         => LogicalHostChain.Walk(node);
 

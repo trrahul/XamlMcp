@@ -2,8 +2,8 @@ using XamlMcp.Driver.Uia;
 
 namespace XamlMcp.Driver.Tests;
 
-/// Test double for IUiaNode: settable properties, a mutable child list, and access-tracking
-/// (Invoked count, SetValue calls) so adapter tests can assert both outcomes and read discipline.
+/// Test double for IUiaNode: settable properties, a mutable child list, and access tracking
+/// (invoked count, SetValue calls) for verifying adapter behavior.
 public sealed class FakeUiaNode : IUiaNode
 {
     public string ControlType { get; set; } = "Pane";
@@ -19,8 +19,7 @@ public sealed class FakeUiaNode : IUiaNode
     public int InvokedCount { get; private set; }
     public List<string> SetValues { get; } = [];
 
-    /// When true, reading ClassName throws — proves a caller never touched it (spike F9: Describe
-    /// must classify/count without reading ClassName off arbitrary children, e.g. list items).
+    /// When true, reading ClassName throws, so tests can prove a caller never read it off arbitrary children.
     public bool ThrowOnClassNameAccess { get; set; }
 
     private string? _className;
@@ -35,8 +34,8 @@ public sealed class FakeUiaNode : IUiaNode
 
     public IReadOnlyList<IUiaNode> FindDescendants(string controlType, string? className, int maxDepth)
     {
-        // Breadth-first with the SAME depth semantics as FlaUiSurface: direct children are level 1
-        // and always examined; children stop being enqueued at maxDepth (review finding A5).
+        // Breadth-first with the same depth semantics as FlaUiSurface: direct children are level 1
+        // and always examined; children stop being enqueued at maxDepth.
         var matches = new List<IUiaNode>();
         var frontier = new Queue<(FakeUiaNode Node, int Depth)>();
         foreach (var child in ChildNodes)

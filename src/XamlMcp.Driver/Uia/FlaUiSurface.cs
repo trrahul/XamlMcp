@@ -28,7 +28,7 @@ public sealed class FlaUiSurface : IUiaSurface
     private sealed class FlaUiNode(AutomationElement element) : IUiaNode
     {
         // Every read goes through ValueOrDefault: some elements do not support a property
-        // and the convenience accessors throw PropertyNotSupportedException (spike F9).
+        // and the convenience accessors throw PropertyNotSupportedException.
         public string ControlType => element.Properties.ControlType.ValueOrDefault.ToString();
 
         public string? AutomationId => element.Properties.AutomationId.ValueOrDefault;

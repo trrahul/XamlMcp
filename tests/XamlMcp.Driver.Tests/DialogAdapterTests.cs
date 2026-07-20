@@ -6,7 +6,7 @@ namespace XamlMcp.Driver.Tests;
 
 public class DialogAdapterTests
 {
-    // spike F4: item-dialog shape — Edit aid='1001' class='Edit' inside a ComboBox/AppControlHost;
+    // Item-dialog shape: Edit aid='1001' class='Edit' inside a ComboBox/AppControlHost;
     // a ToolBar also carries aid='1001' but is not ControlType Edit, so it must not be picked.
     [Fact]
     public void SetFileName_Should_Find_Item_Dialog_Edit_By_ControlType_And_ClassName_Not_AutomationId_Alone()
@@ -25,7 +25,7 @@ public class DialogAdapterTests
         Assert.Empty(toolBarDecoy.SetValues);
     }
 
-    // spike F4: classic-template shape — Edit aid='1148' class='Edit'.
+    // Classic-template shape: Edit aid='1148' class='Edit'.
     [Fact]
     public void SetFileName_Should_Find_Classic_Dialog_Edit_By_AutomationId_1148()
     {
@@ -40,7 +40,7 @@ public class DialogAdapterTests
         Assert.Equal("C:\\temp\\open.txt", Assert.Single(edit.SetValues));
     }
 
-    // Folder-picker shape (verified live against the Win11 IFileDialog folder mode, M11 T8):
+    // Folder-picker shape (Win11 IFileDialog folder mode):
     // the folder edit is a direct child — Edit aid='1152' class='Edit' name='Folder:'.
     [Fact]
     public void SetFileName_Should_Find_Folder_Picker_Edit_By_AutomationId_1152()
@@ -71,7 +71,7 @@ public class DialogAdapterTests
         Assert.True(result.HasFileNameEdit);
     }
 
-    // Review finding (Codex M7): the file-name edit must be found even when a decoy Edit with
+    // The file-name edit must be found even when a decoy Edit with
     // class 'Edit' but a foreign aid precedes it in tree order.
     [Fact]
     public void SetFileName_Should_Skip_A_Decoy_Edit_That_Precedes_The_File_Name_Edit()
@@ -88,8 +88,7 @@ public class DialogAdapterTests
         Assert.Empty(decoy.SetValues);
     }
 
-    // Review finding (A5): the fake explored one level deeper than the production BFS; the
-    // depth-4 boundary must behave identically in both.
+    // The depth-4 search boundary must behave identically in the fake and the production BFS.
     [Fact]
     public void SetFileName_Should_Not_Find_An_Edit_Beyond_Depth_Four()
     {
@@ -131,7 +130,7 @@ public class DialogAdapterTests
         Assert.Equal("C:\\temp\\deep.txt", Assert.Single(edit.SetValues));
     }
 
-    // spike F4/F5: accept/cancel are direct-child Buttons aid 1/2; a nested ListItem aid='1' must not match.
+    // Accept/cancel are direct-child Buttons aid 1/2; a nested ListItem aid='1' must not match.
     [Fact]
     public void Accept_And_Cancel_Should_Invoke_Only_Direct_Child_Buttons_Not_Nested_ListItems()
     {
@@ -153,7 +152,7 @@ public class DialogAdapterTests
         Assert.Equal(0, nestedListItemDecoy.InvokedCount);
     }
 
-    // spike F6: MessageBoxW(MB_YESNOCANCEL) direct-child Buttons carry the Win32 command IDs.
+    // MessageBoxW(MB_YESNOCANCEL) direct-child Buttons carry the Win32 command IDs.
     [Fact]
     public void InvokeButton_Should_Invoke_MessageBox_Buttons_By_Win32_Command_Id()
     {
@@ -214,7 +213,7 @@ public class DialogAdapterTests
         Assert.True(result.HasFileNameEdit);
     }
 
-    // design §dialog-wait: structure only, never values — password controls must be invisible to
+    // Dialog descriptions carry structure only, never values — password controls must be invisible to
     // Describe, and Describe must not read ClassName off arbitrary siblings (e.g. list items) to get there.
     [Fact]
     public void Describe_Should_Omit_Password_Controls_And_Never_Read_ClassName_On_Siblings()

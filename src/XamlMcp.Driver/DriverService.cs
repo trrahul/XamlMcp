@@ -178,7 +178,7 @@ public sealed class DriverService : IDriverHost, IDisposable
         return DriverJson.Serialize(infos);
     }
 
-    // Move keeps at least this much of the window inside the work area (design §window-act).
+    // Move keeps at least this much of the window inside the work area.
     private const int MinVisibleEdge = 100;
 
     public string WindowAct(
@@ -355,7 +355,7 @@ public sealed class DriverService : IDriverHost, IDisposable
 
     private IDisposable AcquireMutex()
     {
-        // Cooperative serialization across xamlmcp processes on one desktop (design §Concurrency).
+        // Cooperative serialization across xamlmcp processes on one desktop.
         var mutex = new Mutex(false, @"Local\xamlmcp-driver");
         try
         {

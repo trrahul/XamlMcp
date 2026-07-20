@@ -3,10 +3,9 @@ using XamlMcp.Driver.Win32;
 
 namespace XamlMcp.Driver;
 
-/// <summary>Validates set-file-name paths against the configured roots (design §dialog-act).</summary>
+/// <summary>Validates set-file-name paths against the configured roots.</summary>
 public static class PathRoots
 {
-    // Bounded per design §Concurrency & limits.
     private const int MaxPathLength = 1024;
     private const int MaxPathDepth = 32;
 
@@ -39,8 +38,8 @@ public static class PathRoots
             throw new DriverException("path-not-allowed", "path exceeds the depth bound");
         }
 
-        // Junctions/symlinks under a root must not redirect the write outside it (review
-        // finding Codex H5): the boundary check runs on final paths, both sides resolved.
+        // Junctions/symlinks under a root must not redirect the write outside it: the boundary
+        // check runs on final paths, both sides resolved.
         var resolved = ResolveFinalPath(full);
         foreach (var root in roots)
         {

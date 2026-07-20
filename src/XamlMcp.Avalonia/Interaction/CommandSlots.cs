@@ -5,7 +5,7 @@ using XamlMcp.Protocol;
 
 namespace XamlMcp.Avalonia.Interaction;
 
-/// <summary>Command-slot discovery shared by invokeAction's command pattern and the props listing.</summary>
+/// <summary>Discovers and describes a node's command slots.</summary>
 public static class CommandSlots
 {
     /// <summary>Enumerates the node's ICommand properties, each paired with its NameParameter property if any.</summary>

@@ -15,7 +15,7 @@ public sealed class WinUiDispatcherFixture
     private Application? _application;
     private Window? _window;
 
-    /// <summary>The process-scoped WinUI runtime used by all live tests.</summary>
+    /// <summary>The process-wide shared instance.</summary>
     public static WinUiDispatcherFixture Shared => s_shared.Value;
 
     /// <summary>Starts WinUI and waits for a live Window on its application thread.</summary>
@@ -31,13 +31,11 @@ public sealed class WinUiDispatcherFixture
         Window = _ready.Task.WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult();
     }
 
-    /// <summary>The fixture's live Window.</summary>
     public Window Window { get; }
 
     /// <summary>Managed id of the fixture's owning UI thread.</summary>
     public int ThreadId => _thread.ManagedThreadId;
 
-    /// <summary>Whether the fixture thread remains alive.</summary>
     public bool IsThreadAlive => _thread.IsAlive;
 
     /// <summary>Runs a synchronous delegate on the fixture's DispatcherQueue.</summary>

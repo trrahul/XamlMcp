@@ -8,10 +8,7 @@ public static class WinUiXamlMcp
     private static readonly object s_gate = new();
     private static WinUiXamlMcpSession? s_current;
 
-    /// <summary>
-    /// Attaches the inspector to the current UI thread. Keep the call inside the consumer's DEBUG
-    /// compilation block, then explicitly register every Window created by the application.
-    /// </summary>
+    /// <summary>Attaches the inspector to the calling thread's WinUI DispatcherQueue.</summary>
     public static WinUiXamlMcpSession Attach()
     {
         var queue = DispatcherQueue.GetForCurrentThread()

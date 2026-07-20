@@ -9,9 +9,9 @@ using Xunit;
 namespace XamlMcp.Tests.EndToEnd;
 
 /// <summary>
-/// The one true end-to-end check (design §11): a real, separate <c>dotnet TestHost.dll --headless</c>
-/// process attaches via <c>AttachXamlMcp</c>, writes its discovery file, and a real named-pipe
-/// client authenticates and walks the tree — no in-process shortcuts anywhere in this path.
+/// A real, separate <c>dotnet TestHost.dll --headless</c> process attaches via <c>AttachXamlMcp</c>,
+/// writes its discovery file, and a real named-pipe client authenticates and walks the tree — no
+/// in-process shortcuts anywhere in this path.
 /// </summary>
 public class LiveAttachTests : IDisposable
 {
@@ -51,8 +51,6 @@ public class LiveAttachTests : IDisposable
 
             Assert.True(ContainsNodeNamed(result, "incrementButton"));
 
-            // M4 verify gate: a real mutation round-trip over the pipe - set counterText.Text
-            // via setProp, read it back via getProps.
             var snapshotId = result.GetProperty("snapshotId").GetInt64();
             var counterTextId = FindNodeIdByName(result, "counterText")
                 ?? throw new InvalidOperationException("counterText not found in the tree response.");
@@ -76,8 +74,6 @@ public class LiveAttachTests : IDisposable
             Assert.Equal("live-e2e", textRow.GetProperty("value").GetProperty("text").GetString());
             Assert.Equal("LocalValue", textRow.GetProperty("priority").GetString());
 
-            // M5 verify gate: a real screenshot over the pipe - PNG signature and nonzero pixel
-            // dimensions rendered by the TestHost process (Skia headless drawing).
             var shot = await CallAsync(client, "screenshot", new { }, 5);
             var shotResult = shot!.Value.GetProperty("result");
             Assert.Equal("png", shotResult.GetProperty("format").GetString());
@@ -87,9 +83,8 @@ public class LiveAttachTests : IDisposable
             Assert.True(png.Length > 8);
             Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, png[..4]);
 
-            // M6 verify gate (1/3): a real mechanism-A click over the pipe - incrementButton's
-            // handler writes the incremented counter into counterText. The original snapshot
-            // stays valid: input/action take no new snapshots in M6.
+            // A real click over the pipe: incrementButton's handler writes the incremented counter
+            // into counterText. The snapshot stays valid because input/action mint no new snapshot.
             var incrementButtonId = FindNodeIdByName(result, "incrementButton")
                 ?? throw new InvalidOperationException("incrementButton not found in the tree response.");
             var click = await CallAsync(client, "input", new
@@ -105,8 +100,6 @@ public class LiveAttachTests : IDisposable
                                && row.GetProperty("ownerType").GetString() == "TextBlock");
             Assert.Equal("1", counterRow.GetProperty("value").GetProperty("text").GetString());
 
-            // M6 verify gate (2/3): a real mechanism-C command invocation over the pipe -
-            // commandButton's bound command writes "ran:<parameter>" into commandStatus.
             var commandButtonId = FindNodeIdByName(result, "commandButton")
                 ?? throw new InvalidOperationException("commandButton not found in the tree response.");
             var action = await CallAsync(client, "invokeAction", new
@@ -128,8 +121,6 @@ public class LiveAttachTests : IDisposable
                                && row.GetProperty("ownerType").GetString() == "TextBlock");
             Assert.Equal("ran:42", statusRow.GetProperty("value").GetProperty("text").GetString());
 
-            // M6 verify gate (3/3): assets round-trip over the pipe - the embedded TestHost
-            // asset enumerates and reads back byte-exact.
             const string assetUri = "avares://TestHost/Assets/sample.txt";
             var assets = await CallAsync(client, "getAssets", new { }, 10);
             Assert.Contains(assetUri, assets!.Value.GetProperty("result").GetProperty("assets")
@@ -142,9 +133,8 @@ public class LiveAttachTests : IDisposable
                 "xamlmcp-test-asset",
                 System.Text.Encoding.UTF8.GetString(assetResult.GetProperty("data").GetBytesFromBase64()));
 
-            // M7 verify gate (1/2): an OBSERVED click over the pipe - the digest reports
-            // counterText's text transition ("1" -> "2": the M6 block above already clicked
-            // incrementButton once).
+            // An observed click over the pipe: the digest reports counterText's transition from
+            // "1" to "2" - it starts at "1" because the earlier click above already incremented it.
             var observedClick = await CallAsync(client, "input", new
             {
                 @ref = new { snapshotId, nodeId = incrementButtonId },
@@ -159,8 +149,8 @@ public class LiveAttachTests : IDisposable
                           && change.GetProperty("newValue").GetString() == "2");
             Assert.Equal(100, digest.GetProperty("settleMs").GetInt32());
 
-            // M7 verify gate (2/2): an observed click that opens a flyout - the popup journal
-            // reports popup-opened in the same tool result.
+            // An observed click that opens a flyout: the digest's popup journal reports
+            // popup-opened in the same tool result.
             var flyoutButtonId = FindNodeIdByName(result, "flyoutButton")
                 ?? throw new InvalidOperationException("flyoutButton not found in the tree response.");
             var observedFlyout = await CallAsync(client, "input", new

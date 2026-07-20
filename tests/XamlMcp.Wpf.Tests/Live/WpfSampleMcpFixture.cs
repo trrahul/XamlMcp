@@ -4,7 +4,7 @@ using static XamlMcp.Wpf.Tests.Live.LiveWpfMcpTests;
 
 namespace XamlMcp.Wpf.Tests.Live;
 
-/// <summary>One hidden WpfSampleApp and real MCP server shared by the M16 matrix.</summary>
+/// <summary>Hosts one hidden WpfSampleApp and a real MCP server, shared across the collection's tests.</summary>
 public sealed class WpfSampleMcpFixture : IAsyncLifetime
 {
     private WpfProcessFixture? _host;

@@ -1,6 +1,6 @@
 namespace XamlMcp.Driver.Uia;
 
-/// <summary>One UIA element with graceful property reads (spike F9) and the patterns the driver uses.</summary>
+/// <summary>One UIA element: property reads degrade gracefully; exposes the patterns the driver uses.</summary>
 public interface IUiaNode
 {
     string ControlType { get; }
@@ -19,8 +19,7 @@ public interface IUiaNode
     void Invoke();
     void SetValue(string value);
 
-    // Window-pattern surface for window-act; reads degrade gracefully, mutations throw
-    // InvalidOperationException when the pattern is unsupported.
+    // Reads degrade gracefully; mutations throw InvalidOperationException when the pattern is unsupported.
     string WindowState { get; }
     bool CanMove { get; }
     bool CanResize { get; }

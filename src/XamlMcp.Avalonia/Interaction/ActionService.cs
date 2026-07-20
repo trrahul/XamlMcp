@@ -136,9 +136,9 @@ public sealed class ActionService(NodeRegistry nodes)
         ValidateScrollPercent(request.ScrollHorizontal, "scrollHorizontal");
         ValidateScrollPercent(request.ScrollVertical, "scrollVertical");
 
-        // Same predicate discovery uses (A2: props advertises exactly what action accepts):
-        // one lookup on the happy path; the error branch re-probes only to pick between the
-        // two typed outcomes a caller ignoring props can reach.
+        // Uses the same predicate discovery as props, so the two stay in sync: one lookup on
+        // the happy path; the error branch re-probes only to pick between the two typed
+        // outcomes a caller ignoring props can reach.
         var provider = ActionPatterns.ResolveWorkingScrollProvider(peer);
         if (provider is null)
         {

@@ -11,7 +11,7 @@ using Xunit;
 namespace XamlMcp.Tests.Driver;
 
 /// <summary>
-/// M11 T6: the driver stays absent by default - the factory falls back to the null host, the
+/// The driver stays absent by default: the factory falls back to the null host, the
 /// baseline hook no-ops, and driver tools carry the choreography their descriptions promise.
 /// </summary>
 public class DriverToolsGatingTests
@@ -53,8 +53,6 @@ public class DriverToolsGatingTests
         Assert.StartsWith("driver-unavailable:", exception.Message);
     }
 
-    // Review finding (C1): a present-but-broken payload must degrade to the null host like a
-    // missing one, never crash the whole server at startup.
     [Fact]
     public void Create_With_A_Broken_Payload_Should_Fall_Back_To_The_Null_Host()
     {

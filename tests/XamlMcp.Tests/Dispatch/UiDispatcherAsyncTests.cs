@@ -6,9 +6,9 @@ using Xunit;
 
 namespace XamlMcp.Tests.Dispatch;
 
-/// <summary>The async-operation overload added for §8.5: operations may await on the UI thread
-/// (the settle window) without blocking it, under the same serialization gate and §4 abort
-/// taxonomy as the sync overload.</summary>
+/// <summary>The async-operation overload: operations may await on the UI thread (the settle
+/// window) without blocking it, under the same serialization gate and abort taxonomy as the
+/// sync overload.</summary>
 public class UiDispatcherAsyncTests
 {
     [Fact]
@@ -87,7 +87,7 @@ public class UiDispatcherAsyncTests
     [Fact]
     public async Task A_Timed_Out_Operation_Should_Keep_The_Gate_Until_It_Completes()
     {
-        // §4 serialization must survive timeouts: an abandoned-but-running operation is still
+        // Serialization must survive timeouts: an abandoned-but-running operation is still
         // mid-settle on the UI thread - releasing the gate early would let the next RPC
         // interleave with it and corrupt both observations.
         var dispatcher = new UiDispatcher();

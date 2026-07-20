@@ -43,7 +43,7 @@ var mcp = builder.Services
     .WithTools<InteractionTools>();
 
 // Driver tools are statically advertised only when --enable-driver produced a live driver;
-// per-call failures stay typed errors, never tool-list changes (design §Capabilities).
+// per-call failures stay typed errors, never tool-list changes.
 if (driverHost.Enabled)
 {
     mcp.WithTools<DriverTools>();

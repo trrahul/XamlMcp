@@ -14,10 +14,10 @@ using Xunit;
 namespace XamlMcp.Tests.Mcp;
 
 /// <summary>
-/// Contract tests for the MCP tool surface (M8 Task 3): tool classes are constructed directly
-/// (the same way <see cref="ModelContextProtocol"/>'s DI activation would, but without a live
-/// MCP session) against an <see cref="AgentSession"/> attached to a <see cref="FakeAgent"/>, so
-/// wire shape and error translation are exercised without a real Avalonia app or MCP client.
+/// Contract tests for the MCP tool surface: tool classes are constructed directly (the same way
+/// <see cref="ModelContextProtocol"/>'s DI activation would, but without a live MCP session)
+/// against an <see cref="AgentSession"/> attached to a <see cref="FakeAgent"/>, so wire shape
+/// and error translation are exercised without a real Avalonia app or MCP client.
 /// </summary>
 public class ToolContractTests
 {

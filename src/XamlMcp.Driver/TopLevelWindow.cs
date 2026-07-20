@@ -1,4 +1,4 @@
 namespace XamlMcp.Driver;
 
-/// A single top-level window snapshot used for baseline-delta dialog detection.
+/// A top-level window's state at one point in time.
 public readonly record struct TopLevelWindow(nint Hwnd, string ClassName, bool IsVisible, nint Owner);

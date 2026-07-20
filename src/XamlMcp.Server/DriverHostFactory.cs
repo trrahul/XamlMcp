@@ -4,10 +4,7 @@ using XamlMcp.Driver.Contracts;
 
 namespace XamlMcp.Server;
 
-/// <summary>
-/// Builds the driver seam: on Windows with --enable-driver, loads XamlMcp.Driver.dll from the
-/// driver/ folder beside the server (design §Packaging); everywhere else, a NullDriverHost.
-/// </summary>
+/// <summary>Loads the driver from driver/XamlMcp.Driver.dll when --enable-driver is set on Windows; otherwise returns a NullDriverHost.</summary>
 public static class DriverHostFactory
 {
     /// <summary>The driver host, or a NullDriverHost naming why driver tools are unavailable.</summary>

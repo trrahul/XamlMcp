@@ -11,7 +11,7 @@ public interface IProcessMonitor
     void Release();
 }
 
-/// <summary>System.Diagnostics-based monitor; start-time tolerance mirrors AppCatalog's liveness probe.</summary>
+/// <summary>Process-based monitor that tolerates a start-time skew to guard against pid reuse.</summary>
 public sealed class ProcessMonitor : IProcessMonitor
 {
     private static readonly TimeSpan s_startTimeTolerance = TimeSpan.FromSeconds(5);

@@ -21,8 +21,7 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
     public async Task<InputResult> InputAsync(InputRequest request)
     {
         // Mechanism/capability validation stays ahead of the flush so those errors report
-        // themselves, not whatever the flush's root resolution happens to throw first (m11
-        // error precedence).
+        // themselves, not whatever the flush's root resolution happens to throw first.
         if (request.Mechanism is not ("routed" or "raw"))
         {
             throw new InspectorRpcException(InspectorErrorCode.InvalidQuery,
@@ -83,7 +82,6 @@ public sealed class InputService(NodeRegistry nodes, IRootsProvider roots, Avalo
         }
     }
 
-    /// <summary>Raw events through the compat shim's real input pipeline (mechanism B), using real monotonic timestamps.</summary>
     // Capability and raw-wheel rejections already ran in InputAsync (ahead of the scene flush,
     // for error precedence) - this method assumes a validated request.
     private InputResult RawInput(InputRequest request)

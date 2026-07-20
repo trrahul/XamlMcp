@@ -3,7 +3,7 @@ using XamlMcp.Maui.Platforms.Android;
 
 namespace XamlMcp.Maui.Composition;
 
-/// <summary>Android target selection; Task 12 replaces unavailable interaction backends.</summary>
+/// <summary>Android target selection.</summary>
 internal static class MauiTargetPlatform
 {
     public static MauiPlatformServices Services => AndroidMauiComposition.Services;

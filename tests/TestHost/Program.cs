@@ -5,10 +5,8 @@ using XamlMcp.Avalonia;
 
 namespace TestHost;
 
-/// <summary>Entry point for the live end-to-end fixture (design §11): a real, separate process
-/// that <see cref="LiveAttachTests"/> launches, attaches the inspector to, and inspects over the
-/// real named pipe. <c>--headless</c> selects the headless platform so it also runs under CI,
-/// with real Skia drawing (not the default stub) so the screenshot gate gets real pixels.</summary>
+/// <summary>Entry point for a standalone process that live end-to-end tests attach the inspector to.
+/// <c>--headless</c> uses real Skia rendering, not the blank stub, so screenshots capture actual pixels.</summary>
 public static class Program
 {
     public static void Main(string[] args) => BuildAvaloniaApp(args).StartWithClassicDesktopLifetime(args);

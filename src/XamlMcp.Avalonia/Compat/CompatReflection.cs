@@ -2,7 +2,6 @@ using System.Reflection;
 
 namespace XamlMcp.Avalonia.Compat;
 
-/// <summary>Reflection helpers shared by the Compat resolvers.</summary>
 internal static class CompatReflection
 {
     public static PropertyInfo RequireProperty(Type type, string name)

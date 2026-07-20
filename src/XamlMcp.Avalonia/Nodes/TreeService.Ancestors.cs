@@ -5,7 +5,7 @@ using XamlMcp.Protocol;
 
 namespace XamlMcp.Avalonia.Nodes;
 
-/// <summary>The visual-parent chain of a single node, for callers holding a <see cref="NodeRef"/>.</summary>
+/// <summary>Resolves the visual-parent chain of a single node.</summary>
 public sealed partial class TreeService
 {
     /// <summary>Walks the visual-parent chain up to the root TopLevel, nearest ancestor first; UI thread only.</summary>

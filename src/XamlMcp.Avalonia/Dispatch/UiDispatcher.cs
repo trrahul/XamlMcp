@@ -124,7 +124,6 @@ public sealed class UiDispatcher
         }
     }
 
-    /// <summary>Observes an abandoned task and releases the gate once it finishes, if deferred.</summary>
     private void ObserveAndRelease(Task task, bool releaseGate)
         => _ = task.ContinueWith(
             t =>

@@ -1,6 +1,5 @@
 namespace XamlMcp.Driver.Contracts;
 
-/// What a dialog turned out to be, after classification against the adapter selector tables.
 public enum DialogKind
 {
     FileDialog,

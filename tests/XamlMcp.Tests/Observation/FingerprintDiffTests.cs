@@ -6,8 +6,8 @@ using Xunit;
 
 namespace XamlMcp.Tests.Observation;
 
-/// <summary>The §8.5 engine core: a bounded reference-keyed fingerprint walk and a capped
-/// structural diff. Pure pieces - the settle/orchestration lives in ObservationServiceTests.</summary>
+/// <summary>Tests for the fingerprint walk and structural diff engine: a bounded
+/// reference-keyed capture and a capped structural diff.</summary>
 public class FingerprintDiffTests
 {
     [Fact]

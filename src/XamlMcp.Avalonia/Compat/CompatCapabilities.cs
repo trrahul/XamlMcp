@@ -1,6 +1,6 @@
 namespace XamlMcp.Avalonia.Compat;
 
-/// <summary>Snapshot of which Tier-S capabilities resolved, serialized into the GetCapabilities RPC response.</summary>
+/// <summary>Snapshot of which Tier-S capabilities resolved.</summary>
 public sealed record CompatCapabilities(
     string AvaloniaVersion,
     bool RawInput,

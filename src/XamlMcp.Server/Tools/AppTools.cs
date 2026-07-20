@@ -13,7 +13,7 @@ public sealed class AppTools
 {
     private readonly AgentSession _session;
 
-    /// <summary>Creates the tool, bound to the server's single <see cref="AgentSession"/>.</summary>
+    /// <summary>Binds the tool to the given session.</summary>
     public AppTools(AgentSession session)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
@@ -24,7 +24,7 @@ public sealed class AppTools
     public string ListApps()
         => ListAppsAsync(CancellationToken.None).GetAwaiter().GetResult();
 
-    /// <summary>Asynchronously lists sanitized instances from all configured catalog sources.</summary>
+    /// <summary>Lists sanitized info for every currently running app.</summary>
     [McpServerTool(Name = "list-apps")]
     [Description(
         "Lists running apps with an attached XamlMcp agent. Run this first; attach prefers the " +

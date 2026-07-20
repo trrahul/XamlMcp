@@ -250,7 +250,7 @@ public static class ValueCodec
         catch (Exception ex)
         {
             // A hostile/broken enumerator (GetEnumerator or MoveNext) must degrade to a
-            // placeholder summary, not abort the whole read - same contract as SafeToString.
+            // placeholder summary, not abort the whole read - same contract as SafeText.
             enumerationError = $"<{ex.GetType().Name} while enumerating>";
         }
         finally

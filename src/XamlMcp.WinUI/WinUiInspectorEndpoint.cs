@@ -31,7 +31,7 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
     private readonly WinUiObservationService? _observation;
     private readonly FrozenDictionary<string, MethodEntry> _methods;
 
-    /// <summary>Creates the endpoint with production services disabled until their slices are composed.</summary>
+    /// <summary>Creates an endpoint with every capability disabled.</summary>
     public WinUiInspectorEndpoint()
         : this(dispatcher: null, windows: null, compose: false)
     {

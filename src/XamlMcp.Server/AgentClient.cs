@@ -125,7 +125,7 @@ public sealed class AgentClient : IAsyncDisposable
         }
     }
 
-    /// <summary>Sends one JSON-RPC request and returns the result; calls serialize behind a semaphore.</summary>
+    /// <summary>Sends one JSON-RPC request and returns the result; concurrent calls are serialized.</summary>
     /// <exception cref="InspectorRpcException">The agent answered with a typed error.</exception>
     /// <exception cref="AgentDisconnectedException">The transport failed or the peer closed.</exception>
     /// <exception cref="AgentTimeoutException">The call exceeded <see cref="CallTimeout"/>.</exception>
@@ -159,7 +159,7 @@ public sealed class AgentClient : IAsyncDisposable
         }
     }
 
-    /// <summary>The shared write-request/read-response cycle behind ConnectAsync and CallAsync.</summary>
+    /// <summary>Writes one request frame and reads its response.</summary>
     private async Task<JsonElement> ExecuteAsync(
         string method, object? parameters, CancellationToken deadlineToken, CancellationToken callerToken)
     {

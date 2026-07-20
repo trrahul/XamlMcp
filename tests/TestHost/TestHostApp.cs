@@ -7,9 +7,8 @@ using Avalonia.Themes.Simple;
 namespace TestHost;
 
 /// <summary>
-/// Code-only fixture app for <c>LiveAttachTests</c> (no .axaml/build-task dependency): a window
-/// with a counter button/text and a flyout button, giving the live test recognizable, named
-/// nodes to find via <c>getTree</c>.
+/// Code-only fixture app (no .axaml/build-task dependency): a window with a counter button/text
+/// and a flyout button, exposing recognizable named nodes for tree-based lookup.
 /// </summary>
 public sealed class TestHostApp : Application
 {
@@ -44,8 +43,7 @@ public sealed class TestHostApp : Application
         FlyoutBase.SetAttachedFlyout(
             flyoutButton,
             new Flyout { Content = new TextBlock { Text = "flyout content" } });
-        // Clicking actually shows the flyout (M7 live test: an observed click must journal
-        // popup-opened) - SetAttachedFlyout alone never opens it.
+        // SetAttachedFlyout alone never opens the flyout; clicking must show it explicitly.
         flyoutButton.Click += (_, _) => FlyoutBase.ShowAttachedFlyout(flyoutButton);
 
         var inputText = new TextBox { Name = "inputText", Width = 200 };
@@ -59,8 +57,7 @@ public sealed class TestHostApp : Application
             CommandParameter = "42",
         };
 
-        // Opens a NATIVE save dialog (M11 driver live test target): invisible to tree, only
-        // reachable via dialog-wait/dialog-act.
+        // Opens a NATIVE save dialog, invisible to the tree; only reachable via dialog-wait/dialog-act.
         var saveDialogButton = new Button { Name = "saveDialogButton", Content = "Save As…" };
         saveDialogButton.Click += async (_, _) =>
         {
@@ -73,8 +70,8 @@ public sealed class TestHostApp : Application
             }
         };
 
-        // Opens a NATIVE folder picker (M11 folder-mode live test target): its edit is aid 1152,
-        // not the 1001/1148 the file dialogs use.
+        // Opens a NATIVE folder picker; its edit control is aid 1152, not the 1001/1148 the
+        // file dialogs use.
         var folderDialogButton = new Button { Name = "folderDialogButton", Content = "Add Folder…" };
         folderDialogButton.Click += async (_, _) =>
         {

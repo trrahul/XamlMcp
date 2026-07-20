@@ -132,7 +132,7 @@ public class InspectorServiceTests
     [Fact]
     public async Task Asset_Methods_Should_Route_Through_The_Serialized_Ui_Dispatcher()
     {
-        // Regression pin for the M6 review fix: AssetLoader's assembly-name cache is an
+        // Regression pin: AssetLoader's assembly-name cache is an
         // unsynchronized Dictionary shared with the app's UI thread, so these two methods MUST
         // dispatch through the UiDispatcher. The test body runs ON the UI thread, so a
         // dispatcher-routed call cannot have completed synchronously - while a reverted

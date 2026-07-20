@@ -218,11 +218,9 @@ public class ControlPatternMatrixTests
     [Fact]
     public async Task Calling_Expand_On_A_TreeViewItem_Should_Report_Cannot_Execute()
     {
-        // Discover-and-pin (docs/plans/M12-control-matrix.md Global Constraints): the plan expects
-        // expand to flip IsExpanded, but TreeViewItemAutomationPeer never implements
-        // IExpandCollapseProvider on either line (verified against
-        // _reference/Avalonia{-11}/src/Avalonia.Controls/Automation/Peers/TreeViewItemAutomationPeer.cs) -
-        // IsExpanded has no action-pattern hook at all. Recorded in the findings doc.
+        // TreeViewItemAutomationPeer never implements IExpandCollapseProvider on either line
+        // (_reference/Avalonia{-11}/src/Avalonia.Controls/Automation/Peers/TreeViewItemAutomationPeer.cs) -
+        // IsExpanded has no action-pattern hook at all, so expand must report cannot-execute here.
         var exception = await HeadlessFixture.Dispatch(() =>
         {
             var child = new TreeViewItem { Header = "Child" };

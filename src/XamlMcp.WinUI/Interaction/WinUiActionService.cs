@@ -13,7 +13,7 @@ using XamlMcp.WinUI.Values;
 
 namespace XamlMcp.WinUI.Interaction;
 
-/// <summary>WinUI semantic actions through per-verb public control APIs and automation providers.</summary>
+/// <summary>Executes semantic UI actions against WinUI elements.</summary>
 public sealed class WinUiActionService(WinUiNodeRegistry nodes)
 {
     /// <summary>Executes one semantic action on the owning UI thread.</summary>
@@ -73,7 +73,7 @@ public sealed class WinUiActionService(WinUiNodeRegistry nodes)
         }
     }
 
-    /// <summary>Executes one action and allows queue-turn postcondition checks where required.</summary>
+    /// <summary>Executes one action, awaiting the scroll postcondition to settle before returning.</summary>
     public async Task<ActionResult> InvokeActionAsync(
         ActionRequest request,
         CancellationToken cancellationToken = default)

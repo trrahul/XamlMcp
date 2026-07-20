@@ -6,10 +6,9 @@ using static XamlMcp.Tests.Mcp.LiveMcpSupport;
 namespace XamlMcp.Tests.EndToEnd;
 
 /// <summary>
-/// M12: the (control × interaction) matrix, driven through the full production stack
+/// The (control × interaction) matrix, driven through the full production stack
 /// (McpClient → stdio server → pipe → agent) against SampleApp's control pages. Cells either
-/// pass or pin a documented typed gap (see docs/specs/2026-07-19-control-matrix-findings.md) —
-/// a silent no-op is always a failure.
+/// pass or pin a documented typed gap — a silent no-op is always a failure.
 /// </summary>
 [Collection("sample-app-matrix")]
 public class LiveControlMatrixTests(SampleAppFixture fixture)
@@ -27,7 +26,7 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         Assert.Equal("False", await Prop("selectionTab", "IsSelected"));
     }
 
-    // ---- Selection family (T3): ComboBox + multi-select ListBox ----
+    // ---- Selection family: ComboBox + multi-select ListBox ----
 
     [Fact]
     public async Task Expanding_The_ComboBox_Should_Open_The_Dropdown_Popup()
@@ -99,14 +98,11 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         Assert.Equal("True", await SearchItemProp("ListBoxItem", "Blue", "IsSelected"));
     }
 
-    // ---- Toggle, range and text families (T4): treeTab / textTab / basicsTab ----
+    // ---- Toggle, range and text families: treeTab / textTab / basicsTab ----
 
-    // Discover-and-pin: TreeViewItemAutomationPeer (Avalonia 11.3.18) only implements
-    // IScrollProvider (inherited from ItemsControlAutomationPeer) - it advertises neither
-    // IExpandCollapseProvider nor ISelectionItemProvider, so action expand/select are a typed
-    // cannot-execute, confirmed live before writing this test (see
-    // docs/specs/2026-07-19-control-matrix-findings.md). IsExpanded/IsSelected are still plain
-    // AvaloniaProperties, so set-prop is the working path.
+    // TreeViewItemAutomationPeer (Avalonia 11.3.18) advertises neither IExpandCollapseProvider
+    // nor ISelectionItemProvider, so action expand/select is a typed cannot-execute;
+    // IsExpanded/IsSelected are plain AvaloniaProperties, so set-prop is the working path.
     [Fact]
     public async Task Expanding_A_TreeViewItem_Via_Action_Is_A_Documented_Gap_And_SetProp_IsExpanded_Works()
     {
@@ -121,11 +117,9 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         Assert.Equal("True", await Prop("docsNode", "IsExpanded"));
 
         // reportsNode is a nested TreeViewItem that only realizes in the visual tree once
-        // docsNode is expanded - Find() re-searches, so it becomes reachable here. Expanding both
-        // levels at once is exactly the scenario that motivated Find()'s search-based rewrite
-        // above (see its doc comment) - Avalonia never un-mounts the realized containers even
-        // after the collapse below, so every later cell in this file depends on Find() staying
-        // immune to that permanently deepened tree.
+        // docsNode is expanded - Find() re-searches, so it becomes reachable here. Avalonia never
+        // un-mounts the realized containers even after the collapse below, so every later cell in
+        // this file depends on Find() staying immune to that permanently deepened tree.
         await SetProp("reportsNode", "IsExpanded", "true");
         Assert.Equal("True", await Prop("reportsNode", "IsExpanded"));
 
@@ -133,7 +127,7 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         Assert.Equal("False", await Prop("docsNode", "IsExpanded"));
     }
 
-    // Discover-and-pin: same peer gap as above - select is cannot-execute on TreeViewItem;
+    // Same peer gap as above - select is cannot-execute on TreeViewItem;
     // IsSelected (owner SelectingItemsControl) round-trips via set-prop.
     [Fact]
     public async Task Selecting_A_TreeViewItem_Via_Action_Is_A_Documented_Gap_And_SetProp_IsSelected_Works()
@@ -174,8 +168,7 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
     {
         await SelectTab("treeTab");
 
-        // Unlike TreeViewItem, ExpanderAutomationPeer does implement IExpandCollapseProvider -
-        // confirmed live; no gap here.
+        // Unlike TreeViewItem, ExpanderAutomationPeer does implement IExpandCollapseProvider.
         await Action("detailsExpander", "expand");
         Assert.Equal("True", await Prop("detailsExpander", "IsExpanded"));
 
@@ -197,7 +190,7 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         Assert.Equal("False", await Prop("darkSwitch", "IsChecked"));
     }
 
-    // RadioButtonAutomationPeer implements ISelectionItemProvider directly (confirmed live) -
+    // RadioButtonAutomationPeer implements ISelectionItemProvider directly -
     // select works as the first-choice pattern, no toggle fallback needed.
     [Fact]
     public async Task Selecting_A_RadioButton_Should_Check_It_And_Uncheck_Its_Group_Peer()
@@ -211,7 +204,7 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
     }
 
     // Three toggles cycle IsChecked False -> True -> null (indeterminate) -> False (ToggleButton's
-    // own Toggle() logic, confirmed live). The indeterminate bool? null value has no wire "text"
+    // own Toggle() logic). The indeterminate bool? null value has no wire "text"
     // (ValueCodec.Encode(null) is ValueKind.Null with Text omitted - the null-omitting profile),
     // so Prop's TryGetProperty("text") returns false and the helper reports "".
     [Fact]
@@ -246,9 +239,9 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         }
     }
 
-    // Discover-and-pin: NumericUpDown has no dedicated automation peer (falls back to the
-    // provider-less base ControlAutomationPeer), so rangeValue is a typed cannot-execute -
-    // confirmed live. Value (decimal?, owner NumericUpDown, unambiguous) round-trips via set-prop.
+    // NumericUpDown has no dedicated automation peer (falls back to the provider-less base
+    // ControlAutomationPeer), so rangeValue is a typed cannot-execute; Value (decimal?, owner
+    // NumericUpDown, unambiguous) round-trips via set-prop.
     [Fact]
     public async Task Setting_NumericUpDown_RangeValue_Via_Action_Is_A_Documented_Gap_And_SetProp_Value_Works()
     {
@@ -273,18 +266,15 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         Assert.Contains("line1", await Prop("notesBox", "Text"), StringComparison.Ordinal);
 
         // owner: TextBlock - TextBox.Text is an AddOwner of TextBlock's property, and TextSearch's
-        // attached Text is also registered, making the bare name ambiguous (same as
-        // LiveSampleAppTests' set-prop call).
+        // attached Text is also registered, making the bare name ambiguous.
         await SetProp("notesBox", "Text", "reset", owner: "TextBlock");
         Assert.Equal("reset", await Prop("notesBox", "Text"));
     }
 
     // Password-box discipline: set-prop's write functionally round-trips (asserted below), but
-    // props' read-back of Text on a PasswordChar box returns the value in CLEAR TEXT - confirmed
-    // live (search's keyProps.text and props' TextBlock.Text row both showed "s3cret" unmasked).
-    // This assertion intentionally checks only the functional round-trip, not the disclosure - see
-    // docs/specs/2026-07-19-control-matrix-findings.md for the masked-read finding flagged for the
-    // T8 gate; do not read the pass below as blessing the clear-text exposure.
+    // props' read-back of Text on a PasswordChar box returns the value in CLEAR TEXT. This
+    // assertion intentionally checks only the functional round-trip, not the disclosure - do not
+    // read the pass below as blessing the clear-text exposure.
     [Fact]
     public async Task Setting_The_PasswordBox_Text_Should_RoundTrip_Functionally()
     {
@@ -294,15 +284,15 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         Assert.Equal("s3cret", await Prop("secretBox", "Text"));
     }
 
-    // ---- Popup-hosted family (T5): menus, context menu, pickers, autocomplete ----
+    // ---- Popup-hosted family: menus, context menu, pickers, autocomplete ----
 
     [Fact]
     public async Task The_Menu_Bar_Should_Support_Open_Invoke_Disabled_And_Gap_Semantics()
     {
         // One deterministic choreography: menu open/close is stateful in the shared app, so the
         // three menu cells run as ordered phases of a single open→act→close cycle each.
-        // T7 pinned MenuItemAutomationPeer as provider-less on both lines, so menus are driven
-        // with routed clicks, not action invoke. Open/close go through the state-checked helpers:
+        // MenuItemAutomationPeer is provider-less on both lines, so menus are driven with routed
+        // clicks, not action invoke. Open/close go through the state-checked helpers:
         // DefaultMenuInteractionHandler.PointerPressed TOGGLES a top-level item, and a window-level
         // Escape only reaches the handler when keyboard focus sits inside the menu — which routed
         // synthesized clicks do not guarantee. Blind Click/Escape choreography is therefore
@@ -339,7 +329,7 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         await SelectTab("pickersTab");
 
         // The right-click can immediately follow the settleMs:0 tab switch because `input`
-        // flushes the composited scene before hit-testing (the M12 stale-scene fix).
+        // flushes the composited scene before hit-testing.
         var (snap, node) = await Find("contextTarget");
         await CallText(_fx.Client, "input", new()
         {
@@ -400,7 +390,7 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
     {
         await SelectTab("pickersTab");
 
-        // T7: DatePicker/TimePicker peers expose only the value pattern on both lines.
+        // DatePicker/TimePicker peers expose only the value pattern on both lines.
         var (dateIsError, dateText) = await TryAction("datePicker", "expand");
         Assert.True(dateIsError);
         Assert.Contains("cannot-execute", dateText);
@@ -410,12 +400,11 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         Assert.Contains("cannot-execute", timeText);
     }
 
-    // ---- Scroll + virtualization family (T6): scrollTab ----
+    // ---- Scroll + virtualization family: scrollTab ----
 
-    // ScrollViewerAutomationPeer.SetScrollPercent writes Owner.Offset directly (confirmed in
-    // _reference/Avalonia-11/.../ScrollViewerAutomationPeer.cs) - the wire shape is percent-based
-    // (0..100 on the scrollVertical/scrollHorizontal action args), not a pixel/line delta as the
-    // plan speculated. scrollTail sits in a plain (non-virtualizing) StackPanel, so it stays in
+    // ScrollViewerAutomationPeer.SetScrollPercent writes Owner.Offset directly - the wire shape
+    // is percent-based (0..100 on the scrollVertical/scrollHorizontal action args), not a
+    // pixel/line delta. scrollTail sits in a plain (non-virtualizing) StackPanel, so it stays in
     // the visual tree at every offset - visual-tree membership is not the same thing as viewport
     // visibility.
     [Fact]
@@ -433,18 +422,13 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         await ActionScroll("scrollHost", scrollVertical: 0); // leave it clean for reruns.
     }
 
-    // Discover-and-pin (product bug found and fixed): action scroll on bigList itself is a typed
-    // cannot-execute, not the plan's speculated "one scrollVertical:100 call". ListBox is
-    // ItemsControl-backed, and ItemsControlAutomationPeer.Scroll/SetScrollPercent
-    // (_reference/Avalonia{-11}/.../ItemsControlAutomationPeer.cs, both lines) forward through a
-    // private _scroller field that only the class's own dead Scroller property would populate -
-    // so it silently no-oped (confirmed live before this fix: offset never moved, no error).
-    // Fixed in ActionService.Scroll to report cannot-execute for any ItemsControlAutomationPeer
-    // instead (see ActionServiceTests' matching in-proc pin). input wheel is the working
-    // alternative: it raises a real PointerWheelChanged that ScrollViewer's own event handler
-    // processes, independent of the broken automation-peer forwarding.
+    // Action scroll on bigList is a typed cannot-execute: ItemsControlAutomationPeer's scroll
+    // forwarding is broken upstream (a private _scroller field nothing populates, so it silently
+    // no-ops), and the agent reports cannot-execute for any ItemsControlAutomationPeer rather
+    // than no-op. input wheel is the working alternative: it raises a real PointerWheelChanged
+    // that ScrollViewer's own event handler processes, independent of the automation peer.
     //
-    // bigList's default ItemsPanel is a VirtualizingStackPanel (ItemsControl's DefaultPanel), so
+    // bigList's default ItemsPanel is a VirtualizingStackPanel, so
     // an unrealized item's ListBoxItem container genuinely does not exist in the visual tree -
     // search (which walks the live tree, not the ItemsSource) finds zero matches for it until the
     // panel realizes it. A single large wheel delta clamps straight to the list's bottom, which
@@ -472,15 +456,10 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         await WheelScroll("bigList", 100_000); // leave it clean for reruns.
     }
 
-    // Discover-and-pin: NodeRegistry.Resolve (src/XamlMcp.Avalonia/Nodes/NodeRegistry.cs) checks
-    // nodeRef.SnapshotId against a single monotonic CurrentSnapshotId BEFORE ever looking at the
-    // node id, so the registry's actual guarantee is stronger than "recycled containers might
-    // silently resolve to the wrong item": ANY later tree/search call anywhere invalidates EVERY
-    // earlier (snapshot, node) pair, deterministically, regardless of whether the underlying
-    // visual (recycled or not) is still alive. Reusing a pre-scroll id after a later search is
-    // therefore always a typed stale-snapshot error, never a silent wrong-item read - the fresh
-    // (snapshot, node) pair from the later search resolves normally and reads the recycled
-    // container's current (post-scroll) content.
+    // The node registry checks the snapshot id before the node id, so any later tree/search call
+    // invalidates every earlier (snapshot, node) pair. Reusing a pre-scroll id after a later
+    // search is therefore always a typed stale-snapshot error, never a silent wrong-item read
+    // from a recycled container.
     [Fact]
     public async Task Reusing_A_PreScroll_Node_Id_After_A_Later_Search_Should_Fail_As_Stale_Snapshot()
     {
@@ -511,19 +490,13 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         await WheelScroll("bigList", 100_000); // leave it clean for reruns.
     }
 
-    // ---- shared drive helpers (consumed by every family below) ----
+    // ---- shared drive helpers ----
 
-    // T4 discovered gap (recorded in docs/specs/2026-07-19-control-matrix-findings.md): once a
-    // TreeViewItem branch is expanded two levels deep (docsNode, then its nested reportsNode),
-    // Avalonia's non-virtualizing item realization is permanent - collapsing again does not
-    // un-mount the materialized containers. A bare `tree` call (unlimited depth, a recursive
-    // "Children" DTO) then reproducibly throws a server-side JsonException ("possible object
-    // cycle... or depth larger than 64") for the REST of this fixture's lifetime, since the whole
-    // matrix suite shares one live SampleApp/TreeView instance (ICollectionFixture). `search`
-    // returns a flat match list with no recursive nesting, so it is immune regardless of how deep
-    // the real visual tree gets - Find() therefore resolves named nodes via `search` (name=exact),
-    // not `tree`, so every cell in this file (not just the TreeViewItem ones) stays safe once T4's
-    // nested-expand cell has run.
+    // Once a TreeViewItem branch has been expanded two levels deep, Avalonia never un-mounts the
+    // realized containers, and a bare `tree` call (a recursive "Children" DTO, unlimited depth)
+    // then throws a server-side JsonException ("depth larger than 64") for the rest of this
+    // fixture's lifetime - the suite shares one live SampleApp instance. `search` returns a flat
+    // match list, so Find() resolves named nodes via search (name=exact), never `tree`.
     private async Task<(long Snap, int Node)> Find(string name)
     {
         var result = JsonDocument.Parse(await CallText(_fx.Client, "search",
@@ -592,8 +565,8 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
     /// Scrolls a node via a real synthesized wheel event (ScrollViewer's own PointerWheelChanged
     /// handler) instead of the scroll action pattern - the working alternative for
     /// ItemsControl-backed peers (ListBox, TreeView, ...), where action scroll is a documented
-    /// cannot-execute (see the ItemsControlAutomationPeer gap noted above). Negative deltaY
-    /// scrolls down; a large magnitude clamps straight to an extreme (top or bottom) in one call.
+    /// cannot-execute. Negative deltaY scrolls down; a large magnitude clamps straight to an
+    /// extreme (top or bottom) in one call.
     /// </summary>
     private async Task WheelScroll(string name, double deltaY)
     {

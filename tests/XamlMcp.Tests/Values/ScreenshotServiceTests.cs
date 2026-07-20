@@ -229,10 +229,9 @@ public class ScreenshotServiceTests
         Assert.Equal(InspectorErrorCode.InvalidQuery, ex.Code);
     }
 
-    // Review finding 2: server-side resource ceilings apply before any bitmap allocation, so a
-    // client-supplied MaxBytes cannot be used to smuggle an oversized allocation past the server
-    // (design §4 bounded responses). A 9000px-wide window exceeds the MaxSidePixels cap even
-    // though MaxBytes is set as high as possible.
+    // Server-side resource ceilings apply before any bitmap allocation, so a client-supplied
+    // MaxBytes cannot be used to smuggle an oversized allocation past the server. A 9000px-wide
+    // window exceeds the MaxSidePixels cap even though MaxBytes is set as high as possible.
     [Fact]
     public async Task Capture_Of_An_Oversized_Window_Should_Throw_TooLarge_Regardless_Of_MaxBytes()
     {
@@ -254,7 +253,7 @@ public class ScreenshotServiceTests
         Assert.Equal(InspectorErrorCode.TooLarge, ex.Code);
     }
 
-    // Review finding 3: the background composite's fill/dest rects must use the final bitmap's
+    // The background composite's fill/dest rects must use the final bitmap's
     // own logical size, not the source DIP bounds - PixelSize.FromSize rounds up (Math.Ceiling),
     // so a fractional-size visual otherwise leaves the rounded-up edge row/column uncomposited
     // (transparent) even when a background was requested. Both captures below render nothing

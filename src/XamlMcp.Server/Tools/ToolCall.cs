@@ -5,10 +5,10 @@ using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Server.Tools;
 
-/// <summary>The one place agent errors become McpException; every tool routes RPCs through here.</summary>
+/// <summary>Translates agent RPC failures into McpException.</summary>
 internal static class ToolCall
 {
-    /// <summary>Sends method/parameters through the session's client and returns a clone of the result.</summary>
+    /// <summary>Sends method/parameters to the attached agent and returns a clone of the result.</summary>
     /// <exception cref="McpException">No app attached, a typed agent error, a timeout, or a disconnect.</exception>
     public static async Task<JsonElement> CallElementAsync(
         AgentSession session, string method, object? parameters, CancellationToken cancellationToken)

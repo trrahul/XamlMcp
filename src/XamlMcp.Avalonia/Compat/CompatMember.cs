@@ -3,7 +3,7 @@ namespace XamlMcp.Avalonia.Compat;
 /// <summary>Non-generic view of a shim member, for capability aggregation.</summary>
 public interface ICompatMember
 {
-    /// <summary>Diagnostic name of the member (stable, used in capability reports).</summary>
+    /// <summary>Stable diagnostic name of the member.</summary>
     string Name { get; }
 
     /// <summary>True when the delegate resolved against the loaded Avalonia.</summary>
@@ -25,7 +25,7 @@ public sealed class CompatMember<T> : ICompatMember where T : class
         FailureReason = failureReason;
     }
 
-    /// <summary>Diagnostic name of the member (stable, used in capability reports).</summary>
+    /// <summary>Stable diagnostic name of the member.</summary>
     public string Name { get; }
 
     /// <summary>True when the delegate resolved against the loaded Avalonia.</summary>

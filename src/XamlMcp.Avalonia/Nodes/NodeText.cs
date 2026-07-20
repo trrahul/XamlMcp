@@ -4,7 +4,7 @@ using XamlMcp.Protocol;
 
 namespace XamlMcp.Avalonia.Nodes;
 
-/// <summary>The shared text-ish content rule for tree walks and fingerprints.</summary>
+/// <summary>Defines what counts as a node's text content and how it is truncated for display.</summary>
 internal static class NodeText
 {
     // Cap on displayed text values; extraction stays untruncated so search matching and

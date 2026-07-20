@@ -14,7 +14,7 @@ public sealed class InspectionTools
 {
     private readonly AgentSession _session;
 
-    /// <summary>Creates the tool, bound to the server's single <see cref="AgentSession"/>.</summary>
+    /// <summary>Binds the tool to the given session.</summary>
     public InspectionTools(AgentSession session)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
@@ -223,7 +223,7 @@ public sealed class InspectionTools
         return BuildOpenAssetBlocks(result);
     }
 
-    /// <summary>OpenAsset's content-type switch: image/* to an image block, text types to UTF-8, else base64.</summary>
+    /// <summary>Maps a content type to an image block, decoded UTF-8 text, or a base64 fallback.</summary>
     private static IEnumerable<ContentBlock> BuildOpenAssetBlocks(OpenAssetResult result)
     {
         var mediaType = ParseMediaType(result.ContentType);

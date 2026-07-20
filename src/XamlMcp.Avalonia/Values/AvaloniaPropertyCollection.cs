@@ -2,7 +2,7 @@ using Avalonia;
 
 namespace XamlMcp.Avalonia.Values;
 
-/// <summary>The node's registered + attached AvaloniaProperties, deduped; shared by props and command-slot discovery.</summary>
+/// <summary>The node's registered and attached AvaloniaProperties, deduped.</summary>
 internal static class AvaloniaPropertyCollection
 {
     // GetRegistered/GetRegisteredAttached each already walk the full base-type chain and cache

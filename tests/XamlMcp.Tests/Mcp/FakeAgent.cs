@@ -100,8 +100,8 @@ public sealed class FakeAgent : IAsyncDisposable
     {
         while (!stopping.IsCancellationRequested)
         {
-            // maxNumberOfServerInstances: 1 - the same "one instance, later clients wait at the
-            // OS" shape as InspectorServer.AcceptLoopAsync (design §4).
+            // maxNumberOfServerInstances: 1 - one instance, later clients wait at the OS,
+            // matching the real agent server's accept loop.
             using var pipe = new NamedPipeServerStream(
                 Instance.PipeName,
                 PipeDirection.InOut,
@@ -143,9 +143,8 @@ public sealed class FakeAgent : IAsyncDisposable
         JsonRpcConnection connection, JsonRpcRequest request, CancellationToken cancellationToken)
     {
         // Checked BEFORE the authenticate special-case below (and before recording LastParams) so
-        // a scripted raw response can also stand in for "authenticate" itself - the M8
-        // final-review handshake-hardening tests need to hand the client a wire-invalid
-        // authenticate *result* (garbage JSON, null capabilities), which the normal
+        // a scripted raw response can also stand in for "authenticate" itself, producing
+        // wire-invalid authenticate results (garbage JSON, null capabilities) that the normal
         // token-check/AuthenticateResult path below can never produce.
         if (request.Method == _rawMethod && _rawResponder is not null)
         {

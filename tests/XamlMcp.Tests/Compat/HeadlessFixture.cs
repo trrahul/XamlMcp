@@ -13,20 +13,17 @@ public sealed class TestApp : Application
         Styles.Add(new SimpleTheme());
     }
 
-    /// <summary>Entry point convention consumed by <see cref="HeadlessUnitTestSession.StartNew"/>.
-    /// Real Skia drawing (not the default stub, whose <c>Save</c> writes nothing) so tests can
-    /// assert actual PNG bytes off <see cref="Avalonia.Media.Imaging.RenderTargetBitmap"/>.</summary>
+    /// <summary>Builds an AppBuilder with real Skia drawing, not the default stub whose <c>Save</c>
+    /// writes nothing, so tests can assert actual rendered PNG bytes.</summary>
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<TestApp>()
             .UseSkia()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
 }
 
-/// <summary>
-/// One shared headless UI session for the whole test run. Framework-agnostic on purpose:
+/// <summary>One shared headless UI session for the whole test run. Framework-agnostic on purpose:
 /// Avalonia.Headless.XUnit depends on xunit v2 on the 11.x line and v3 on 12.x, which would
-/// break the version matrix; HeadlessUnitTestSession works identically on both.
-/// </summary>
+/// break the version matrix; HeadlessUnitTestSession works identically on both.</summary>
 public static class HeadlessFixture
 {
     private static readonly Lazy<HeadlessUnitTestSession> s_session =
@@ -40,7 +37,7 @@ public static class HeadlessFixture
     public static Task<T> Dispatch<T>(Func<T> func)
         => s_session.Value.Dispatch(func, CancellationToken.None);
 
-    /// <summary>Async variant: the session pumps dispatcher jobs while the body awaits.</summary>
+    /// <summary>Async variant that pumps dispatcher jobs while the awaited body runs.</summary>
     public static Task<T> Dispatch<T>(Func<Task<T>> func)
         => s_session.Value.Dispatch(func, CancellationToken.None);
 }

@@ -6,8 +6,8 @@ using Xunit;
 
 namespace XamlMcp.Tests.Nodes;
 
-/// <summary>M7's §8.5 journal on the popup registry: open/close and window show/hide events
-/// recorded so a transient popup inside one settle window still reports both transitions.</summary>
+/// <summary>Popup registry journal tests: open/close and window show/hide events are recorded
+/// so a transient popup inside one settle window still reports both transitions.</summary>
 public class PopupJournalTests
 {
     [Fact]

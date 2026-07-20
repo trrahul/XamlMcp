@@ -3,7 +3,7 @@ using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Agent.Hosting;
 
-/// <summary>The framework agent seam consumed by the desktop transport host.</summary>
+/// <summary>Per-framework agent implementation surface.</summary>
 public interface IAgentEndpoint
 {
     /// <summary>Builds the current framework and tool capability description.</summary>
