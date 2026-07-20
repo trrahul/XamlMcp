@@ -30,6 +30,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M19 | MAUI multiplatform backbone + Windows/Android completion | inline | in progress |
 | M20 | MAUI iOS attach and logical backend | — | not started |
 | M21 | MAUI Mac Catalyst attach and logical backend | — | not started |
+| M22 | WinUI guarded raw input backend | inline | plan written |
 
 Status values: `not started` → `plan written` → `in progress` → `gates` → `done (YYYY-MM-DD)`.
 
@@ -320,3 +321,17 @@ Adds the Mac Catalyst lifecycle and transport after M20's Apple trust design is 
 UIKit/AppKit-boundary inspection remains deferred.
 **Exit:** a packaged and unpackaged decision is recorded, the desktop lifecycle and transport pass
 on macOS, and a real MCP logical workflow plus fresh-template consumption gate is green.
+
+### M22 — WinUI guarded raw input backend
+
+Implements the approved [WinUI input design](specs/2026-07-20-winui-input-backend-design.md) through
+the [M22 plan](plans/M22-winui-input-backend.md). A packable Windows input core shares planning,
+exact-HWND foreground/destination guards, and `SendInput` marshalling between WinUI and MAUI
+Windows. Each framework retains target resolution, coordinate transforms, focus, and observation.
+
+**Dependencies:** M17's WinUI agent and M19's shipped MAUI Windows raw-input backend.
+
+**Exit:** click, move, wheel, key, and type pass live over WinUI MCP with `mechanism=raw`; routed
+input remains a typed gap; focus, sibling/foreign-window rejection, cancellation, partial-send,
+package-consumer, solution, Release, and documentation gates pass. The residual non-atomic
+foreground/z-order race remains documented as a dev-time raw-input limitation.
