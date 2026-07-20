@@ -13,7 +13,8 @@ public sealed class MauiAgentLifetimeTests
         var lifetime = new MauiAgentLifetime(
             () => { starts++; return server; },
             () => title,
-            _ => { });
+            _ => { },
+            () => { });
 
         lifetime.EnsureStarted();
         title = "Second";
@@ -32,7 +33,8 @@ public sealed class MauiAgentLifetimeTests
         var lifetime = new MauiAgentLifetime(
             () => server,
             () => null,
-            callback => { registrations++; cleanup = callback; });
+            callback => { registrations++; cleanup = callback; },
+            () => { });
 
         lifetime.EnsureStarted();
         lifetime.EnsureStarted();
@@ -57,7 +59,8 @@ public sealed class MauiAgentLifetimeTests
                 return server;
             },
             () => null,
-            _ => registrations++);
+            _ => registrations++,
+            () => { });
 
         lifetime.EnsureStarted();
         lifetime.Stop();
@@ -70,12 +73,115 @@ public sealed class MauiAgentLifetimeTests
         Assert.Equal(1, registrations);
     }
 
-    private sealed class RecordingServer : IMauiAgentServer
+    [Fact]
+    public async Task Unexpected_Server_Fault_Should_Report_Clear_Dispose_And_Allow_Restart()
     {
+        var servers = new List<RecordingServer>();
+        var faultReported = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var lifetime = new MauiAgentLifetime(
+            () =>
+            {
+                var server = new RecordingServer();
+                servers.Add(server);
+                return server;
+            },
+            () => null,
+            _ => { },
+            () => faultReported.TrySetResult());
+
+        lifetime.EnsureStarted();
+        servers[0].Fail(new IOException("secret/device/path"));
+        await faultReported.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        lifetime.EnsureStarted();
+
+        Assert.Equal(2, servers.Count);
+        Assert.Equal(1, servers[0].DisposeCount);
+        Assert.Equal(0, servers[1].DisposeCount);
+    }
+
+    [Fact]
+    public async Task Requested_Stop_Should_Complete_Normally_Without_Reporting_A_Fault()
+    {
+        var server = new RecordingServer();
+        var faults = 0;
+        var lifetime = new MauiAgentLifetime(
+            () => server,
+            () => null,
+            _ => { },
+            () => Interlocked.Increment(ref faults));
+
+        lifetime.EnsureStarted();
+        lifetime.Stop();
+        await server.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(0, faults);
+        Assert.Equal(1, server.DisposeCount);
+    }
+
+    [Fact]
+    public async Task Fault_From_Stopped_Server_Should_Not_Clear_Replacement()
+    {
+        var servers = new List<RecordingServer>();
+        var lifetime = new MauiAgentLifetime(
+            () =>
+            {
+                var server = new RecordingServer(completeWhenDisposed: false);
+                servers.Add(server);
+                return server;
+            },
+            () => null,
+            _ => { },
+            () => { });
+
+        lifetime.EnsureStarted();
+        lifetime.Stop();
+        lifetime.EnsureStarted();
+        servers[0].Fail(new IOException("late failure"));
+        await Assert.ThrowsAsync<IOException>(
+            () => servers[0].Completion.WaitAsync(TimeSpan.FromSeconds(5)));
+        lifetime.EnsureStarted();
+
+        Assert.Equal(2, servers.Count);
+        Assert.Equal(2, servers[1].Titles.Count);
+    }
+
+    [Fact]
+    public void Already_Faulted_Started_Server_Should_Not_Race_Initial_Title_Refresh()
+    {
+        var first = new RecordingServer();
+        first.Fail(new IOException("startup listener fault"));
+        var second = new RecordingServer();
+        var servers = new Queue<RecordingServer>([first, second]);
+        var lifetime = new MauiAgentLifetime(
+            () => servers.Dequeue(),
+            () => "Main",
+            _ => { },
+            () => { });
+
+        lifetime.EnsureStarted();
+        lifetime.EnsureStarted();
+
+        Assert.Equal(1, first.DisposeCount);
+        Assert.Equal(["Main"], second.Titles);
+    }
+
+    private sealed class RecordingServer(bool completeWhenDisposed = true) : IMauiAgentServer
+    {
+        private readonly TaskCompletionSource _completion = new(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
         public List<string?> Titles { get; } = [];
         public int DisposeCount { get; private set; }
+        public Task Completion => _completion.Task;
 
         public void RefreshMainWindowTitle(string? title) => Titles.Add(title);
-        public void Dispose() => DisposeCount++;
+        public void Dispose()
+        {
+            DisposeCount++;
+            if (completeWhenDisposed) { _completion.TrySetResult(); }
+        }
+
+        public void Fail(Exception exception) => _completion.TrySetException(exception);
     }
 }

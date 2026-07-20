@@ -138,6 +138,7 @@ internal sealed class AndroidAdbCatalogSource : IAgentCatalogSource, IAsyncDispo
     public async ValueTask DisposeAsync()
     {
         await _gate.WaitAsync().ConfigureAwait(false);
+        var failures = new List<Exception>();
         try
         {
             if (_disposed)
@@ -145,15 +146,31 @@ internal sealed class AndroidAdbCatalogSource : IAgentCatalogSource, IAsyncDispo
                 return;
             }
             _disposed = true;
-            foreach (var entry in _cache.Values)
-            {
-                await entry.DisposeAsync().ConfigureAwait(false);
-            }
+            var entries = _cache.Values.ToArray();
             _cache.Clear();
+            foreach (var entry in entries)
+            {
+                try
+                {
+                    await entry.DisposeAsync().ConfigureAwait(false);
+                }
+                catch
+                {
+                    failures.Add(new InvalidOperationException(
+                        "Cached Android connector disposal failed."));
+                }
+            }
         }
         finally
         {
             _gate.Release();
+        }
+
+        if (failures.Count > 0)
+        {
+            throw new AggregateException(
+                $"One or more cached Android connectors failed to dispose ({failures.Count}).",
+                failures);
         }
     }
 

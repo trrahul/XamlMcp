@@ -22,6 +22,8 @@ internal sealed class AndroidMauiAgentServer : IDisposable, IAsyncDisposable
     private TcpClient? _activeClient;
     private int _disposed;
 
+    public Task Completion => _shutdown;
+
     private AndroidMauiAgentServer(
         IAgentEndpoint endpoint,
         TcpListener listener,
@@ -32,7 +34,12 @@ internal sealed class AndroidMauiAgentServer : IDisposable, IAsyncDisposable
         _listener = listener;
         _descriptorStore = descriptorStore;
         _token = token;
-        _acceptLoop = Task.Run(() => AcceptLoopAsync(_stopping.Token));
+        _acceptLoop = Task.Run(() => AndroidAgentConnectionLoop.RunAsync(
+            stopping => _listener.AcceptTcpClientAsync(stopping),
+            ServeClientAsync,
+            TrySetActiveClient,
+            ClearActiveClient,
+            _stopping.Token));
         _shutdown = CompleteShutdownAsync();
         _cleanup = CleanupAsync();
     }
@@ -87,51 +94,34 @@ internal sealed class AndroidMauiAgentServer : IDisposable, IAsyncDisposable
         await _cleanup.ConfigureAwait(false);
     }
 
-    private async Task AcceptLoopAsync(CancellationToken stopping)
+    private bool TrySetActiveClient(TcpClient client)
     {
-        while (!stopping.IsCancellationRequested)
+        lock (_clientGate)
         {
-            TcpClient client;
-            try
+            if (Volatile.Read(ref _disposed) != 0)
             {
-                client = await _listener.AcceptTcpClientAsync(stopping).ConfigureAwait(false);
+                return false;
             }
-            catch (OperationCanceledException) { return; }
-            catch (ObjectDisposedException) when (stopping.IsCancellationRequested) { return; }
-            catch (SocketException) when (stopping.IsCancellationRequested) { return; }
+            _activeClient = client;
+            return true;
+        }
+    }
 
-            lock (_clientGate)
-            {
-                if (Volatile.Read(ref _disposed) != 0)
-                {
-                    client.Dispose();
-                    return;
-                }
-                _activeClient = client;
-            }
-            try
-            {
-                using (client)
-                {
-                    client.NoDelay = true;
-                    await StreamAgentServer.RunConnectionAsync(
-                        client.GetStream(),
-                        _endpoint,
-                        new StreamAgentServerOptions { Token = _token },
-                        stopping).ConfigureAwait(false);
-                }
-            }
-            catch (OperationCanceledException) when (stopping.IsCancellationRequested) { return; }
-            catch (SocketException) { continue; }
-            catch (IOException) { continue; }
-            catch (ObjectDisposedException) { continue; }
-            finally
-            {
-                lock (_clientGate)
-                {
-                    if (ReferenceEquals(_activeClient, client)) { _activeClient = null; }
-                }
-            }
+    private async Task ServeClientAsync(TcpClient client, CancellationToken stopping)
+    {
+        client.NoDelay = true;
+        await StreamAgentServer.RunConnectionAsync(
+            client.GetStream(),
+            _endpoint,
+            new StreamAgentServerOptions { Token = _token },
+            stopping).ConfigureAwait(false);
+    }
+
+    private void ClearActiveClient(TcpClient client)
+    {
+        lock (_clientGate)
+        {
+            if (ReferenceEquals(_activeClient, client)) { _activeClient = null; }
         }
     }
 

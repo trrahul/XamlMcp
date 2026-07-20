@@ -47,30 +47,12 @@ public sealed class AndroidMauiHostingSourceTests
     }
 
     [Fact]
-    public void Server_Should_Recover_From_Accepted_Client_Failures_Without_Hiding_Accept_Faults()
+    public void Server_Should_Delegate_Connection_Recovery_And_Expose_Its_Completion()
     {
         var source = Read("AndroidMauiAgentServer.cs");
-        var acceptStart = source.IndexOf(
-            "client = await _listener.AcceptTcpClientAsync", StringComparison.Ordinal);
-        var clientStart = source.IndexOf("lock (_clientGate)", acceptStart, StringComparison.Ordinal);
-        var accept = source[acceptStart..clientStart];
-        var clientEnd = source.IndexOf("finally", clientStart, StringComparison.Ordinal);
-        var client = source[clientStart..clientEnd];
 
-        Assert.Contains(
-            "catch (ObjectDisposedException) when (stopping.IsCancellationRequested)",
-            accept,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            "catch (ObjectDisposedException) { return; }",
-            accept,
-            StringComparison.Ordinal);
-        foreach (var exception in new[] { "SocketException", "IOException", "ObjectDisposedException" })
-        {
-            Assert.Contains($"catch ({exception})", client, StringComparison.Ordinal);
-            Assert.DoesNotContain($"catch ({exception}) when", client, StringComparison.Ordinal);
-        }
-        Assert.Contains("continue;", client, StringComparison.Ordinal);
+        Assert.Contains("AndroidAgentConnectionLoop.RunAsync", source, StringComparison.Ordinal);
+        Assert.Contains("public Task Completion => _shutdown;", source, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -89,6 +71,17 @@ public sealed class AndroidMauiHostingSourceTests
         Assert.Contains("throw;", observer, StringComparison.Ordinal);
         Assert.Contains("finally", cleanup, StringComparison.Ordinal);
         Assert.Contains("_stopping.Dispose();", cleanup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Android_Adapter_Should_Report_A_Constant_Sanitized_Server_Failure()
+    {
+        var source = Read("MauiTargetAgent.cs");
+
+        Assert.Contains("agent-server-failed", source, StringComparison.Ordinal);
+        Assert.Contains("/android/agent", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("exception.Message", source, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("exception.ToString", source, StringComparison.OrdinalIgnoreCase);
     }
 
     private static string Read(string fileName)

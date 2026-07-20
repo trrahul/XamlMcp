@@ -7,7 +7,8 @@ internal static class MauiAgentRuntime
     private static readonly MauiAgentLifetime s_lifetime = new(
         StartServer,
         static () => Application.Current?.Windows.FirstOrDefault()?.Title,
-        static cleanup => AppDomain.CurrentDomain.ProcessExit += (_, _) => cleanup());
+        static cleanup => AppDomain.CurrentDomain.ProcessExit += (_, _) => cleanup(),
+        MauiTargetAgent.RecordServerFault);
 
     public static void EnsureStarted() => s_lifetime.EnsureStarted();
 

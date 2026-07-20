@@ -225,6 +225,50 @@ public sealed class AndroidAdbCatalogSourceTests
         Assert.True(connector.Disposed);
     }
 
+    [Fact]
+    public async Task Dispose_Should_Attempt_All_Connectors_And_Remain_Idempotent_After_A_Failure()
+    {
+        var package = "dev.xamlmcp.app";
+        var adb = new CatalogAdbClient([
+            new AdbDevice("first", AdbDeviceState.Device, null),
+            new AdbDevice("second", AdbDeviceState.Device, null),
+        ]);
+        foreach (var serial in new[] { "first", "second" })
+        {
+            adb.Descriptors[(serial, package)] = Descriptor();
+            adb.Stats[(serial, package, 812)] = Stat("987654");
+        }
+        var connectors = new List<RecordingConnector>();
+        var source = new AndroidAdbCatalogSource(
+            adb,
+            new AndroidServerOptions([package], null),
+            (serial, port) =>
+            {
+                var connector = new RecordingConnector(
+                    serial,
+                    port,
+                    throwOnDispose: serial == "first");
+                connectors.Add(connector);
+                return connector;
+            });
+        _ = await source.ListAsync(CancellationToken.None);
+
+        var failure = await Assert.ThrowsAsync<AggregateException>(
+            () => source.DisposeAsync().AsTask());
+
+        Assert.StartsWith(
+            "One or more cached Android connectors failed to dispose (1).",
+            failure.Message,
+            StringComparison.Ordinal);
+        var sanitized = Assert.Single(failure.InnerExceptions);
+        Assert.Equal("Cached Android connector disposal failed.", sanitized.Message);
+        Assert.Null(sanitized.InnerException);
+        Assert.DoesNotContain("secret", failure.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.All(connectors, connector => Assert.Equal(1, connector.DisposeCount));
+        await source.DisposeAsync();
+        Assert.All(connectors, connector => Assert.Equal(1, connector.DisposeCount));
+    }
+
     private static string Descriptor(
         int port = 41001,
         string token = Token)
@@ -276,17 +320,26 @@ public sealed class AndroidAdbCatalogSourceTests
         public Task RemoveForwardAsync(string serial, int hostPort, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
-    private sealed class RecordingConnector(string serial, int port) : IAgentConnector, IAsyncDisposable
+    private sealed class RecordingConnector(
+        string serial,
+        int port,
+        bool throwOnDispose = false) : IAgentConnector, IAsyncDisposable
     {
         public string Serial { get; } = serial;
         public int Port { get; } = port;
         public bool Disposed { get; private set; }
+        public int DisposeCount { get; private set; }
         public string Kind => "test-adb";
         public bool IsLocalWindowsProcess => false;
         public ValueTask<Stream> ConnectAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public ValueTask DisposeAsync()
         {
+            DisposeCount++;
             Disposed = true;
+            if (throwOnDispose)
+            {
+                throw new IOException("secret/device/path");
+            }
             return ValueTask.CompletedTask;
         }
     }

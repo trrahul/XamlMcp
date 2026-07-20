@@ -7,6 +7,8 @@ namespace XamlMcp.Maui;
 
 internal static class MauiTargetAgent
 {
+    public static void RecordServerFault() { }
+
     public static IMauiAgentServer Start(Application application)
     {
         var dispatcher = application.Dispatcher
@@ -21,9 +23,17 @@ internal static class MauiTargetAgent
 
     private sealed class DesktopMauiAgentServer(DesktopAgentServer server) : IMauiAgentServer
     {
+        private readonly TaskCompletionSource _completion = new(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Completion => _completion.Task;
+
         public void RefreshMainWindowTitle(string? title) => server.RefreshMainWindowTitle(title);
 
         public void Dispose()
-            => server.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2));
+        {
+            try { server.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(2)); }
+            finally { _completion.TrySetResult(); }
+        }
     }
 }
