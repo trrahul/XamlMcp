@@ -138,12 +138,22 @@ internal sealed class AndroidMauiAgentServer : IDisposable, IAsyncDisposable
     private async Task CompleteShutdownAsync()
     {
         try { await _acceptLoop.ConfigureAwait(false); }
-        catch (Exception) { }
+        catch
+        {
+            Dispose();
+            throw;
+        }
     }
 
     private async Task CleanupAsync()
     {
-        await Task.WhenAll(_shutdown, _stopRequested.Task).ConfigureAwait(false);
-        _stopping.Dispose();
+        try
+        {
+            await Task.WhenAll(_shutdown, _stopRequested.Task).ConfigureAwait(false);
+        }
+        finally
+        {
+            _stopping.Dispose();
+        }
     }
 }

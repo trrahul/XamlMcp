@@ -73,6 +73,24 @@ public sealed class AndroidMauiHostingSourceTests
         Assert.Contains("continue;", client, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Server_Should_Surface_Unexpected_Accept_Faults_And_Complete_Cleanup()
+    {
+        var source = Read("AndroidMauiAgentServer.cs");
+        var observerStart = source.IndexOf(
+            "private async Task CompleteShutdownAsync()", StringComparison.Ordinal);
+        var cleanupStart = source.IndexOf(
+            "private async Task CleanupAsync()", observerStart, StringComparison.Ordinal);
+        var observer = source[observerStart..cleanupStart];
+        var cleanup = source[cleanupStart..];
+
+        Assert.DoesNotContain("catch (Exception) { }", observer, StringComparison.Ordinal);
+        Assert.Contains("Dispose();", observer, StringComparison.Ordinal);
+        Assert.Contains("throw;", observer, StringComparison.Ordinal);
+        Assert.Contains("finally", cleanup, StringComparison.Ordinal);
+        Assert.Contains("_stopping.Dispose();", cleanup, StringComparison.Ordinal);
+    }
+
     private static string Read(string fileName)
         => File.ReadAllText(Path.Combine(
             RepoRoot(), "src", "XamlMcp.Maui", "Platforms", "Android", fileName));
