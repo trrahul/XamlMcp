@@ -1,3 +1,4 @@
+using XamlMcp.Maui.Platforms.Windows;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Windows.Input;
@@ -7,6 +8,40 @@ namespace XamlMcp.Maui.Tests.Windows;
 
 public sealed class WindowsMauiInputBackendTests
 {
+    [Theory]
+    [InlineData("key")]
+    [InlineData("type")]
+    public async Task EnsureKeyboardTarget_Should_Reject_An_Explicit_Target_That_Is_Not_A_Control(
+        string kind)
+    {
+        var request = new InputRequest
+        {
+            Kind = kind,
+            Mechanism = "raw",
+            Key = kind == "key" ? "A" : null,
+            Text = kind == "type" ? "text" : null,
+        };
+
+        await XamlMcp.WinUI.Tests.WinUiDispatcherFixture.Shared.InvokeAsync(window =>
+        {
+            var root = Assert.IsType<Microsoft.UI.Xaml.Controls.Grid>(window.Content);
+            var target = new Microsoft.UI.Xaml.Controls.Border();
+            root.Children.Add(target);
+            root.UpdateLayout();
+            try
+            {
+                var error = Assert.Throws<InspectorRpcException>(() =>
+                    WindowsMauiInputBackend.EnsureKeyboardTarget(target, request));
+                Assert.Equal(InspectorErrorCode.CannotExecute, error.Code);
+            }
+            finally
+            {
+                root.Children.Remove(target);
+            }
+            return true;
+        });
+    }
+
     [Fact]
     public void Plan_Should_Create_Complete_Mouse_And_Wheel_Sequences()
     {

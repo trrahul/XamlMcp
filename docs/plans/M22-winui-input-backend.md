@@ -290,7 +290,7 @@ git commit -m "fix(input): require exact Windows input destination"
 - Preserves: `IMauiInputBackend.SendAsync(MauiPlatformViewLease?, InputRequest, CancellationToken)`.
 - Adds: `WindowsMauiInputBackend.EnsureKeyboardTarget(FrameworkElement?, InputRequest)`.
 
-- [ ] **Step 1: Add focus-policy tests before changing the backend**
+- [x] **Step 1: Add focus-policy tests before changing the backend**
 
 ```csharp
 [Theory]
@@ -315,13 +315,13 @@ public void SendAsync_Should_Reject_An_Explicit_Keyboard_Target_That_Is_Not_A_Co
 
 This test uses only `Microsoft.UI.Xaml.Controls.Border` and the existing MAUI test assembly's `InternalsVisibleTo` access. Focus-success coverage uses `WindowsMauiTestObjects` and the MAUI-linked `WinUiDispatcherFixture`; do not reference the WinUI test project.
 
-- [ ] **Step 2: Run the focus tests and verify RED**
+- [x] **Step 2: Run the focus tests and verify RED**
 
 Run: `dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -f net10.0-windows10.0.26100.0 --filter FullyQualifiedName~WindowsMauiInputBackendTests`
 
 Expected: compilation fails because `EnsureKeyboardTarget` does not exist.
 
-- [ ] **Step 3: Replace embedded interop with the shared core and enforce focus**
+- [x] **Step 3: Enforce explicit keyboard focus in the MAUI consumer**
 
 ```csharp
 internal static void EnsureKeyboardTarget(FrameworkElement? element, InputRequest request)
@@ -339,13 +339,13 @@ internal static void EnsureKeyboardTarget(FrameworkElement? element, InputReques
 
 The backend keeps the shared-core pipeline from Tasks 1–2. It calls `sender.EnsureForeground(hwnd)`, then `EnsureKeyboardTarget`, then `sender.Send(hwnd, plan, token)`. No extraction or exact-window behavior belongs in this commit.
 
-- [ ] **Step 4: Verify the MAUI Windows regression net**
+- [x] **Step 4: Verify the MAUI Windows regression net**
 
 Run: `dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -f net10.0-windows10.0.26100.0`
 
 Expected: all MAUI Windows tests pass.
 
-- [ ] **Step 5: Commit the MAUI refactor**
+- [x] **Step 5: Commit the MAUI focus hardening**
 
 ```powershell
 git add src/XamlMcp.Maui/Platforms/Windows/WindowsMauiInputBackend.cs tests/XamlMcp.Maui.Tests/Windows/WindowsMauiInputBackendTests.cs

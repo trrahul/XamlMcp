@@ -1,6 +1,8 @@
 using Microsoft.Maui;
 using Microsoft.Maui.Controls;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Windows.Foundation;
 using XamlMcp.Maui.Platform;
 using XamlMcp.Protocol;
@@ -76,6 +78,7 @@ internal sealed class WindowsMauiInputBackend(
             target.EnsureCurrent();
         }
 
+        EnsureKeyboardTarget(element, request);
         _sender.Send(hwnd, plan, cancellationToken);
         journal.Record("raw-input", "/windows/input");
         var logical = target?.LogicalElement;
@@ -118,9 +121,30 @@ internal sealed class WindowsMauiInputBackend(
         return (window, hwnd, rootElement, null);
     }
 
+    internal static void EnsureKeyboardTarget(
+        FrameworkElement? element,
+        InputRequest request)
+    {
+        if (element is null || request.Kind is not ("key" or "type"))
+        {
+            return;
+        }
+
+        if (element.XamlRoot is not { } xamlRoot
+            || element is not Control control
+            || !control.Focus(FocusState.Programmatic)
+            || !ReferenceEquals(FocusManager.GetFocusedElement(xamlRoot), element))
+        {
+            throw Cannot("the explicit MAUI keyboard target could not receive focus");
+        }
+    }
+
     private static InspectorRpcException Invalid(string message)
         => new(InspectorErrorCode.InvalidQuery, message);
 
     private static InspectorRpcException Unsupported(string message)
         => new(InspectorErrorCode.UnsupportedCapability, message);
+
+    private static InspectorRpcException Cannot(string message)
+        => new(InspectorErrorCode.CannotExecute, message);
 }
