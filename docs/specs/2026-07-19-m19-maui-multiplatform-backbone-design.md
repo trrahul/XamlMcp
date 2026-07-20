@@ -1,6 +1,6 @@
 # M19: .NET MAUI multiplatform inspector backbone
 
-**Status:** proposed for review
+**Status:** implemented and verified (2026-07-20); amended by the approved Android release-gate amendment
 
 **Date:** 2026-07-19
 
