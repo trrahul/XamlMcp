@@ -15,9 +15,10 @@ foreground-dependent and can deliver input to an unrelated process.
 M19 changed the second fact's context. The MAUI Windows backend
 (`src/XamlMcp.Maui/Platforms/Windows/WindowsMauiInputBackend.cs`) ships a guarded `SendInput`
 pipeline that targets live WinUI `FrameworkElement`s: it refuses with a typed error unless the
-target window's process owns the foreground at send time, after one `AttachThreadInput`-assisted
-acquisition attempt. The mechanism the WinUI agent needs already exists in this repository; only
-its resolution layer is MAUI-specific.
+process owns the foreground at send time, after one `AttachThreadInput`-assisted acquisition
+attempt. The WinUI implementation strengthens that precedent by requiring the request's owning
+top-level window, rather than any window in the process, to own the foreground. The mechanism the
+WinUI agent needs already exists in this repository; only its resolution layer is MAUI-specific.
 
 ## Decision
 
@@ -29,21 +30,24 @@ feature matrix moves the WinUI `input` cell from **U** to **C** (raw-only, foreg
 Protocol version stays 1. `InputRequest`/`InputResult` already carry everything required; no DTO
 changes.
 
-## Prerequisite amendment
+## Main-design amendment
 
-Before implementation code, the main design doc gains an amendment superseding Amendment A4's
-input conclusion for WinUI. The verified facts it must cite:
+Amendment A7 in the main design supersedes Amendment A4's input conclusion for WinUI. It records
+these constraints:
 
-- Injection proceeds only when `GetForegroundWindow()` resolves to this process, checked
-  immediately before `SendInput`; otherwise the agent throws typed `cannot-execute`. For pointer
-  kinds, the shared core additionally verifies that `WindowFromPoint` at the planned screen
-  coordinates resolves to an HWND owned by this process, rejecting with `cannot-execute` when a
-  foreign window (including topmost no-activate overlays) covers the target point. These checks
+- Injection proceeds only when `GetForegroundWindow()` is the request's owning top-level HWND,
+  checked immediately before `SendInput`; otherwise the shared core makes one acquisition attempt
+  for that HWND and throws typed `cannot-execute` if exact ownership still fails. Process-wide
+  foreground ownership is insufficient because another window in the same application could
+  receive the input. For pointer kinds, the shared core additionally verifies that the root HWND
+  returned by `WindowFromPoint` at the planned screen coordinates equals the request's owning
+  top-level HWND. It rejects foreign windows, same-process sibling windows, and topmost no-activate
+  overlays with `cannot-execute`. These checks
   **narrow** the M14 "input lands in an unrelated process" objection to a documented residual
   race — neither check is atomic with `SendInput`, so a foreground or z-order change in the
-  microseconds between check and send can still divert input. The amendment must state this
-  residual risk explicitly (it applies equally to the shipped M19 MAUI backend) and accept it as
-  a dev-time-tool limitation, attributed by the `raw` mechanism tag; it must not claim the
+  microseconds between check and send can still divert input. Amendment A7 states this residual
+  risk explicitly, applies it equally to the shipped M19 MAUI backend, and accepts it as a
+  dev-time-tool limitation attributed by the `raw` mechanism tag. It does not claim that the
   objection is closed.
 - The mechanism is attributed as `raw` in every `InputResult`; no routed-input fidelity is
   claimed.
@@ -56,7 +60,7 @@ input conclusion for WinUI. The verified facts it must cite:
 |---|---|
 | `XamlMcp.Windows.Input` (new project) | Pure input planning and Win32 send/foreground interop shared by MAUI-Windows and WinUI |
 | `WindowsInputPlanner` (moved) | Validates an `InputRequest` and plans Win32 input records; today's `WindowsMauiInputPlanner`, renamed MAUI-neutral |
-| Win32 interop (moved + extended) | `SendInput` marshalling, `OwnsForeground`/`TryAcquireForeground`, virtual-screen metrics, `ClientToScreen`, new `WindowFromPoint` destination verification for pointer kinds |
+| Win32 interop (moved + extended) | `SendInput` marshalling, exact-HWND foreground acquisition/verification, virtual-screen metrics, `ClientToScreen`, and exact root-HWND `WindowFromPoint` verification for pointer kinds |
 | `WindowsMauiInputBackend` (refactored) | Keeps lease resolution and `XamlRoot` coordinate transform; delegates planning and sending to the shared core |
 | `WinUiInputService` (new) | Resolves the node, transforms coordinates, runs the guard-plan-send pipeline, observes the outcome |
 
@@ -81,9 +85,9 @@ tests, so in-flight M19 work continues on an unchanged mechanism.
 Two hardenings then land as separate commits *after* the extraction, each covered by its own
 tests:
 
-- pointer destination verification (`WindowFromPoint` must resolve to this process before button,
-  wheel, or move records are sent) — lives in the shared core's Win32 interop, so MAUI inherits
-  it automatically; and
+- exact-window verification (the foreground root and, for button, wheel, or move, the
+  `WindowFromPoint` root must equal the request's owning top-level HWND) — lives in the shared
+  core's Win32 interop, so MAUI inherits it automatically; and
 - the keyboard-focus precondition for `key`/`type` with an explicit target. This cannot live in
   the shared core (it needs WinUI focus APIs the `net8.0` library deliberately lacks), so it is a
   documented per-consumer obligation: the WinUI service implements it in this milestone, and the
@@ -126,8 +130,8 @@ Identical to the MAUI Windows backend, so MCP clients see one raw-input contract
 | Condition | Typed error |
 |---|---|
 | `mechanism: "routed"` | `unsupported-capability` |
-| Foreground not granted after one acquisition attempt | `cannot-execute` |
-| A foreign process's window covers the planned pointer coordinates | `cannot-execute` |
+| Owning top-level window not granted foreground after one acquisition attempt | `cannot-execute` |
+| A foreign or same-process sibling window covers the planned pointer coordinates | `cannot-execute` |
 | Keyboard target not focusable, or focus postcondition fails | `cannot-execute` |
 | Partial `SendInput` acceptance; cancellation after send (including during observation settle) | `outcome-indeterminate` |
 | Missing/invalid coordinates or rasterization scale | `invalid-query` |

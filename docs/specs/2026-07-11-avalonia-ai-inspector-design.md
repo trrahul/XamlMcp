@@ -594,3 +594,22 @@ shared authenticated named-pipe host. Public `BindableProperty` discovery is exp
 only command actions are enabled. Android M19, iOS M20, and Mac Catalyst M21 own later transport,
 package, emulator/simulator, physical-device, and live MCP gates. Native node exposure remains a
 separate protocol-v2 design decision.
+
+## Amendment A7 (adopted 2026-07-20): guarded WinUI raw input
+
+The approved [WinUI input backend design](2026-07-20-winui-input-backend-design.md) supersedes
+A4's disabled-input conclusion. WinUI enables protocol-v1 `input` for click, move, wheel, key,
+and type through a shared Windows `SendInput` core. Every result identifies the mechanism as
+`raw`; routed WinUI input remains unsupported.
+
+The shared core sends records only after it has acquired and verified the request's exact owning
+top-level HWND as the foreground window. Process ownership alone is insufficient in a multi-window
+application. Before pointer input, the core also requires the root HWND at the planned screen
+coordinate to equal that owning HWND, rejecting foreign windows, same-process sibling windows,
+and topmost no-activate overlays. Neither check is atomic with `SendInput`; a foreground or z-order
+change between verification and injection can still divert input. Protocol attribution and the
+documentation identify this residual race as a dev-time limitation of the `raw` mechanism.
+
+The same shared core replaces MAUI Windows' existing process-wide guard. WinUI and MAUI focus an
+explicit key or type target and verify the focused element before injection. A failed foreground,
+destination, or focus postcondition returns a typed error instead of sending input blind.
