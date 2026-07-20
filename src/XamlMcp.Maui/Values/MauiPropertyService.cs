@@ -36,9 +36,9 @@ public sealed class MauiPropertyService(MauiNodeRegistry nodes)
             return result;
         }
 
+        var logical = nodes.Resolve(request.Ref);
         try
         {
-            var logical = nodes.Resolve(request.Ref);
             using var target = await _viewResolver.ResolveAsync(logical, cancellationToken);
             target.EnsureCurrent();
             var platformPatterns = _action.GetPatterns(target);
@@ -53,8 +53,16 @@ public sealed class MauiPropertyService(MauiNodeRegistry nodes)
                     .ToArray(),
             };
         }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
         catch (InspectorRpcException exception)
             when (exception.Code == InspectorErrorCode.UnsupportedCapability)
+        {
+            return result;
+        }
+        catch (Exception)
         {
             return result;
         }

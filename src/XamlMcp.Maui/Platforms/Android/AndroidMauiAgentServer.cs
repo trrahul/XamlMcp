@@ -97,7 +97,7 @@ internal sealed class AndroidMauiAgentServer : IDisposable, IAsyncDisposable
                 client = await _listener.AcceptTcpClientAsync(stopping).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { return; }
-            catch (ObjectDisposedException) { return; }
+            catch (ObjectDisposedException) when (stopping.IsCancellationRequested) { return; }
             catch (SocketException) when (stopping.IsCancellationRequested) { return; }
 
             lock (_clientGate)
@@ -122,8 +122,9 @@ internal sealed class AndroidMauiAgentServer : IDisposable, IAsyncDisposable
                 }
             }
             catch (OperationCanceledException) when (stopping.IsCancellationRequested) { return; }
-            catch (ObjectDisposedException) when (stopping.IsCancellationRequested) { return; }
-            catch (IOException) when (stopping.IsCancellationRequested) { return; }
+            catch (SocketException) { continue; }
+            catch (IOException) { continue; }
+            catch (ObjectDisposedException) { continue; }
             finally
             {
                 lock (_clientGate)

@@ -39,6 +39,8 @@ public sealed class AndroidInputPolicyTests
         Assert.Equal(-3, scroll.Vertical);
         Assert.Equal(66, AndroidInputPolicy.KeyCode("enter"));
         Assert.Equal(111, AndroidInputPolicy.KeyCode("escape"));
+        Assert.Equal(122, AndroidInputPolicy.KeyCode("home"));
+        Assert.Equal(123, AndroidInputPolicy.KeyCode("end"));
         Assert.Throws<ArgumentException>(() => AndroidInputPolicy.Plan(new InputRequest
         {
             Kind = "click",
@@ -50,9 +52,11 @@ public sealed class AndroidInputPolicyTests
     [InlineData(5, false, true, true)]
     [InlineData(5, false, false, false)]
     [InlineData(4, false, false, false)]
+    [InlineData(1, false, false, true)]
+    [InlineData(0, false, false, false)]
     [InlineData(2, false, true, false)]
     [InlineData(2, true, true, true)]
-    public void Sequence_Should_Tolerate_An_Unhandled_KeyUp_Only_After_A_Handled_KeyDown(
+    public void Routed_Step_Should_Complete_Only_When_Dispatched_Or_Part_Of_A_Started_Sequence(
         int kind,
         bool handled,
         bool sequenceStarted,

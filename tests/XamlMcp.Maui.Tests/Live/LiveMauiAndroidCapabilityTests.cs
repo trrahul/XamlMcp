@@ -146,32 +146,32 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
                 Mechanism = "routed",
                 Observe = new ObserveOptionsDto { Enabled = false },
             });
-            var key = await fixture.CallResultAsync("input", new InputRequest
-            {
-                Ref = entry,
-                Kind = "key",
-                Key = "left",
-                Mechanism = "routed",
-                Observe = new ObserveOptionsDto { Enabled = false },
-            });
-            Assert.Equal("nameEntry", key.GetProperty("targetName").GetString());
             await fixture.CallResultAsync("invokeAction", new ActionRequest
             {
                 Ref = entry,
                 Pattern = "value",
-                Args = new ValueDto(ValueKind.String, "", null, null, false),
+                Args = new ValueDto(ValueKind.String, "android-input", null, null, false),
                 Observe = new ObserveOptionsDto { Enabled = false },
             });
+            var key = await fixture.CallResultAsync("input", new InputRequest
+            {
+                Ref = entry,
+                Kind = "key",
+                Key = "home",
+                Mechanism = "routed",
+                Observe = new ObserveOptionsDto { Enabled = false },
+            });
+            Assert.Equal("nameEntry", key.GetProperty("targetName").GetString());
             var typed = await fixture.CallResultAsync("input", new InputRequest
             {
                 Ref = entry,
                 Kind = "type",
-                Text = "android-input",
+                Text = "!",
                 Mechanism = "routed",
                 Observe = new ObserveOptionsDto { Enabled = false },
             });
             Assert.Equal("nameEntry", typed.GetProperty("targetName").GetString());
-            Assert.Equal("android-input", await PropertyText(entry, "Text"));
+            Assert.Equal("!android-input", await PropertyText(entry, "Text"));
 
             await AssertError("invokeAction", new ActionRequest
             {

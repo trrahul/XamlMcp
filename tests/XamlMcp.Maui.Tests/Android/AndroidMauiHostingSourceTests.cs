@@ -46,6 +46,33 @@ public sealed class AndroidMauiHostingSourceTests
         Assert.DoesNotContain("GetAwaiter().GetResult()", source, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Server_Should_Recover_From_Accepted_Client_Failures_Without_Hiding_Accept_Faults()
+    {
+        var source = Read("AndroidMauiAgentServer.cs");
+        var acceptStart = source.IndexOf(
+            "client = await _listener.AcceptTcpClientAsync", StringComparison.Ordinal);
+        var clientStart = source.IndexOf("lock (_clientGate)", acceptStart, StringComparison.Ordinal);
+        var accept = source[acceptStart..clientStart];
+        var clientEnd = source.IndexOf("finally", clientStart, StringComparison.Ordinal);
+        var client = source[clientStart..clientEnd];
+
+        Assert.Contains(
+            "catch (ObjectDisposedException) when (stopping.IsCancellationRequested)",
+            accept,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "catch (ObjectDisposedException) { return; }",
+            accept,
+            StringComparison.Ordinal);
+        foreach (var exception in new[] { "SocketException", "IOException", "ObjectDisposedException" })
+        {
+            Assert.Contains($"catch ({exception})", client, StringComparison.Ordinal);
+            Assert.DoesNotContain($"catch ({exception}) when", client, StringComparison.Ordinal);
+        }
+        Assert.Contains("continue;", client, StringComparison.Ordinal);
+    }
+
     private static string Read(string fileName)
         => File.ReadAllText(Path.Combine(
             RepoRoot(), "src", "XamlMcp.Maui", "Platforms", "Android", fileName));

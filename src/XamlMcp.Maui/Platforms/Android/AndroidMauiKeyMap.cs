@@ -8,7 +8,7 @@ internal static class AndroidMauiKeyMap
         {
             ["backspace"] = 67, ["tab"] = 61, ["enter"] = 66, ["escape"] = 111,
             ["space"] = 62, ["left"] = 21, ["up"] = 19, ["right"] = 22, ["down"] = 20,
-            ["home"] = 3, ["end"] = 123, ["pageup"] = 92, ["pagedown"] = 93,
+            ["home"] = 122, ["end"] = 123, ["pageup"] = 92, ["pagedown"] = 93,
             ["delete"] = 112,
         };
 

@@ -53,7 +53,9 @@ internal static class AndroidInputPolicy
         AndroidInputStepKind kind,
         bool handled,
         bool sequenceStarted)
-        => handled || (kind == AndroidInputStepKind.KeyUp && sequenceStarted);
+        => handled
+            || (kind == AndroidInputStepKind.TouchMove && !sequenceStarted)
+            || (kind == AndroidInputStepKind.KeyUp && sequenceStarted);
 
     private static IReadOnlyList<AndroidInputStep> Click(InputRequest request)
     {

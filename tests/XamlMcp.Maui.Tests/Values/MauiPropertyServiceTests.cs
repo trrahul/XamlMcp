@@ -124,6 +124,37 @@ public sealed class MauiPropertyServiceTests
         Assert.Empty(result.Patterns);
     }
 
+    [Fact]
+    public async Task Calling_GetProps_When_Platform_Patterns_Fail_Should_Keep_Logical_Props()
+    {
+        var (service, reference, _) = CreateWithPlatform(
+            isCurrent: true,
+            new ThrowingPatternsActionBackend(new ObjectDisposedException("platform view")));
+
+        var result = await service.GetPropsAsync(new PropsRequest { Ref = reference });
+
+        Assert.Contains(result.Properties, row => row.Name == nameof(FixtureView.Title));
+        Assert.Empty(result.Patterns);
+    }
+
+    [Fact]
+    public async Task Calling_GetProps_When_Platform_Patterns_Are_Canceled_Should_Propagate_Cancellation()
+    {
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var (service, reference, _) = CreateWithPlatform(
+            isCurrent: true,
+            new ThrowingPatternsActionBackend(
+                new OperationCanceledException(cancellation.Token)));
+
+        var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            service.GetPropsAsync(
+                new PropsRequest { Ref = reference },
+                cancellation.Token));
+
+        Assert.Equal(cancellation.Token, exception.CancellationToken);
+    }
+
     private static (MauiPropertyService Service, NodeRef Ref, FixtureView View) Create()
     {
         var registry = new MauiNodeRegistry();
@@ -134,7 +165,8 @@ public sealed class MauiPropertyServiceTests
     }
 
     private static (MauiPropertyService Service, NodeRef Ref, FixtureView View) CreateWithPlatform(
-        bool isCurrent)
+        bool isCurrent,
+        IMauiActionBackend? action = null)
     {
         var registry = new MauiNodeRegistry();
         var snapshot = registry.BeginSnapshot();
@@ -142,7 +174,7 @@ public sealed class MauiPropertyServiceTests
         var nodeId = registry.Record(view);
         var resolver = new StubResolver(view, isCurrent);
         return (
-            new MauiPropertyService(registry, resolver, new StubActionBackend()),
+            new MauiPropertyService(registry, resolver, action ?? new StubActionBackend()),
             new NodeRef(snapshot, nodeId),
             view);
     }
@@ -163,6 +195,17 @@ public sealed class MauiPropertyServiceTests
     private sealed class StubActionBackend : IMauiActionBackend
     {
         public IReadOnlyList<string> GetPatterns(MauiPlatformViewLease target) => ["invoke", "select"];
+
+        public Task<ActionResult> InvokeAsync(
+            MauiPlatformViewLease target,
+            ActionRequest request,
+            CancellationToken cancellationToken)
+            => throw new NotSupportedException();
+    }
+
+    private sealed class ThrowingPatternsActionBackend(Exception exception) : IMauiActionBackend
+    {
+        public IReadOnlyList<string> GetPatterns(MauiPlatformViewLease target) => throw exception;
 
         public Task<ActionResult> InvokeAsync(
             MauiPlatformViewLease target,
