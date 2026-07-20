@@ -1373,7 +1373,7 @@ Final branch review follow-up:
 The deterministic follow-up suites, Release solution build, and all three packs passed except for
 one WPF transient-popup journal timing assertion. That same assertion reproduced from a detached,
 unchanged `bfc156e` worktree, while the earlier Task 9 run at `bfc156e` passed it, establishing a
-pre-existing environment-sensitive race outside this WinUI input change. The interactive follow-up
-gate is **blocked, not passed**: diagnostics identified Windows `LockApp` as the foreign foreground
-process on the locked desktop, so the guarded sender correctly refused injection. The live gate
-must be rerun on an unlocked interactive desktop before final completion is claimed.
+pre-existing environment-sensitive race outside this WinUI input change. The first interactive
+follow-up attempt was blocked by Windows `LockApp`, and the guarded sender correctly refused
+injection. After the desktop was unlocked, the five-test WinUI live filter passed with 5 passed,
+0 skipped, and 0 failed, and no worktree-owned test process remained.
