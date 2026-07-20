@@ -1241,7 +1241,7 @@ proofs.
   and the unimplemented Apple targets. Android is release-gated on emulator evidence; the
   physical-device lane remains optional and unrun.
 
-- [ ] **Step 2: Run the deterministic clean regression matrix**
+- [x] **Step 2: Run the deterministic clean regression matrix**
 
   From a clean source snapshot with the documented workload installed:
 
@@ -1256,55 +1256,53 @@ proofs.
   Expected: default tests skip device lanes explicitly and remain green; both Avalonia legs,
   Protocol, Hosting, Server, Driver, WPF, WinUI, and MAUI deterministic suites pass.
 
-  Historical verification (2026-07-20, `1889bd1`; stale for the current packaged binary): clean
-  restore and Release build passed with
-  zero warnings and errors. Both sequential Debug matrices passed with 975 tests passed, 19
-  explicit opt-in/live skips, and zero failures. Project-level parallelism is disabled because
-  independent Windows UI test hosts can contend for the interactive desktop. A build-backed
-  Release pack produced
+  Current verification (2026-07-20, `569edc9`): clean restore and Release build passed with zero
+  warnings and errors. Both sequential Debug matrices passed with 990 tests passed, 19 explicit
+  opt-in/live skips, and zero failures. Project-level parallelism is disabled because independent
+  Windows UI test hosts can contend for the interactive desktop. A build-backed Release pack
+  produced
   `artifacts/m19-final/XamlMcp.Maui.0.1.0-dev.nupkg` with SHA-256
-  `7F754F471FAD27C281C3E19DD67908D918BB5248658ADE8ADDA1C5990E13679C`. A diagnostic
+  `53C5E49B07662753716B0C003B25E2A03833ABF1379A793CDFFCE0BC772DB17A`. A diagnostic
   `--no-build` pack was rejected because it omitted the Windows PRI; the documented gate therefore
-  requires a normal pack that regenerates all platform resources. These totals and the package
-  hash must be replaced by a fresh Task 15 run after the final listener-cleanup correction.
+  requires a normal pack that regenerates all platform resources. Archive inspection found the
+  neutral DLL/XML, Windows DLL/PRI/XML, Android DLL/AAR/XML, build-transitive target, README, and
+  nuspec.
 
-- [ ] **Step 3: Re-run required live closeout lanes**
+- [x] **Step 3: Re-run required live closeout lanes**
 
   Re-run complete Windows live/MCP/Driver/fresh-consumer tests and Android emulator live/MCP/
   fresh-consumer tests. Link their sanitized evidence from the plan. The physical-device lane stays
   optional and unrun unless a non-emulator device is available.
 
-  Historical verification (2026-07-20, `1889bd1`; stale for the current packaged binary): the
-  Windows host/MCP/Driver collection
-  passed 5/5. The Android emulator host/MCP collection passed 3/3, with only the separately gated
-  package-consumer and optional physical-device facts skipped. One exact candidate,
-  `XamlMcp.Maui.0.19.0-consumer.20260720110859.nupkg`
-  (`692D96A44A145709F8C0B487FDF876E3C7F8EA4DD10F54FD159381D7D60D3FAC`), passed both
-  fresh-consumer probes; see `docs/evidence/m19/fresh-consumers.md`. The physical lane is optional
-  and remains unrun; the required closeout run is the API-26-or-later emulator workflow. The
-  Windows, emulator, and both consumer lanes must all be rerun before these results become current.
+  Current verification (2026-07-20, `569edc9`): the Android emulator host/MCP collection passed
+  3/3, with only the separately gated package-consumer and optional physical-device facts skipped.
+  One exact candidate, `XamlMcp.Maui.0.19.0-consumer.20260720123344.nupkg`
+  (`5545BCF5C31A3BFA1B1CF7E1A73372505F9D24D85BA429692D710C2262F5A110`), passed both
+  fresh-consumer probes; see `docs/evidence/m19/fresh-consumers.md`. The Windows collection passed
+  5/5 after stale MSBuild workers were shut down; two earlier collection attempts lost the first
+  agent pipe during initial connection while the same test passed immediately in isolation. No
+  test or runtime behavior was weakened. The physical lane is optional and remains unrun.
 
-- [ ] **Step 4: Audit all design exit gates and capability rows**
+- [x] **Step 4: Audit all design exit gates and capability rows**
 
   For each design section 17 gate and section 18 statement, add the exact passing test/command and
   evidence path to this plan. Check every task only after its evidence exists. Verify every enabled
   capability has unit, live-agent, and real-MCP proof on both advertised platforms and every
   disabled method/mode/predicate has a typed-error proof.
 
-  Reopened exit-gate audit (2026-07-20). Earlier passing results remain historical, but every gate
-  below is pending current-tree evidence or final closeout work:
+  Current-tree exit-gate audit (2026-07-20, `569edc9`):
 
   | Gate | Status | Evidence |
   |---|---|---|
-  | 1 package shape/API | Pending fresh Task 15 run | Repack and inspect the final binary; rerun both package-only consumers |
-  | 2 platform gates | Pending fresh Task 15 run | Rerun the API-26-or-later emulator; physical Android validation remains optional and unrun |
-  | 3 enabled capabilities | Pending fresh Task 15 run | Rerun Windows live, Android emulator live/MCP, and both consumers |
-  | 4 typed disabled paths | Pending fresh Task 15 run | Rerun deterministic policy and live capability suites |
-  | 5 Android security/cleanup | Pending fresh Task 15 run | Focused cleanup tests pass, but final emulator transport and full teardown evidence remain pending |
-  | 6 fresh consumers | Pending fresh Task 15 run | The historical candidate `0.19.0-consumer.20260720110859` predates the final runtime changes |
-  | 7 regression/live matrix | Pending fresh Task 15 run | Replace the historical 975/19 totals and both historical live results |
-  | 8 documentation | Pending evidence refresh | Governance now records the reopened state; evidence files remain historical until Task 15 updates them |
-  | 9 governance | Pending final audit | M15 remains immutable and Apple work remains future; rerun the final audit before closeout |
+  | 1 package shape/API | Passed | Current Release pack inspected; both package-only consumers passed against one exact candidate |
+  | 2 platform gates | Passed | Android API-35 emulator 3/3; physical Android validation remains optional and unrun |
+  | 3 enabled capabilities | Passed | Windows live 5/5; Android emulator live/MCP 3/3; package consumers 1/1 on each platform |
+  | 4 typed disabled paths | Passed | Both full deterministic matrices and Windows/Android live capability suites passed |
+  | 5 Android security/cleanup | Passed | Emulator transport lifecycle and current cleanup/catalog regression tests passed |
+  | 6 fresh consumers | Passed | `docs/evidence/m19/fresh-consumers.md` candidate `0.19.0-consumer.20260720123344` |
+  | 7 regression/live matrix | Passed | Both Debug matrices 990 passed/19 explicit skips; Windows live 5/5; Android emulator 3/3 |
+  | 8 documentation | Passed | Current hashes, totals, emulator policy, and optional physical status agree |
+  | 9 governance | Passed | `m15^{}` unchanged; M19 remains at `gates`; Apple work remains future |
   | 10 closeout tag | Pending integration and annotated tag | `m19` remains absent; create it only after gates 1–9 pass, final review is clean, and the closeout commit is integrated |
 
 - [ ] **Step 5: Run milestone reviews**

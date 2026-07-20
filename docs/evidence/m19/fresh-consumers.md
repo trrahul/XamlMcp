@@ -4,9 +4,9 @@
 
 Status: passed on 2026-07-20.
 
-- Version: `0.19.0-consumer.20260720110859`
-- Package: `XamlMcp.Maui.0.19.0-consumer.20260720110859.nupkg`
-- SHA-256: `692D96A44A145709F8C0B487FDF876E3C7F8EA4DD10F54FD159381D7D60D3FAC`
+- Version: `0.19.0-consumer.20260720123344`
+- Package: `XamlMcp.Maui.0.19.0-consumer.20260720123344.nupkg`
+- SHA-256: `5545BCF5C31A3BFA1B1CF7E1A73372505F9D24D85BA429692D710C2262F5A110`
 - Device: API 35 x86_64 emulator
 - Package-only probes: `tests/MauiWindowsAttachProbe` and `tests/MauiAndroidAttachProbe`
 - Project references in either probe: none
@@ -36,5 +36,5 @@ property mutation, node screenshot, routed click, value action, exact packaged-a
 structural observation with a scoped snapshot.
 
 The machine-readable run record is
-`artifacts/m19-package/consumer-proof-0.19.0-consumer.20260720110859.json`. Build artifacts are local
+`artifacts/m19-package/consumer-proof-0.19.0-consumer.20260720123344.json`. Build artifacts are local
 and excluded from source control; this document retains the reviewable result and package hash.

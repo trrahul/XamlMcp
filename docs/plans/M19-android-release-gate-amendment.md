@@ -13,8 +13,8 @@ rerun after the last packaged-binary change before integration or creation of `m
 
 **Tech Stack:** C#, xUnit, Markdown governance documents, PowerShell, .NET 10, .NET MAUI 10.0.80, Android SDK/ADB, Git.
 
-**Status:** Reopened at `gates`. Tasks 1–3 and the bounded runtime corrections are implemented;
-Task 4 evidence, Task 5 final review/closeout, integration, and the annotated `m19` tag are pending.
+**Status:** Reopened at `gates`. Tasks 1–4 and the bounded runtime corrections are complete;
+Task 5 final review/closeout, integration, and the annotated `m19` tag are pending.
 Earlier evidence remains historical and must not be used as current-tree proof.
 
 ## Global Constraints
@@ -253,13 +253,14 @@ totals, and live results before closeout.
 - Modify: `docs/evidence/m19/android-emulator.md`
 - Modify: `docs/evidence/m19/fresh-consumers.md`
 - Modify: `docs/plans/M19-maui-multiplatform-backbone.md`
+- Modify: `docs/plans/M19-android-release-gate-amendment.md`
 
 **Interfaces:**
 - Consumes: the final reviewed M19 runtime and test suites, including the listener-lifetime and
   catalog-disposal corrections above.
 - Produces: current-tree command results, candidate hashes, and a completed exit-gate audit.
 
-- [ ] **Step 1: Run Android emulator live tests**
+- [x] **Step 1: Run Android emulator live tests**
 
   ```powershell
   $env:XAMLMCP_ANDROID_LIVE='1'
@@ -270,7 +271,7 @@ totals, and live results before closeout.
 
   Expected: three required emulator tests pass; package-consumer and optional physical facts skip.
 
-- [ ] **Step 2: Run exact package consumers**
+- [x] **Step 2: Run exact package consumers**
 
   ```powershell
   powershell -ExecutionPolicy Bypass -File tests/MauiAndroidAttachProbe/run-consumer-proof.ps1
@@ -279,7 +280,7 @@ totals, and live results before closeout.
   Expected: Windows and Android package-only consumers pass against one unique package candidate;
   record its version and SHA-256.
 
-- [ ] **Step 3: Run the Windows live collection**
+- [x] **Step 3: Run the Windows live collection**
 
   ```powershell
   $env:XAMLMCP_MAUI_DESKTOP_TESTS='1'
@@ -289,7 +290,7 @@ totals, and live results before closeout.
 
   Expected: five tests pass.
 
-- [ ] **Step 4: Run clean build and deterministic matrices**
+- [x] **Step 4: Run clean build and deterministic matrices**
 
   ```powershell
   dotnet restore XamlMcp.slnx
@@ -301,7 +302,7 @@ totals, and live results before closeout.
   Expected: build exits 0 with no warnings or errors; both matrices exit 0 with only declared
   opt-in live tests skipped.
 
-- [ ] **Step 5: Pack and inspect the final package**
+- [x] **Step 5: Pack and inspect the final package**
 
   ```powershell
   dotnet pack src/XamlMcp.Maui/XamlMcp.Maui.csproj -c Release -o artifacts/m19-final
@@ -311,18 +312,29 @@ totals, and live results before closeout.
   Expected: the package contains neutral DLL/XML, Windows DLL/PRI/XML, Android DLL/AAR/XML,
   `buildTransitive/XamlMcp.Maui.targets`, README, and nuspec; record the SHA-256.
 
-- [ ] **Step 6: Update evidence and the gate audit**
+- [x] **Step 6: Update evidence and the gate audit**
 
   Record the current date, emulator result, exact consumer candidate/version/hash, deterministic
   totals, and final package hash. Mark amended gates 1 through 9 passed and gate 10 pending.
 
-- [ ] **Step 7: Commit refreshed evidence**
+- [x] **Step 7: Commit refreshed evidence**
 
-  Stage only the three files listed in this task and commit:
+  Stage only the four files listed in this task and commit:
 
   ```powershell
-  git commit -m "test(m19): refresh closeout evidence"
+  git commit -m "test(m19): refresh final closeout evidence"
   ```
+
+Current-tree verification on `569edc9` passed the required Android emulator collection (3 passed,
+2 expected skips), the exact Windows and Android package consumers (1/1 each) against
+`XamlMcp.Maui.0.19.0-consumer.20260720123344.nupkg` with SHA-256
+`5545BCF5C31A3BFA1B1CF7E1A73372505F9D24D85BA429692D710C2262F5A110`, and the Windows live
+collection (5/5 after shutting down stale MSBuild workers). The Release build completed with 0
+warnings and 0 errors; both deterministic matrices completed with 990 passed, 19 declared
+opt-in/live skips, and 0 failures. The final package SHA-256 is
+`53C5E49B07662753716B0C003B25E2A03833ABF1379A793CDFFCE0BC772DB17A`. Gates 1–9 pass. The
+optional physical-device suite was not run; Task 5, integration, the `m19` tag, and gate 10 remain
+pending.
 
 ### Task 5: Review, Close, and Tag M19
 
