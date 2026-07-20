@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.ExceptionServices;
 using Microsoft.Maui.Storage;
 using XamlMcp.Agent.Hosting;
 
@@ -19,8 +20,8 @@ internal sealed class AndroidMauiAgentServer : IDisposable, IAsyncDisposable
     private readonly Task _acceptLoop;
     private readonly Task _shutdown;
     private readonly Task _cleanup;
+    private readonly AndroidAgentServerTeardown _teardown;
     private TcpClient? _activeClient;
-    private int _disposed;
 
     public Task Completion => _shutdown;
 
@@ -34,6 +35,12 @@ internal sealed class AndroidMauiAgentServer : IDisposable, IAsyncDisposable
         _listener = listener;
         _descriptorStore = descriptorStore;
         _token = token;
+        _teardown = new AndroidAgentServerTeardown(
+            _stopping.Cancel,
+            _listener.Stop,
+            DisposeActiveClient,
+            _descriptorStore.Dispose,
+            () => _stopRequested.TrySetResult());
         _acceptLoop = Task.Run(() => AndroidAgentConnectionLoop.RunAsync(
             stopping => _listener.AcceptTcpClientAsync(stopping),
             ServeClientAsync,
@@ -76,10 +83,23 @@ internal sealed class AndroidMauiAgentServer : IDisposable, IAsyncDisposable
     }
 
     public void Dispose()
+        => _teardown.Dispose();
+
+    public async ValueTask DisposeAsync()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0) { return; }
-        _stopping.Cancel();
-        _listener.Stop();
+        Exception? teardownFailure = null;
+        try { Dispose(); }
+        catch (Exception exception) { teardownFailure = exception; }
+
+        await _cleanup.ConfigureAwait(false);
+        if (teardownFailure is not null)
+        {
+            ExceptionDispatchInfo.Capture(teardownFailure).Throw();
+        }
+    }
+
+    private void DisposeActiveClient()
+    {
         TcpClient? activeClient;
         lock (_clientGate)
         {
@@ -87,21 +107,13 @@ internal sealed class AndroidMauiAgentServer : IDisposable, IAsyncDisposable
             _activeClient = null;
         }
         activeClient?.Dispose();
-        _descriptorStore.Dispose();
-        _stopRequested.TrySetResult();
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        Dispose();
-        await _cleanup.ConfigureAwait(false);
     }
 
     private bool TrySetActiveClient(TcpClient client)
     {
         lock (_clientGate)
         {
-            if (Volatile.Read(ref _disposed) != 0)
+            if (_teardown.IsDisposed)
             {
                 return false;
             }
@@ -133,7 +145,11 @@ internal sealed class AndroidMauiAgentServer : IDisposable, IAsyncDisposable
         try { await _acceptLoop.ConfigureAwait(false); }
         catch
         {
-            Dispose();
+            try { Dispose(); }
+            catch
+            {
+                // Completion must retain the accept-loop failure, not a later teardown failure.
+            }
             throw;
         }
     }

@@ -166,20 +166,51 @@ public sealed class MauiAgentLifetimeTests
         Assert.Equal(["Main"], second.Titles);
     }
 
-    private sealed class RecordingServer(bool completeWhenDisposed = true) : IMauiAgentServer
+    [Fact]
+    public async Task Fault_Observer_Should_Contain_A_Failed_Adapter_Dispose_And_Allow_Restart()
+    {
+        var first = new RecordingServer(throwOnDispose: true);
+        var second = new RecordingServer();
+        var servers = new Queue<RecordingServer>([first, second]);
+        var faultReported = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        var lifetime = new MauiAgentLifetime(
+            () => servers.Dequeue(),
+            () => null,
+            _ => { },
+            () => faultReported.TrySetResult());
+
+        lifetime.EnsureStarted();
+        first.Fail(new IOException("listener failed"));
+        await faultReported.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await first.DisposeAttempted.WaitAsync(TimeSpan.FromSeconds(5));
+        lifetime.EnsureStarted();
+
+        Assert.Equal(1, first.DisposeCount);
+        Assert.Single(second.Titles);
+    }
+
+    private sealed class RecordingServer(
+        bool completeWhenDisposed = true,
+        bool throwOnDispose = false) : IMauiAgentServer
     {
         private readonly TaskCompletionSource _completion = new(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _disposeAttempted = new(
             TaskCreationOptions.RunContinuationsAsynchronously);
 
         public List<string?> Titles { get; } = [];
         public int DisposeCount { get; private set; }
         public Task Completion => _completion.Task;
+        public Task DisposeAttempted => _disposeAttempted.Task;
 
         public void RefreshMainWindowTitle(string? title) => Titles.Add(title);
         public void Dispose()
         {
             DisposeCount++;
+            _disposeAttempted.TrySetResult();
             if (completeWhenDisposed) { _completion.TrySetResult(); }
+            if (throwOnDispose) { throw new IOException("raw adapter teardown path"); }
         }
 
         public void Fail(Exception exception) => _completion.TrySetException(exception);

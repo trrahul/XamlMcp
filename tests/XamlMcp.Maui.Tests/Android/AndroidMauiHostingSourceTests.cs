@@ -67,6 +67,8 @@ public sealed class AndroidMauiHostingSourceTests
         Assert.Contains("Dispose();", observer, StringComparison.Ordinal);
         Assert.Contains("throw;", observer, StringComparison.Ordinal);
         Assert.Contains("AndroidAgentServerCleanup.RunAsync", source, StringComparison.Ordinal);
+        Assert.Contains("new AndroidAgentServerTeardown", source, StringComparison.Ordinal);
+        Assert.Contains("=> _teardown.Dispose()", source, StringComparison.Ordinal);
         Assert.Contains("await _cleanup.ConfigureAwait(false)", source, StringComparison.Ordinal);
         Assert.DoesNotContain("Task.WhenAll(_shutdown", source, StringComparison.Ordinal);
     }

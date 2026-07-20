@@ -55,6 +55,8 @@
              Link="Android\Policies\AndroidAgentConnectionLoop.cs" />
     <Compile Include="..\..\src\XamlMcp.Maui\Platforms\Android\AndroidAgentServerCleanup.cs"
              Link="Android\Policies\AndroidAgentServerCleanup.cs" />
+    <Compile Include="..\..\src\XamlMcp.Maui\Platforms\Android\AndroidAgentServerTeardown.cs"
+             Link="Android\Policies\AndroidAgentServerTeardown.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\XamlMcp.Maui\XamlMcp.Maui.csproj" />
