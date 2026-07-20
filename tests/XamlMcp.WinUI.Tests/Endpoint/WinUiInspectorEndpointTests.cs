@@ -92,6 +92,8 @@ public sealed class WinUiInspectorEndpointTests
             Assert.True(capabilities.Tools["assets"]);
             Assert.True(capabilities.Tools["open-asset"]);
             Assert.True(capabilities.Tools["observe"]);
+            Assert.True(capabilities.Tools["input"]);
+            Assert.True(capabilities.Tools["input-raw"]);
             Assert.False(capabilities.Tools["tree.logical"]);
             Assert.False(capabilities.Tools["props.complete"]);
             Assert.False(capabilities.Tools["search.styleClass"]);
@@ -106,6 +108,32 @@ public sealed class WinUiInspectorEndpointTests
                 },
                 CancellationToken.None);
             Assert.NotEmpty(Assert.IsType<TreeResult>(result).Roots);
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task Composed_Endpoint_Should_Route_Input_And_Keep_Routed_Injection_Unsupported()
+    {
+        await WinUiDispatcherFixture.Shared.InvokeAsync(async window =>
+        {
+            var windows = new WinUiWindowRegistry(window.DispatcherQueue);
+            using var registration = windows.Register(window);
+            var endpoint = new WinUiInspectorEndpoint(
+                new WinUiDispatcher(window.DispatcherQueue),
+                windows);
+
+            var exception = await Assert.ThrowsAsync<InspectorRpcException>(() => endpoint.HandleAsync(
+                Request("input", new InputRequest
+                {
+                    Kind = "move",
+                    Mechanism = "routed",
+                    X = 1,
+                    Y = 1,
+                }),
+                CancellationToken.None));
+
+            Assert.Equal(InspectorErrorCode.UnsupportedCapability, exception.Code);
             return true;
         });
     }

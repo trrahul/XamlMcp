@@ -475,7 +475,7 @@ git commit -m "feat(winui): add guarded raw input service"
 - Preserves: `RunObservedAsync<T>` signature.
 - Changes: cancellation during settle/diff after `mutate()` returns becomes `outcome-indeterminate`; cancellation thrown by `mutate()` remains the mutation's own classification.
 
-- [ ] **Step 1: Add RED tests for post-mutation cancellation and endpoint capability/routing**
+- [x] **Step 1: Add RED tests for post-mutation cancellation and endpoint capability/routing**
 
 ```csharp
 [Fact]
@@ -511,13 +511,13 @@ public async Task Composed_Endpoint_Should_Advertise_Raw_Input_And_Reject_Routed
 }
 ```
 
-- [ ] **Step 2: Run the tests and verify RED**
+- [x] **Step 2: Run the tests and verify RED**
 
 Run: `dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj --filter "FullyQualifiedName~WinUiObservationServiceTests|FullyQualifiedName~WinUiInspectorEndpointTests"`
 
 Expected: post-mutation settle cancellation escapes as `OperationCanceledException`; mutation-thrown cancellation already passes through; composed input remains disabled.
 
-- [ ] **Step 3: Scope indeterminate cancellation to the post-mutation observation phase and compose input**
+- [x] **Step 3: Scope indeterminate cancellation to the post-mutation observation phase and compose input**
 
 ```csharp
 var result = await mutate();
@@ -544,13 +544,13 @@ Do not wrap `await mutate()` in this catch. `WindowsInputSender` preserves pre-s
 
 Compose `_input = new WinUiInputService(nodes, windows)`, replace `Disabled("input")` with a `ServiceMethod`, add `ObservedInput`, and set `tools["input-raw"] = tools["input"]`.
 
-- [ ] **Step 4: Run endpoint and observation tests and verify GREEN**
+- [x] **Step 4: Run endpoint and observation tests and verify GREEN**
 
 Run: `dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj --filter "FullyQualifiedName~WinUiObservationServiceTests|FullyQualifiedName~WinUiInspectorEndpointTests"`
 
 Expected: focused tests pass.
 
-- [ ] **Step 5: Commit routing and cancellation semantics**
+- [x] **Step 5: Commit routing and cancellation semantics**
 
 ```powershell
 git add src/XamlMcp.WinUI/Observation src/XamlMcp.WinUI/WinUiInspectorEndpoint.cs tests/XamlMcp.WinUI.Tests/Observation tests/XamlMcp.WinUI.Tests/Endpoint

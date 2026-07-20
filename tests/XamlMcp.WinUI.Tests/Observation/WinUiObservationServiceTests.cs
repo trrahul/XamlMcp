@@ -184,6 +184,53 @@ public sealed class WinUiObservationServiceTests
         });
     }
 
+    [Fact]
+    public async Task RunObservedAsync_Should_Classify_Cancellation_After_Mutation_As_Indeterminate()
+    {
+        await WinUiDispatcherFixture.Shared.InvokeAsync(async window =>
+        {
+            var windows = new WinUiWindowRegistry(window.DispatcherQueue);
+            using var registration = windows.Register(window);
+            var harness = Create(windows);
+            using var cancellation = new CancellationTokenSource();
+
+            var exception = await Assert.ThrowsAsync<InspectorRpcException>(() =>
+                harness.Service.RunObservedAsync(
+                    new ObserveOptionsDto { SettleMs = 100 },
+                    null,
+                    () =>
+                    {
+                        cancellation.Cancel();
+                        return 42;
+                    },
+                    cancellation.Token));
+
+            Assert.Equal(InspectorErrorCode.OutcomeIndeterminate, exception.Code);
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task RunObservedAsync_Should_Preserve_Cancellation_Thrown_By_The_Mutation()
+    {
+        await WinUiDispatcherFixture.Shared.InvokeAsync(async window =>
+        {
+            var windows = new WinUiWindowRegistry(window.DispatcherQueue);
+            using var registration = windows.Register(window);
+            var harness = Create(windows);
+            using var cancellation = new CancellationTokenSource();
+            cancellation.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                harness.Service.RunObservedAsync<int>(
+                    new ObserveOptionsDto { SettleMs = 100 },
+                    null,
+                    () => Task.FromCanceled<int>(cancellation.Token),
+                    CancellationToken.None));
+            return true;
+        });
+    }
+
     private static Harness Create(WinUiWindowRegistry windows)
     {
         var nodes = new WinUiNodeRegistry(windows.PrimaryWindow!.DispatcherQueue);

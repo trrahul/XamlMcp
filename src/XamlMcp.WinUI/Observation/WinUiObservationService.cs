@@ -67,38 +67,47 @@ public sealed class WinUiObservationService(
         using var watches = WatchTransientSources(before.Nodes.Keys);
 
         var result = await mutate();
-        if (settleMs > 0)
+        try
         {
-            await Task.Delay(settleMs, cancellationToken);
-        }
-        cancellationToken.ThrowIfCancellationRequested();
-        await Task.Yield();
+            if (settleMs > 0)
+            {
+                await Task.Delay(settleMs, cancellationToken);
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            await Task.Yield();
 
-        var rootsAfter = roots.GetRoots().Cast<DependencyObject>().ToArray();
-        var after = WinUiTreeFingerprint.Capture(rootsAfter);
-        var journalSlice = journal.Since(journalBaseline, WinUiChangeDiff.MaxEntriesPerCategory);
-        IReadOnlyList<string>? renderChanged = null;
-        if (hashesBefore is not null)
-        {
-            renderChanged = ChangedHashes(
-                hashesBefore,
-                await HashRootsAsync(rootsAfter, cancellationToken));
-        }
-        var digest = WinUiChangeDiff.Diff(
-            before, after, journalSlice.Entries, journalSlice.Total, renderChanged, settleMs);
+            var rootsAfter = roots.GetRoots().Cast<DependencyObject>().ToArray();
+            var after = WinUiTreeFingerprint.Capture(rootsAfter);
+            var journalSlice = journal.Since(journalBaseline, WinUiChangeDiff.MaxEntriesPerCategory);
+            IReadOnlyList<string>? renderChanged = null;
+            if (hashesBefore is not null)
+            {
+                renderChanged = ChangedHashes(
+                    hashesBefore,
+                    await HashRootsAsync(rootsAfter, cancellationToken));
+            }
+            var digest = WinUiChangeDiff.Diff(
+                before, after, journalSlice.Entries, journalSlice.Total, renderChanged, settleMs);
 
-        ObservedSnapshotDto? snapshot = null;
-        if (snapshotMode != "none")
-        {
-            var snapshotRoot = snapshotMode == "targetSubtree" && scopeObject is not null
-                ? scopeObject
-                : TopVisualRoot(scopeObject) ?? rootsAfter.FirstOrDefault()
-                    ?? throw new InspectorRpcException(
-                        InspectorErrorCode.InvalidQuery,
-                        "No roots available for the scoped snapshot.");
-            snapshot = new ObservedSnapshotDto(tree.SnapshotSubtree(snapshotRoot));
+            ObservedSnapshotDto? snapshot = null;
+            if (snapshotMode != "none")
+            {
+                var snapshotRoot = snapshotMode == "targetSubtree" && scopeObject is not null
+                    ? scopeObject
+                    : TopVisualRoot(scopeObject) ?? rootsAfter.FirstOrDefault()
+                        ?? throw new InspectorRpcException(
+                            InspectorErrorCode.InvalidQuery,
+                            "No roots available for the scoped snapshot.");
+                snapshot = new ObservedSnapshotDto(tree.SnapshotSubtree(snapshotRoot));
+            }
+            return (result, digest, snapshot);
         }
-        return (result, digest, snapshot);
+        catch (OperationCanceledException)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.OutcomeIndeterminate,
+                "The WinUI mutation completed before observation was cancelled; its outcome is indeterminate.");
+        }
     }
 
     /// <summary>Returns the clamped settle used by observation and dispatcher timeout extension.</summary>
