@@ -12,6 +12,7 @@ internal sealed partial class WindowsInputNative : IWindowsInputNative
     private const int SmCxVirtualScreen = 78;
     private const int SmCyVirtualScreen = 79;
     private const uint GaRoot = 2;
+    private const uint GwOwner = 4;
     private const uint InputMouse = 0;
     private const uint InputKeyboard = 1;
     private const uint MouseEventMove = 0x0001;
@@ -51,6 +52,14 @@ internal sealed partial class WindowsInputNative : IWindowsInputNative
 
     public nint RootWindowFromPoint(int x, int y)
         => RootWindow(WindowFromPointNative(new WindowsInputPoint { X = x, Y = y }));
+
+    public uint WindowProcessId(nint window)
+    {
+        _ = GetWindowThreadProcessId(window, out var processId);
+        return processId;
+    }
+
+    public nint OwnerWindow(nint window) => GetWindow(window, GwOwner);
 
     public void TryAcquireForeground(nint window)
     {
@@ -191,6 +200,9 @@ internal sealed partial class WindowsInputNative : IWindowsInputNative
 
     [LibraryImport("user32.dll")]
     private static partial uint GetWindowThreadProcessId(nint window, out uint processId);
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetWindow(nint window, uint command);
 
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
