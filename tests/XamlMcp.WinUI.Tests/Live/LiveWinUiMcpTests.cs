@@ -95,12 +95,12 @@ public sealed class LiveWinUiMcpTests
         Assert.True(pseudo.IsError == true);
         Assert.Contains("unsupported-capability", Text(pseudo), StringComparison.Ordinal);
 
-        var input = await client.CallToolAsync("input", new Dictionary<string, object?>
+        var routedInput = await client.CallToolAsync("input", new Dictionary<string, object?>
         {
             ["kind"] = "key", ["key"] = "Enter", ["settleMs"] = 0,
         });
-        Assert.True(input.IsError == true);
-        Assert.Contains("unsupported-capability", Text(input), StringComparison.Ordinal);
+        Assert.True(routedInput.IsError == true);
+        Assert.Contains("unsupported-capability", Text(routedInput), StringComparison.Ordinal);
 
         var shot = await client.CallToolAsync("screenshot");
         Assert.NotEqual(true, shot.IsError);

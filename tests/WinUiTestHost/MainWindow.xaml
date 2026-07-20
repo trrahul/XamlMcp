@@ -14,6 +14,9 @@
         <ScrollViewer x:Name="rootScroll" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="20" Spacing="10">
                 <TextBlock Text="XamlMcp WinUI live fixture" />
+                <TextBlock x:Name="pointerStatus" Text="pointer-idle" />
+                <TextBlock x:Name="wheelStatus" Text="wheel-idle" />
+                <TextBlock x:Name="keyStatus" Text="key-idle" />
                 <Button x:Name="incrementButton" Content="Increment" Click="Increment_Click" />
                 <TextBlock x:Name="counterText" Style="{StaticResource CounterStyle}" Text="0" />
                 <TextBox x:Name="inputText" Text="initial" />

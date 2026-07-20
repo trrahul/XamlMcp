@@ -573,7 +573,7 @@ git commit -m "feat(winui): route observed raw input"
 - Verifies live `cannot-execute` for an explicit unfocusable target.
 - Verifies live `cannot-execute` when a topmost no-activate HWND from the test-runner process covers the requested root point.
 
-- [ ] **Step 1: Add the live workflow and change the MCP expectation from disabled to enabled**
+- [x] **Step 1: Add the live workflow and change the MCP expectation from disabled to enabled**
 
 ```csharp
 [WinUiDesktopFact]
@@ -639,13 +639,13 @@ public async Task Raw_Input_Should_Reject_Live_Focus_And_Foreign_Overlay_Failure
 
 In `LiveWinUiMcpTests`, call raw input against a ref and assert success plus `"mechanism":"raw"`; keep a routed call and assert `unsupported-capability`.
 
-- [ ] **Step 2: Run the live test with desktop opt-in and verify RED**
+- [x] **Step 2: Run the live test with desktop opt-in and verify RED**
 
 Run: `$env:XAMLMCP_DESKTOP_TESTS='1'; dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj --filter FullyQualifiedName~LiveWinUiInputTests`
 
 Expected: the five-kind test fails because the host lacks the status probes; the rejection test fails because the focus and foreign-overlay live paths are not yet proven.
 
-- [ ] **Step 3: Add host event probes and complete the live assertions**
+- [x] **Step 3: Add host event probes and complete the live assertions**
 
 ```xml
 <TextBlock x:Name="pointerStatus" Text="pointer-idle" />
@@ -664,7 +664,7 @@ Root.KeyDown += (_, args) => keyStatus.Text = $"key:{args.Key}";
 
 Update the package proof pack list to include `XamlMcp.Windows.Input` before packing `XamlMcp.WinUI`.
 
-- [ ] **Step 4: Run live and package gates**
+- [x] **Step 4: Run live and package gates**
 
 Run: `$env:XAMLMCP_DESKTOP_TESTS='1'; dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj --filter "FullyQualifiedName~LiveWinUiInputTests|FullyQualifiedName~LiveWinUiMcpTests"`
 
@@ -672,7 +672,7 @@ Run: `powershell -ExecutionPolicy Bypass -File tests/WinUiAttachProbe/run-consum
 
 Expected: every raw kind passes on an interactive foreground-grantable desktop; live unfocusable-target and foreign-overlay requests return `cannot-execute`; clean package consumption succeeds.
 
-- [ ] **Step 5: Commit the live proof**
+- [x] **Step 5: Commit the live proof**
 
 ```powershell
 git add tests/WinUiTestHost tests/XamlMcp.WinUI.Tests/Live tests/WinUiAttachProbe/run-consumer-proof.ps1
