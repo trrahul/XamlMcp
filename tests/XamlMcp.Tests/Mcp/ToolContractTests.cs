@@ -498,6 +498,61 @@ public class ToolContractTests
         Assert.False(defaultParams.TryGetProperty("observe", out _));
     }
 
+    [Theory]
+    [InlineData(true, "routed")]
+    [InlineData(false, "raw")]
+    public async Task Input_Should_Select_An_Omitted_Mechanism_From_Capabilities(
+        bool routedSupported,
+        string expected)
+    {
+        using var temp = new TempDiscoveryDirectory();
+        var tools = new Dictionary<string, bool>
+        {
+            ["input"] = true,
+            ["input-routed"] = routedSupported,
+            ["input-raw"] = true,
+        };
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities() with { Tools = tools });
+        agent.Handle("input", request => new InputResult(
+            request!.Value.GetProperty("mechanism").GetString()!, "click", null, null));
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+
+        await new InteractionTools(session).Input(kind: "click", snapshotId: 1, nodeId: 2);
+
+        Assert.Equal(expected, agent.LastParams("input")!.Value.GetProperty("mechanism").GetString());
+    }
+
+    [Theory]
+    [InlineData("routed")]
+    [InlineData("raw")]
+    public async Task Input_Should_Preserve_An_Explicit_Mechanism(string mechanism)
+    {
+        using var temp = new TempDiscoveryDirectory();
+        var capabilityTools = new Dictionary<string, bool>
+        {
+            ["input"] = true,
+            ["input-routed"] = false,
+            ["input-raw"] = true,
+        };
+        await using var agent = new FakeAgent(
+            McpTestSupport.SampleCapabilities() with { Tools = capabilityTools });
+        agent.Handle("input", _ => new InputResult(mechanism, "click", null, null));
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+
+        await new InteractionTools(session).Input(
+            kind: "click", snapshotId: 1, nodeId: 2, mechanism: mechanism);
+
+        Assert.Equal(
+            mechanism,
+            agent.LastParams("input")!.Value.GetProperty("mechanism").GetString());
+    }
+
     [Fact]
     public void The_Server_Should_Expose_Exactly_The_Design_Tool_Surface()
     {

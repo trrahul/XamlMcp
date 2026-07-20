@@ -82,6 +82,60 @@ public sealed class WinUiWindowRegistryTests
     }
 
     [Fact]
+    public async Task Deactivated_Window_Should_Not_Become_Primary()
+    {
+        await Fixture.InvokeAsync(window =>
+        {
+            var registry = new WinUiWindowRegistry(window.DispatcherQueue);
+            using var primaryRegistration = registry.Register(window);
+            var secondary = new Window { Content = new Grid() };
+            secondary.Activate();
+            using var secondaryRegistration = registry.Register(secondary);
+            try
+            {
+                registry.RecordActivation(window, WindowActivationState.CodeActivated);
+                Assert.Same(window, registry.PrimaryWindow);
+
+                registry.RecordActivation(secondary, WindowActivationState.Deactivated);
+
+                Assert.Same(window, registry.PrimaryWindow);
+            }
+            finally
+            {
+                secondary.Close();
+            }
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task PointerActivated_Window_Should_Become_Primary()
+    {
+        await Fixture.InvokeAsync(window =>
+        {
+            var registry = new WinUiWindowRegistry(window.DispatcherQueue);
+            using var primaryRegistration = registry.Register(window);
+            var secondary = new Window { Content = new Grid() };
+            secondary.Activate();
+            using var secondaryRegistration = registry.Register(secondary);
+            try
+            {
+                registry.RecordActivation(window, WindowActivationState.CodeActivated);
+                Assert.Same(window, registry.PrimaryWindow);
+
+                registry.RecordActivation(secondary, WindowActivationState.PointerActivated);
+
+                Assert.Same(secondary, registry.PrimaryWindow);
+            }
+            finally
+            {
+                secondary.Close();
+            }
+            return true;
+        });
+    }
+
+    [Fact]
     public async Task ResolveInputOwner_Should_Return_The_Window_Whose_XamlRoot_Owns_The_Target()
     {
         await Fixture.InvokeAsync(window =>
@@ -105,6 +159,37 @@ public sealed class WinUiWindowRegistryTests
                 Assert.Same(secondary, owner.Window);
                 Assert.Same(secondaryRoot, owner.Root);
                 Assert.NotEqual(0, owner.Hwnd);
+            }
+            finally
+            {
+                secondary.Close();
+            }
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task IsRegisteredInputWindow_Should_Recognize_Each_Registered_Hwnd()
+    {
+        await Fixture.InvokeAsync(window =>
+        {
+            var registry = new WinUiWindowRegistry(window.DispatcherQueue);
+            using var primary = registry.Register(window);
+            var secondary = new Window
+            {
+                Title = "registered-input-secondary",
+                Content = new Grid { Width = 80, Height = 80 },
+            };
+            secondary.Activate();
+            using var registration = registry.Register(secondary);
+            try
+            {
+                var primaryHwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+                var secondaryHwnd = WinRT.Interop.WindowNative.GetWindowHandle(secondary);
+
+                Assert.True(registry.IsRegisteredInputWindow(primaryHwnd));
+                Assert.True(registry.IsRegisteredInputWindow(secondaryHwnd));
+                Assert.False(registry.IsRegisteredInputWindow((nint)(-1)));
             }
             finally
             {

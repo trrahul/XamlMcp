@@ -6,6 +6,8 @@ internal interface IWindowsInputNative
     WindowsVirtualScreen GetVirtualScreen();
     nint ForegroundRoot();
     nint RootWindowFromPoint(int x, int y);
+    uint WindowProcessId(nint window);
+    nint OwnerWindow(nint window);
     void TryAcquireForeground(nint window);
     int Send(IReadOnlyList<WindowsInputRecord> records);
 }

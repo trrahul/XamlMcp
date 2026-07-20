@@ -94,6 +94,38 @@ public sealed class WindowsMauiViewResolverTests
         });
     }
 
+    [Fact]
+    public async Task Window_Registry_Should_Recognize_Each_Registered_Input_Hwnd()
+    {
+        await WinUiDispatcherFixture.Shared.InvokeAsync(window =>
+        {
+            var secondary = new Microsoft.UI.Xaml.Window
+            {
+                Content = new Grid { Width = 80, Height = 80 },
+            };
+            secondary.Activate();
+            var registry = new WindowsMauiWindowRegistry(new WindowsMauiPlatformJournal());
+            registry.Register(window);
+            registry.Register(secondary);
+            try
+            {
+                var primaryHwnd = Microsoft.Maui.Platform.WindowExtensions.GetWindowHandle(window);
+                var secondaryHwnd = Microsoft.Maui.Platform.WindowExtensions.GetWindowHandle(secondary);
+
+                Assert.True(registry.IsRegisteredInputWindow(primaryHwnd));
+                Assert.True(registry.IsRegisteredInputWindow(secondaryHwnd));
+                Assert.False(registry.IsRegisteredInputWindow((nint)(-1)));
+            }
+            finally
+            {
+                registry.Unregister(secondary);
+                registry.Unregister(window);
+                secondary.Close();
+            }
+            return true;
+        });
+    }
+
     private static async Task AssertUnsupported(Func<Task> action)
         => Assert.Equal(InspectorErrorCode.UnsupportedCapability,
             (await Assert.ThrowsAsync<InspectorRpcException>(action)).Code);

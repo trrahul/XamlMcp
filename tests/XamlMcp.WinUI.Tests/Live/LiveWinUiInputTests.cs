@@ -81,13 +81,77 @@ public sealed class LiveWinUiInputTests
         {
             Ref = Ref("inputText"),
             Kind = "type",
-            Text = "winui-input",
+            Text = "winui-input😀",
             Mechanism = "raw",
         });
         Assert.Equal("raw", typed.GetProperty("mechanism").GetString());
         Assert.True(typed.TryGetProperty("digest", out _));
-        Assert.Equal("winui-input", await WaitForPropertyText(
-            host, Ref("inputText"), "Text", "winui-input"));
+        Assert.Equal("winui-input😀", await WaitForPropertyText(
+            host, Ref("inputText"), "Text", "winui-input😀"));
+    }
+
+    [WinUiDesktopFact]
+    public async Task Raw_Input_Should_Drive_An_Owned_Windowed_Popup()
+    {
+        await using var host = await WinUiProcessFixture.StartAsync(hidden: false);
+        var tree = await host.CallResultAsync("getTree", new TreeRequest());
+        var snapshot = tree.GetProperty("snapshotId").GetInt64();
+        var combo = new NodeRef(snapshot, RequireNodeId(tree, "windowedPopupCombo"));
+
+        await host.CallResultAsync("input", new InputRequest
+        {
+            Ref = combo,
+            Kind = "click",
+            Mechanism = "raw",
+            Observe = DisabledObservation,
+        });
+
+        JsonElement popupTree = default;
+        int? popupItemId = null;
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (DateTime.UtcNow < deadline && popupItemId is null)
+        {
+            popupTree = await host.CallResultAsync("getTree", new TreeRequest());
+            popupItemId = TryNodeId(popupTree, "windowedPopupItem");
+            if (popupItemId is null) await Task.Delay(50);
+        }
+        Assert.True(popupItemId.HasValue, "The windowed ComboBox popup did not enter the tree.");
+        var popupSnapshot = popupTree.GetProperty("snapshotId").GetInt64();
+        var popupItem = new NodeRef(popupSnapshot, popupItemId.Value);
+        var popupStatus = new NodeRef(
+            popupSnapshot,
+            RequireNodeId(popupTree, "popupStatus"));
+
+        host.Process.Refresh();
+        var owner = host.Process.MainWindowHandle;
+        var popup = OwnedPopupWindowProbe.FindVisibleOwnedPopup(host.Process.Id, owner);
+        Assert.True(OwnedPopupWindowProbe.OwnerChainReaches(popup, owner));
+        OwnedPopupWindowProbe.MakeForeground(popup);
+        Assert.Equal(popup, OwnedPopupWindowProbe.ForegroundRoot());
+
+        await host.CallResultAsync("input", new InputRequest
+        {
+            Ref = popupItem,
+            Kind = "move",
+            Mechanism = "raw",
+            Observe = DisabledObservation,
+        });
+        Assert.Equal(
+            "popup-ready",
+            await WaitForPropertyText(host, popupStatus, "Text", "popup-ready"));
+        Assert.Equal(popup, OwnedPopupWindowProbe.RootWindowFromCursor());
+        Assert.True(OwnedPopupWindowProbe.OwnerChainReaches(
+            OwnedPopupWindowProbe.RootWindowFromCursor(), owner));
+
+        await host.CallResultAsync("input", new InputRequest
+        {
+            Ref = popupItem,
+            Kind = "click",
+            Mechanism = "raw",
+        });
+        Assert.Equal(
+            "selected:popup target",
+            await WaitForPropertyText(host, popupStatus, "Text", "selected:popup target"));
     }
 
     [WinUiDesktopFact]

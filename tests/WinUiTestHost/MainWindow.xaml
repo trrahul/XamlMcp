@@ -26,6 +26,13 @@
                     <ComboBoxItem Content="first" />
                     <ComboBoxItem Content="second" />
                 </ComboBox>
+                <TextBlock x:Name="popupStatus" Text="popup-idle" />
+                <ComboBox x:Name="windowedPopupCombo"
+                          SelectionChanged="WindowedPopupCombo_SelectionChanged">
+                    <ComboBoxItem Content="first" />
+                    <ComboBoxItem x:Name="windowedPopupItem" Content="popup target"
+                                  PointerEntered="WindowedPopupItem_PointerEntered" />
+                </ComboBox>
                 <ListBox x:Name="choiceList" Height="80" SelectionMode="Multiple">
                     <ListBoxItem x:Name="choiceAlpha" Content="Alpha" />
                     <ListBoxItem x:Name="choiceBeta" Content="Beta" />

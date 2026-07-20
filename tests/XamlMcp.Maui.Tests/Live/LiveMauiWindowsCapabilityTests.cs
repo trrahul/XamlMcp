@@ -40,7 +40,7 @@ public sealed class LiveMauiWindowsCapabilityTests
         {
             Assert.True(tools.GetProperty(capability).GetBoolean(), capability);
         }
-        foreach (var capability in new[] { "pseudo-class", "search.pseudoClass", "props.complete" })
+        foreach (var capability in new[] { "input-routed", "pseudo-class", "search.pseudoClass", "props.complete" })
         {
             Assert.False(tools.GetProperty(capability).GetBoolean(), capability);
         }

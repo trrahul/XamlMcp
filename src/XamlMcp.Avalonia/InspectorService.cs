@@ -138,6 +138,7 @@ public sealed class InspectorService : IAgentEndpoint
         tools["search.styleClass"] = true;
         tools["search.pseudoClass"] = true;
         tools["input-raw"] = compatCapabilities.RawInput;
+        tools["input-routed"] = tools["input"];
         tools["action.command"] = true;
         tools["observe"] = true;
         return tools;

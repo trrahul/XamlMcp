@@ -97,7 +97,7 @@ public sealed class LiveWinUiMcpTests
 
         var routedInput = await client.CallToolAsync("input", new Dictionary<string, object?>
         {
-            ["kind"] = "key", ["key"] = "Enter", ["settleMs"] = 0,
+            ["kind"] = "key", ["key"] = "Enter", ["mechanism"] = "routed", ["settleMs"] = 0,
         });
         Assert.True(routedInput.IsError == true);
         Assert.Contains("unsupported-capability", Text(routedInput), StringComparison.Ordinal);
@@ -142,7 +142,6 @@ public sealed class LiveWinUiMcpTests
         var input = await CallText(client, "input", Ref(snapshotId, increment, new()
         {
             ["kind"] = "click",
-            ["mechanism"] = "raw",
             ["settleMs"] = 0,
         }));
 

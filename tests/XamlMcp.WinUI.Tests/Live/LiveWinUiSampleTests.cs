@@ -339,6 +339,7 @@ public sealed class LiveWinUiSampleTests(WinUiSampleMcpFixture fixture)
         {
             ["kind"] = "key",
             ["key"] = "Enter",
+            ["mechanism"] = "routed",
             ["settleMs"] = 0,
         });
     }

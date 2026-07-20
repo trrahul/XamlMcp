@@ -121,7 +121,7 @@ public sealed class InteractionTools
         [Description("Key: \"down\" | \"up\" | \"press\" (= down+up).")] string direction = "press",
         [Description("Type: the text to insert.")] string? text = null,
         [Description("Comma list of control|shift|alt|meta.")] string modifiers = "",
-        [Description("\"routed\" (default) | \"raw\" (raw is capability-gated).")] string mechanism = "routed",
+        [Description("Omit to select routed when input-routed is advertised, otherwise raw; explicit routed or raw wins.")] string? mechanism = null,
         [Description(ObserveDescription)] bool observe = true,
         [Description(SettlePrefix + "input" + SettleSuffix)] int settleMs = 250,
         [Description(SnapshotDescription)] string snapshot = "none",
@@ -142,7 +142,7 @@ public sealed class InteractionTools
             Direction = direction,
             Text = text,
             Modifiers = modifiers,
-            Mechanism = mechanism,
+            Mechanism = mechanism ?? DefaultInputMechanism(),
             Observe = ToolCall.BuildObserve(observe, settleMs, snapshot, pixelHash),
         };
         return Forward("input", request, cancellationToken);
@@ -192,6 +192,14 @@ public sealed class InteractionTools
     {
         _driver.NoteBaseline();
         return ToolCall.CallAsync(_session, method, request, cancellationToken);
+    }
+
+    private string DefaultInputMechanism()
+    {
+        var capabilities = _session.Require().Capabilities.Tools;
+        return capabilities.TryGetValue("input-routed", out var routed) && routed
+            ? "routed"
+            : "raw";
     }
 
     /// <summary>Builds a ValueDto; unset wins over kind/text.</summary>
