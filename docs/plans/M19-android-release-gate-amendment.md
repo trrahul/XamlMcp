@@ -181,7 +181,8 @@
 - [ ] **Step 5: Reconcile the main M19 plan**
 
   Mark the former physical-device step superseded by the approved amendment. Update the exit-gate
-  table so gates 2, 3, and 7 rely on emulator evidence and gate 10 alone remains pending until the
+  table so gates 2, 3, and 7 rely on emulator evidence but remain pending the fresh current-tree
+  Task 4 rerun. After Task 4 passes gates 1 through 9, gate 10 alone remains pending until the
   closeout commit and tag.
 
 - [ ] **Step 6: Verify documentation consistency**

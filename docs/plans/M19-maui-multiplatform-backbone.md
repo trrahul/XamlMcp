@@ -1286,15 +1286,15 @@ proofs.
   | Gate | Status | Evidence |
   |---|---|---|
   | 1 package shape/API | Passed | Normal Release pack plus both package-only probes |
-  | 2 platform gates | Ready for closeout verification | Windows and API-26-or-later emulator evidence; physical Android validation is optional |
-  | 3 enabled capabilities | Ready for closeout verification | Unit/live/MCP evidence on Windows and the required Android emulator workflow |
+  | 2 platform gates | Pending Task 4 current-tree verification | The required Android evidence is an API-26-or-later emulator run; physical Android validation is optional |
+  | 3 enabled capabilities | Pending Task 4 current-tree verification | Unit/live/MCP evidence must be rerun on Windows and the required Android emulator workflow |
   | 4 typed disabled paths | Passed | Deterministic policy tests and Windows/Android live capability suites |
   | 5 Android security/cleanup | Passed | Emulator transport lifecycle plus catalog/server teardown tests |
   | 6 fresh consumers | Passed | `docs/evidence/m19/fresh-consumers.md` |
-  | 7 regression/live matrix | Ready for closeout verification | Both 968-test matrices and required emulator workflow; physical lane is optional |
+  | 7 regression/live matrix | Pending Task 4 current-tree verification | Rerun both deterministic matrices and the required emulator workflow; the physical lane is optional |
   | 8 documentation | Passed for emulator-gated state | README, matrix, plan, and evidence agree |
   | 9 governance | Passed | M15 remains immutable; M19 owns the backbone; Apple work remains future |
-  | 10 closeout tag | Pending | No `m19` tag until gates 2, 3, and 7 pass |
+  | 10 closeout tag | Pending after Task 4 | No `m19` tag until Task 4 reruns and passes gates 2, 3, and 7 |
 
 - [x] **Step 5: Run milestone reviews**
 
