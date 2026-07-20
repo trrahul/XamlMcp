@@ -13,6 +13,8 @@ public sealed class AndroidAdbFixture : IAsyncLifetime
 {
     public const string PackageId = "dev.xamlmcp.mauiandroidtesthost";
     private const int MaximumOutputCharacters = 1024 * 1024;
+    private readonly string _packageId;
+    private readonly bool _buildHost;
     private readonly HashSet<int> _forwards = [];
     private readonly HashSet<int> _createdForwards = [];
     private TcpClient? _client;
@@ -28,8 +30,25 @@ public sealed class AndroidAdbFixture : IAsyncLifetime
     public AndroidLiveDescriptor Descriptor { get; private set; } = null!;
     public List<string> EvidenceCommands { get; } = [];
 
+    public AndroidAdbFixture()
+        : this(PackageId, buildHost: true)
+    {
+    }
+
+    internal AndroidAdbFixture(string packageId, bool buildHost)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(packageId);
+        _packageId = packageId;
+        _buildHost = buildHost;
+    }
+
     public async Task InitializeAsync()
     {
+        if (AndroidLivePrerequisites.GetSkipReason(requirePhysical: false) is not null)
+        {
+            return;
+        }
+
         AdbPath = TryResolveAdbPath()
             ?? throw new InvalidOperationException("ADB is unavailable.");
         Serial = await SelectDeviceAsync();
@@ -44,8 +63,16 @@ public sealed class AndroidAdbFixture : IAsyncLifetime
             ["-s", Serial, "shell", "getprop", "ro.kernel.qemu"], "read emulator property"))
             .Trim() == "1";
 
-        await BuildHostAsync();
-        await InstallAndLaunchAsync();
+        if (_buildHost)
+        {
+            await BuildHostAsync();
+            await InstallAndLaunchAsync();
+        }
+        else
+        {
+            await LaunchAsync();
+            Descriptor = await PollForDescriptorAsync(previousPid: null);
+        }
     }
 
     public async Task DisposeAsync()
@@ -60,7 +87,7 @@ public sealed class AndroidAdbFixture : IAsyncLifetime
             try
             {
                 await AdbAsync(
-                    ["-s", Serial, "shell", "am", "force-stop", PackageId],
+                    ["-s", Serial, "shell", "am", "force-stop", _packageId],
                     "stop test host");
             }
             catch (Exception) { }
@@ -169,7 +196,7 @@ public sealed class AndroidAdbFixture : IAsyncLifetime
         await DisconnectAsync();
         var previous = Descriptor;
         await AdbAsync(
-            ["-s", Serial, "shell", "am", "force-stop", PackageId], "stop test host");
+            ["-s", Serial, "shell", "am", "force-stop", _packageId], "stop test host");
         await LaunchAsync();
         Descriptor = await PollForDescriptorAsync(previous.DevicePid);
         return Descriptor;
@@ -187,7 +214,7 @@ public sealed class AndroidAdbFixture : IAsyncLifetime
     {
         await LaunchAsync();
         var currentPid = (await AdbAsync(
-            ["-s", Serial, "shell", "pidof", PackageId], "read resumed test-host PID")).Trim();
+            ["-s", Serial, "shell", "pidof", _packageId], "read resumed test-host PID")).Trim();
         if (currentPid != Descriptor.DevicePid.ToString(CultureInfo.InvariantCulture))
         {
             throw new InvalidOperationException("The Android test host restarted during resume.");
@@ -290,7 +317,7 @@ public sealed class AndroidAdbFixture : IAsyncLifetime
     {
         var apk = Path.Combine(
             RepoRoot(), "tests", "MauiAndroidTestHost", "bin", "Debug", "net10.0-android",
-            PackageId + "-Signed.apk");
+            _packageId + "-Signed.apk");
         if (!File.Exists(apk)) { throw new FileNotFoundException("Android test APK is missing."); }
         await AdbAsync(
             ["-s", Serial, "install", "--no-incremental", "-r", "-t", apk],
@@ -304,7 +331,7 @@ public sealed class AndroidAdbFixture : IAsyncLifetime
     {
         var component = (await AdbAsync(
             ["-s", Serial, "shell", "cmd", "package", "resolve-activity", "--brief", "-c",
-                "android.intent.category.LAUNCHER", PackageId],
+                "android.intent.category.LAUNCHER", _packageId],
             "resolve test activity")).Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
             .Last();
         await AdbAsync(
@@ -320,7 +347,7 @@ public sealed class AndroidAdbFixture : IAsyncLifetime
             try
             {
                 var json = await AdbAsync(
-                    ["-s", Serial, "exec-out", "run-as", PackageId, "cat",
+                    ["-s", Serial, "exec-out", "run-as", _packageId, "cat",
                         "files/xamlmcp/android-agent.json"],
                     "read private descriptor");
                 var descriptor = JsonSerializer.Deserialize<AndroidLiveDescriptor>(json,
@@ -332,7 +359,7 @@ public sealed class AndroidAdbFixture : IAsyncLifetime
                     && descriptor.FrameworkId == "maui")
                 {
                     var currentPid = (await AdbAsync(
-                        ["-s", Serial, "shell", "pidof", PackageId], "read test-host PID")).Trim();
+                        ["-s", Serial, "shell", "pidof", _packageId], "read test-host PID")).Trim();
                     if (currentPid == descriptor.DevicePid.ToString(CultureInfo.InvariantCulture))
                     {
                         return descriptor;
@@ -340,6 +367,7 @@ public sealed class AndroidAdbFixture : IAsyncLifetime
                 }
             }
             catch (InvalidOperationException) { }
+            catch (JsonException) { }
             await Task.Delay(250);
         }
         throw new TimeoutException("The Android test host did not publish a valid descriptor.");

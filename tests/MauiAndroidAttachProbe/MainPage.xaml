@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="MauiAndroidAttachProbe.MainPage">
+    <ScrollView AutomationId="consumerScroll">
+        <VerticalStackLayout Padding="24" Spacing="12">
+            <Label x:Name="consumerStatus"
+                   AutomationId="consumerStatus"
+                   Text="Ready" />
+            <Entry x:Name="consumerEntry"
+                   AutomationId="consumerEntry"
+                   Text="Initial" />
+            <Button AutomationId="consumerInvokeButton"
+                    Text="Invoke"
+                    Clicked="OnInvokeClicked" />
+            <Button AutomationId="consumerMutationButton"
+                    Text="Mutate"
+                    Command="{Binding MutationCommand}" />
+            <VerticalStackLayout x:Name="dynamicHost"
+                                 AutomationId="consumerDynamicHost" />
+            <BoxView AutomationId="consumerRenderMarker"
+                     HeightRequest="48"
+                     Color="#FF6750A4" />
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>

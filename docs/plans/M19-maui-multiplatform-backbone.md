@@ -1161,7 +1161,7 @@ explicitly skipped unless opted in.
   assets, observation, reconnect, and cleanup. Record sanitized command/output summaries and API
   level in `android-physical.md`. M19 cannot close without this evidence.
 
-- [ ] **Step 2: Pack one unique M19 candidate**
+- [x] **Step 2: Pack one unique M19 candidate**
 
   ```powershell
   dotnet pack src/XamlMcp.Maui/XamlMcp.Maui.csproj -c Release -o artifacts/m19-package
@@ -1170,13 +1170,13 @@ explicitly skipped unless opted in.
   Inspect the archive for all three TFMs, build-transitive targets, README, and metadata. Record
   package hash and file inventory.
 
-- [ ] **Step 3: Consume from a fresh Windows MAUI template**
+- [x] **Step 3: Consume from a fresh Windows MAUI template**
 
   Create outside the repository build tree, use only the local package feed, add the documented
   DEBUG `UseXamlMcp()` call, build/publish/launch, and complete the public workflow by PID and
   instance ID.
 
-- [ ] **Step 4: Consume from a fresh Android MAUI template**
+- [x] **Step 4: Consume from a fresh Android MAUI template**
 
   Create outside the repository build tree, set API floor 26, use only the local package feed,
   install/launch, list/attach via ADB, and complete the public workflow. Also prove a floor-25
@@ -1187,6 +1187,16 @@ explicitly skipped unless opted in.
   ```powershell
   git commit -m "test(maui): prove physical and package consumers"
   ```
+
+  Package-consumer verification (2026-07-20): the Task 10 Windows package-only probe remains the
+  passing Windows evidence. The Android proof packed
+  `XamlMcp.Maui.0.19.0-consumer.20260720055313.nupkg` with SHA-256
+  `2EC149DFAC32AFFB2DBECF3A33CFCB7B391F01283EEAA988C3654590A3B1047B`, inspected all three TFMs and
+  build-transitive assets, rejected API 25 with the documented message, built API 26 with zero
+  warnings/errors, cleared prior app data, installed, and passed the package-only live workflow.
+  See `docs/evidence/m19/fresh-consumers.md`. The physical lane is implemented, default-skipped,
+  and proven to reject `emulator-5554`; it remains unrun because no physical device is attached.
+  See `docs/evidence/m19/android-physical.md`. Step 1 and M19 closeout remain blocked on that run.
 
 ---
 
