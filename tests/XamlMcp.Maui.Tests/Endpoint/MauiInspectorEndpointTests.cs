@@ -28,7 +28,7 @@ public sealed class MauiInspectorEndpointTests
         Assert.Equal("maui", capabilities.FrameworkId);
         Assert.Equal(ProtocolInfo.ProtocolVersion, capabilities.ProtocolVersion);
         Assert.Equal(
-            ["action", "action.command", "ancestors", "assets", "input", "input-raw", "observe",
+            ["action", "action.command", "ancestors", "assets", "input", "input-raw", "input-routed", "observe",
              "open-asset", "props", "props.complete", "pseudo-class", "resources", "screenshot", "search",
              "search.pseudoClass", "search.styleClass", "set-prop", "styles", "tree"],
             capabilities.Tools.Keys.OrderBy(key => key, StringComparer.Ordinal));
@@ -198,7 +198,7 @@ public sealed class MauiInspectorEndpointTests
             Request("getTree", new TreeRequest { Scope = "logical" }), default));
         var reference = new NodeRef(tree.SnapshotId, Assert.Single(tree.Roots).NodeId);
 
-        var capabilities = endpoint.BuildCapabilities();
+        var mauiCapabilities = endpoint.BuildCapabilities();
         var screenshot = Assert.IsType<ScreenshotResult>(await endpoint.HandleAsync(
             Request("screenshot", new ScreenshotRequest { Ref = reference }), default));
         var input = Assert.IsType<InputResult>(await endpoint.HandleAsync(
@@ -217,9 +217,12 @@ public sealed class MauiInspectorEndpointTests
                 Observe = new ObserveOptionsDto { Enabled = false },
             }), default));
 
-        Assert.True(capabilities.Tools["screenshot"]);
-        Assert.True(capabilities.Tools["input"]);
-        Assert.True(capabilities.Tools["input-raw"]);
+        Assert.True(mauiCapabilities.Tools["screenshot"]);
+        Assert.True(mauiCapabilities.Tools["input"]);
+        Assert.True(mauiCapabilities.Tools["input-raw"]);
+        Assert.Equal(
+            string.Equals(platform.Input.Mechanism, "routed", StringComparison.Ordinal),
+            mauiCapabilities.Tools["input-routed"]);
         Assert.Equal("png", screenshot.Format);
         Assert.Equal("raw", input.Mechanism);
         Assert.Equal("toggle", action.Pattern);

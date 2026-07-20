@@ -94,8 +94,9 @@ public class InspectorServiceTests
     {
         // Full wire-contract pin: a registry regression dropping, adding, or re-gating a
         // capability entry must fail here, not surface as a silently changed advertisement.
-        var tools = await HeadlessFixture.Dispatch(
-            () => CreateService(new ListRootsProvider()).BuildCapabilities().Tools);
+        var avaloniaCapabilities = await HeadlessFixture.Dispatch(
+            () => CreateService(new ListRootsProvider()).BuildCapabilities());
+        var tools = avaloniaCapabilities.Tools;
 
         var expected = new Dictionary<string, bool>
         {
@@ -109,6 +110,7 @@ public class InspectorServiceTests
             ["styles"] = tools["styles"],
             ["input"] = true,
             ["input-raw"] = tools["input-raw"],
+            ["input-routed"] = true,
             ["action"] = true,
             ["action.command"] = true,
             ["assets"] = true,
@@ -127,6 +129,7 @@ public class InspectorServiceTests
             Assert.True(tools.TryGetValue(key, out var actual), $"missing capability '{key}'");
             Assert.Equal(value, actual);
         }
+        Assert.True(avaloniaCapabilities.Tools["input-routed"]);
     }
 
     [Fact]

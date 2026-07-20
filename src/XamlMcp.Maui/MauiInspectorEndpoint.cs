@@ -87,6 +87,10 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
             Flag("search.pseudoClass", enabled: false),
             Flag("props.complete", enabled: false),
             Flag("input-raw", _platform.InputAvailable && _platform.Input.SupportsRaw),
+            Flag(
+                "input-routed",
+                _platform.InputAvailable
+                    && string.Equals(_platform.Input.Mechanism, "routed", StringComparison.Ordinal)),
             Flag("action.command", enabled: true),
             Flag("observe", enabled: true),
         ];

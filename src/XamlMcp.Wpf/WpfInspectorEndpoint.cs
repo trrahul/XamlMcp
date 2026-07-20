@@ -134,6 +134,7 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
         tools["search.styleClass"] = false;
         tools["search.pseudoClass"] = false;
         tools["input-raw"] = false;
+        tools["input-routed"] = tools["input"];
         tools["action.command"] = true;
         tools["observe"] = true;
 
