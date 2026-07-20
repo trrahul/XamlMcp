@@ -58,7 +58,7 @@ internal static class WindowsInputPlanner
         ArgumentNullException.ThrowIfNull(request);
         if (!string.Equals(request.Mechanism, "raw", StringComparison.Ordinal))
         {
-            throw Unsupported("Windows MAUI supports only the raw SendInput mechanism.");
+            throw Unsupported("Windows agents support only the raw SendInput mechanism.");
         }
         if (!FinitePositive(screen.Width) || !FinitePositive(screen.Height)
             || !double.IsFinite(screen.X) || !double.IsFinite(screen.Y))

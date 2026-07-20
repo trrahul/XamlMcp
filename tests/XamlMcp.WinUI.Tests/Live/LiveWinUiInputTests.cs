@@ -34,6 +34,13 @@ public sealed class LiveWinUiInputTests
             Mechanism = "raw",
             Observe = DisabledObservation,
         });
+        await host.CallResultAsync("setProp", new SetPropRequest
+        {
+            Ref = Ref("pointerStatus"),
+            Name = "Text",
+            Value = new ValueDto(ValueKind.String, "pointer-idle", null, null, false),
+            Observe = DisabledObservation,
+        });
         await host.CallResultAsync("input", new InputRequest
         {
             Ref = Ref("incrementButton"),
@@ -105,8 +112,8 @@ public sealed class LiveWinUiInputTests
         host.Process.Refresh();
         using var overlay = ForeignOverlayWindow.CoverClientPoint(
             host.Process.MainWindowHandle,
-            clientX: 100,
-            clientY: 100);
+            clientDipX: 100,
+            clientDipY: 100);
         var overlayError = await host.CallErrorAsync("input", new InputRequest
         {
             X = 100,

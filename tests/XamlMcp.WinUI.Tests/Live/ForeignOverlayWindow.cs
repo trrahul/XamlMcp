@@ -28,14 +28,27 @@ internal sealed class ForeignOverlayWindow : IDisposable
 
     public nint Hwnd { get; }
 
-    public static ForeignOverlayWindow CoverClientPoint(nint hostHwnd, int clientX, int clientY)
+    public static ForeignOverlayWindow CoverClientPoint(
+        nint hostHwnd,
+        double clientDipX,
+        double clientDipY)
     {
         if (hostHwnd == 0)
         {
             throw new InvalidOperationException("The WinUI host has no main HWND.");
         }
 
-        var point = new NativePoint { X = clientX, Y = clientY };
+        var dpi = GetDpiForWindow(hostHwnd);
+        if (dpi == 0)
+        {
+            throw new Win32Exception(Marshal.GetLastWin32Error(), "GetDpiForWindow failed.");
+        }
+        var scale = dpi / 96d;
+        var point = new NativePoint
+        {
+            X = checked((int)Math.Round(clientDipX * scale)),
+            Y = checked((int)Math.Round(clientDipY * scale)),
+        };
         if (!ClientToScreen(hostHwnd, ref point))
         {
             throw new Win32Exception(Marshal.GetLastWin32Error(), "ClientToScreen failed.");
@@ -128,6 +141,9 @@ internal sealed class ForeignOverlayWindow : IDisposable
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool ClientToScreen(nint hwnd, ref NativePoint point);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(nint hwnd);
 
     [DllImport("user32.dll", EntryPoint = "CreateWindowExW", CharSet = CharSet.Unicode,
         SetLastError = true)]

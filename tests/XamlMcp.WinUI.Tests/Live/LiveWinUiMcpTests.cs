@@ -118,6 +118,37 @@ public sealed class LiveWinUiMcpTests
             block => block.Text.Contains("xamlmcp-winui-test-asset", StringComparison.Ordinal));
     }
 
+    [WinUiDesktopFact]
+    public async Task Real_Mcp_Client_Should_Send_Guarded_Raw_Input()
+    {
+        await using var host = await WinUiProcessFixture.StartAsync(connect: false, hidden: false);
+        var transport = new StdioClientTransport(new StdioClientTransportOptions
+        {
+            Name = "xamlmcp-winui-raw-input-live",
+            Command = "dotnet",
+            Arguments = [WinUiProcessFixture.ServerOutputPath()],
+            EnvironmentVariables = new Dictionary<string, string?>
+            {
+                ["XAML_MCP_DIR"] = host.DiscoveryDirectory,
+            },
+        });
+        await using var client = await McpClient.CreateAsync(transport);
+        await CallText(client, "attach", new() { ["pid"] = host.Process.Id });
+
+        var tree = JsonDocument.Parse(await CallText(client, "tree")).RootElement.Clone();
+        var snapshotId = tree.GetProperty("snapshotId").GetInt64();
+        var increment = RequireNodeId(tree, "incrementButton");
+
+        var input = await CallText(client, "input", Ref(snapshotId, increment, new()
+        {
+            ["kind"] = "click",
+            ["mechanism"] = "raw",
+            ["settleMs"] = 0,
+        }));
+
+        Assert.Contains("\"mechanism\":\"raw\"", input.Replace(" ", ""), StringComparison.Ordinal);
+    }
+
     internal static async Task<string> CallText(
         McpClient client, string tool, Dictionary<string, object?>? arguments = null)
     {
