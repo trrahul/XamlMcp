@@ -1293,7 +1293,7 @@ proofs.
   | 7 regression/live matrix | Passed | Both Debug matrices 975 passed/19 explicit skips; Windows live 5/5; Android emulator 3/3 |
   | 8 documentation | Passed for emulator-gated state | README, matrix, plan, and evidence agree |
   | 9 governance | Passed | M15 remains immutable; M19 owns the backbone; Apple work remains future |
-  | 10 closeout tag | Pending final closeout | No `m19` tag until final scope/governance review is clean |
+  | 10 closeout tag | Pending controller integration and annotated tag | This closeout commit completes the plan; the controller creates `m19` only after the final cumulative review is clean and the commit is integrated |
 
 - [x] **Step 5: Run milestone reviews**
 
@@ -1336,10 +1336,12 @@ proofs.
   forwarded port value was added to MCP output, errors, logs, or evidence. `m19` is absent and
   `m15^{}` remains `d8897a4e0fa0bdf7ce333bfa1c58bed76faa947a`.
 
-- [ ] **Step 7: Commit the closeout and tag M19**
+- [x] **Step 7: Create the closeout commit; leave final integration and tag pending**
 
-  Mark the roadmap `done (2026-07-20)`, update the feature matrix from live evidence, check all plan
-  boxes, and commit only M19 files:
+  This commit marks the roadmap `done (2026-07-20)` and closes the documented M19 plan work from
+  the approved evidence. The optional physical-device lane remains unrun and non-governing. The
+  controller must first complete the final cumulative review, then integrate this commit and create
+  the immutable annotated `m19` tag:
 
   ```powershell
   git commit -m "docs(m19): close the MAUI multiplatform backbone"
@@ -1348,5 +1350,7 @@ proofs.
   git rev-parse m15^{}
   ```
 
-  Expected: `m19` points to the closeout commit; `m15^{}` still points to its original closeout
-  commit; the roadmap, plan, README, matrix, package contents, and retained evidence agree.
+  At this point `m19` is intentionally absent. After the controller's final cumulative review and
+  integration, `m19` must point to this closeout commit and `m15^{}` must still point to its
+  original closeout commit. The roadmap, plan, README, matrix, package contents, and retained
+  evidence agree.
