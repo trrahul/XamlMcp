@@ -122,13 +122,23 @@ public sealed class WinUiWindowRegistry
 
     private void OnWindowActivated(object sender, WindowActivatedEventArgs args)
     {
-        _ = args;
-        if (sender is not Window window || !_entries.TryGetValue(window, out var entry))
+        if (sender is Window window)
+        {
+            RecordActivation(window, args.WindowActivationState);
+        }
+    }
+
+    internal void RecordActivation(Window window, WindowActivationState state)
+    {
+        if (!_entries.TryGetValue(window, out var entry))
         {
             return;
         }
 
-        entry.ActivationSequence = ++_activationSequence;
+        if (state is WindowActivationState.CodeActivated or WindowActivationState.PointerActivated)
+        {
+            entry.ActivationSequence = ++_activationSequence;
+        }
         BindRoot(window, entry);
         Changed?.Invoke(this, EventArgs.Empty);
     }

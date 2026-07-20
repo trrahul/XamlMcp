@@ -82,6 +82,60 @@ public sealed class WinUiWindowRegistryTests
     }
 
     [Fact]
+    public async Task Deactivated_Window_Should_Not_Become_Primary()
+    {
+        await Fixture.InvokeAsync(window =>
+        {
+            var registry = new WinUiWindowRegistry(window.DispatcherQueue);
+            using var primaryRegistration = registry.Register(window);
+            var secondary = new Window { Content = new Grid() };
+            secondary.Activate();
+            using var secondaryRegistration = registry.Register(secondary);
+            try
+            {
+                registry.RecordActivation(window, WindowActivationState.CodeActivated);
+                Assert.Same(window, registry.PrimaryWindow);
+
+                registry.RecordActivation(secondary, WindowActivationState.Deactivated);
+
+                Assert.Same(window, registry.PrimaryWindow);
+            }
+            finally
+            {
+                secondary.Close();
+            }
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task PointerActivated_Window_Should_Become_Primary()
+    {
+        await Fixture.InvokeAsync(window =>
+        {
+            var registry = new WinUiWindowRegistry(window.DispatcherQueue);
+            using var primaryRegistration = registry.Register(window);
+            var secondary = new Window { Content = new Grid() };
+            secondary.Activate();
+            using var secondaryRegistration = registry.Register(secondary);
+            try
+            {
+                registry.RecordActivation(window, WindowActivationState.CodeActivated);
+                Assert.Same(window, registry.PrimaryWindow);
+
+                registry.RecordActivation(secondary, WindowActivationState.PointerActivated);
+
+                Assert.Same(secondary, registry.PrimaryWindow);
+            }
+            finally
+            {
+                secondary.Close();
+            }
+            return true;
+        });
+    }
+
+    [Fact]
     public async Task ResolveInputOwner_Should_Return_The_Window_Whose_XamlRoot_Owns_The_Target()
     {
         await Fixture.InvokeAsync(window =>
