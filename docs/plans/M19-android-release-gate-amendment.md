@@ -20,7 +20,127 @@
 
 ---
 
-### Task 1: Amend M19 Governance and Public Claims
+### Task 1: Preserve Android Attachments Across Transient Device States
+
+**Files:**
+- Modify: `src/XamlMcp.Server/Android/AndroidAdbCatalogSource.cs`
+- Modify: `tests/XamlMcp.Tests/Mcp/Android/AndroidAdbCatalogSourceTests.cs`
+
+**Interfaces:**
+- Consumes: `AdbDevice.State`, `CacheEntry.PackageIdentity`, and the existing cache gate.
+- Produces: cached connector retention when device enumeration cannot authoritatively prove death.
+
+- [ ] **Step 1: Add failing offline, unauthorized, and absent-device tests**
+
+  Start from one online descriptor and connector. Refresh with the same serial in `Offline` and
+  `Unauthorized` states, then with an empty device list. Each refresh must hide the catalog item
+  without disposing its connector. Restore the online device and assert the same connector returns.
+  Preserve the existing marker-mismatch test as the authoritative-death disposal proof.
+
+- [ ] **Step 2: Run the focused tests and verify failure**
+
+  ```powershell
+  dotnet test tests/XamlMcp.Tests/XamlMcp.Tests.csproj -c Debug --filter FullyQualifiedName~AndroidAdbCatalogSourceTests
+  ```
+
+  Expected before the fix: the offline/unauthorized/absent cases fail because the connector is
+  disposed.
+
+- [ ] **Step 3: Retain cache entries for non-authoritative device states**
+
+  Build a set of serials that were enumerated online and eligible for the configured filter. During
+  the stale sweep, retain a cached entry when its package was unread or its serial was not in that
+  authoritative-online set. Continue disposing entries when an online descriptor is replaced or
+  its process-start marker proves the cached identity dead.
+
+- [ ] **Step 4: Run focused and session/catalog tests**
+
+  ```powershell
+  dotnet test tests/XamlMcp.Tests/XamlMcp.Tests.csproj -c Debug --filter "FullyQualifiedName~AndroidAdbCatalogSourceTests|FullyQualifiedName~CompositeAgentCatalogTests|FullyQualifiedName~AgentSessionTests"
+  ```
+
+  Expected: all selected tests pass, including connector reuse and authoritative-death disposal.
+
+- [ ] **Step 5: Commit**
+
+  ```powershell
+  git add src/XamlMcp.Server/Android/AndroidAdbCatalogSource.cs tests/XamlMcp.Tests/Mcp/Android/AndroidAdbCatalogSourceTests.cs
+  git commit -m "fix(android): retain attachments through device discovery gaps"
+  ```
+
+### Task 2: Harden Android Input, Properties, and Connection Setup
+
+**Files:**
+- Modify: `src/XamlMcp.Maui/Platforms/Android/AndroidMauiKeyMap.cs`
+- Modify: `src/XamlMcp.Maui/Platforms/Android/AndroidInputPolicy.cs`
+- Modify: `src/XamlMcp.Maui/Platforms/Android/AndroidMauiAgentServer.cs`
+- Modify: `src/XamlMcp.Maui/Values/MauiPropertyService.cs`
+- Modify: `tests/XamlMcp.Maui.Tests/Android/AndroidInputPolicyTests.cs`
+- Modify: `tests/XamlMcp.Maui.Tests/Android/AndroidMauiHostingSourceTests.cs`
+- Modify: `tests/XamlMcp.Maui.Tests/Values/MauiPropertyServiceTests.cs`
+- Modify: `tests/XamlMcp.Maui.Tests/Live/LiveMauiAndroidCapabilityTests.cs`
+
+**Interfaces:**
+- Consumes: protocol `home` caret-navigation semantics and logical-first `props.complete=false`.
+- Produces: Android keycode 122 for `home`, best-effort native patterns, recoverable accepted-client
+  setup, and successful standalone move dispatch even when no view consumes hover.
+
+- [ ] **Step 1: Add failing deterministic tests**
+
+  Assert `AndroidInputPolicy.KeyCode("home") == 122`, `end == 123`, and an unhandled standalone
+  `TouchMove` completes while an unhandled first click step still fails. Add property-service stubs
+  whose `GetPatterns` throws `ObjectDisposedException`; logical props must survive. Assert caller
+  cancellation still propagates. Extend the Android server source contract to require an
+  unfiltered recoverable per-client exception catch that continues the loop.
+
+- [ ] **Step 2: Run the deterministic tests and verify failure**
+
+  ```powershell
+  dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -c Debug --filter "FullyQualifiedName~AndroidInputPolicyTests|FullyQualifiedName~MauiPropertyServiceTests|FullyQualifiedName~AndroidMauiHostingSourceTests"
+  ```
+
+  Expected before the fix: the home, move, property degradation, and server source assertions fail.
+
+- [ ] **Step 3: Implement the narrow fixes**
+
+  Map `home` to Android `KEYCODE_MOVE_HOME` value 122. Let only standalone `TouchMove` complete
+  after dispatch even when unhandled. Resolve logical refs before the platform-pattern recovery
+  boundary, rethrow cancellation, and return logical props for other platform failures. Catch
+  `SocketException`, `IOException`, and `ObjectDisposedException` from accepted-client setup/run
+  during normal operation, clear the active client, and continue accepting; keep listener-level
+  accept failures visible.
+
+- [ ] **Step 4: Add live caret-navigation evidence**
+
+  In the emulator capability workflow, focus the Entry, place text in it, send `home`, type one
+  character, and assert the character appears at the beginning while the activity remains attached.
+  Keep existing Button move evidence.
+
+- [ ] **Step 5: Run focused tests and Android builds**
+
+  ```powershell
+  dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -c Debug --filter "FullyQualifiedName~AndroidInputPolicyTests|FullyQualifiedName~MauiPropertyServiceTests|FullyQualifiedName~AndroidMauiHostingSourceTests"
+  dotnet build src/XamlMcp.Maui/XamlMcp.Maui.csproj -c Debug -f net10.0-android
+  dotnet build tests/MauiAndroidTestHost/MauiAndroidTestHost.csproj -c Debug -f net10.0-android
+  ```
+
+  Expected: selected tests and both Android builds pass with zero errors.
+
+- [ ] **Step 6: Commit**
+
+  ```powershell
+  git add src/XamlMcp.Maui/Platforms/Android/AndroidMauiKeyMap.cs `
+    src/XamlMcp.Maui/Platforms/Android/AndroidInputPolicy.cs `
+    src/XamlMcp.Maui/Platforms/Android/AndroidMauiAgentServer.cs `
+    src/XamlMcp.Maui/Values/MauiPropertyService.cs `
+    tests/XamlMcp.Maui.Tests/Android/AndroidInputPolicyTests.cs `
+    tests/XamlMcp.Maui.Tests/Android/AndroidMauiHostingSourceTests.cs `
+    tests/XamlMcp.Maui.Tests/Values/MauiPropertyServiceTests.cs `
+    tests/XamlMcp.Maui.Tests/Live/LiveMauiAndroidCapabilityTests.cs
+  git commit -m "fix(android): harden routed input and agent recovery"
+  ```
+
+### Task 3: Amend M19 Governance and Public Claims
 
 **Files:**
 - Modify: `docs/specs/2026-07-19-m19-maui-multiplatform-backbone-design.md`
@@ -84,7 +204,7 @@
   git commit -m "docs(m19): adopt emulator release gate"
   ```
 
-### Task 2: Re-run Every Amended M19 Gate
+### Task 4: Re-run Every Amended M19 Gate
 
 **Files:**
 - Modify: `docs/evidence/m19/android-emulator.md`
@@ -160,7 +280,7 @@
   git commit -m "test(m19): refresh closeout evidence"
   ```
 
-### Task 3: Review, Close, and Tag M19
+### Task 5: Review, Close, and Tag M19
 
 **Files:**
 - Modify: `docs/roadmap.md`
