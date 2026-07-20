@@ -53,8 +53,8 @@ These tools run in `XamlMcp.Server`, not in a framework UI service.
 | `resources` | **S** | **S** | **S** | **C** | MAUI reads nearest-first element and application dictionaries |
 | `pseudo-class` | **S** | **U** | **U** | **U** | Visual states are not reinterpreted as pseudo-classes |
 | `screenshot` | **S** | **C** | **C** | **U** | WinUI/WPF rendering has documented native/airspace limits |
-| `input` routed/synthetic | **S** | **C** | **U** | **U** | MAUI input requires a future native backend |
-| `input-raw` | **C** | **U** | **U** | **U** | No MAUI raw-input claim |
+| `input` | **S** | **C** | **C** | **U** | WinUI accepts only `mechanism=raw`; routed injection remains unsupported |
+| `input-raw` | **C** | **U** | **C** | **U** | WinUI is foreground- and exact-window-dependent; no MAUI raw-input claim |
 | `action` | **C** | **C** | **C** | **C** | Provider/verb dependent; MAUI enables only `command` |
 | `action.command` | **C** | **C** | **C** | **C** | Public command-slot discovery; node and `CanExecute` dependent |
 | `assets` | **S** | **S** | **S** | **U** | WinUI uses contained unpackaged roots; MAUI has no inventory |
@@ -67,7 +67,11 @@ For shipped WinUI support, `tree` is visual-only (`tree.logical=false`), propert
 explicitly incomplete (`props.complete=false`), styles and screenshots are degraded, assets come
 from approved unpackaged roots, observation is a bounded sample, and actions select public control
 APIs or automation providers per verb and target. Protocol v1 does not report that mechanism in
-`ActionResult`. Global OS input and visual-state aliases are not substituted for disabled tools.
+`ActionResult`. WinUI raw input uses guarded global `SendInput`: the foreground root and pointer
+destination root must equal the registered owning HWND, and explicit keyboard targets must accept
+focus. The foreground/z-order checks and injection are not one atomic OS operation, so a residual
+race remains appropriate only for this authenticated development surface. Visual-state aliases are
+not substituted for disabled tools.
 
 For MAUI, every **C** entry above means the Windows logical layer only. Android, iOS, and Mac
 Catalyst remain planned in M19–M21 and advertise nothing today.
@@ -133,7 +137,7 @@ choreography, including baseline/delta matching, cancellation, and stale refs af
 |---|---|
 | Avalonia | 11.3.x/12.x compatibility shim; some styles/raw-input behavior capability-gated. Tree responses are wire-depth-bounded; bare-name `Text` writes need `owner` once TextSearch loads; virtualized-container node identity is snapshot-scoped, not item-scoped; password-box `Text` reads back clear (by design — the pipe is a privileged dev surface) |
 | WPF | Modern .NET only; one supported UI dispatcher; no pseudo/style classes; styles degraded; asset enumeration convention-based. Routed input does not claim physical/global gesture state; rich text automation has no protocol value verb; virtualized node identity is snapshot-scoped; DataGrid action support follows resolvable row/cell item peers |
-| WinUI | Windows App SDK 2.3.1; self-contained unpackaged x64; Windows 10 1809 floor; one DispatcherQueue; explicit windows; visual tree only; property/styles/screenshot degraded; input and pseudo/style classes unsupported; XAML Islands excluded |
+| WinUI | Windows App SDK 2.3.1; self-contained unpackaged x64; Windows 10 1809 floor; one DispatcherQueue; explicit windows; visual tree only; property/styles/screenshot degraded; raw input is exact-window foreground-dependent while routed input remains unsupported; pseudo/style classes unsupported; XAML Islands excluded |
 | MAUI | Windows only; MAUI 10.0.80; logical nodes only; public bindable-property inventory incomplete; command actions only; native nodes, styles, screenshots, input, assets, observation, and device transports unsupported |
 
 ## Update rules

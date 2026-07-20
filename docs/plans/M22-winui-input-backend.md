@@ -691,35 +691,35 @@ git commit -m "test(winui): prove raw input over MCP"
 - Documents: WinUI `input` and `input-raw` as conditional/raw-only and foreground-dependent.
 - Documents: M22 status and exact completion gates.
 
-- [ ] **Step 1: Update public capability documentation**
+- [x] **Step 1: Update public capability documentation**
 
 Add M22 to the roadmap, link the approved design and this plan, change WinUI `input` and `input-raw` from **U** to **C**, and describe exact-window foreground/destination checks plus the residual non-atomic race. Update README capability tables or prose that still calls WinUI input unsupported.
 
-- [ ] **Step 2: Run the complete automated regression matrix**
+- [x] **Step 2: Run the complete automated regression matrix**
 
 Run: `dotnet test XamlMcp.slnx`
 
-Run: `dotnet build XamlMcp.slnx -c Release`
+Run: `dotnet build XamlMcp.slnx -c Release -m:1`
 
 Expected: both commands exit 0 with no failures or warnings treated as errors.
 
-- [ ] **Step 3: Run packaging and targeted live verification**
+- [x] **Step 3: Run packaging and targeted live verification**
 
 Run: `dotnet pack src/XamlMcp.Windows.Input/XamlMcp.Windows.Input.csproj -c Release`
 
 Run: `dotnet pack src/XamlMcp.WinUI/XamlMcp.WinUI.csproj -c Release`
 
-Run: `dotnet pack src/XamlMcp.Maui/XamlMcp.Maui.csproj -c Release -f net10.0-windows10.0.26100.0`
+Run: `dotnet pack src/XamlMcp.Maui/XamlMcp.Maui.csproj -c Release`
 
 Run: `$env:XAMLMCP_DESKTOP_TESTS='1'; dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj --filter FullyQualifiedName~LiveWinUiInputTests`
 
 Expected: all packages build and the five-kind live input proof passes.
 
-- [ ] **Step 4: Audit the specification requirement by requirement**
+- [x] **Step 4: Audit the specification requirement by requirement**
 
 Confirm the diff proves: shared packable core; MAUI extraction; exact foreground root; exact pointer destination root; explicit keyboard focus in both consumers; WinUI owner/coordinate resolution; observation indeterminate cancellation; endpoint/capability wiring; five live kinds; package consumption; roadmap/matrix/README updates. Mark every completed plan checkbox.
 
-- [ ] **Step 5: Commit M22 closure**
+- [x] **Step 5: Commit M22 closure**
 
 ```powershell
 git add docs/roadmap.md docs/framework-feature-matrix.md README.md docs/plans/M22-winui-input-backend.md

@@ -323,7 +323,7 @@ public sealed class LiveWinUiSampleTests(WinUiSampleMcpFixture fixture)
     [WinUiSampleFact]
     public async Task Gallery_Should_Report_Every_Advertised_Typed_Capability_Gap()
     {
-        Assert.False(fixture.Capabilities.GetProperty("tools").GetProperty("input-raw").GetBoolean());
+        Assert.True(fixture.Capabilities.GetProperty("tools").GetProperty("input-raw").GetBoolean());
 
         await AssertToolErrorAsync("tree", "unsupported-capability", new() { ["scope"] = "logical" });
         await AssertToolErrorAsync("search", "unsupported-capability", new() { ["styleClass"] = "fixture" });
@@ -339,13 +339,6 @@ public sealed class LiveWinUiSampleTests(WinUiSampleMcpFixture fixture)
         {
             ["kind"] = "key",
             ["key"] = "Enter",
-            ["settleMs"] = 0,
-        });
-        await AssertToolErrorAsync("input", "unsupported-capability", new()
-        {
-            ["kind"] = "key",
-            ["key"] = "Enter",
-            ["mechanism"] = "raw",
             ["settleMs"] = 0,
         });
     }
