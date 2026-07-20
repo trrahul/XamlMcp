@@ -22,11 +22,9 @@ Android SDK/ADB, xUnit 2.9.3, ModelContextProtocol 1.4.1, JSON-RPC framing over 
 forwarded TCP streams, MSBuild build-transitive targets, and the pinned `_reference/maui` clone at
 tag `10.0.80` / commit `f9b311be07`.
 
-**Status:** Implementation is complete, but closeout gates are reopened after final-review changes
-to packaged Android listener cleanup and catalog lifecycle behavior. Evidence recorded below for
-earlier commits remains historical; Task 15 must rerun the emulator, Windows live, package
-consumer, package inspection, and full regression gates on the final binary before M19 returns to
-`done` or receives an `m19` tag.
+**Status:** Implementation and current-tree verification on `569edc9` are complete; gates 1–9
+pass. Only Task 15 steps 5–7—final review and closeout documentation, integration, and the
+annotated `m19` tag—remain pending before M19 returns to `done`.
 
 ## Global Constraints
 
@@ -1211,7 +1209,10 @@ proofs.
   and proven to reject `emulator-5554`; it remains unrun because no physical device is attached.
   See `docs/evidence/m19/android-physical.md`. The retained physical lane is optional and does not
   block M19 closeout. Subsequent packaged-runtime changes make these results proof of the probes,
-  not current closeout evidence; Task 15 must run both consumers again.
+  not current closeout evidence. The current candidate
+  `XamlMcp.Maui.0.19.0-consumer.20260720123344.nupkg`
+  (`5545BCF5C31A3BFA1B1CF7E1A73372505F9D24D85BA429692D710C2262F5A110`) supersedes them and
+  passed both package-only consumers.
 
 ---
 
@@ -1279,9 +1280,10 @@ proofs.
   One exact candidate, `XamlMcp.Maui.0.19.0-consumer.20260720123344.nupkg`
   (`5545BCF5C31A3BFA1B1CF7E1A73372505F9D24D85BA429692D710C2262F5A110`), passed both
   fresh-consumer probes; see `docs/evidence/m19/fresh-consumers.md`. The Windows collection passed
-  5/5 after stale MSBuild workers were shut down; two earlier collection attempts lost the first
-  agent pipe during initial connection while the same test passed immediately in isolation. No
-  test or runtime behavior was weakened. The physical lane is optional and remains unrun.
+  5/5 after stale MSBuild workers were shut down. Before that cleanup, three 4/5 executions—the
+  initial collection, a second collection, and a diagnostic `--no-build` collection—lost the
+  first agent pipe during initial connection, while the same test passed immediately in isolation.
+  No test or runtime behavior was weakened. The physical lane is optional and remains unrun.
 
 - [x] **Step 4: Audit all design exit gates and capability rows**
 
