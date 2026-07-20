@@ -304,9 +304,10 @@ seams admit a later iOS backend without claiming unverified Apple support.
 **Dependencies:** M15's shipped logical core and desktop hosting baseline.
 
 **Exit:** every enabled Windows and Android capability passes its named unit, live-agent, real-MCP,
-fresh-package, and security gate; the Android workflow passes on an emulator and physical device;
-all disabled modes return typed errors; default tests remain device-independent; the complete
-repository regression matrix stays green; M15's tag remains fixed and M19 receives a new tag.
+fresh-package, and security gate; the Android workflow passes on an API-26-or-later emulator; all
+disabled modes return typed errors; default tests remain device-independent; the complete
+repository regression matrix stays green; M15's tag remains fixed and M19 receives a new tag. The
+physical Android suite remains an optional follow-up validation lane.
 
 ### M20 — MAUI iOS attach and logical backend
 

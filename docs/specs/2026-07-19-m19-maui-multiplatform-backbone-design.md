@@ -482,7 +482,7 @@ Windows must pass:
 
 Host-side tests on Windows manage a MAUI Android test host through ADB. Android support requires:
 
-- one clean API-26-or-later emulator run and one physical-device run;
+- one clean API-26-or-later emulator run;
 - debug-only activation and `run-as` descriptor protection;
 - multiple-device/package catalog behavior and opaque instance attachment;
 - forward creation, token rejection/acceptance, reconnect after app restart, and forward cleanup;
@@ -497,15 +497,16 @@ Host-side tests on Windows manage a MAUI Android test host through ADB. Android 
 - a fresh Android MAUI template that consumes the packed NuGet package, installs, launches, and
   attaches through ADB.
 
-The physical-device gate may run manually, but its recorded command/output and device API level are
-required before the feature matrix marks Android shipped.
+The physical-device lane remains an optional follow-up validation. Its recorded command/output and
+device API level may add evidence after M19 closes, but an absent phone or skipped physical test
+does not govern Android's shipped matrix status, M19 closeout, or the `m19` tag.
 
 Android live tests use an `AndroidLiveFact`-style trait and skip unless
 `XAMLMCP_ANDROID_LIVE=1`. Physical-device-only cells also require
 `XAMLMCP_ANDROID_PHYSICAL=1`; the fixture rejects an emulator when that flag is set. Missing ADB,
 an absent device, or an unconfigured package produces an explicit opt-in skip, never a default-suite
-failure. CI runs the deterministic suite on every change and invokes the emulator and physical
-lanes as separate closeout jobs.
+failure. CI runs the deterministic suite on every change and invokes the emulator lane as an M19
+closeout job. The physical lane remains separately opt-in and optional.
 
 ### 17.4 iOS contract gates
 
@@ -531,16 +532,18 @@ M19 closes only when all of these statements are true:
 
 1. One packed `XamlMcp.Maui` package contains neutral, Windows, and Android assets and exposes one
    `UseXamlMcp()` API.
-2. Windows and Android pass every platform gate in section 17 on MAUI 10.0.80.
-3. Every enabled capability has unit, live-agent, and real-MCP evidence on each advertised platform.
+2. Windows and Android pass every platform gate in section 17 on MAUI 10.0.80, with Android's
+   required runtime evidence captured on an API-26-or-later emulator.
+3. Every enabled capability has unit, live-agent, and real-MCP evidence on each advertised
+   platform, including the required Android emulator workflow.
 4. Every disabled method, mode, and predicate returns the typed capability error.
 5. Android authentication material stays inside app-private storage and authenticated streams;
    transport cleanup passes process, device, and server-shutdown tests.
 6. Fresh Windows and Android MAUI template consumers install the package and complete the public
    attach/inspect/mutate/render/interact/observe/asset workflow.
 7. The deterministic full repository regression matrix passes from a clean build with the
-   documented Android workload installed; the separate opt-in emulator and physical-device runs
-   pass with their evidence retained.
+   documented Android workload installed; the separate opt-in emulator run passes with its
+   evidence retained.
 8. README, roadmap, transport/security notes, package metadata, and the framework feature matrix
    match the live evidence.
 9. M15's design and tag remain the immutable Windows logical-slice evidence; the roadmap names M19

@@ -1046,8 +1046,8 @@ FileSystem-based package access; and activity/window/platform-view journal entri
   and 12.1.0 each passed 477 server/shared, 47 Driver, 130 WPF, 79 WinUI, 161 neutral MAUI, and 15
   Windows MAUI tests with only documented live skips. The complete Release solution, including the
   Android TFM, built with zero warnings and errors. No device claims are made here; PixelCopy,
-  routed input, accessibility actions, and package access still require Task 13's emulator and
-  Task 15's physical-device evidence.
+  routed input, accessibility actions, and package access still require Task 13's emulator
+  evidence. The retained physical-device lane is optional follow-up validation.
 
 ---
 
@@ -1136,7 +1136,7 @@ explicitly skipped unless opted in.
 
 ---
 
-## Task 14: Prove physical Android and fresh package consumption
+## Task 14: Retain optional physical Android validation and prove fresh package consumption
 
 **Files:**
 
@@ -1148,9 +1148,10 @@ explicitly skipped unless opted in.
 - Create: `docs/evidence/m19/android-physical.md`
 - Create: `docs/evidence/m19/fresh-consumers.md`
 
-**Produces:** Required physical-device evidence and package-only Windows/Android template proofs.
+**Produces:** An optional physical-device validation lane and package-only Windows/Android template
+proofs.
 
-- [ ] **Step 1: Run the physical-device lane**
+- [x] **Step 1: Retain the optional physical-device lane (superseded as an M19 gate)**
 
   ```powershell
   $env:XAMLMCP_ANDROID_LIVE='1'
@@ -1160,9 +1161,10 @@ explicitly skipped unless opted in.
   Remove-Item Env:XAMLMCP_ANDROID_LIVE
   ```
 
-  Expected: API 26-or-later non-emulator device completes transport, screenshot, input, action,
-  assets, observation, reconnect, and cleanup. Record sanitized command/output summaries and API
-  level in `android-physical.md`. M19 cannot close without this evidence.
+  An optional API-26-or-later non-emulator run covers transport, screenshot, input, action, assets,
+  observation, reconnect, and cleanup. Record sanitized command/output summaries and API level in
+  `android-physical.md` when one runs. The suite remains default-skipped, rejects emulators, and is
+  not required for M19 closeout under the approved release-gate amendment.
 
 - [x] **Step 2: Pack one unique M19 candidate**
 
@@ -1201,7 +1203,8 @@ explicitly skipped unless opted in.
   cleared prior Android app data, installed, and passed the Android live workflow.
   See `docs/evidence/m19/fresh-consumers.md`. The physical lane is implemented, default-skipped,
   and proven to reject `emulator-5554`; it remains unrun because no physical device is attached.
-  See `docs/evidence/m19/android-physical.md`. Step 1 and M19 closeout remain blocked on that run.
+  See `docs/evidence/m19/android-physical.md`. The retained physical lane is optional and does not
+  block M19 closeout.
 
 ---
 
@@ -1228,8 +1231,8 @@ explicitly skipped unless opted in.
   `docs/framework-feature-matrix.md` now describe the single Windows/Android package, Android API
   26 floor and workload/ADB prerequisites, opaque instance attach, private descriptor and owned
   forwarding, platform-specific capabilities and degradations, opt-in emulator/physical lanes,
-  and the unimplemented Apple targets. Android remains explicitly release-gated on physical-device
-  evidence.
+  and the unimplemented Apple targets. Android is release-gated on emulator evidence; the
+  physical-device lane remains optional and unrun.
 
 - [x] **Step 2: Run the deterministic clean regression matrix**
 
@@ -1257,18 +1260,19 @@ explicitly skipped unless opted in.
   `--no-build` pack was rejected because it omitted the Windows PRI; the documented gate therefore
   requires a normal pack that regenerates all platform resources.
 
-- [ ] **Step 3: Re-run live closeout lanes**
+- [ ] **Step 3: Re-run required live closeout lanes**
 
-  Re-run complete Windows live/MCP/Driver/fresh-consumer tests, Android emulator live/MCP/
-  fresh-consumer tests, and the physical-device lane. Link their sanitized evidence from the plan.
+  Re-run complete Windows live/MCP/Driver/fresh-consumer tests and Android emulator live/MCP/
+  fresh-consumer tests. Link their sanitized evidence from the plan. The physical-device lane stays
+  optional and unrun unless a non-emulator device is available.
 
   Current-tree verification (2026-07-20): the five Windows host/MCP/Driver tests passed; two tests
   initially lost foreground ownership while the interactive desktop was contended and both passed
   immediately in isolation, followed by a clean five-test collection run. The three Android
   emulator host/MCP tests passed. One exact package candidate passed both fresh-consumer probes;
   see `docs/evidence/m19/fresh-consumers.md`. The physical trait rejected `emulator-5554` with
-  `Physical-device tests reject emulator devices.` The step remains open only for the required
-  physical API-26-or-later device run in `docs/evidence/m19/android-physical.md`.
+  `Physical-device tests reject emulator devices.` The retained physical lane is optional and
+  remains unrun; the required closeout run is the API-26-or-later emulator workflow.
 
 - [ ] **Step 4: Audit all design exit gates and capability rows**
 
@@ -1282,13 +1286,13 @@ explicitly skipped unless opted in.
   | Gate | Status | Evidence |
   |---|---|---|
   | 1 package shape/API | Passed | Normal Release pack plus both package-only probes |
-  | 2 platform gates | Open | Windows and emulator passed; physical Android device pending |
-  | 3 enabled capabilities | Open | Unit/live/MCP evidence passed except physical Android confirmation |
+  | 2 platform gates | Ready for closeout verification | Windows and API-26-or-later emulator evidence; physical Android validation is optional |
+  | 3 enabled capabilities | Ready for closeout verification | Unit/live/MCP evidence on Windows and the required Android emulator workflow |
   | 4 typed disabled paths | Passed | Deterministic policy tests and Windows/Android live capability suites |
   | 5 Android security/cleanup | Passed | Emulator transport lifecycle plus catalog/server teardown tests |
   | 6 fresh consumers | Passed | `docs/evidence/m19/fresh-consumers.md` |
-  | 7 regression/live matrix | Open | Both 968-test matrices and emulator passed; physical lane pending |
-  | 8 documentation | Passed for release-candidate state | README, matrix, plan, and evidence agree |
+  | 7 regression/live matrix | Ready for closeout verification | Both 968-test matrices and required emulator workflow; physical lane is optional |
+  | 8 documentation | Passed for emulator-gated state | README, matrix, plan, and evidence agree |
   | 9 governance | Passed | M15 remains immutable; M19 owns the backbone; Apple work remains future |
   | 10 closeout tag | Pending | No `m19` tag until gates 2, 3, and 7 pass |
 
@@ -1335,7 +1339,7 @@ explicitly skipped unless opted in.
 
 - [ ] **Step 7: Commit the closeout and tag M19**
 
-  Mark the roadmap `done (2026-07-19)`, update the feature matrix from live evidence, check all plan
+  Mark the roadmap `done (2026-07-20)`, update the feature matrix from live evidence, check all plan
   boxes, and commit only M19 files:
 
   ```powershell

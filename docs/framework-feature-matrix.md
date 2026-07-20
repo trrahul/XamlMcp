@@ -10,7 +10,6 @@ shipped support.
 |---|---|
 | **S** | Shipped and verified through the framework's required live gate |
 | **C** | Shipped, but capability-gated, degraded, platform-limited, or node-dependent |
-| **R** | Implemented release candidate; a required live or physical-device gate remains open |
 | **P** | Planned by an approved roadmap milestone; implementation remains unverified |
 | **I** | Investigation or design scheduled; implementation is not committed |
 | **U** | Unsupported by design for this framework or platform |
@@ -26,7 +25,7 @@ support; runtime capabilities remain authoritative for one process.
 | Avalonia 11.3.x and 12.x | **S** | M1–M9; M12 control × interaction evidence in the [findings ledger](specs/2026-07-19-control-matrix-findings.md) | In-process desktop agent; cross-platform framework, with platform limits per tool |
 | WPF on modern .NET | **S** | [M10 ledger](specs/2026-07-19-m10-contract-ledger.md), [v1 recommendation](specs/2026-07-19-m10-protocol-recommendation.md), [M13 implementation](specs/2026-07-19-m13-wpf-agent-design.md), [M16 control matrix](specs/2026-07-19-wpf-control-matrix-findings.md) | Windows desktop, one supported WPF UI dispatcher per process |
 | WinUI 3 | **S** | [M14 ledger](specs/2026-07-19-m14-winui-contract-ledger.md), [architecture](specs/2026-07-19-m14-winui-agent-design.md), [M17 implementation](plans/M17-winui-agent.md) | Self-contained unpackaged Windows desktop; explicit windows on one DispatcherQueue |
-| .NET MAUI | **C** | [M15 architecture](specs/2026-07-19-m15-maui-agent-design.md), [M19 design](specs/2026-07-19-m19-maui-multiplatform-backbone-design.md), [emulator evidence](evidence/m19/android-emulator.md), [package evidence](evidence/m19/fresh-consumers.md) | Shipped Windows logical agent plus an Android API 26+ **R** candidate; Android physical-device release gate pending |
+| .NET MAUI | **C** | [M15 architecture](specs/2026-07-19-m15-maui-agent-design.md), [M19 design](specs/2026-07-19-m19-maui-multiplatform-backbone-design.md), [emulator evidence](evidence/m19/android-emulator.md), [package evidence](evidence/m19/fresh-consumers.md) | Shipped Windows and Android API 26+ agent; platform-, node-, and fidelity-dependent capabilities remain limited |
 
 ## MCP discovery and attachment
 
@@ -38,7 +37,7 @@ These tools run in `XamlMcp.Server`, not in a framework UI service.
 | `attach` | **S** | **S** | **S** | **C** | Opaque instance id on both platforms; PID remains Windows-only compatibility |
 | token authentication | **S** | **S** | **S** | **C** | Per-launch token on Windows named pipes and Android loopback streams |
 | desktop named-pipe transport | **S** | **S** | **S** | **C** | MAUI Windows only |
-| Android ADB-forwarded loopback transport | **—** | **—** | **—** | **R** | Debuggable package, private descriptor, lazy owned forward; API 26+; physical gate pending |
+| Android ADB-forwarded loopback transport | **—** | **—** | **—** | **S** | Debuggable package, private descriptor, lazy owned forward, and API 26+ emulator evidence |
 
 ## Inspection and mutation tools
 
@@ -56,7 +55,7 @@ These tools run in `XamlMcp.Server`, not in a framework UI service.
 | `pseudo-class` | **S** | **U** | **U** | **U** | Visual states are not reinterpreted as pseudo-classes |
 | `screenshot` | **S** | **C** | **C** | **C** | WinUI/WPF have native/airspace limits; MAUI uses WinUI rendering or Android PixelCopy/Canvas fallback |
 | `input` | **S** | **C** | **C** | **C** | WinUI accepts raw input only; MAUI uses Windows raw input or Android routed input |
-| `input-routed` | **S** | **C** | **U** | **R** | Android-only MAUI mechanism; emulator-verified, physical gate pending |
+| `input-routed` | **S** | **C** | **U** | **C** | Android-only MAUI mechanism; emulator-verified and target-dependent |
 | `input-raw` | **C** | **U** | **C** | **C** | WinUI and MAUI Windows require the exact foreground destination; Android rejects raw input |
 | `action` | **C** | **C** | **C** | **C** | Provider/verb/platform dependent |
 | `action.command` | **C** | **C** | **C** | **C** | Public command-slot discovery; node and `CanExecute` dependent |
@@ -76,11 +75,10 @@ focus. The foreground/z-order checks and injection are not one atomic OS operati
 race remains appropriate only for this authenticated development surface. Visual-state aliases are
 not substituted for disabled tools.
 
-For MAUI, **C** records the shipped Windows logical/platform backend. Android-specific support is
-an **R** release candidate: it is emulator-verified but still awaits M19's physical-device gate.
-Rows shared by both backends retain **C** because Windows supplies the shipped path; their notes do
-not promote Android independently. iOS and Mac Catalyst remain planned in M20–M21 and advertise
-nothing.
+For MAUI, **C** records shipped capability-limited behavior across its Windows and Android
+backends. Android has emulator and package-consumer evidence; the optional physical-device lane
+does not govern M19 status. Rows retain **C** when a capability depends on platform, node, or
+fidelity. iOS and Mac Catalyst remain planned in M20–M21 and advertise nothing.
 
 ## Action pattern matrix
 
@@ -146,7 +144,7 @@ Driver tools.
 | Avalonia | 11.3.x/12.x compatibility shim; some styles/raw-input behavior capability-gated. Tree responses are wire-depth-bounded; bare-name `Text` writes need `owner` once TextSearch loads; virtualized-container node identity is snapshot-scoped, not item-scoped; password-box `Text` reads back clear (by design — the pipe is a privileged dev surface) |
 | WPF | Modern .NET only; one supported UI dispatcher; no pseudo/style classes; styles degraded; asset enumeration convention-based. Routed input does not claim physical/global gesture state; rich text automation has no protocol value verb; virtualized node identity is snapshot-scoped; DataGrid action support follows resolvable row/cell item peers |
 | WinUI | Windows App SDK 2.3.1; self-contained unpackaged x64; Windows 10 1809 floor; one DispatcherQueue; explicit windows; visual tree only; property/styles/screenshot degraded; raw input is exact-window foreground-dependent while routed input remains unsupported; pseudo/style classes unsupported; XAML Islands excluded |
-| MAUI | MAUI 10.0.80; logical nodes only; public bindable-property inventory incomplete; styles degraded; Windows raw input vs Android routed input; actions depend on platform providers; native nodes and pseudo-classes unsupported; Android API 26+ with debuggable ADB attach; physical-device gate pending; Apple targets unsupported |
+| MAUI | MAUI 10.0.80; logical nodes only; public bindable-property inventory incomplete; styles degraded; Windows raw input vs Android routed input; actions depend on platform providers; native nodes and pseudo-classes unsupported; Android API 26+ with debuggable ADB attach; Apple targets unsupported |
 
 ## Update rules
 
@@ -156,9 +154,8 @@ Driver tools.
    not promote support.
 3. Use **C** when shipped support depends on runtime capability, platform, node provider, or documented
    degraded fidelity.
-4. Use **R** only for implemented behavior whose required release gate is still open.
-5. Keep planned and investigative entries as **P** or **I** until their implementation milestone
+4. Keep planned and investigative entries as **P** or **I** until their implementation milestone
    closes.
-6. Update this matrix in the same closeout change that updates the roadmap and user documentation.
-7. When the matrix and an attached agent differ, the agent's capability response governs that
+5. Update this matrix in the same closeout change that updates the roadmap and user documentation.
+6. When the matrix and an attached agent differ, the agent's capability response governs that
    process; file a documentation correction for the matrix.

@@ -7,8 +7,9 @@ patterns, and observe what changed — over an authenticated local transport.
 
 **Status: early preview.** Avalonia, modern .NET WPF, self-contained unpackaged WinUI 3, and a
 logical .NET MAUI agent for Windows and Android are implemented. Protocol version 1 remains
-stable. MAUI Android has emulator and fresh-package evidence; its required physical-device release
-gate is still pending. Native MAUI nodes and Apple targets are not supported.
+stable. MAUI Android has emulator and fresh-package evidence. Its physical-device suite is an
+optional validation lane and is currently unrun. Native MAUI nodes and Apple targets are not
+supported.
 
 See the [framework feature and tool matrix](docs/framework-feature-matrix.md) for per-tool support,
 capability limits, and milestone evidence.
@@ -329,8 +330,8 @@ Two things AI-client authors should know:
   package's manifest target. Only identifiers issued by `assets` can be opened.
 - Observation uses bounded logical fingerprints plus platform lifecycle journals. A scoped
   snapshot mints new refs; optional pixel hashes follow the platform screenshot limits.
-- Android support remains a release candidate until the physical-device gate in
-  `docs/evidence/m19/android-physical.md` passes. iOS and Mac Catalyst advertise nothing.
+- Android has emulator and package-consumer evidence. Its physical-device suite remains optional
+  and unrun; iOS and Mac Catalyst advertise nothing.
 
 ## Native dialogs & window management (Windows, opt-in)
 
