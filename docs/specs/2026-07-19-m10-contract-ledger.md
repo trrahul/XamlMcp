@@ -33,7 +33,7 @@ This index is the mechanical completeness check for the source-derived rows in Â
 | Version and JSON-RPC | `ProtocolInfo.ProtocolVersion`, `DiscoverySchemaVersion`; `JsonRpcRequest.JsonRpc`, `Id`, `Method`, `Params`; `JsonRpcError.Code`, `Message`, `Data`; success/error envelope `JsonRpc`, `Id`, `Result`/`Error` |
 | Protocol CLR helpers | `ProtocolInfo.DescribeMismatch`; `InspectorJson.Options`; `FrameReader.MaxHeaderBytes`, constructor, `ReadFrameAsync`; `FrameWriter` constructor, `WriteFrameAsync`; `FramingException`, `MalformedFrameException`, `FrameTooLargeException.DeclaredLength`, `MaxFrameBytes`; `JsonRpcConnection.PreAuthMaxFrameBytes`, `MaxFrameBytes`, `AuthenticateMethod`, `IsAuthenticated`, `PreAuthReadTimeout`, `RunAsync`; `InspectorRpcException.Code`; `InspectorErrorCodeNames.Name` |
 | Authentication and discovery | `AuthenticateRequest.Token`; `AuthenticateResult.Capabilities`; `DiscoveryInstanceDto.SchemaVersion`, `Pid`, `ProcessStartedUtc`, `PipeName`, `Token`, `ProcessName`, `MainWindowTitle`, `StartedUtc`, `FrameworkId`, `FrameworkVersion`; `DiscoveryEntry.Path`, `Instance`; `DiscoveryPaths.ResolveDirectory`; `DiscoveryReader.TryRead`; `DiscoveryCatalog.Read`, `ReadEntries` |
-| Capabilities | `CapabilitiesDto.Product`, `ProductVersion`, `ProtocolVersion`, `FrameworkId`, `FrameworkVersion`, `Tools`; `tree`, `search`, `ancestors`, `props`, `set-prop`, `styles`, `resources`, `screenshot`, `pseudo-class`, `input`, `action`, `assets`, `open-asset`, `search.styleClass`, `search.pseudoClass`, `input-raw`, `action.command`, `observe` |
+| Capabilities | `CapabilitiesDto.Product`, `ProductVersion`, `ProtocolVersion`, `FrameworkId`, `FrameworkVersion`, `Tools`; `tree`, `search`, `ancestors`, `props`, `set-prop`, `styles`, `resources`, `screenshot`, `pseudo-class`, `input`, `action`, `assets`, `open-asset`, `search.styleClass`, `search.pseudoClass`, `input-raw`, `input-routed`, `action.command`, `observe` |
 | Agent RPC methods | pre-auth `authenticate`; post-auth `getCapabilities`, `getTree`, `search`, `getAncestors`, `getProps`, `setProp`, `getStyles`, `getResources`, `screenshot`, `pseudoClass`, `input`, `invokeAction`, `getAssets`, `openAsset` |
 | Node and tree | `NodeRef.SnapshotId`, `NodeId`; all fields of `TreeRequest`, `TreeNodeDto`, `TreeResult`, `SearchRequest`, `SearchResult`, `AncestorsResult` |
 | Properties, values, styles, resources | all fields of `PropsRequest`, `PropertyInfoDto`, `PropsResult`, `SetPropRequest`, `SetPropResult`, `ValueDto`, `StyleSetterDto`, `StyleFrameDto`, `StylesResult`, `ResourcesRequest`, `ResourceInfoDto`, `ResourcesResult`; every `ValueKind` member |
@@ -69,6 +69,12 @@ Source inventory: `src/XamlMcp.Protocol`, `src/XamlMcp.Avalonia/InspectorService
 | `search.styleClass`, `search.pseudoClass`, `pseudo-class` | Avalonia class/pseudo-class predicates and mutation | Framework extensions; WPF has no element class list or equivalent pseudo-class mutation | Unsupported | Retain flags; false on WPF | False advertisement and pre-dispatch rejection | `InspectorService.cs`; WPF `FrameworkElement`/`UIElement` |
 | `input-raw` | True only when the Avalonia compatibility shim resolves its raw pipeline | Capability-gated on WPF; false until a genuine input-pipeline proof passes | Conditional | Retain independent from `input` | Focus, hit-test, key/text, and mechanism-attribution live proof | `InspectorService.cs`, `InputService.cs`; WPF `InputManager` |
 | `action.command` | Command-slot discovery and execution supported | Common through WPF `ICommand` | Conditional until live proof | Retain | CanExecute false/true and ambiguous-slot tests | `ActionService.cs`; WPF/BCL `ICommand` |
+
+Capability-key semantics added during cross-framework implementation:
+
+| Capability key | Advertised semantics | Framework values | Compatibility | MCP behavior | Proof |
+|---|---|---|---|---|---|
+| `input-routed` | True when the agent accepts `mechanism="routed"`; independent of `input-raw` | WPF/Avalonia true; WinUI/MAUI Windows false; MAUI Android true | Additive protocol-v1 capability | The MCP tool defaults to routed when true and raw otherwise; explicit mechanisms win | Endpoint capability tests plus MCP forwarding tests |
 
 ## 4. Tree, search, ancestors, and node identity
 
