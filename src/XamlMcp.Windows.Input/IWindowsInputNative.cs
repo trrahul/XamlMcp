@@ -4,7 +4,8 @@ internal interface IWindowsInputNative
 {
     bool TryGetClientOrigin(nint window, out WindowsInputPoint point);
     WindowsVirtualScreen GetVirtualScreen();
-    bool OwnsForegroundProcess();
+    nint ForegroundRoot();
+    nint RootWindowFromPoint(int x, int y);
     void TryAcquireForeground(nint window);
     int Send(IReadOnlyList<WindowsInputRecord> records);
 }

@@ -155,7 +155,7 @@ git commit -m "refactor(input): extract shared Windows input core"
 - Changes: process-wide foreground acceptance to exact root-HWND acceptance for MAUI and future WinUI consumers.
 - Adds: exact root-HWND `WindowFromPoint` rejection for every pointer plan.
 
-- [ ] **Step 1: Write sender tests with a deterministic fake native surface**
+- [x] **Step 1: Write sender tests with a deterministic fake native surface**
 
 ```csharp
 [Fact]
@@ -208,13 +208,13 @@ public void Send_Should_Classify_Partial_Acceptance_As_Indeterminate()
 
 Add a companion test where `ForegroundRoot` is a same-process sibling HWND; assert one acquisition attempt followed by `cannot-execute`. The fake records acquisition/send calls and treats HWND identity independently of process ownership.
 
-- [ ] **Step 2: Run sender tests and verify RED**
+- [x] **Step 2: Run sender tests and verify RED**
 
 Run: `dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj --filter FullyQualifiedName~WindowsInputSenderTests`
 
 Expected: tests fail because the extracted sender still accepts process-wide foreground ownership and has no pointer-destination check.
 
-- [ ] **Step 3: Implement the native seam and sender**
+- [x] **Step 3: Implement the native seam and sender**
 
 ```csharp
 internal interface IWindowsInputNative
@@ -264,7 +264,7 @@ internal sealed class WindowsInputSender(IWindowsInputNative native)
 
 Extend the extracted `WindowsInputNative` with `WindowFromPoint` and `GetAncestor(GA_ROOT)`; both `ForegroundRoot()` and `RootWindowFromPoint()` return root HWNDs. This task changes no focus behavior.
 
-- [ ] **Step 4: Run sender and planner tests and verify GREEN**
+- [x] **Step 4: Run sender and planner tests and verify GREEN**
 
 Run: `dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj --filter FullyQualifiedName~WindowsInputSenderTests`
 
@@ -272,7 +272,7 @@ Run: `dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -f net10.0-
 
 Expected: sender tests pass, and MAUI planner/input tests remain green while inheriting the exact-window behavior.
 
-- [ ] **Step 5: Commit the guarded sender**
+- [x] **Step 5: Commit the guarded sender**
 
 ```powershell
 git add src/XamlMcp.Windows.Input tests/XamlMcp.WinUI.Tests

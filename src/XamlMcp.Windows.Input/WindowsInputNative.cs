@@ -11,6 +11,7 @@ internal sealed partial class WindowsInputNative : IWindowsInputNative
     private const int SmYVirtualScreen = 77;
     private const int SmCxVirtualScreen = 78;
     private const int SmCyVirtualScreen = 79;
+    private const uint GaRoot = 2;
     private const uint InputMouse = 0;
     private const uint InputKeyboard = 1;
     private const uint MouseEventMove = 0x0001;
@@ -46,17 +47,10 @@ internal sealed partial class WindowsInputNative : IWindowsInputNative
             GetSystemMetrics(SmCxVirtualScreen),
             GetSystemMetrics(SmCyVirtualScreen));
 
-    public bool OwnsForegroundProcess()
-    {
-        var foreground = GetForegroundWindow();
-        if (foreground == 0)
-        {
-            return false;
-        }
+    public nint ForegroundRoot() => RootWindow(GetForegroundWindow());
 
-        _ = GetWindowThreadProcessId(foreground, out var processId);
-        return processId == (uint)Environment.ProcessId;
-    }
+    public nint RootWindowFromPoint(int x, int y)
+        => RootWindow(WindowFromPointNative(new WindowsInputPoint { X = x, Y = y }));
 
     public void TryAcquireForeground(nint window)
     {
@@ -88,6 +82,9 @@ internal sealed partial class WindowsInputNative : IWindowsInputNative
         var inputs = records.Select(ToNative).ToArray();
         return Send(inputs);
     }
+
+    private static nint RootWindow(nint window)
+        => window == 0 ? 0 : GetAncestor(window, GaRoot);
 
     private static NativeInput ToNative(WindowsInputRecord record)
     {
@@ -185,6 +182,12 @@ internal sealed partial class WindowsInputNative : IWindowsInputNative
 
     [LibraryImport("user32.dll")]
     private static partial nint GetForegroundWindow();
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetAncestor(nint window, uint flags);
+
+    [LibraryImport("user32.dll", EntryPoint = "WindowFromPoint")]
+    private static partial nint WindowFromPointNative(WindowsInputPoint point);
 
     [LibraryImport("user32.dll")]
     private static partial uint GetWindowThreadProcessId(nint window, out uint processId);

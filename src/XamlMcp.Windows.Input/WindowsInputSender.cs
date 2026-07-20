@@ -23,21 +23,26 @@ internal sealed class WindowsInputSender
     public WindowsInputPoint GetClientOrigin(nint window)
         => _native.TryGetClientOrigin(window, out var point)
             ? point
-            : throw Cannot("the owning MAUI window has no client-screen transform");
+            : throw Cannot("the target window has no client-screen transform");
 
     public WindowsVirtualScreen GetVirtualScreen() => _native.GetVirtualScreen();
 
     public void EnsureForeground(nint window)
     {
-        if (_native.OwnsForegroundProcess())
+        if (window == 0)
+        {
+            throw Cannot("the target window has no HWND");
+        }
+
+        if (_native.ForegroundRoot() == window)
         {
             return;
         }
 
         _native.TryAcquireForeground(window);
-        if (!_native.OwnsForegroundProcess())
+        if (_native.ForegroundRoot() != window)
         {
-            throw Cannot("Windows did not grant foreground ownership to the MAUI window");
+            throw Cannot("Windows did not grant foreground ownership to the target window");
         }
     }
 
@@ -46,8 +51,17 @@ internal sealed class WindowsInputSender
         WindowsInputPlan plan,
         CancellationToken cancellationToken)
     {
-        _ = ownerHwnd;
         ArgumentNullException.ThrowIfNull(plan);
+        cancellationToken.ThrowIfCancellationRequested();
+        EnsureForeground(ownerHwnd);
+        if (plan.ScreenX is { } screenX && plan.ScreenY is { } screenY
+            && _native.RootWindowFromPoint(
+                checked((int)Math.Round(screenX)),
+                checked((int)Math.Round(screenY))) != ownerHwnd)
+        {
+            throw Cannot("another window covers the raw input destination");
+        }
+
         cancellationToken.ThrowIfCancellationRequested();
         var sent = _native.Send(plan.Records);
         if (sent != plan.Records.Count)
