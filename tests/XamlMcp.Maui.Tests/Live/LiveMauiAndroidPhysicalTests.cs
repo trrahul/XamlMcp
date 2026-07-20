@@ -32,6 +32,8 @@ public sealed class LiveMauiAndroidPhysicalTests
                 LiveMauiAndroidCapabilityTests.RequireNodeId(tree, "runButton"));
             var status = Ref(snapshot,
                 LiveMauiAndroidCapabilityTests.RequireNodeId(tree, "statusLabel"));
+            var entry = Ref(snapshot,
+                LiveMauiAndroidCapabilityTests.RequireNodeId(tree, "nameEntry"));
             var mutation = Ref(snapshot,
                 LiveMauiAndroidCapabilityTests.RequireNodeId(tree, "mutationButton"));
             var marker = Ref(snapshot,
@@ -58,6 +60,21 @@ public sealed class LiveMauiAndroidPhysicalTests
                 Observe = new ObserveOptionsDto { Enabled = false },
             });
             Assert.Equal("Ran: from-android", await PropertyText(fixture, status, "Text"));
+
+            var platformAction = await fixture.CallResultAsync(
+                "invokeAction", new ActionRequest
+                {
+                    Ref = entry,
+                    Pattern = "value",
+                    Args = new ValueDto(
+                        ValueKind.String, "physical-platform-action", null, null, false),
+                    Observe = new ObserveOptionsDto { Enabled = false },
+                });
+            Assert.Equal("value", platformAction.GetProperty("pattern").GetString());
+            Assert.Equal("physical-platform-action",
+                platformAction.GetProperty("state").GetProperty("text").GetString());
+            Assert.Equal("physical-platform-action",
+                await PropertyText(fixture, entry, "Text"));
 
             var assets = await fixture.CallResultAsync("getAssets");
             var assetUri = Assert.Single(assets.GetProperty("assets").EnumerateArray()

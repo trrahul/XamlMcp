@@ -57,8 +57,10 @@ internal static class AndroidMauiLifecycle
             if (application?.Windows.Any(window => window.Handler?.PlatformView is not null) == true)
             {
                 AndroidMauiComposition.Journal.Record("window-ready", "/android/window");
-                MauiAgentRuntime.EnsureStarted();
-                AndroidMauiComposition.Activities.AgentStarted();
+                AndroidMauiComposition.Activities.TryStartAgent(
+                    MauiAgentRuntime.EnsureStarted,
+                    _ => AndroidMauiComposition.Journal.Record(
+                        "agent-start-failed", "/android/agent"));
             }
         }
 

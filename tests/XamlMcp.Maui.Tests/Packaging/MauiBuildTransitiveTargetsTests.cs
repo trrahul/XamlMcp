@@ -13,8 +13,10 @@ public sealed class MauiBuildTransitiveTargetsTests
         try
         {
             var targets = Path.Combine(RepoRoot(), "src", "XamlMcp.Maui", "buildTransitive", "XamlMcp.Maui.targets");
+            Directory.CreateDirectory(Path.Combine(directory.FullName, "fallback"));
             await File.WriteAllTextAsync(Path.Combine(directory.FullName, "a.txt"), "a");
             await File.WriteAllTextAsync(Path.Combine(directory.FullName, "z.txt"), "z");
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "fallback", "implicit.txt"), "implicit");
             await File.WriteAllTextAsync(Path.Combine(directory.FullName, "Consumer.csproj"), $$"""
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
@@ -24,6 +26,7 @@ public sealed class MauiBuildTransitiveTargetsTests
                   <ItemGroup>
                     <MauiAsset Include="z.txt" LogicalName="zeta/z.txt" />
                     <MauiAsset Include="a.txt" LogicalName="alpha/a.txt" />
+                    <MauiAsset Include="fallback\implicit.txt" />
                     <MauiAsset Include="ignored.txt" LogicalName="xamlmcp/maui-assets.json" />
                   </ItemGroup>
                   <Import Project="{{targets}}" />
@@ -51,10 +54,26 @@ public sealed class MauiBuildTransitiveTargetsTests
                 "-p:Configuration=Debug");
 
             using var json = JsonDocument.Parse(await File.ReadAllBytesAsync(manifest));
-            Assert.Equal(["alpha/a.txt", "zeta/z.txt"], json.RootElement.GetProperty("assets")
+            Assert.Equal(["alpha/a.txt", "fallback/implicit.txt", "zeta/z.txt"], json.RootElement.GetProperty("assets")
                 .EnumerateArray().Select(value => value.GetString()));
             Assert.DoesNotContain("xamlmcp/maui-assets.json", await File.ReadAllTextAsync(manifest));
             Assert.Equal(firstWrite, File.GetLastWriteTimeUtc(manifest));
+
+            await Task.Delay(1100);
+            var project = Path.Combine(directory.FullName, "Consumer.csproj");
+            var projectText = await File.ReadAllTextAsync(project);
+            await File.WriteAllTextAsync(project, projectText.Replace(
+                "alpha/a.txt", "alpha/renamed.txt", StringComparison.Ordinal));
+            await RunAsync(
+                directory.FullName,
+                "dotnet",
+                "msbuild",
+                "-t:XamlMcpGenerateMauiAssetManifest",
+                "-p:Configuration=Debug");
+
+            using var renamedJson = JsonDocument.Parse(await File.ReadAllBytesAsync(manifest));
+            Assert.Equal(["alpha/renamed.txt", "fallback/implicit.txt", "zeta/z.txt"], renamedJson.RootElement
+                .GetProperty("assets").EnumerateArray().Select(value => value.GetString()));
         }
         finally
         {

@@ -6,14 +6,20 @@ using XamlMcp.Agent.Hosting;
 namespace XamlMcp.Maui.Platforms.Android;
 
 /// <summary>Hosts one authenticated client at a time on device loopback.</summary>
-internal sealed class AndroidMauiAgentServer : IAsyncDisposable
+internal sealed class AndroidMauiAgentServer : IDisposable, IAsyncDisposable
 {
     private readonly IAgentEndpoint _endpoint;
     private readonly TcpListener _listener;
     private readonly AndroidDescriptorStore _descriptorStore;
     private readonly CancellationTokenSource _stopping = new();
+    private readonly TaskCompletionSource _stopRequested = new(
+        TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly object _clientGate = new();
     private readonly string _token;
     private readonly Task _acceptLoop;
+    private readonly Task _shutdown;
+    private readonly Task _cleanup;
+    private TcpClient? _activeClient;
     private int _disposed;
 
     private AndroidMauiAgentServer(
@@ -27,6 +33,8 @@ internal sealed class AndroidMauiAgentServer : IAsyncDisposable
         _descriptorStore = descriptorStore;
         _token = token;
         _acceptLoop = Task.Run(() => AcceptLoopAsync(_stopping.Token));
+        _shutdown = CompleteShutdownAsync();
+        _cleanup = CleanupAsync();
     }
 
     public static AndroidMauiAgentServer Start(IAgentEndpoint endpoint)
@@ -57,18 +65,26 @@ internal sealed class AndroidMauiAgentServer : IAsyncDisposable
         }
     }
 
-    public async ValueTask DisposeAsync()
+    public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) { return; }
         _stopping.Cancel();
         _listener.Stop();
-        try { await _acceptLoop.ConfigureAwait(false); }
-        catch (Exception) { }
-        finally
+        TcpClient? activeClient;
+        lock (_clientGate)
         {
-            _descriptorStore.Dispose();
-            _stopping.Dispose();
+            activeClient = _activeClient;
+            _activeClient = null;
         }
+        activeClient?.Dispose();
+        _descriptorStore.Dispose();
+        _stopRequested.TrySetResult();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Dispose();
+        await _cleanup.ConfigureAwait(false);
     }
 
     private async Task AcceptLoopAsync(CancellationToken stopping)
@@ -84,15 +100,49 @@ internal sealed class AndroidMauiAgentServer : IAsyncDisposable
             catch (ObjectDisposedException) { return; }
             catch (SocketException) when (stopping.IsCancellationRequested) { return; }
 
-            using (client)
+            lock (_clientGate)
             {
-                client.NoDelay = true;
-                await StreamAgentServer.RunConnectionAsync(
-                    client.GetStream(),
-                    _endpoint,
-                    new StreamAgentServerOptions { Token = _token },
-                    stopping).ConfigureAwait(false);
+                if (Volatile.Read(ref _disposed) != 0)
+                {
+                    client.Dispose();
+                    return;
+                }
+                _activeClient = client;
+            }
+            try
+            {
+                using (client)
+                {
+                    client.NoDelay = true;
+                    await StreamAgentServer.RunConnectionAsync(
+                        client.GetStream(),
+                        _endpoint,
+                        new StreamAgentServerOptions { Token = _token },
+                        stopping).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException) when (stopping.IsCancellationRequested) { return; }
+            catch (ObjectDisposedException) when (stopping.IsCancellationRequested) { return; }
+            catch (IOException) when (stopping.IsCancellationRequested) { return; }
+            finally
+            {
+                lock (_clientGate)
+                {
+                    if (ReferenceEquals(_activeClient, client)) { _activeClient = null; }
+                }
             }
         }
+    }
+
+    private async Task CompleteShutdownAsync()
+    {
+        try { await _acceptLoop.ConfigureAwait(false); }
+        catch (Exception) { }
+    }
+
+    private async Task CleanupAsync()
+    {
+        await Task.WhenAll(_shutdown, _stopRequested.Task).ConfigureAwait(false);
+        _stopping.Dispose();
     }
 }

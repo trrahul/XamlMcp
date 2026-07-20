@@ -15,7 +15,7 @@ public sealed class WindowsInputPlannerTests
             new WindowsInputTarget(10, 20, 30, 40),
             new WindowsVirtualScreen(0, 0, 1920, 1080));
         var wheel = WindowsInputPlanner.Plan(
-            new InputRequest { Kind = "wheel", Mechanism = "raw", DeltaX = 120, DeltaY = -240 },
+            new InputRequest { Kind = "wheel", Mechanism = "raw", DeltaX = 1, DeltaY = -2 },
             new WindowsInputTarget(10, 20, 30, 40),
             new WindowsVirtualScreen(0, 0, 1920, 1080));
 
@@ -28,6 +28,8 @@ public sealed class WindowsInputPlannerTests
             [WindowsInputRecordKind.Move, WindowsInputRecordKind.HorizontalWheel,
                 WindowsInputRecordKind.VerticalWheel],
             wheel.Records.Select(record => record.Kind));
+        Assert.Equal(-120, wheel.Records[1].Data);
+        Assert.Equal(-240, wheel.Records[2].Data);
     }
 
     [Fact]
@@ -81,8 +83,13 @@ public sealed class WindowsInputPlannerTests
             new InputRequest { Kind = "move", Mechanism = "raw", X = double.NaN, Y = 0 },
             null,
             new WindowsVirtualScreen(0, 0, 1920, 1080)));
+        var outsideTarget = Assert.Throws<InspectorRpcException>(() => WindowsInputPlanner.Plan(
+            new InputRequest { Kind = "move", Mechanism = "raw", X = 31, Y = 25 },
+            new WindowsInputTarget(10, 20, 20, 10),
+            new WindowsVirtualScreen(0, 0, 1920, 1080)));
 
         Assert.Equal(InspectorErrorCode.InvalidQuery, invalidButton.Code);
         Assert.Equal(InspectorErrorCode.InvalidQuery, invalidPoint.Code);
+        Assert.Equal(InspectorErrorCode.InvalidQuery, outsideTarget.Code);
     }
 }

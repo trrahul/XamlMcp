@@ -4,6 +4,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $artifactRoot = Join-Path $repoRoot 'artifacts\m19-package'
 $workParent = Join-Path $artifactRoot 'work'
@@ -23,13 +24,21 @@ function Invoke-DotNet {
 }
 
 function Resolve-Adb {
-    $candidates = @(@(
-        $(if ($env:ANDROID_SDK_ROOT) { Join-Path $env:ANDROID_SDK_ROOT 'platform-tools\adb.exe' }),
-        $(if ($env:ANDROID_HOME) { Join-Path $env:ANDROID_HOME 'platform-tools\adb.exe' }),
-        $(Join-Path $env:LOCALAPPDATA 'Android\Sdk\platform-tools\adb.exe')
-    ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) })
-    if (@($candidates).Count -eq 0) { throw 'ADB was not found.' }
-    return $candidates[0]
+    $candidates = @()
+    if ($env:ANDROID_SDK_ROOT) {
+        $candidates += Join-Path $env:ANDROID_SDK_ROOT 'platform-tools\adb.exe'
+    }
+    if ($env:ANDROID_HOME) {
+        $candidates += Join-Path $env:ANDROID_HOME 'platform-tools\adb.exe'
+    }
+    $localAppData = [Environment]::GetFolderPath('LocalApplicationData')
+    if ($localAppData) {
+        $candidates += Join-Path $localAppData 'Android\Sdk\platform-tools\adb.exe'
+    }
+
+    $adb = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $adb) { throw 'ADB was not found.' }
+    return $adb
 }
 
 function Invoke-Adb {
@@ -43,7 +52,11 @@ try {
     New-Item -ItemType Directory -Path $artifactRoot, $feed, $packages, $windowsPublish -Force |
         Out-Null
 
-    foreach ($project in @('XamlMcp.Protocol', 'XamlMcp.Agent.Hosting', 'XamlMcp.Maui')) {
+    foreach ($project in @(
+        'XamlMcp.Protocol',
+        'XamlMcp.Agent.Hosting',
+        'XamlMcp.Windows.Input',
+        'XamlMcp.Maui')) {
         Invoke-DotNet pack (Join-Path $repoRoot "src\$project\$project.csproj") `
             -c Release -o $feed "-p:Version=$version"
     }

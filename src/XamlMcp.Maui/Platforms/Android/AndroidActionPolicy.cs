@@ -6,8 +6,6 @@ internal static class AndroidActionPolicy
     internal const int Select = 4;
     internal const int ClearSelection = 8;
     internal const int Click = 16;
-    internal const int ScrollForward = 4096;
-    internal const int ScrollBackward = 8192;
     internal const int Expand = 262144;
     internal const int Collapse = 524288;
     internal const int SetText = 2097152;
@@ -23,7 +21,6 @@ internal static class AndroidActionPolicy
         ArgumentNullException.ThrowIfNull(actionIds);
         if (!enabled) { return []; }
         var result = new List<string>();
-        if (actionIds.Contains(Click)) { result.Add("invoke"); }
         if (actionIds.Contains(Select))
         {
             result.Add("select");
@@ -34,8 +31,6 @@ internal static class AndroidActionPolicy
         if (actionIds.Contains(Collapse)) { result.Add("collapse"); }
         if (editable && actionIds.Contains(SetText)) { result.Add("value"); }
         if (rangeWritable && actionIds.Contains(SetProgress)) { result.Add("rangeValue"); }
-        if (actionIds.Contains(ScrollForward) || actionIds.Contains(ScrollBackward))
-        { result.Add("scroll"); }
         return Order(result);
     }
 
@@ -80,11 +75,14 @@ internal static class AndroidActionPolicy
             ? input.Text ?? string.Empty
             : accessibilityText ?? string.Empty;
 
+    public static bool ShouldRecycleAccessibilityNode(int apiLevel)
+        => apiLevel is >= 26 and <= 32;
+
     private static IReadOnlyList<string> Order(IEnumerable<string> patterns)
     {
         string[] order = [
-            "invoke", "select", "removeFromSelection", "addToSelection",
-            "expand", "collapse", "value", "rangeValue", "scroll",
+            "select", "removeFromSelection", "addToSelection",
+            "expand", "collapse", "value", "rangeValue",
         ];
         var set = patterns.ToHashSet(StringComparer.Ordinal);
         return order.Where(set.Contains).ToArray();

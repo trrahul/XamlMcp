@@ -6,7 +6,7 @@
     <MauiVersion>10.0.80</MauiVersion>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>Windows-first .NET MAUI logical inspection agent for XamlMcp.</Description>
+    <Description>Multiplatform .NET MAUI logical inspection agent for XamlMcp on Windows and Android.</Description>
     <AllowUnsafeBlocks Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'">true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>

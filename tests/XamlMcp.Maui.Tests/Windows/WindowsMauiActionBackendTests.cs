@@ -149,6 +149,28 @@ public sealed class WindowsMauiActionBackendTests
         });
     }
 
+    [Fact]
+    public async Task Actions_Should_Not_Advertise_AddToSelection_For_Unparented_SelectorItem()
+    {
+        await WinUiDispatcherFixture.Shared.InvokeAsync(window =>
+        {
+            var root = Assert.IsType<Grid>(window.Content);
+            var item = new ListBoxItem();
+            root.Children.Add(item);
+            var backend = new WindowsMauiActionBackend();
+            try
+            {
+                using var lease = WindowsMauiTestObjects.Lease(item, window).Lease;
+                Assert.DoesNotContain("addToSelection", backend.GetPatterns(lease));
+            }
+            finally
+            {
+                root.Children.Remove(item);
+            }
+            return true;
+        });
+    }
+
     private static ValueDto String(string value)
         => new(ValueKind.String, value, null, null, false);
     private static async Task AssertCode(InspectorErrorCode code, Func<Task> action)

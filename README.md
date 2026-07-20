@@ -3,12 +3,12 @@
 An MCP-based AI inspection toolkit for XAML UI frameworks — let an AI assistant inspect and
 drive a running app you build: walk the visual/logical tree, read and write properties, inspect
 styles and resources, take screenshots, synthesize input, invoke commands and automation
-patterns, and observe what changed — over a local named pipe.
+patterns, and observe what changed — over an authenticated local transport.
 
 **Status: early preview.** Avalonia, modern .NET WPF, self-contained unpackaged WinUI 3, and a
-Windows-only logical .NET MAUI agent ship. Protocol version 1 is stable for desktop, in-process
-agents with one supported UI dispatcher. Native MAUI nodes and device transports require later
-work and may require protocol version 2.
+logical .NET MAUI agent for Windows and Android are implemented. Protocol version 1 remains
+stable. MAUI Android has emulator and fresh-package evidence; its required physical-device release
+gate is still pending. Native MAUI nodes and Apple targets are not supported.
 
 See the [framework feature and tool matrix](docs/framework-feature-matrix.md) for per-tool support,
 capability limits, and milestone evidence.
@@ -20,7 +20,7 @@ capability limits, and milestone evidence.
 | `XamlMcp.Avalonia` | In-process agent for Avalonia apps (net8.0, Avalonia 11.3.18+ and 12.x) |
 | `XamlMcp.Wpf` | In-process agent for modern .NET WPF apps (net8.0-windows) |
 | `XamlMcp.WinUI` | In-process agent for unpackaged WinUI 3 apps (Windows App SDK 2.3.1) |
-| `XamlMcp.Maui` | Windows-first logical agent for .NET MAUI 10.0.80 (`net10.0-windows10.0.19041.0`) |
+| `XamlMcp.Maui` | Logical agent for .NET MAUI 10.0.80 (`net10.0`, Windows, and Android; Android API 26+) |
 | `XamlMcp.Windows.Input` | Shared guarded Win32 raw-input core used by Windows framework agents |
 | `XamlMcp.Agent.Hosting` | Framework-neutral desktop discovery, authentication, and named-pipe host |
 | `XamlMcp.Protocol` | Shared JSON-RPC contract — DTOs and framing; no UI-framework dependency |
@@ -161,7 +161,7 @@ dotnet publish MyWinUiApp.csproj -c Release -r win-x64 --self-contained true -o 
 The publish output must retain the generated `.xbf` and `.pri` resources. MSIX/package identity,
 certificates, Store distribution, XAML Islands, and multiple UI threads are outside M17.
 
-## Attach the .NET MAUI agent on Windows
+## Attach the .NET MAUI agent
 
 Call `UseXamlMcp()` while building the MAUI app, inside the consuming application's debug gate:
 
@@ -181,13 +181,31 @@ public static MauiApp CreateMauiApp()
 }
 ```
 
-M15 supports unpackaged Windows MAUI applications on MAUI 10.0.80. The package does not inspect
-the consumer's configuration, so the caller must own the `#if DEBUG` or equivalent development
-gate. Android, iOS, and Mac Catalyst attach are not shipped.
+The same package and `UseXamlMcp()` call work in unpackaged Windows applications and debuggable
+Android applications on MAUI 10.0.80. The package does not inspect the consumer's configuration,
+so the caller must own
+the `#if DEBUG` or equivalent development gate. Android projects must set
+`SupportedOSPlatformVersion` to `26.0` or later; the package's build-transitive target rejects a
+lower floor.
 
-When attached, the agent writes a discovery file under `%LOCALAPPDATA%/XamlMcp/instances/`
-(override the directory with `XAML_MCP_DIR`) and serves JSON-RPC 2.0 on the named pipe
-`xamlmcp.<pid>`, guarded by a per-launch token from the discovery file.
+On Windows, the agent writes a discovery file under `%LOCALAPPDATA%/XamlMcp/instances/`
+(override the directory with `XAML_MCP_DIR`) and serves JSON-RPC 2.0 on a current-user named pipe.
+On Android, it listens only on device loopback and stores a per-launch descriptor in app-private
+storage. The server reads that descriptor through debuggable `run-as` access and creates an owned
+`adb forward` only while connecting. Both transports require the per-launch token before any
+inspection call.
+
+To discover an Android app, pass its application ID to the MCP server. Select a device explicitly
+when more than one authorized device is online:
+
+```powershell
+claude mcp add xamlmcp -- xamlmcp --android-package dev.example.app --android-device emulator-5554
+```
+
+The Windows development prerequisites are the .NET 10 SDK and MAUI Windows workload. Android also
+requires the .NET Android workload, Android SDK platform tools (`adb`), and an API 26-or-later
+emulator or device. iOS and Mac Catalyst are not implemented. Building or testing those targets
+requires macOS and Xcode in addition to a future XamlMcp backend.
 
 ## Connect an AI client
 
@@ -208,11 +226,12 @@ or in `.mcp.json`:
 ```
 
 The flow: launch your app (with `XAML_MCP=1` if you used option A), then in the AI client
-call **`list-apps`** → **`attach(pid)`** → any tool below.
+call **`list-apps`** → **`attach(instanceId)`** → any tool below. Integer PID attach remains a
+Windows desktop compatibility path.
 
 | Tool | Purpose |
 |---|---|
-| `list-apps` | Running instrumented apps (pid, process, window title, framework) |
+| `list-apps` | Running instrumented apps (opaque instance id, platform, and sanitized metadata; desktop entries also include pid) |
 | `attach` | Connect to one app; reports its per-tool capability flags |
 | `tree` | Visual/logical tree snapshot; the source of node ids |
 | `search` | Find nodes by type / name / style class / pseudo-class / text |
@@ -225,7 +244,7 @@ call **`list-apps`** → **`attach(pid)`** → any tool below.
 | `screenshot` | PNG of a window or node — returned as a real MCP image |
 | `input` | Synthesized clicks, keys, text, wheel |
 | `action` | Automation patterns (invoke/toggle/select/…) and bound `ICommand`s |
-| `assets` | Enumerate opaque framework asset identifiers (`avares://`, WPF pack, or `xamlmcp-asset:///`) |
+| `assets` | Enumerate opaque framework asset identifiers (`avares://`, WPF pack, `xamlmcp-asset:///`, or `maui-asset:///`) |
 | `open-asset` | Read an asset (images as images, text as text) |
 | `dialog-wait` | Driver, opt-in: wait for a native dialog (file picker, message box) the app opened |
 | `dialog-act` | Driver, opt-in: act on it — `set-file-name`, `accept`, `cancel`, `select-button` |
@@ -287,17 +306,31 @@ Two things AI-client authors should know:
 
 - `tree` must use `scope: "logical"`. Node refs identify MAUI `IVisualTreeElement` objects only;
   native handler `PlatformView` objects are never returned.
-- Type/name/text search, ancestors, bindable properties, resources, and command actions are
-  enabled and live-verified on Windows.
+- Type/name/text/style-class search, ancestors, bindable properties, resources, degraded styles,
+  screenshots, platform actions, packaged assets, and bounded observation are live-verified on
+  Windows and an Android emulator.
 - Property enumeration uses public static `BindableProperty` fields and is incomplete by design.
   Scalar, enum, color, thickness, rectangle, and point writes are supported where the target type
   permits them; complex object writes return typed errors.
-- The only action verb is `command`, discovered from public `ICommand` properties and guarded by
-  `CanExecute`.
-- Styles, pseudo-classes, screenshots, routed/raw input, non-command actions, assets, observation,
-  and native nodes return `unsupported-capability`.
-- Pass `observe: false` to MAUI `set-prop` and `action` calls. Omitted observation options mean
-  enabled-by-default in protocol v1 and are therefore rejected by the MAUI endpoint.
+- Windows input uses OS-level raw injection and reports `raw`; it does not advertise routed input.
+  Android dispatches touch, wheel, key, and text through the activity/view stack and reports
+  `routed`; it never advertises raw input.
+- Action patterns are node- and platform-dependent. Public `ICommand` slots remain available on
+  both platforms. Windows maps WinUI automation providers; Android maps accessibility actions.
+  Android advertises only actions with a verifiable node-local postcondition; generic
+  click/`invoke` and absolute-percentage `scroll` are deliberately rejected. Read
+  `props.patterns` for the exact accepted verbs on one node.
+- `styles` is deliberately degraded. MAUI visual states are reported as style frames, not protocol
+  pseudo-classes. Pseudo-class mutation/search and native tree scope return
+  `unsupported-capability`.
+- Screenshots use WinUI rendering on Windows and PixelCopy with an ordinary-view Canvas fallback
+  on Android. Native/airspace content and unattached handlers retain platform limits.
+- `MauiAsset` items are exposed through opaque `maui-asset:///` identifiers generated by the
+  package's manifest target. Only identifiers issued by `assets` can be opened.
+- Observation uses bounded logical fingerprints plus platform lifecycle journals. A scoped
+  snapshot mints new refs; optional pixel hashes follow the platform screenshot limits.
+- Android support remains a release candidate until the physical-device gate in
+  `docs/evidence/m19/android-physical.md` passes. iOS and Mac Catalyst advertise nothing.
 
 ## Native dialogs & window management (Windows, opt-in)
 
@@ -325,19 +358,19 @@ Scope and safety:
 
 ## Security model
 
-- **Dev-gated by default** — see the two overloads above; nothing listens unless you
-  opted in for that build or launch.
-- **Token-first handshake.** Every pipe connection must authenticate with the per-launch
-  token from the discovery file before any other method is dispatched; unauthenticated
-  calls get a typed error and the connection closes. The token is mandatory, not
-  defense-in-depth: OS pipe protection is asymmetric on .NET 8 — Windows gets a real
-  current-user ACL via `PipeOptions.CurrentUserOnly`; on Linux/macOS the pipe is a Unix
-  socket under `/tmp` where `CurrentUserOnly` is only a connect-time peer-UID check.
-  `CurrentUserOnly` is still always set on both sides as best-effort hardening.
-- **Discovery files** are written owner-only on Unix (0700 directory, 0600 file) and
-  deleted on graceful shutdown; the MCP server prunes entries whose pid is dead or reused
-  (process start time mismatch). The token and pipe name never appear in any MCP tool
-  output or error message.
+- **Dev-gated by default** — each framework section shows the caller-owned build or launch gate;
+  nothing listens unless the application opts in.
+- **Token-first handshake.** Every agent transport must authenticate with its per-launch token
+  before any inspection method is dispatched. Unauthenticated calls get a typed error and the
+  connection closes.
+- **Desktop discovery and pipes.** Windows named pipes use `PipeOptions.CurrentUserOnly`.
+  Discovery files are written owner-only on Unix (0700 directory, 0600 file) and deleted on
+  graceful shutdown; the server prunes entries whose PID is dead or reused.
+- **Android private discovery.** The descriptor stays in app-private storage and is readable by
+  the development server only through debuggable `run-as`. The agent binds device loopback, and
+  the server creates and removes the exact ADB forward it owns. Tokens, private paths, device
+  ports, host ports, and raw ADB output never enter MCP results or errors.
+- Tokens and desktop pipe names never appear in MCP output or error messages.
 - **One authenticated session at a time**; later clients queue at the OS until the
   current session ends.
 
@@ -353,11 +386,17 @@ control-interaction matrix suite drives end-to-end. Run it and drive it:
 XAML_MCP=1 dotnet run --project samples/SampleApp
 ```
 
-[`samples/MauiSampleApp`](samples/MauiSampleApp) is the Windows MAUI fixture. It is already
-debug-gated and runs unpackaged:
+[`samples/MauiSampleApp`](samples/MauiSampleApp) is the Windows/Android MAUI fixture. It is
+debug-gated and runs unpackaged on Windows:
 
 ```powershell
 dotnet run --project samples/MauiSampleApp -f net10.0-windows10.0.19041.0
+```
+
+Build its Android target with the installed SDK tooling:
+
+```powershell
+dotnet build samples/MauiSampleApp/MauiSampleApp.csproj -f net10.0-android -c Debug
 ```
 
 (PowerShell: `$env:XAML_MCP="1"; dotnet run --project samples/SampleApp`.)
@@ -423,6 +462,11 @@ dotnet build                                 # XamlMcp.slnx
 dotnet test                                  # suite on Avalonia 11.3.x
 dotnet test -p:AvaloniaTestVersion=12.1.0    # same suite on the 12.x line
 ```
+
+The solution includes `net10.0-android`, so a full restore/build requires the .NET Android
+workload. Device tests remain opt-in: set `XAMLMCP_ANDROID_LIVE=1` for the emulator lane and also
+set `XAMLMCP_ANDROID_PHYSICAL=1` for the physical-device lane. Set `XAMLMCP_ANDROID_DEVICE` when
+ADB reports more than one authorized device.
 
 ## License
 

@@ -68,13 +68,13 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
             Assert.Contains(resources.GetProperty("resources").EnumerateArray(), row =>
                 row.GetProperty("key").GetString() == "AppAccentColor");
 
-            Assert.Contains("invoke", await Patterns(button));
+            Assert.DoesNotContain("invoke", await Patterns(button));
             Assert.Contains("command", await Patterns(button));
-            Assert.Contains("invoke", await Patterns(toggle));
+            Assert.DoesNotContain("invoke", await Patterns(toggle));
             Assert.Contains("value", await Patterns(entry));
             Assert.Contains("rangeValue", await Patterns(slider));
-            Assert.Contains("scroll", await Patterns(scroll));
-            Assert.Contains("invoke", await Patterns(picker));
+            Assert.DoesNotContain("scroll", await Patterns(scroll));
+            Assert.DoesNotContain("invoke", await Patterns(picker));
 
             var rootImage = await fixture.CallResultAsync("screenshot", new ScreenshotRequest());
             var nodeImage = await fixture.CallResultAsync(
@@ -173,13 +173,12 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
             Assert.Equal("nameEntry", typed.GetProperty("targetName").GetString());
             Assert.Equal("android-input", await PropertyText(entry, "Text"));
 
-            await fixture.CallResultAsync("invokeAction", new ActionRequest
+            await AssertError("invokeAction", new ActionRequest
             {
                 Ref = button,
                 Pattern = "invoke",
                 Observe = new ObserveOptionsDto { Enabled = false },
-            });
-            Assert.Equal("Ran: from-android", await PropertyText(status, "Text"));
+            }, "cannot-execute");
 
             await fixture.CallResultAsync("invokeAction", new ActionRequest
             {
@@ -189,13 +188,12 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
             });
             Assert.Equal("Ran: from-android", await PropertyText(status, "Text"));
 
-            await fixture.CallResultAsync("invokeAction", new ActionRequest
+            await AssertError("invokeAction", new ActionRequest
             {
                 Ref = toggle,
                 Pattern = "invoke",
                 Observe = new ObserveOptionsDto { Enabled = false },
-            });
-            Assert.Equal("true", await PropertyText(toggle, "IsChecked"), ignoreCase: true);
+            }, "cannot-execute");
 
             await fixture.CallResultAsync("invokeAction", new ActionRequest
             {
@@ -219,20 +217,20 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
             });
             Assert.Equal("android-live", await PropertyText(entry, "Text"));
 
-            await fixture.CallResultAsync("invokeAction", new ActionRequest
+            await AssertError("invokeAction", new ActionRequest
             {
                 Ref = scroll,
                 Pattern = "scroll",
                 ScrollVertical = 0,
                 Observe = new ObserveOptionsDto { Enabled = false },
-            });
+            }, "unsupported-capability");
 
-            await fixture.CallResultAsync("invokeAction", new ActionRequest
+            await AssertError("invokeAction", new ActionRequest
             {
                 Ref = picker,
                 Pattern = "invoke",
                 Observe = new ObserveOptionsDto { Enabled = false },
-            });
+            }, "cannot-execute");
             await fixture.CallResultAsync("input", new InputRequest
             {
                 Kind = "key",

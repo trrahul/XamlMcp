@@ -17,9 +17,13 @@ public sealed class AndroidActionPolicyTests
             multiSelect: true);
 
         Assert.Equal([
-            "invoke", "select", "removeFromSelection", "addToSelection",
-            "expand", "collapse", "value", "rangeValue", "scroll",
+            "select", "removeFromSelection", "addToSelection",
+            "expand", "collapse", "value", "rangeValue",
         ], patterns);
+        Assert.DoesNotContain("invoke", AndroidActionPolicy.GetPatterns(
+            [16], true, editable: false, rangeWritable: false, multiSelect: false));
+        Assert.DoesNotContain("scroll", AndroidActionPolicy.GetPatterns(
+            [4096, 8192], true, editable: false, rangeWritable: false, multiSelect: false));
         Assert.DoesNotContain("value", AndroidActionPolicy.GetPatterns(
             [2097152], true, editable: false, rangeWritable: false, multiSelect: false));
         Assert.Empty(AndroidActionPolicy.GetPatterns(
@@ -68,4 +72,14 @@ public sealed class AndroidActionPolicyTests
         Assert.Equal(string.Empty, AndroidActionPolicy.PostActionText(entry, "Name"));
         Assert.Equal("native", AndroidActionPolicy.PostActionText(new Label(), "native"));
     }
+
+    [Theory]
+    [InlineData(26, true)]
+    [InlineData(32, true)]
+    [InlineData(33, false)]
+    [InlineData(36, false)]
+    public void Accessibility_Nodes_Should_Only_Be_Recycled_While_Android_Pools_Them(
+        int apiLevel,
+        bool expected)
+        => Assert.Equal(expected, AndroidActionPolicy.ShouldRecycleAccessibilityNode(apiLevel));
 }

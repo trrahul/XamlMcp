@@ -14,6 +14,8 @@ public sealed class AndroidMauiHostingSourceTests
         Assert.DoesNotContain("IPAddress.IPv6Any", source, StringComparison.Ordinal);
         Assert.Contains("FileSystem.AppDataDirectory", source, StringComparison.Ordinal);
         Assert.Contains("StreamAgentServer.RunConnectionAsync", source, StringComparison.Ordinal);
+        Assert.Contains("_activeClient", source, StringComparison.Ordinal);
+        Assert.Contains("activeClient?.Dispose()", source, StringComparison.Ordinal);
         Assert.True(
             source.IndexOf("listener.Start", StringComparison.Ordinal)
             < source.IndexOf("store.Write", StringComparison.Ordinal));
@@ -31,6 +33,17 @@ public sealed class AndroidMauiHostingSourceTests
         Assert.Contains("MauiAgentRuntime.EnsureStarted", source, StringComparison.Ordinal);
         Assert.Contains("MauiAgentRuntime.Stop", source, StringComparison.Ordinal);
         Assert.Contains("window.Handler?.PlatformView", source, StringComparison.Ordinal);
+        Assert.Contains("TryStartAgent", source, StringComparison.Ordinal);
+        Assert.Contains("agent-start-failed", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Android_Adapter_Dispose_Should_Not_Synchronously_Wait_For_Async_Server_Shutdown()
+    {
+        var source = Read("MauiTargetAgent.cs");
+
+        Assert.Contains("server.Dispose()", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("GetAwaiter().GetResult()", source, StringComparison.Ordinal);
     }
 
     private static string Read(string fileName)

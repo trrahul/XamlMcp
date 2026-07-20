@@ -16,7 +16,19 @@ internal sealed class CompositeAgentCatalog(IEnumerable<IAgentCatalogSource> sou
         foreach (var source in _sources)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var items = await source.ListAsync(cancellationToken).ConfigureAwait(false);
+            IReadOnlyList<AgentCatalogItem> items;
+            try
+            {
+                items = await source.ListAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                continue;
+            }
             foreach (var item in items)
             {
                 if (string.IsNullOrWhiteSpace(item.InstanceId))

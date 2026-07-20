@@ -7,6 +7,7 @@ using XamlMcp.Maui.Assets;
 using XamlMcp.Maui.Composition;
 using XamlMcp.Maui.Dispatch;
 using XamlMcp.Maui.Nodes;
+using XamlMcp.Maui.Observation;
 using XamlMcp.Maui.Platform;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
@@ -268,6 +269,62 @@ public sealed class MauiInspectorEndpointTests
             : Assert.IsType<ActionResult>(result).Digest);
     }
 
+    [Theory]
+    [InlineData("setProp")]
+    [InlineData("input")]
+    [InlineData("invokeAction")]
+    public async Task Calling_An_Observed_Mutator_Should_Budget_The_Settle_Period(
+        string method)
+    {
+        var root = new Button { Command = new RecordingCommand() };
+        var dispatcher = new RecordingDispatcher();
+        var backend = new PlatformBackend();
+        var platform = MauiUnavailablePlatform.Services with
+        {
+            ViewResolver = backend,
+            Input = backend,
+            Action = backend,
+            InputAvailable = true,
+            PlatformActionsAvailable = true,
+        };
+        var endpoint = new MauiInspectorEndpoint(MauiInspectorComposition.Create(
+            dispatcher,
+            new StaticRoots(root),
+            applicationResources: static () => null,
+            platform));
+        var tree = Assert.IsType<TreeResult>(await endpoint.HandleAsync(
+            Request("getTree", new TreeRequest { Scope = "logical" }), default));
+        var reference = new NodeRef(tree.SnapshotId, Assert.Single(tree.Roots).NodeId);
+        var observe = new ObserveOptionsDto { SettleMs = MauiObservationService.MaximumSettleMs };
+        object parameters = method switch
+        {
+            "setProp" => new SetPropRequest
+            {
+                Ref = reference,
+                Name = nameof(Button.Text),
+                Value = new ValueDto(ValueKind.String, "changed", null, null, false),
+                Observe = observe,
+            },
+            "input" => new InputRequest
+            {
+                Ref = reference,
+                Kind = "click",
+                Mechanism = "raw",
+                Observe = observe,
+            },
+            _ => new ActionRequest { Ref = reference, Pattern = "command", Observe = observe },
+        };
+        dispatcher.CaptureOnly = true;
+
+        await Assert.ThrowsAsync<TimeoutCapturedException>(() => endpoint.HandleAsync(
+            Request(method, parameters), default));
+
+        Assert.Equal(
+            MauiDispatcher.DefaultTimeout +
+                TimeSpan.FromMilliseconds(MauiObservationService.MaximumSettleMs),
+            dispatcher.LastTimeout);
+    }
+
     private static MauiInspectorEndpoint CreateEndpoint(IVisualTreeElement root)
         => new(
             new MauiDispatcher(new InlineDispatcher()),
@@ -293,6 +350,27 @@ public sealed class MauiInspectorEndpointTests
         public bool DispatchDelayed(TimeSpan delay, Action action) => Dispatch(action);
         public IDispatcherTimer CreateTimer() => throw new NotSupportedException();
     }
+
+    private sealed class RecordingDispatcher : IMauiPlatformDispatcher
+    {
+        public bool CaptureOnly { get; set; }
+        public TimeSpan? LastTimeout { get; private set; }
+
+        public async Task<T> RunAsync<T>(
+            Func<CancellationToken, Task<T>> callback,
+            TimeSpan? timeout = null,
+            CancellationToken cancellationToken = default)
+        {
+            LastTimeout = timeout;
+            if (CaptureOnly)
+            {
+                throw new TimeoutCapturedException();
+            }
+            return await callback(cancellationToken);
+        }
+    }
+
+    private sealed class TimeoutCapturedException : Exception;
 
     private sealed class RecordingCommand : ICommand
     {

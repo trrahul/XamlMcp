@@ -45,6 +45,7 @@ internal sealed class AndroidAdbCatalogSource : IAgentCatalogSource, IAsyncDispo
             var devices = await _adb.ListDevicesAsync(cancellationToken).ConfigureAwait(false);
             var next = new Dictionary<string, CacheEntry>(StringComparer.Ordinal);
             var items = new List<AgentCatalogItem>();
+            var unreadPackages = new HashSet<PackageIdentity>();
             foreach (var device in devices)
             {
                 if (device.State != AdbDeviceState.Device
@@ -56,6 +57,7 @@ internal sealed class AndroidAdbCatalogSource : IAgentCatalogSource, IAsyncDispo
                 foreach (var package in _options.Packages)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    var packageIdentity = new PackageIdentity(device.Serial, package);
                     AndroidAgentDescriptor descriptor;
                     try
                     {
@@ -79,7 +81,9 @@ internal sealed class AndroidAdbCatalogSource : IAgentCatalogSource, IAsyncDispo
                     }
                     catch (Exception)
                     {
-                        // Missing run-as access, dead processes, and malformed data are not catalog items.
+                        // Do not publish an unverified item, but retain any cached connector until
+                        // discovery can authoritatively confirm that this package identity is gone.
+                        unreadPackages.Add(packageIdentity);
                         continue;
                     }
 
@@ -102,7 +106,7 @@ internal sealed class AndroidAdbCatalogSource : IAgentCatalogSource, IAsyncDispo
                             throw new InvalidOperationException(
                                 "The Android connector must support asynchronous cleanup.");
                         }
-                        entry = new CacheEntry(descriptor, connector, disposable);
+                        entry = new CacheEntry(packageIdentity, descriptor, connector, disposable);
                     }
                     next.Add(instanceId, entry);
                     items.Add(ToCatalogItem(
@@ -112,6 +116,11 @@ internal sealed class AndroidAdbCatalogSource : IAgentCatalogSource, IAsyncDispo
 
             foreach (var stale in _cache.Where(pair => !next.ContainsKey(pair.Key)))
             {
+                if (unreadPackages.Contains(stale.Value.PackageIdentity))
+                {
+                    next.Add(stale.Key, stale.Value);
+                    continue;
+                }
                 await stale.Value.DisposeAsync().ConfigureAwait(false);
             }
             _cache = next;
@@ -189,12 +198,16 @@ internal sealed class AndroidAdbCatalogSource : IAgentCatalogSource, IAsyncDispo
     private static string Base64Url(byte[] bytes)
         => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
+    private readonly record struct PackageIdentity(string Serial, string Package);
+
     private sealed class CacheEntry(
+        PackageIdentity packageIdentity,
         AndroidAgentDescriptor descriptor,
         IAgentConnector connector,
         IAsyncDisposable disposable) : IAsyncDisposable
     {
         private int _disposed;
+        public PackageIdentity PackageIdentity { get; } = packageIdentity;
         public IAgentConnector Connector { get; } = connector;
 
         public bool Matches(AndroidAgentDescriptor candidate)

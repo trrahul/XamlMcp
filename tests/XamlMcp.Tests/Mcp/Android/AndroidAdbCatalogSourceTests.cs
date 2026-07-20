@@ -1,5 +1,6 @@
 using System.Text.Json;
 using XamlMcp.Server.Android;
+using XamlMcp.Server.Catalog;
 using XamlMcp.Server.Transport;
 using Xunit;
 
@@ -102,6 +103,93 @@ public sealed class AndroidAdbCatalogSourceTests
         Assert.True(connectors[1].Disposed);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Transient_Package_Read_Failure_Should_Hide_The_Item_Without_Disposing_Its_Connector(
+        bool failProcessStat)
+    {
+        var package = "dev.xamlmcp.app";
+        var adb = new CatalogAdbClient([new AdbDevice("device", AdbDeviceState.Device, null)]);
+        adb.Descriptors[("device", package)] = Descriptor();
+        adb.Stats[("device", package, 812)] = Stat("987654");
+        var connectors = new List<RecordingConnector>();
+        await using var source = new AndroidAdbCatalogSource(
+            adb,
+            new AndroidServerOptions([package], null),
+            (serial, port) =>
+            {
+                var connector = new RecordingConnector(serial, port);
+                connectors.Add(connector);
+                return connector;
+            });
+
+        var initial = Assert.Single(await source.ListAsync(CancellationToken.None));
+        if (failProcessStat)
+        {
+            adb.StatFailures.Add(("device", package, 812));
+        }
+        else
+        {
+            adb.DescriptorFailures.Add(("device", package));
+        }
+
+        Assert.Empty(await source.ListAsync(CancellationToken.None));
+        Assert.False(connectors[0].Disposed);
+
+        adb.DescriptorFailures.Clear();
+        adb.StatFailures.Clear();
+        var recovered = Assert.Single(await source.ListAsync(CancellationToken.None));
+        Assert.Same(initial.Connector, recovered.Connector);
+        Assert.Single(connectors);
+    }
+
+    [Fact]
+    public async Task Transient_Device_Enumeration_Failure_Should_Hide_Items_Without_Disposing_Cached_Connectors()
+    {
+        var package = "dev.xamlmcp.app";
+        var adb = new CatalogAdbClient([new AdbDevice("device", AdbDeviceState.Device, null)]);
+        adb.Descriptors[("device", package)] = Descriptor();
+        adb.Stats[("device", package, 812)] = Stat("987654");
+        var connector = new RecordingConnector("device", 41001);
+        await using var catalog = new CompositeAgentCatalog([
+            new AndroidAdbCatalogSource(
+                adb,
+                new AndroidServerOptions([package], null),
+                (_, _) => connector),
+        ]);
+
+        var initial = Assert.Single(await catalog.ListAsync(CancellationToken.None));
+        adb.ListDevicesFailure = true;
+
+        Assert.Empty(await catalog.ListAsync(CancellationToken.None));
+        Assert.False(connector.Disposed);
+
+        adb.ListDevicesFailure = false;
+        var recovered = Assert.Single(await catalog.ListAsync(CancellationToken.None));
+        Assert.Same(initial.Connector, recovered.Connector);
+    }
+
+    [Fact]
+    public async Task Confirmed_Dead_Process_Identity_Should_Dispose_Its_Cached_Connector()
+    {
+        var package = "dev.xamlmcp.app";
+        var adb = new CatalogAdbClient([new AdbDevice("device", AdbDeviceState.Device, null)]);
+        adb.Descriptors[("device", package)] = Descriptor();
+        adb.Stats[("device", package, 812)] = Stat("987654");
+        var connector = new RecordingConnector("device", 41001);
+        await using var source = new AndroidAdbCatalogSource(
+            adb,
+            new AndroidServerOptions([package], null),
+            (_, _) => connector);
+
+        _ = Assert.Single(await source.ListAsync(CancellationToken.None));
+        adb.Stats[("device", package, 812)] = Stat("123456");
+
+        Assert.Empty(await source.ListAsync(CancellationToken.None));
+        Assert.True(connector.Disposed);
+    }
+
     private static string Descriptor(
         int port = 41001,
         string token = Token)
@@ -126,10 +214,15 @@ public sealed class AndroidAdbCatalogSourceTests
         public Dictionary<(string Serial, string Package), string> Descriptors { get; } = [];
         public Dictionary<(string Serial, string Package, int Pid), string> Stats { get; } = [];
         public HashSet<(string Serial, string Package)> DescriptorFailures { get; } = [];
+        public HashSet<(string Serial, string Package, int Pid)> StatFailures { get; } = [];
         public List<(string Serial, string Package)> DescriptorReads { get; } = [];
+        public bool ListDevicesFailure { get; set; }
 
         public Task<IReadOnlyList<AdbDevice>> ListDevicesAsync(CancellationToken cancellationToken)
-            => Task.FromResult(Devices);
+            => ListDevicesFailure
+                ? Task.FromException<IReadOnlyList<AdbDevice>>(
+                    new InvalidOperationException("transient adb enumeration failure"))
+                : Task.FromResult(Devices);
         public Task<string> ReadPrivateDescriptorAsync(string serial, string package, CancellationToken cancellationToken)
         {
             DescriptorReads.Add((serial, package));
@@ -140,7 +233,10 @@ public sealed class AndroidAdbCatalogSourceTests
             return Task.FromResult(Descriptors[(serial, package)]);
         }
         public Task<string> ReadProcessStatAsync(string serial, string package, int devicePid, CancellationToken cancellationToken)
-            => Task.FromResult(Stats[(serial, package, devicePid)]);
+            => StatFailures.Contains((serial, package, devicePid))
+                ? Task.FromException<string>(
+                    new InvalidOperationException("transient process stat failure"))
+                : Task.FromResult(Stats[(serial, package, devicePid)]);
         public Task<int> CreateForwardAsync(string serial, int devicePort, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task RemoveForwardAsync(string serial, int hostPort, CancellationToken cancellationToken) => throw new NotSupportedException();
     }

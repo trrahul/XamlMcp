@@ -123,7 +123,8 @@ internal static class WindowsInputPlanner
             }
             if (request.DeltaX != 0)
             {
-                records.Add(new(WindowsInputRecordKind.HorizontalWheel, Data: CheckedDelta(request.DeltaX)));
+                records.Add(new(WindowsInputRecordKind.HorizontalWheel,
+                    Data: CheckedDelta(-request.DeltaX)));
             }
             if (request.DeltaY != 0)
             {
@@ -190,6 +191,16 @@ internal static class WindowsInputPlanner
             {
                 throw Invalid("pointer coordinates must be finite");
             }
+            var right = bounds.X + bounds.Width;
+            var bottom = bounds.Y + bounds.Height;
+            if (!double.IsFinite(right) || !double.IsFinite(bottom))
+            {
+                throw Invalid("the target has invalid screen bounds");
+            }
+            if (x < bounds.X || x > right || y < bounds.Y || y > bottom)
+            {
+                throw Invalid("the requested point is outside the target bounds");
+            }
             return (x, y);
         }
         if (request.X is not { } rootX || request.Y is not { } rootY
@@ -246,9 +257,12 @@ internal static class WindowsInputPlanner
         => (int)Math.Round((value - origin) * 65535d / Math.Max(1d, size - 1d));
 
     private static int CheckedDelta(double value)
-        => value is < int.MinValue or > int.MaxValue
+    {
+        var raw = value * 120d;
+        return raw is < int.MinValue or > int.MaxValue
             ? throw Invalid("wheel delta is outside the Win32 range")
-            : (int)Math.Round(value);
+            : (int)Math.Round(raw);
+    }
 
     private static bool FinitePositive(double value) => double.IsFinite(value) && value > 0;
     private static InspectorRpcException Invalid(string message)

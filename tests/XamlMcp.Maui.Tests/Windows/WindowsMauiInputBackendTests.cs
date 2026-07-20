@@ -1,13 +1,50 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using XamlMcp.Maui.Platforms.Windows;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Windows.Input;
 using Xunit;
+using WinUIButton = Microsoft.UI.Xaml.Controls.Button;
 
 namespace XamlMcp.Maui.Tests.Windows;
 
 public sealed class WindowsMauiInputBackendTests
 {
+    [Theory]
+    [InlineData("key")]
+    [InlineData("type")]
+    public async Task EnsureKeyboardTarget_Should_Focus_The_Exact_Supplied_Control(string kind)
+    {
+        await XamlMcp.WinUI.Tests.WinUiDispatcherFixture.Shared.InvokeAsync(window =>
+        {
+            var root = Assert.IsType<Grid>(window.Content);
+            var first = new WinUIButton { Width = 100, Height = 30 };
+            var target = new WinUIButton { Width = 100, Height = 30 };
+            root.Children.Add(first);
+            root.Children.Add(target);
+            try
+            {
+                root.UpdateLayout();
+                Assert.True(first.Focus(FocusState.Programmatic));
+                var request = kind == "key"
+                    ? new InputRequest { Kind = kind, Mechanism = "raw", Key = "A" }
+                    : new InputRequest { Kind = kind, Mechanism = "raw", Text = "a" };
+
+                WindowsMauiInputBackend.EnsureKeyboardTarget(target, request);
+
+                Assert.Same(target, FocusManager.GetFocusedElement(root.XamlRoot));
+            }
+            finally
+            {
+                root.Children.Remove(first);
+                root.Children.Remove(target);
+            }
+            return true;
+        });
+    }
+
     [Theory]
     [InlineData("key")]
     [InlineData("type")]
@@ -50,7 +87,7 @@ public sealed class WindowsMauiInputBackendTests
             new WindowsInputTarget(10, 20, 30, 40),
             new WindowsVirtualScreen(0, 0, 1920, 1080));
         var wheel = WindowsInputPlanner.Plan(
-            new InputRequest { Kind = "wheel", Mechanism = "raw", DeltaX = 120, DeltaY = -240 },
+            new InputRequest { Kind = "wheel", Mechanism = "raw", DeltaX = 1, DeltaY = -2 },
             new WindowsInputTarget(10, 20, 30, 40),
             new WindowsVirtualScreen(0, 0, 1920, 1080));
 
@@ -60,6 +97,8 @@ public sealed class WindowsMauiInputBackendTests
         Assert.Equal(40, click.ScreenY);
         Assert.Equal([WindowsInputRecordKind.Move, WindowsInputRecordKind.HorizontalWheel,
             WindowsInputRecordKind.VerticalWheel], wheel.Records.Select(record => record.Kind));
+        Assert.Equal(-120, wheel.Records[1].Data);
+        Assert.Equal(-240, wheel.Records[2].Data);
     }
 
     [Fact]
@@ -106,6 +145,10 @@ public sealed class WindowsMauiInputBackendTests
         AssertInvalid(new InputRequest { Kind = "move", Mechanism = "raw", X = double.NaN, Y = 0 });
         AssertInvalid(new InputRequest { Kind = "click", Mechanism = "raw" },
             new WindowsInputTarget(0, 0, 0, 10));
+        AssertInvalid(new InputRequest { Kind = "move", Mechanism = "raw", X = 31, Y = 25 },
+            new WindowsInputTarget(10, 20, 20, 10));
+        AssertInvalid(new InputRequest { Kind = "move", Mechanism = "raw", X = 15, Y = 31 },
+            new WindowsInputTarget(10, 20, 20, 10));
     }
 
     private static void AssertInvalid(InputRequest request, WindowsInputTarget? target = null)

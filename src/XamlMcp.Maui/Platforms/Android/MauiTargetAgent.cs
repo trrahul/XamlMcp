@@ -24,6 +24,6 @@ internal static class MauiTargetAgent
         public void RefreshMainWindowTitle(string? title) { }
 
         public void Dispose()
-            => server.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            => server.Dispose();
     }
 }

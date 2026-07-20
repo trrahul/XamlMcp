@@ -28,6 +28,7 @@ public sealed class AndroidBackendSourceTests
         Assert.Contains("view.RequestFocus()", source, StringComparison.Ordinal);
         Assert.Contains("OnCreateInputConnection", source, StringComparison.Ordinal);
         Assert.Contains("CommitText", source, StringComparison.Ordinal);
+        Assert.Contains("connection.Dispose()", source, StringComparison.Ordinal);
         Assert.Contains("motion.Recycle()", source, StringComparison.Ordinal);
     }
 
@@ -41,6 +42,11 @@ public sealed class AndroidBackendSourceTests
         Assert.Contains("CreateAccessibilityNodeInfo", actions, StringComparison.Ordinal);
         Assert.Contains("view.PerformAccessibilityAction", actions, StringComparison.Ordinal);
         Assert.Contains("Verify(target, request", actions, StringComparison.Ordinal);
+        Assert.Contains("ShouldRecycleAccessibilityNode", actions, StringComparison.Ordinal);
+        Assert.Contains("node.Recycle()", actions, StringComparison.Ordinal);
+        Assert.Contains("node.Dispose()", actions, StringComparison.Ordinal);
+        Assert.Contains("absolute percentage scroll", actions, StringComparison.Ordinal);
+        Assert.DoesNotContain("ScrollAction(", actions, StringComparison.Ordinal);
         Assert.Contains("ActionArgumentSetTextCharsequence", actions, StringComparison.Ordinal);
         Assert.Contains("ActionArgumentProgressValue", actions, StringComparison.Ordinal);
         Assert.Contains("FileSystem.Current.OpenAppPackageFileAsync", assets, StringComparison.Ordinal);

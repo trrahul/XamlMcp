@@ -9,8 +9,6 @@ using XamlMcp.Maui.Platform;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using IValueProvider = Microsoft.UI.Xaml.Automation.Provider.IValueProvider;
-using ListViewSelectionMode = Microsoft.UI.Xaml.Controls.ListViewSelectionMode;
-using SelectionMode = Microsoft.UI.Xaml.Controls.SelectionMode;
 
 namespace XamlMcp.Maui.Platforms.Windows;
 
@@ -286,13 +284,9 @@ internal sealed class WindowsMauiActionBackend : IMauiActionBackend
 
     private static bool CanAdd(FrameworkElement element)
         => element is not SelectorItem item
-            || ItemsControl.ItemsControlFromItemContainer(item) switch
-            {
-                ListBox { SelectionMode: not SelectionMode.Single } => true,
-                ListViewBase { SelectionMode: not ListViewSelectionMode.Single } => true,
-                Selector => false,
-                _ => true,
-            };
+            || ItemsControl.ItemsControlFromItemContainer(item) is FrameworkElement container
+                && Provider<ISelectionProvider>(Peer(container), PatternInterface.Selection)
+                    is { CanSelectMultiple: true };
 
     private static ValueDto Encode(object? value)
         => value switch

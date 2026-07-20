@@ -160,7 +160,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
                 Digest = observed.Digest,
                 Snapshot = observed.Snapshot,
             };
-        }, cancellationToken: cancellationToken);
+        }, timeout: ObservationTimeout(parameters.Observe), cancellationToken: cancellationToken);
     }
 
     private Task<object?> HandleAction(
@@ -198,7 +198,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
                 Digest = observed.Digest,
                 Snapshot = observed.Snapshot,
             };
-        }, cancellationToken: cancellationToken);
+        }, timeout: ObservationTimeout(parameters.Observe), cancellationToken: cancellationToken);
     }
 
     private Task<object?> HandleScreenshot(
@@ -253,7 +253,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
                 Digest = observed.Digest,
                 Snapshot = observed.Snapshot,
             };
-        }, cancellationToken: cancellationToken);
+        }, timeout: ObservationTimeout(parameters.Observe), cancellationToken: cancellationToken);
     }
 
     private async Task<object?> HandleGetAssets(
@@ -267,6 +267,10 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         => await _assets!.OpenAssetAsync(
             Params<OpenAssetRequest>(request),
             cancellationToken).ConfigureAwait(false);
+
+    private static TimeSpan ObservationTimeout(ObserveOptionsDto? options)
+        => MauiDispatcher.DefaultTimeout +
+            TimeSpan.FromMilliseconds(MauiObservationService.EffectiveSettleMs(options));
 
     private static MauiCapabilityDescriptor Route(
         string capabilityKey,

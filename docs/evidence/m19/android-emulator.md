@@ -1,6 +1,6 @@
 # M19 Android emulator evidence
 
-Status: passed on 2026-07-19.
+Status: passed on 2026-07-19; reverified on the review-fixed tree on 2026-07-20.
 
 ## Environment
 

@@ -27,6 +27,54 @@ public sealed class CompositeAgentCatalogTests
     }
 
     [Fact]
+    public async Task A_Failing_Source_Should_Not_Suppress_Healthy_Source_Items()
+    {
+        var healthy = Item("desktop-one", "windows", 100);
+        var catalog = new CompositeAgentCatalog([
+            new ThrowingSource(new InvalidOperationException("ADB is unavailable.")),
+            new StaticSource(healthy),
+        ]);
+
+        var items = await catalog.ListAsync(CancellationToken.None);
+
+        Assert.Equal([healthy], items);
+    }
+
+    [Fact]
+    public async Task A_Failing_Source_Should_Not_Prevent_Attaching_To_A_Healthy_Source_Item()
+    {
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Start();
+        var item = Item("desktop-one", "windows", agent.Instance.Pid) with
+        {
+            Token = agent.Instance.Token,
+            Connector = new NamedPipeAgentConnector(agent.Instance.PipeName, agent.Instance.Pid),
+        };
+        await using var session = new AgentSession(new CompositeAgentCatalog([
+            new ThrowingSource(new InvalidOperationException("ADB is unavailable.")),
+            new StaticSource(item),
+        ]));
+
+        var capabilities = await session.AttachAsync(item.InstanceId);
+
+        Assert.Equal("XamlMcp.Avalonia", capabilities.Product);
+        Assert.NotNull(session.Current);
+    }
+
+    [Fact]
+    public async Task Caller_Cancellation_From_A_Source_Should_Propagate()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var catalog = new CompositeAgentCatalog([
+            new CancelingSource(cancellation),
+            new StaticSource(Item("desktop-one", "windows", 100)),
+        ]);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            async () => await catalog.ListAsync(cancellation.Token));
+    }
+
+    [Fact]
     public async Task Duplicate_Instance_Ids_Should_Be_Rejected()
     {
         var catalog = new CompositeAgentCatalog([
@@ -145,6 +193,22 @@ public sealed class CompositeAgentCatalogTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             return ValueTask.FromResult<IReadOnlyList<AgentCatalogItem>>(items);
+        }
+    }
+
+    private sealed class ThrowingSource(Exception exception) : IAgentCatalogSource
+    {
+        public ValueTask<IReadOnlyList<AgentCatalogItem>> ListAsync(CancellationToken cancellationToken)
+            => ValueTask.FromException<IReadOnlyList<AgentCatalogItem>>(exception);
+    }
+
+    private sealed class CancelingSource(CancellationTokenSource cancellation) : IAgentCatalogSource
+    {
+        public ValueTask<IReadOnlyList<AgentCatalogItem>> ListAsync(CancellationToken cancellationToken)
+        {
+            cancellation.Cancel();
+            return ValueTask.FromException<IReadOnlyList<AgentCatalogItem>>(
+                new OperationCanceledException(cancellationToken));
         }
     }
 

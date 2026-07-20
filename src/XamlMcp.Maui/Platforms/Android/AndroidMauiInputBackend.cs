@@ -249,8 +249,15 @@ internal sealed class AndroidMauiInputBackend(AndroidMauiPlatformJournal journal
         using var info = new EditorInfo();
         var connection = focused.OnCreateInputConnection(info);
         if (connection is null) { return false; }
-        using var value = new Java.Lang.String(text);
-        return connection.CommitText(value, 1);
+        try
+        {
+            using var value = new Java.Lang.String(text);
+            return connection.CommitText(value, 1);
+        }
+        finally
+        {
+            connection.Dispose();
+        }
     }
 
     private static MetaKeyStates Modifiers(string text)

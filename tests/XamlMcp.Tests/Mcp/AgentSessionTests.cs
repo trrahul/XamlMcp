@@ -2,13 +2,14 @@ using System.Text.Json;
 using ModelContextProtocol;
 using XamlMcp.Protocol;
 using XamlMcp.Server;
+using XamlMcp.Server.Catalog;
 using Xunit;
 
 namespace XamlMcp.Tests.Mcp;
 
 public class AgentSessionTests
 {
-    /// <summary>Awaits <paramref name="attach"/> with a generous timeout so a dispose-after-connect
+    /// <summary>Awaits the attach call with a generous timeout so a dispose-after-connect
     /// deadlock regression fails fast instead of hanging the whole test run.</summary>
     private static async Task<CapabilitiesDto> AttachWithTimeout(AgentSession session, int pid)
     {
@@ -16,6 +17,23 @@ public class AgentSessionTests
         var completed = await Task.WhenAny(attach, Task.Delay(TimeSpan.FromSeconds(10)));
         Assert.Same(attach, completed);
         return await attach;
+    }
+
+    [Theory]
+    [InlineData("", null)]
+    [InlineData("   ", null)]
+    [InlineData("   ", 123)]
+    public async Task Empty_Or_Whitespace_Instance_Id_Should_Fail_Selector_Validation(
+        string instanceId,
+        int? pid)
+    {
+        using var temp = new TempDiscoveryDirectory();
+        await using var session = new AgentSession(temp.Path);
+
+        var exception = await Assert.ThrowsAsync<McpException>(
+            () => session.AttachAsync(new AttachSelector(instanceId, pid)));
+
+        Assert.Equal("Attach requires exactly one of instanceId or pid.", exception.Message);
     }
 
     [Fact]

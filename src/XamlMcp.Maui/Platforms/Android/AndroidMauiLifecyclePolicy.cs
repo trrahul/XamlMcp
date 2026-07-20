@@ -63,6 +63,24 @@ internal sealed class AndroidMauiLifecyclePolicy<TActivity> where TActivity : cl
         lock (_gate) { _startRequested = true; }
     }
 
+    public bool TryStartAgent(Action startAgent, Action<Exception> reportFailure)
+    {
+        ArgumentNullException.ThrowIfNull(startAgent);
+        ArgumentNullException.ThrowIfNull(reportFailure);
+        try
+        {
+            startAgent();
+            AgentStarted();
+            return true;
+        }
+        catch (Exception exception)
+        {
+            try { reportFailure(exception); }
+            catch (Exception) { }
+            return false;
+        }
+    }
+
     public AndroidLifecycleDecision Stopped(TActivity activity)
     {
         ArgumentNullException.ThrowIfNull(activity);

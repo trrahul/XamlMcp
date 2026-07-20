@@ -62,7 +62,8 @@ public sealed class AgentSession : IAsyncDisposable
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(selector);
-        if ((selector.InstanceId is null) == (selector.Pid is null))
+        if ((selector.InstanceId is null) == (selector.Pid is null)
+            || (selector.InstanceId is not null && string.IsNullOrWhiteSpace(selector.InstanceId)))
         {
             throw new McpException("Attach requires exactly one of instanceId or pid.");
         }

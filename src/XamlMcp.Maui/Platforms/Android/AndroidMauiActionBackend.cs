@@ -22,8 +22,10 @@ internal sealed class AndroidMauiActionBackend : IMauiActionBackend
     public IReadOnlyList<string> GetPatterns(MauiPlatformViewLease target)
     {
         var view = Resolve(target);
-        using var node = view.CreateAccessibilityNodeInfo();
-        if (node is null) { return []; }
+        var rawNode = view.CreateAccessibilityNodeInfo();
+        if (rawNode is null) { return []; }
+        using var nodeLease = new AccessibilityNodeLease(rawNode);
+        var node = nodeLease.Node;
         var actions = node.ActionList?.Select(action => action.Id).ToArray() ?? [];
         using var range = node.GetRangeInfo();
         using var collection = node.GetCollectionInfo();
@@ -47,56 +49,52 @@ internal sealed class AndroidMauiActionBackend : IMauiActionBackend
             throw Invalid($"Unknown Android MAUI action pattern '{request.Pattern}'.");
         }
         var view = Resolve(target);
+        if (request.Pattern == "scroll")
+        {
+            throw Unsupported(
+                "Android accessibility exposes directional scrolling, not absolute percentage scroll");
+        }
+        if (request.Pattern == "invoke")
+        {
+            throw Cannot(request.Pattern, view,
+                "Android click has no verifiable observable postcondition");
+        }
         var supported = GetPatterns(target);
         if (!supported.Contains(request.Pattern, StringComparer.Ordinal))
         {
             throw Cannot(request.Pattern, view, "the accessibility action is unavailable");
         }
 
-        using var before = view.CreateAccessibilityNodeInfo()
-            ?? throw Cannot(request.Pattern, view, "the accessibility node is unavailable");
+        using var beforeLease = new AccessibilityNodeLease(
+            view.CreateAccessibilityNodeInfo()
+                ?? throw Cannot(request.Pattern, view, "the accessibility node is unavailable"));
+        var before = beforeLease.Node;
         using var arguments = CreateArguments(target, before, request);
-        var actionId = request.Pattern == "scroll"
-            ? ScrollAction(before, request)
-            : AndroidActionPolicy.ActionId(request.Pattern);
-        var scrollX = view.ScrollX;
-        var scrollY = view.ScrollY;
+        var actionId = AndroidActionPolicy.ActionId(request.Pattern);
         if (!view.PerformAccessibilityAction(
             (global::Android.Views.Accessibility.Action)actionId,
             arguments))
         {
             throw Cannot(request.Pattern, view, "Android rejected the accessibility action");
         }
-        await WaitForPostconditionAsync(
-            request.Pattern, view, scrollX, scrollY, cancellationToken);
+        await WaitForPostconditionAsync(cancellationToken);
         target.EnsureCurrent();
-        using var after = view.CreateAccessibilityNodeInfo()
-            ?? throw Cannot(request.Pattern, view, "the post-action accessibility node is unavailable");
-        var state = Verify(target, request, view, before, after, scrollX, scrollY);
+        using var afterLease = new AccessibilityNodeLease(
+            view.CreateAccessibilityNodeInfo()
+                ?? throw Cannot(request.Pattern, view, "the post-action accessibility node is unavailable"));
+        var after = afterLease.Node;
+        var state = Verify(target, request, view, after);
         return new ActionResult(request.Pattern, state);
     }
 
-    private static async Task WaitForPostconditionAsync(
-        string pattern,
-        View view,
-        int scrollX,
-        int scrollY,
-        CancellationToken cancellationToken)
+    private static async Task WaitForPostconditionAsync(CancellationToken cancellationToken)
     {
-        var attempts = pattern == "scroll" ? 30 : 1;
-        for (var attempt = 0; attempt < attempts; attempt++)
+        await Task.Delay(TimeSpan.FromMilliseconds(16));
+        if (cancellationToken.IsCancellationRequested)
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(16));
-            if (cancellationToken.IsCancellationRequested)
-            {
-                throw new InspectorRpcException(
-                    InspectorErrorCode.OutcomeIndeterminate,
-                    "Android accepted the accessibility action before cancellation; its outcome is indeterminate.");
-            }
-            if (pattern != "scroll" || view.ScrollX != scrollX || view.ScrollY != scrollY)
-            {
-                return;
-            }
+            throw new InspectorRpcException(
+                InspectorErrorCode.OutcomeIndeterminate,
+                "Android accepted the accessibility action before cancellation; its outcome is indeterminate.");
         }
     }
 
@@ -144,31 +142,11 @@ internal sealed class AndroidMauiActionBackend : IMauiActionBackend
         return new Bundle();
     }
 
-    private static int ScrollAction(AccessibilityNodeInfo node, ActionRequest request)
-    {
-        ValidatePercent(request.ScrollHorizontal, "scrollHorizontal");
-        ValidatePercent(request.ScrollVertical, "scrollVertical");
-        var requested = request.ScrollVertical ?? request.ScrollHorizontal
-            ?? throw Invalid("scroll requires at least one percentage");
-        var actions = node.ActionList?.Select(action => action.Id).ToHashSet() ?? [];
-        var action = requested <= 0
-            ? AndroidActionPolicy.ScrollBackward
-            : AndroidActionPolicy.ScrollForward;
-        if (!actions.Contains(action))
-        {
-            throw Cannot("scroll", null, "the requested scroll direction is unavailable");
-        }
-        return action;
-    }
-
     private static ValueDto? Verify(
         MauiPlatformViewLease target,
         ActionRequest request,
         View view,
-        AccessibilityNodeInfo before,
-        AccessibilityNodeInfo after,
-        int scrollX,
-        int scrollY)
+        AccessibilityNodeInfo after)
     {
         switch (request.Pattern)
         {
@@ -204,13 +182,6 @@ internal sealed class AndroidMauiActionBackend : IMauiActionBackend
                         request.Pattern, view, "the MAUI range did not retain the requested value");
                     return Encode(logicalRange!.Value);
                 }
-            case "scroll":
-                Ensure(view.ScrollX != scrollX || view.ScrollY != scrollY,
-                    request.Pattern, view, "the view did not report a changed scroll offset");
-                return null;
-            case "invoke":
-                _ = before;
-                return null;
             default:
                 return null;
         }
@@ -241,12 +212,6 @@ internal sealed class AndroidMauiActionBackend : IMauiActionBackend
                 Convert.ToString(value, CultureInfo.InvariantCulture), null, null, false),
         };
 
-    private static void ValidatePercent(double? value, string name)
-    {
-        if (value is { } percent && (!double.IsFinite(percent) || percent is < 0 or > 100))
-        { throw Invalid($"{name} must be between 0 and 100"); }
-    }
-
     private static void Ensure(bool condition, string pattern, View view, string reason)
     {
         if (!condition) { throw Cannot(pattern, view, reason); }
@@ -254,8 +219,40 @@ internal sealed class AndroidMauiActionBackend : IMauiActionBackend
 
     private static InspectorRpcException Invalid(string message)
         => new(InspectorErrorCode.InvalidQuery, message);
+    private static InspectorRpcException Unsupported(string message)
+        => new(InspectorErrorCode.UnsupportedCapability, message);
     private static InspectorRpcException Cannot(string pattern, View? view, string reason)
         => new(
             InspectorErrorCode.CannotExecute,
             $"Pattern '{pattern}' cannot execute on {view?.GetType().Name ?? "Android view"}: {reason}.");
+
+    private sealed class AccessibilityNodeLease : IDisposable
+    {
+        private readonly AccessibilityNodeInfo _node;
+        private int _disposed;
+
+        public AccessibilityNodeLease(AccessibilityNodeInfo node)
+            => _node = node;
+
+        public AccessibilityNodeInfo Node => _node;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) { return; }
+            var node = _node;
+            try
+            {
+                if (AndroidActionPolicy.ShouldRecycleAccessibilityNode(
+                    (int)Build.VERSION.SdkInt)
+                    && !OperatingSystem.IsAndroidVersionAtLeast(33))
+                {
+                    node.Recycle();
+                }
+            }
+            finally
+            {
+                node.Dispose();
+            }
+        }
+    }
 }

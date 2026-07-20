@@ -996,7 +996,8 @@ device PID, and process-start marker; it contains no token, port, or private pat
 - Test: `tests/XamlMcp.Maui.Tests/Android/AndroidPlatformJournalPolicyTests.cs`
 
 **Produces:** PixelCopy root/node capture with ordinary-view Canvas fallback; decor-routed
-MotionEvent/KeyEvent/input-connection input; view accessibility actions with postconditions;
+MotionEvent/KeyEvent/input-connection input; verifiable view accessibility actions with
+postconditions;
 FileSystem-based package access; and activity/window/platform-view journal entries.
 
 - [x] **Step 1: Add failing pure platform-policy tests**
@@ -1018,7 +1019,9 @@ FileSystem-based package access; and activity/window/platform-view journal entri
 
   Advertise `screenshot`, `input`, `action`, `assets`, `open-asset`, and `observe`; keep
   `input-raw`, `pseudo-class`, `search.pseudoClass`, and native scope false. Ensure platform action
-  patterns in props match the live view's supported actions exactly.
+  patterns in props match the subset of live-view actions that can prove a node-local
+  postcondition. Do not advertise generic click as `invoke`, or directional Android scrolling as
+  the protocol's absolute-percentage `scroll`; reject explicit requests with typed errors.
 
 - [x] **Step 4: Verify compile-time and pure policy gates**
 
@@ -1182,18 +1185,20 @@ explicitly skipped unless opted in.
   install/launch, list/attach via ADB, and complete the public workflow. Also prove a floor-25
   consumer fails at build with the documented message.
 
-- [ ] **Step 5: Commit evidence and probes**
+- [x] **Step 5: Commit evidence and probes**
 
   ```powershell
   git commit -m "test(maui): prove physical and package consumers"
   ```
 
-  Package-consumer verification (2026-07-20): the Task 10 Windows package-only probe remains the
-  passing Windows evidence. The Android proof packed
-  `XamlMcp.Maui.0.19.0-consumer.20260720055313.nupkg` with SHA-256
-  `2EC149DFAC32AFFB2DBECF3A33CFCB7B391F01283EEAA988C3654590A3B1047B`, inspected all three TFMs and
-  build-transitive assets, rejected API 25 with the documented message, built API 26 with zero
-  warnings/errors, cleared prior app data, installed, and passed the package-only live workflow.
+  The package-consumer probes and initial evidence were committed as `15708c0` without claiming
+  the unrun physical lane. Package-consumer verification (2026-07-20) packed one exact candidate,
+  `XamlMcp.Maui.0.19.0-consumer.20260720092008.nupkg`, with SHA-256
+  `43B7FE3409839D42FA36AC38A0ED18E4CDFEEF52E811921A2CA6A8BF4F4651DB`. The package-only Windows
+  and Android probes both consumed that candidate with no project references. The proof inspected
+  all three TFMs and build-transitive assets, passed the Windows attach/raw-input workflow,
+  rejected Android API 25 with the documented message, built API 26 with zero warnings/errors,
+  cleared prior Android app data, installed, and passed the Android live workflow.
   See `docs/evidence/m19/fresh-consumers.md`. The physical lane is implemented, default-skipped,
   and proven to reject `emulator-5554`; it remains unrun because no physical device is attached.
   See `docs/evidence/m19/android-physical.md`. Step 1 and M19 closeout remain blocked on that run.
@@ -1212,35 +1217,58 @@ explicitly skipped unless opted in.
 - Modify package/server help text as required by verified behavior.
 - Add or modify repository setup/CI documentation for the pinned Android workload and opt-in lanes.
 
-- [ ] **Step 1: Align public documentation with live evidence**
+- [x] **Step 1: Align public documentation with live evidence**
 
   Document one-package installation, DEBUG-only activation, Windows and Android setup, API 26
   floor, Android workload, ADB/package/device options, private-descriptor security, PID vs instance
   attach, capabilities/degradations, opt-in test variables, iOS/Mac limitation, and verified target
   matrix. Do not claim unrun Avalonia platforms or MAUI iOS/Mac Catalyst.
 
-- [ ] **Step 2: Run the deterministic clean regression matrix**
+  Documentation verification (2026-07-20): `README.md`, the package description, and
+  `docs/framework-feature-matrix.md` now describe the single Windows/Android package, Android API
+  26 floor and workload/ADB prerequisites, opaque instance attach, private descriptor and owned
+  forwarding, platform-specific capabilities and degradations, opt-in emulator/physical lanes,
+  and the unimplemented Apple targets. Android remains explicitly release-gated on physical-device
+  evidence.
+
+- [x] **Step 2: Run the deterministic clean regression matrix**
 
   From a clean source snapshot with the documented workload installed:
 
   ```powershell
   dotnet restore XamlMcp.slnx
   dotnet build XamlMcp.slnx -c Release --no-restore
-  dotnet test --no-build
-  dotnet test --no-build -p:AvaloniaTestVersion=12.1.0
-  dotnet test tests/XamlMcp.Wpf.Tests --no-build
-  dotnet test tests/XamlMcp.WinUI.Tests --no-build
-  dotnet test tests/XamlMcp.Maui.Tests --no-build
-  dotnet pack src/XamlMcp.Maui/XamlMcp.Maui.csproj -c Release --no-build -o artifacts/m19-final
+  dotnet test -c Debug -m:1
+  dotnet test -c Debug -m:1 -p:AvaloniaTestVersion=12.1.0
+  dotnet pack src/XamlMcp.Maui/XamlMcp.Maui.csproj -c Release -o artifacts/m19-final
   ```
 
   Expected: default tests skip device lanes explicitly and remain green; both Avalonia legs,
   Protocol, Hosting, Server, Driver, WPF, WinUI, and MAUI deterministic suites pass.
 
+  Verification (2026-07-20): clean restore and Release build passed with zero warnings and errors.
+  The Debug matrix passed sequentially with 968 tests passed, 19 explicit opt-in/live skips, and
+  zero failures. The Avalonia 12.1 matrix passed with the same totals. Project-level parallelism is
+  disabled because independent Windows UI test hosts can contend for the interactive desktop; a
+  parallel run produced one transient WinUI pipe break, and the same test passed immediately in
+  isolation. A build-backed Release pack produced
+  `artifacts/m19-final/XamlMcp.Maui.0.1.0-dev.nupkg` with SHA-256
+  `03785C45773C8D6AEF0865C77CED2B8410A7E1803812200BD67835AC4B5ABF1E`. A diagnostic
+  `--no-build` pack was rejected because it omitted the Windows PRI; the documented gate therefore
+  requires a normal pack that regenerates all platform resources.
+
 - [ ] **Step 3: Re-run live closeout lanes**
 
   Re-run complete Windows live/MCP/Driver/fresh-consumer tests, Android emulator live/MCP/
   fresh-consumer tests, and the physical-device lane. Link their sanitized evidence from the plan.
+
+  Current-tree verification (2026-07-20): the five Windows host/MCP/Driver tests passed; two tests
+  initially lost foreground ownership while the interactive desktop was contended and both passed
+  immediately in isolation, followed by a clean five-test collection run. The three Android
+  emulator host/MCP tests passed. One exact package candidate passed both fresh-consumer probes;
+  see `docs/evidence/m19/fresh-consumers.md`. The physical trait rejected `emulator-5554` with
+  `Physical-device tests reject emulator devices.` The step remains open only for the required
+  physical API-26-or-later device run in `docs/evidence/m19/android-physical.md`.
 
 - [ ] **Step 4: Audit all design exit gates and capability rows**
 
@@ -1249,7 +1277,22 @@ explicitly skipped unless opted in.
   capability has unit, live-agent, and real-MCP proof on both advertised platforms and every
   disabled method/mode/predicate has a typed-error proof.
 
-- [ ] **Step 5: Run milestone reviews**
+  Exit-gate audit (2026-07-20):
+
+  | Gate | Status | Evidence |
+  |---|---|---|
+  | 1 package shape/API | Passed | Normal Release pack plus both package-only probes |
+  | 2 platform gates | Open | Windows and emulator passed; physical Android device pending |
+  | 3 enabled capabilities | Open | Unit/live/MCP evidence passed except physical Android confirmation |
+  | 4 typed disabled paths | Passed | Deterministic policy tests and Windows/Android live capability suites |
+  | 5 Android security/cleanup | Passed | Emulator transport lifecycle plus catalog/server teardown tests |
+  | 6 fresh consumers | Passed | `docs/evidence/m19/fresh-consumers.md` |
+  | 7 regression/live matrix | Open | Both 968-test matrices and emulator passed; physical lane pending |
+  | 8 documentation | Passed for release-candidate state | README, matrix, plan, and evidence agree |
+  | 9 governance | Passed | M15 remains immutable; M19 owns the backbone; Apple work remains future |
+  | 10 closeout tag | Pending | No `m19` tag until gates 2, 3, and 7 pass |
+
+- [x] **Step 5: Run milestone reviews**
 
   Review the cumulative diff from the immutable M15 anchor:
 
@@ -1262,7 +1305,15 @@ explicitly skipped unless opted in.
   Run both repository review gates over `git diff m15..HEAD`. Fix actionable findings or record a
   technically grounded rejection in this plan, then rerun affected gates.
 
-- [ ] **Step 6: Scan for leaks, drafting markers, and governance errors**
+  Review reconciliation (2026-07-20): the supplied major/minor review was checked against the
+  current implementation. Actionable findings were fixed for catalog source isolation, transient
+  Android identity retention, observation timeout budgeting, exact Windows foreground/focus and
+  input units/bounds, Android teardown/disposal/lifecycle containment, selection-provider rules,
+  and manifest fallback/incremental behavior. Focused recovery audits then passed for catalog,
+  Android, and shared Windows input slices. The full matrices, both live platforms, and the exact
+  same-package consumers were rerun after recovery.
+
+- [x] **Step 6: Scan for leaks, drafting markers, and governance errors**
 
   ```powershell
   rg -n "TO[D]O|TB[D]|placeholde[r]|10\.0\.51|m15 tag moves|docs/superpowers/specs" README.md docs src tests samples
@@ -1272,8 +1323,15 @@ explicitly skipped unless opted in.
   ```
 
   Inspect each credential-related hit; no secret may cross logs/MCP/errors. Expected before close:
-  no unfinished drafting marker or stale-governance text, no `m19` tag yet, and only the preserved
-  `.mcp.json` remains untracked.
+  no unfinished drafting marker or stale-governance text, no `m19` tag yet, and only preserved
+  user-owned local configuration such as `.mcp.json` and `.claude/settings.local.json` remains
+  untracked.
+
+  Scan result (2026-07-20): no conflict markers, stale M19 evidence hashes, moved-tag wording, or
+  M19 drafting placeholders remain. Broad placeholder hits are existing MAUI template manifests
+  and historical design text. Credential-name hits were inspected; no token, descriptor path, or
+  forwarded port value was added to MCP output, errors, logs, or evidence. `m19` is absent and
+  `m15^{}` remains `d8897a4e0fa0bdf7ce333bfa1c58bed76faa947a`.
 
 - [ ] **Step 7: Commit the closeout and tag M19**
 

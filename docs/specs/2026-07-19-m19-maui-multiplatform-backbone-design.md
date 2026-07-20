@@ -361,10 +361,22 @@ and scrolling. A documented public control API may serve as a fallback when the 
 working provider. Results name `automation-provider` or `control-api` as the mechanism.
 
 The Android backend calls `View.CreateAccessibilityNodeInfo()` to inspect supported actions and
-invokes them through `View.PerformAccessibilityAction()`. It maps protocol verbs to click, set text,
-set progress, expand/collapse, select/clear selection, and bounded scrolling actions. It does not
-call `AccessibilityNodeInfo.PerformAction()` from the app process because Android reserves that
-method for accessibility services.
+invokes them through `View.PerformAccessibilityAction()`. It maps only verbs with a reliable,
+observable node-local postcondition: set text, set progress, expand/collapse, and select/clear
+selection. It does not call `AccessibilityNodeInfo.PerformAction()` from the app process because
+Android reserves that method for accessibility services.
+
+Android does not advertise the protocol `scroll` pattern. The protocol expresses an absolute
+horizontal or vertical percentage in `[0,100]`, while the API-26 accessibility surface exposes
+directional one-step scroll actions without an observable absolute offset. API 35's relative
+scroll-amount argument is a percentage of the visible area and still does not satisfy the absolute
+contract. An explicit Android `pattern="scroll"` request therefore returns typed
+`unsupported-capability`; neither axis is silently ignored.
+
+Android also does not advertise the protocol `invoke` pattern merely because a node exposes
+`ACTION_CLICK`. A click may be accepted without producing a stable target-local state change, so it
+cannot satisfy this design's postcondition requirement. An explicit Android `pattern="invoke"`
+request returns typed `cannot-execute` explaining that no verifiable postcondition is available.
 
 Every non-command action records a before state and verifies an observable postcondition. A method
 returning success without the requested state change is a typed failure, not success. Provider
@@ -378,11 +390,14 @@ will therefore ship an MSBuild target that writes a deterministic manifest from 
 project’s `@(MauiAsset)` items and their logical names. The target packages that manifest as a
 private MAUI asset.
 
-The manifest uses one reserved logical name and always excludes that name from its input item set.
-The target snapshots application `@(MauiAsset)` items before adding the manifest item, so target
-ordering cannot make the manifest list itself. Inputs are sorted and normalized. The target uses
-declared MSBuild inputs/outputs and replaces the file only when its bytes change; no-op and
-incremental builds must leave timestamps stable and must not trigger a rebuild loop.
+The manifest uses one reserved logical name and always excludes that name from its content
+snapshot. The target snapshots application `@(MauiAsset)` items before adding the manifest item,
+so target ordering cannot make the manifest list itself. Manifest entries are sorted and
+normalized. The declared incremental dependency remains the conservative full `@(MauiAsset)` set
+because later MAUI targets may supply item metadata; the byte-compare task replaces the file only
+when its content changes. Consequently, even a conservative re-evaluation leaves timestamps stable
+and cannot trigger a rebuild loop. Items without `LogicalName` use `Link`, then normalized
+`ItemSpec`; tests cover the final fallback explicitly.
 
 `getAssets` reads the manifest, validates count and identifier syntax, and emits sorted opaque
 `maui-asset:///...` identifiers. `openAsset` accepts only an identifier issued by the latest
@@ -592,5 +607,8 @@ All MAUI facts in this design were checked against `_reference/maui` at tag `10.
 
 External Android platform facts remain pinned to the official
 [`PixelCopy`](https://developer.android.com/reference/android/view/PixelCopy),
-[`View`](https://developer.android.com/reference/android/view/View), and
+[`View`](https://developer.android.com/reference/android/view/View),
+[`ACTION_SCROLL_FORWARD`](https://developer.android.com/reference/android/view/accessibility/AccessibilityNodeInfo.AccessibilityAction#ACTION_SCROLL_FORWARD),
+[`ACTION_SET_PROGRESS`](https://developer.android.com/reference/android/view/accessibility/AccessibilityNodeInfo.AccessibilityAction#ACTION_SET_PROGRESS),
+[`AccessibilityNodeInfo.recycle()`](https://developer.android.com/reference/android/view/accessibility/AccessibilityNodeInfo#recycle()), and
 [`adb`](https://developer.android.com/tools/adb) references.
