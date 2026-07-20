@@ -613,3 +613,69 @@ documentation identify this residual race as a dev-time limitation of the `raw` 
 The same shared core replaces MAUI Windows' existing process-wide guard. WinUI and MAUI focus an
 explicit key or type target and verify the focused element before injection. A failed foreground,
 destination, or focus postcondition returns a typed error instead of sending input blind.
+
+## Amendment A8 (adopted 2026-07-20): WinUI raw-input compatibility corrections
+
+This amendment refines A7 after implementation review. Protocol version 1 and the `raw` result
+mechanism remain unchanged. The correction applies to WinUI and the shared Windows input core; it
+does not absorb the concurrent M19 Android catalog work.
+
+### Pointer destination ownership
+
+A7's exact foreground rule remains: the registered owning HWND must be the foreground root before
+injection. Its pointer rule now accepts either that HWND or a same-process top-level popup whose
+Win32 owner chain reaches that exact HWND. This permits WinUI popups rendered in independent HWNDs,
+including unconstrained `Popup`, flyout, and drop-down surfaces. Same-process sibling windows,
+unowned overlays, foreign windows, and owner chains that reach another registered window still
+fail with `cannot-execute` before `SendInput`.
+
+The sender evaluates the top-level HWND at the planned screen point immediately before injection.
+It verifies process identity and walks at most 32 popup owners while rejecting cycles. The
+foreground, ownership, and injection operations remain non-atomic; A7's documented residual race
+still applies.
+
+### Windows XAML targeting
+
+WinUI and MAUI Windows compile one shared WinUI-XAML-aware source helper. The helper owns raster
+scale validation, element-to-screen translation, and keyboard focus validation; the bare
+`XamlMcp.Windows.Input` assembly retains no `Microsoft.UI.Xaml` dependency.
+
+For an explicit `key` or `type` target, focus succeeds when `Control.Focus` succeeds and
+`FocusManager` reports either the target or one of its visual descendants. This admits composite
+controls that delegate focus to a template child while still rejecting detached, unfocusable, or
+unrelated targets. Both framework adapters use the same helper and neutral Windows-XAML error
+semantics.
+
+### Keyboard and text records
+
+The Windows input plan marks enhanced-key records explicitly. Navigation keys and the Windows-logo
+modifier produce `KEYEVENTF_EXTENDEDKEY`; ordinary alphanumeric, function, and left-side modifier
+records do not. Unicode records continue to use `KEYEVENTF_UNICODE` and never combine it with the
+extended-key flag.
+
+Text planning validates UTF-16. A BMP code unit produces down/up records. A supplementary scalar
+produces high-surrogate down, low-surrogate down, high-surrogate up, and low-surrogate up records.
+An unpaired surrogate fails with `invalid-query` before injection. The existing 4,096 UTF-16-unit
+limit remains.
+
+### MCP defaults and primary-window order
+
+The MCP `input` tool treats an omitted mechanism as capability-selected: it sends `raw` when the
+attached agent advertises `input-raw=true`, otherwise `routed`. An explicit mechanism always wins.
+This is a server-tool default only; it does not change the protocol DTO or any agent's supported
+mechanisms.
+
+`WinUiWindowRegistry` advances its primary-window activation sequence only for `CodeActivated` or
+`PointerActivated`. A `Deactivated` notification may update root subscriptions but cannot make that
+window primary.
+
+### Verification and ownership
+
+The WinUI test assembly owns the canonical unit tests for the shared Windows planner and sender.
+MAUI Windows tests cover adapter behavior rather than duplicate shared-core cases. WinUI test
+helpers use one `IWindowsInputNative` fake.
+
+Required regression evidence covers owned windowed popups, foreign and same-process sibling
+rejection, composite-control focus, extended navigation/logo records, supplementary and malformed
+UTF-16, capability-selected MCP defaults, and activation/deactivation ordering. The live WinUI gate
+must click a node in an independent popup HWND and must retain the foreign-overlay rejection proof.
