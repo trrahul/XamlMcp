@@ -13,21 +13,18 @@ public sealed class InteractionTools
     // The shared observe-cycle caveat tail on every mutating tool description; the verb is
     // spliced between the two halves (attribute args must be const expressions).
     private const string CaveatPrefix =
-        "Each call waits settleMs (default 250 ms) to observe effects; pass settleMs: 0 or " +
-        "observe: false for rapid sequences. Requesting a non-\"none\" snapshot mints a fresh " +
-        "scoped snapshot and invalidates every previously issued nodeId. The result may report " +
-        "outcome-indeterminate if the ";
+        "Waits settleMs (default 250 ms) to observe effects; set observe: false for rapid " +
+        "sequences. A non-\"none\" snapshot invalidates every previously issued nodeId. " +
+        "outcome-indeterminate means the ";
     private const string CaveatSuffix =
-        " timed out after it started - the mutation may still have applied; re-query before " +
-        "trusting state.";
+        " timed out mid-flight and may still have applied - re-query before trusting state.";
 
     private const string ObserveDescription =
         "False skips the fingerprint/settle/diff observe cycle entirely.";
     private const string SettlePrefix = "Quiet period after the ";
     private const string SettleSuffix = " before the second fingerprint, in ms; 0..5000.";
     private const string SnapshotDescription =
-        "\"none\" | \"targetSubtree\" | \"window\" - a value other than \"none\" mints a fresh " +
-        "scoped snapshot and invalidates every previously issued nodeId.";
+        "\"none\" | \"targetSubtree\" | \"window\"; non-\"none\" mints a fresh scoped snapshot.";
     private const string PixelHashDescription =
         "Also compare a per-window pixel hash via the render path.";
 
@@ -46,8 +43,8 @@ public sealed class InteractionTools
     /// <exception cref="McpException">No app attached, stale ref, or the agent rejected the request.</exception>
     [McpServerTool(Name = "set-prop")]
     [Description(
-        "Writes one property on a node (from tree/search); unset clears the local value instead " +
-        "of writing one. " + CaveatPrefix + "write" + CaveatSuffix)]
+        "Writes one property on a node; unset: true clears the local value instead. " +
+        CaveatPrefix + "write" + CaveatSuffix)]
     public Task<string> SetProp(
         [Description("The node's snapshotId, from tree/search.")] long snapshotId,
         [Description("The node's id, from tree/search.")] int nodeId,
@@ -78,8 +75,8 @@ public sealed class InteractionTools
     /// <exception cref="McpException">No app attached, stale ref, or the agent rejected the request.</exception>
     [McpServerTool(Name = "pseudo-class")]
     [Description(
-        "Adds or removes a pseudo-class (e.g. \":pressed\") on a node (from tree/search); a " +
-        "missing leading ':' is added. " + CaveatPrefix + "toggle" + CaveatSuffix)]
+        "Adds or removes a pseudo-class (e.g. \":pressed\") on a node. " +
+        CaveatPrefix + "toggle" + CaveatSuffix)]
     public Task<string> PseudoClass(
         [Description("The node's snapshotId, from tree/search.")] long snapshotId,
         [Description("The node's id, from tree/search.")] int nodeId,
@@ -106,11 +103,10 @@ public sealed class InteractionTools
     /// <exception cref="McpException">No app attached, bad ref pair, or the request was rejected.</exception>
     [McpServerTool(Name = "input")]
     [Description(
-        "Synthesizes one pointer/keyboard/text input: click/move/wheel need a ref or root x/y; " +
-        "key/type act on keyboard focus. mechanism \"routed\" (default) hit-tests and RaiseEvents " +
-        "on the target, reporting the ref'd node; mechanism \"raw\" (capability-gated) injects " +
-        "through the real input pipeline and always attributes the input to the top-level root, not the " +
-        "leaf node. " + CaveatPrefix + "input" + CaveatSuffix)]
+        "Synthesizes one pointer/keyboard/text input. click/move/wheel need a node ref or root " +
+        "x/y; key/type act on keyboard focus. mechanism \"raw\" (capability-gated) injects " +
+        "through the real input pipeline and attributes the input to the top-level root, not " +
+        "the leaf node. " + CaveatPrefix + "input" + CaveatSuffix)]
     public Task<string> Input(
         [Description("\"click\" | \"move\" | \"wheel\" | \"key\" | \"type\".")] string kind,
         [Description("Target node's snapshotId, from tree/search; omit with nodeId to position on the primary root.")] long? snapshotId = null,
@@ -157,10 +153,8 @@ public sealed class InteractionTools
     /// <exception cref="McpException">No app attached, stale ref, or the agent rejected the request.</exception>
     [McpServerTool(Name = "action")]
     [Description(
-        "Invokes an automation pattern - invoke | toggle | value | rangeValue | expand | " +
-        "collapse | select | addToSelection | removeFromSelection | scroll | command - on a node " +
-        "(from tree/search); props reports which patterns and command slots a node supports. " +
-        CaveatPrefix + "action" + CaveatSuffix)]
+        "Invokes an automation pattern or command slot on a node; call props first to see which " +
+        "patterns a node supports. " + CaveatPrefix + "action" + CaveatSuffix)]
     public Task<string> Action(
         [Description("The node's snapshotId, from tree/search.")] long snapshotId,
         [Description("The node's id, from tree/search.")] int nodeId,

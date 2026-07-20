@@ -26,9 +26,7 @@ public sealed class AppTools
 
     /// <summary>Lists sanitized info for every currently running app.</summary>
     [McpServerTool(Name = "list-apps")]
-    [Description(
-        "Lists running apps with an attached XamlMcp agent. Run this first; attach prefers the " +
-        "opaque instanceId. Desktop callers may continue to use pid.")]
+    [Description("Lists running apps with an attached XamlMcp agent. Call first; pass a result's instanceId (or desktop pid) to attach.")]
     public async Task<string> ListAppsAsync(CancellationToken cancellationToken)
     {
         var apps = (await _session.ListAppsAsync(cancellationToken).ConfigureAwait(false))
@@ -57,9 +55,8 @@ public sealed class AppTools
     /// <summary>Attaches by exactly one opaque instance id or legacy desktop PID.</summary>
     [McpServerTool(Name = "attach")]
     [Description(
-        "Attaches to one app from list-apps, replacing any previous attachment. Prefer " +
-        "instanceId; pid remains a desktop compatibility selector. Supply exactly one. Returns " +
-        "per-tool capability flags.")]
+        "Attaches to one app from list-apps, replacing any previous attachment, and returns " +
+        "per-tool capability flags. Supply exactly one of instanceId (preferred) or pid.")]
     public async Task<string> Attach(
         [Description("Opaque app instance id from list-apps.")] string? instanceId = null,
         [Description("Desktop pid from list-apps; use only when instanceId is omitted.")] int? pid = null,

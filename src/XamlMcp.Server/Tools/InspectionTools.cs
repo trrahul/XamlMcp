@@ -25,14 +25,13 @@ public sealed class InspectionTools
     /// <exception cref="McpException">No app attached, bad snapshotId/nodeId pair, or a rejected request.</exception>
     [McpServerTool(Name = "tree")]
     [Description(
-        "Walks the visual or logical tree from the given root (or every app root if none is " +
-        "given), minting a new snapshot. Node ids from the result are valid only for the " +
-        "returned snapshotId - any later tree/search call invalidates them; re-query if a " +
-        "node-scoped tool reports stale-snapshot/stale-node.")]
+        "Walks the visual or logical tree from the given root (every app root if none), " +
+        "minting a new snapshot. Node ids are valid only for the returned snapshotId; any later " +
+        "tree/search call invalidates them - re-query on stale-snapshot/stale-node.")]
     public Task<string> Tree(
         [Description("\"visual\" or \"logical\".")] string scope = "visual",
-        [Description("Snapshot id of the root to scope the walk to; omit with nodeId to walk every app root.")] long? snapshotId = null,
-        [Description("Node id of the root to scope the walk to; omit with snapshotId to walk every app root.")] int? nodeId = null,
+        [Description("Root node's snapshotId; omit with nodeId to walk every app root.")] long? snapshotId = null,
+        [Description("Root node's id; omit with snapshotId to walk every app root.")] int? nodeId = null,
         [Description("Levels below each root to include; defaults to and cannot exceed 24.")] int? depth = TreeRequest.MaximumDepth,
         [Description("Cap on emitted nodes across the whole walk.")] int maxNodes = 500,
         CancellationToken cancellationToken = default)
@@ -53,8 +52,8 @@ public sealed class InspectionTools
     [McpServerTool(Name = "search")]
     [Description(
         "Searches the tree by type/name/style class/pseudo-class/text, minting a new snapshot. " +
-        "At least one criterion should be given; non-null criteria AND-combine. Node ids from " +
-        "the result are valid only for the returned snapshotId, same as tree.")]
+        "Give at least one criterion; criteria AND-combine. Node ids are valid only for the " +
+        "returned snapshotId, as with tree.")]
     public Task<string> Search(
         [Description("Type name to match per typeMatch; case-insensitive either way.")] string? type = null,
         [Description("\"exact\" or \"substring\" (default) matching for type.")] string typeMatch = "substring",
@@ -85,9 +84,8 @@ public sealed class InspectionTools
     /// <exception cref="McpException">No app is attached, or the ref is stale.</exception>
     [McpServerTool(Name = "ancestors")]
     [Description(
-        "Returns the visual-parent chain of one node (from tree/search), nearest ancestor " +
-        "first, up to and including the top-level root. Fails with stale-snapshot/stale-node if " +
-        "a later tree/search call has invalidated the ref - re-query in that case.")]
+        "Returns a node's visual-parent chain, nearest ancestor first, up to the top-level " +
+        "root. Re-query tree/search on stale-snapshot/stale-node.")]
     public Task<string> Ancestors(
         [Description("The node's snapshotId, from tree/search.")] long snapshotId,
         [Description("The node's id, from tree/search.")] int nodeId,
@@ -99,9 +97,9 @@ public sealed class InspectionTools
     /// <exception cref="McpException">No app is attached, or the ref is stale.</exception>
     [McpServerTool(Name = "props")]
     [Description(
-        "Enumerates a node's (from tree/search) properties - owner type, name, value, priority, " +
-        "read-only - plus its discoverable automation patterns and command slots. Fails with " +
-        "stale-snapshot/stale-node on an invalidated ref - re-query in that case.")]
+        "Enumerates a node's properties (owner type, name, value, priority, read-only) plus its " +
+        "automation patterns and command slots - call before action to see what a node supports. " +
+        "Re-query tree/search on stale-snapshot/stale-node.")]
     public Task<string> Props(
         [Description("The node's snapshotId, from tree/search.")] long snapshotId,
         [Description("The node's id, from tree/search.")] int nodeId,
@@ -117,10 +115,8 @@ public sealed class InspectionTools
     /// <exception cref="McpException">No app attached, stale ref, or styles unavailable for this app.</exception>
     [McpServerTool(Name = "styles")]
     [Description(
-        "Returns the resolved style frames applied to a node (from tree/search). May be " +
-        "unavailable depending on the attached app's framework/version - check the styles flag " +
-        "in attach's capability output before relying on this tool. Fails with " +
-        "stale-snapshot/stale-node on an invalidated ref - re-query in that case.")]
+        "Returns the resolved style frames applied to a node. Capability-gated - check the " +
+        "styles flag from attach. Re-query tree/search on stale-snapshot/stale-node.")]
     public Task<string> Styles(
         [Description("The node's snapshotId, from tree/search.")] long snapshotId,
         [Description("The node's id, from tree/search.")] int nodeId,
@@ -132,12 +128,11 @@ public sealed class InspectionTools
     /// <exception cref="McpException">No app attached, mismatched snapshotId/nodeId, or a stale ref.</exception>
     [McpServerTool(Name = "resources")]
     [Description(
-        "Enumerates resources visible to a node (from tree/search; nearest framework resource " +
-        "scopes, then application resources) - or application resources only if no node is given. " +
-        "Fails with stale-snapshot/stale-node if a node ref was given and has been invalidated.")]
+        "Enumerates resources visible to a node (nearest framework resource scopes, then " +
+        "application resources), or application resources only if no node is given.")]
     public Task<string> Resources(
-        [Description("Snapshot id of the node to scope enumeration to; omit with nodeId to scope to application resources only.")] long? snapshotId = null,
-        [Description("Node id of the node to scope enumeration to; omit with snapshotId to scope to application resources only.")] int? nodeId = null,
+        [Description("Node's snapshotId; omit with nodeId for application resources only.")] long? snapshotId = null,
+        [Description("Node's id; omit with snapshotId for application resources only.")] int? nodeId = null,
         [Description("Cap on emitted resource rows.")] int maxResources = 500,
         CancellationToken cancellationToken = default)
     {
@@ -162,15 +157,14 @@ public sealed class InspectionTools
     /// <exception cref="McpException">No app attached, bad ref pair, oversized render, or malformed result.</exception>
     [McpServerTool(Name = "screenshot")]
     [Description(
-        "Renders a node (from tree/search) to PNG, or the first app root if no node is given. " +
-        "Renders through a software path (not the compositor), so GPU/native-interop content " +
-        "(OpenGL controls, native embeds) is not captured, and popups/overlays - separate " +
-        "top-level roots - do not appear in a window render (capture them separately by ref). The " +
-        "render is local-origin - a self-contained snapshot of the visual, not a screen-region " +
-        "crop. background fills a fully transparent capture (text renders poorly without one).")]
+        "Renders a node to PNG, or the first app root if no node is given. The render is " +
+        "local-origin (a snapshot of the visual, not a screen crop) through a software path: " +
+        "GPU/native-interop content is not captured, and popups/overlays are separate roots - " +
+        "capture them by ref. Set background on a transparent capture (text renders poorly " +
+        "without one).")]
     public async Task<IEnumerable<ContentBlock>> Screenshot(
-        [Description("Snapshot id of the node to capture; omit with nodeId to capture the first app root.")] long? snapshotId = null,
-        [Description("Node id of the node to capture; omit with snapshotId to capture the first app root.")] int? nodeId = null,
+        [Description("Node's snapshotId; omit with nodeId to capture the first app root.")] long? snapshotId = null,
+        [Description("Node's id; omit with snapshotId to capture the first app root.")] int? nodeId = null,
         [Description("Background fill as framework color text (e.g. \"#FFFF0000\"); omit for a transparent background.")] string? background = null,
         [Description("Cap on the encoded PNG byte length; exceeding it reports too-large instead of an oversized response.")] int maxBytes = 2 * 1024 * 1024,
         CancellationToken cancellationToken = default)
@@ -203,10 +197,9 @@ public sealed class InspectionTools
     /// <exception cref="McpException">No app attached, unresolved URI, oversized asset, or bad result.</exception>
     [McpServerTool(Name = "open-asset")]
     [Description(
-        "Reads one asset by its opaque identifier from assets. image/* content types return an " +
-        "image block; text/*, application/json, application/xml, and any +xml/+json suffix " +
-        "(including application/xaml+xml for .axaml/.xaml) return decoded UTF-8 text; anything " +
-        "else returns a base64-encoded text block.")]
+        "Reads one asset by its opaque identifier from assets. Returns an image block for " +
+        "image/*, decoded UTF-8 text for text/JSON/XML types (including XAML), and base64 text " +
+        "otherwise.")]
     public async Task<IEnumerable<ContentBlock>> OpenAsset(
         [Description("The opaque asset identifier returned by assets, passed unchanged.")] string uri,
         [Description("Client-requested cap on bytes read; the server ceiling still applies.")] int maxBytes = 2 * 1024 * 1024,
