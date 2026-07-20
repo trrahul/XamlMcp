@@ -8,7 +8,7 @@ using XamlMcp.WinUI.Windows;
 
 namespace XamlMcp.WinUI.Interaction;
 
-/// <summary>Injects exact-window guarded raw mouse and keyboard input into WinUI.</summary>
+/// <summary>Injects raw input guarded to a registered window or its owned popup.</summary>
 internal sealed class WinUiInputService
 {
     private readonly WinUiNodeRegistry _nodes;
@@ -22,7 +22,7 @@ internal sealed class WinUiInputService
     {
         _nodes = nodes ?? throw new ArgumentNullException(nameof(nodes));
         _windows = windows ?? throw new ArgumentNullException(nameof(windows));
-        _sender = sender ?? new WindowsInputSender();
+        _sender = sender ?? new WindowsInputSender(_windows.IsRegisteredInputWindow);
     }
 
     /// <summary>Validates, targets, and sends one raw input request on the owning UI thread.</summary>

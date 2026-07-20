@@ -93,21 +93,29 @@ public sealed class WinUiWindowRegistry
             throw Invalid("the owning WinUI window has no live XamlRoot");
         }
 
-        nint hwnd;
-        try
-        {
-            hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
-        }
-        catch (Exception exception)
-        {
-            throw Invalid($"the owning WinUI window has no HWND ({exception.GetType().Name})");
-        }
-        if (hwnd == 0)
-        {
-            throw Invalid("the owning WinUI window has no HWND");
-        }
+        var hwnd = GetInputWindowHandle(window);
 
         return new WinUiInputOwner(window, hwnd, owningRoot);
+    }
+
+    /// <summary>Reports whether an HWND belongs to a currently registered top-level Window.</summary>
+    internal bool IsRegisteredInputWindow(nint hwnd)
+    {
+        VerifyAccess();
+        if (hwnd == 0)
+        {
+            return false;
+        }
+
+        foreach (var window in _entries.Keys)
+        {
+            if (GetInputWindowHandle(window) == hwnd)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Removes every registration and subscription on the owning queue.</summary>
@@ -228,6 +236,25 @@ public sealed class WinUiWindowRegistry
             throw new InvalidOperationException(
                 "WinUI Window registration must run on the session's owning DispatcherQueue.");
         }
+    }
+
+    private static nint GetInputWindowHandle(Window window)
+    {
+        nint hwnd;
+        try
+        {
+            hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+        }
+        catch (Exception exception)
+        {
+            throw Invalid($"the registered WinUI window has no HWND ({exception.GetType().Name})");
+        }
+        if (hwnd == 0)
+        {
+            throw Invalid("the registered WinUI window has no HWND");
+        }
+
+        return hwnd;
     }
 
     private static InspectorRpcException Invalid(string message)

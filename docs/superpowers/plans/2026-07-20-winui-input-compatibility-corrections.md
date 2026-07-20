@@ -1357,9 +1357,21 @@ before focus hardening, extended keys, surrogate ordering, folded planner assert
 order, popup coordinate/owner evidence, and explicit rejection gates. The remediation range has no
 M19 catalog, ADB cache, Android lifecycle, or Android action path.
 
-Known non-blocking review minors retained for the final branch review:
+Final branch review follow-up:
 
-- The ownership suite has no positive exactly-32-owner-hop acceptance test.
-- The Task 4 report overstates successful exact-focus characterization coverage.
-- `OwnedPopupWindowProbe.GetCursorPos` omits `SetLastError = true`, so a failure diagnostic could
-  report a stale Win32 error code.
+- The sender now receives an opaque registered-window predicate from each Windows XAML registry.
+  It rejects a non-target registered HWND both as the candidate and at any earlier owner-chain hop,
+  for the foreground and destination guards. Regression tests cover a registered secondary window
+  natively owned by the target and an intermediate registered owner.
+- The ownership suite now proves that exactly 32 owner hops are accepted while 33 are rejected.
+- The Task 4 report now distinguishes its exact-focus baseline from Task 5's descendant-focus
+  coverage, and the popup probe captures `GetCursorPos` failures with `SetLastError = true`.
+- Production summaries describe the guarded registered-window/owned-popup behavior.
+
+The deterministic follow-up suites, Release solution build, and all three packs passed except for
+one WPF transient-popup journal timing assertion. That same assertion reproduced from a detached,
+unchanged `bfc156e` worktree, while the earlier Task 9 run at `bfc156e` passed it, establishing a
+pre-existing environment-sensitive race outside this WinUI input change. The interactive follow-up
+gate is **blocked, not passed**: diagnostics identified Windows `LockApp` as the foreign foreground
+process on the locked desktop, so the guarded sender correctly refused injection. The live gate
+must be rerun on an unlocked interactive desktop before final completion is claimed.

@@ -120,7 +120,7 @@ public sealed class WinUiInputServiceTests
             ForegroundRootValue = hwnd,
             PointRootValue = hwnd,
         };
-        var sender = new WindowsInputSender(native);
+        var sender = new WindowsInputSender(native, windows.IsRegisteredInputWindow);
         return new Harness(
             new WinUiInputService(nodes, windows, sender),
             nodes,

@@ -10,12 +10,12 @@ using Window = Microsoft.UI.Xaml.Window;
 
 namespace XamlMcp.Maui.Platforms.Windows;
 
-/// <summary>Injects process-foreground raw mouse and keyboard records through Win32 SendInput.</summary>
+/// <summary>Injects raw input guarded to a registered window or its owned popup.</summary>
 internal sealed class WindowsMauiInputBackend(
     WindowsMauiWindowRegistry windows,
     WindowsMauiPlatformJournal journal) : IMauiInputBackend
 {
-    private readonly WindowsInputSender _sender = new();
+    private readonly WindowsInputSender _sender = new(windows.IsRegisteredInputWindow);
 
     public bool SupportsRaw => true;
     public string Mechanism => "raw";

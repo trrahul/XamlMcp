@@ -16,7 +16,7 @@ public sealed class WindowsInputSenderTests
         };
         native.AfterAcquire = window => native.ForegroundRootValue = window;
 
-        new WindowsInputSender(native).EnsureForeground((nint)10);
+        CreateSender(native).EnsureForeground((nint)10);
 
         Assert.Equal((nint)10, native.AcquiredWindow);
         Assert.Equal((nint)10, native.ForegroundRootValue);
@@ -31,7 +31,7 @@ public sealed class WindowsInputSenderTests
         };
 
         var error = Assert.Throws<InspectorRpcException>(
-            () => new WindowsInputSender(native).EnsureForeground((nint)10));
+            () => CreateSender(native).EnsureForeground((nint)10));
 
         Assert.Equal(InspectorErrorCode.CannotExecute, error.Code);
         Assert.Equal((nint)10, native.AcquiredWindow);
@@ -43,9 +43,23 @@ public sealed class WindowsInputSenderTests
         var native = new FakeWindowsInputNative { ForegroundRootValue = (nint)20 };
         native.Owners[(nint)20] = (nint)10;
 
-        new WindowsInputSender(native).EnsureForeground((nint)10);
+        CreateSender(native).EnsureForeground((nint)10);
 
         Assert.Equal(0, native.AcquiredWindow);
+    }
+
+    [Fact]
+    public void EnsureForeground_Should_Reject_A_Registered_Secondary_Window_Owned_By_The_Target()
+    {
+        var native = new FakeWindowsInputNative { ForegroundRootValue = (nint)20 };
+        native.Owners[(nint)20] = (nint)10;
+        var registeredWindows = new HashSet<nint> { (nint)10, (nint)20 };
+
+        var error = Assert.Throws<InspectorRpcException>(() =>
+            new WindowsInputSender(native, registeredWindows.Contains).EnsureForeground((nint)10));
+
+        Assert.Equal(InspectorErrorCode.CannotExecute, error.Code);
+        Assert.Equal((nint)10, native.AcquiredWindow);
     }
 
     [Fact]
@@ -62,9 +76,48 @@ public sealed class WindowsInputSenderTests
             100,
             200);
 
-        new WindowsInputSender(native).Send((nint)10, plan, CancellationToken.None);
+        CreateSender(native).Send((nint)10, plan, CancellationToken.None);
 
         Assert.Equal(1, native.SendCalls);
+    }
+
+    [Fact]
+    public void Send_Should_Reject_A_Registered_Secondary_Window_Owned_By_The_Target()
+    {
+        var native = new FakeWindowsInputNative
+        {
+            ForegroundRootValue = (nint)10,
+            PointRootValue = (nint)20,
+        };
+        native.Owners[(nint)20] = (nint)10;
+        var registeredWindows = new HashSet<nint> { (nint)10, (nint)20 };
+
+        var error = Assert.Throws<InspectorRpcException>(() =>
+            new WindowsInputSender(native, registeredWindows.Contains)
+                .Send((nint)10, CreateMovePlan(), CancellationToken.None));
+
+        Assert.Equal(InspectorErrorCode.CannotExecute, error.Code);
+        Assert.Equal(0, native.SendCalls);
+    }
+
+    [Fact]
+    public void Send_Should_Reject_An_Owner_Chain_That_Crosses_A_Registered_Secondary_Window()
+    {
+        var native = new FakeWindowsInputNative
+        {
+            ForegroundRootValue = (nint)10,
+            PointRootValue = (nint)20,
+        };
+        native.Owners[(nint)20] = (nint)30;
+        native.Owners[(nint)30] = (nint)10;
+        var registeredWindows = new HashSet<nint> { (nint)10, (nint)30 };
+
+        var error = Assert.Throws<InspectorRpcException>(() =>
+            new WindowsInputSender(native, registeredWindows.Contains)
+                .Send((nint)10, CreateMovePlan(), CancellationToken.None));
+
+        Assert.Equal(InspectorErrorCode.CannotExecute, error.Code);
+        Assert.Equal(0, native.SendCalls);
     }
 
     [Fact]
@@ -77,7 +130,7 @@ public sealed class WindowsInputSenderTests
         };
 
         var error = Assert.Throws<InspectorRpcException>(() =>
-            new WindowsInputSender(native).Send((nint)10, CreateMovePlan(), CancellationToken.None));
+            CreateSender(native).Send((nint)10, CreateMovePlan(), CancellationToken.None));
 
         Assert.Equal(InspectorErrorCode.CannotExecute, error.Code);
         Assert.Equal(0, native.SendCalls);
@@ -95,7 +148,7 @@ public sealed class WindowsInputSenderTests
         native.ProcessIds[(nint)20] = 2;
 
         var error = Assert.Throws<InspectorRpcException>(() =>
-            new WindowsInputSender(native).Send((nint)10, CreateMovePlan(), CancellationToken.None));
+            CreateSender(native).Send((nint)10, CreateMovePlan(), CancellationToken.None));
 
         Assert.Equal(InspectorErrorCode.CannotExecute, error.Code);
         Assert.Equal(0, native.SendCalls);
@@ -113,7 +166,7 @@ public sealed class WindowsInputSenderTests
         native.Owners[(nint)30] = (nint)20;
 
         var error = Assert.Throws<InspectorRpcException>(() =>
-            new WindowsInputSender(native).Send((nint)10, CreateMovePlan(), CancellationToken.None));
+            CreateSender(native).Send((nint)10, CreateMovePlan(), CancellationToken.None));
 
         Assert.Equal(InspectorErrorCode.CannotExecute, error.Code);
         Assert.Equal(0, native.SendCalls);
@@ -134,10 +187,29 @@ public sealed class WindowsInputSenderTests
         native.Owners[(nint)52] = (nint)10;
 
         var error = Assert.Throws<InspectorRpcException>(() =>
-            new WindowsInputSender(native).Send((nint)10, CreateMovePlan(), CancellationToken.None));
+            CreateSender(native).Send((nint)10, CreateMovePlan(), CancellationToken.None));
 
         Assert.Equal(InspectorErrorCode.CannotExecute, error.Code);
         Assert.Equal(0, native.SendCalls);
+    }
+
+    [Fact]
+    public void Send_Should_Accept_A_Popup_That_Reaches_The_Target_In_Exactly_Thirty_Two_Owner_Hops()
+    {
+        var native = new FakeWindowsInputNative
+        {
+            ForegroundRootValue = (nint)10,
+            PointRootValue = (nint)20,
+        };
+        for (var window = 20; window < 51; window++)
+        {
+            native.Owners[(nint)window] = (nint)(window + 1);
+        }
+        native.Owners[(nint)51] = (nint)10;
+
+        CreateSender(native).Send((nint)10, CreateMovePlan(), CancellationToken.None);
+
+        Assert.Equal(1, native.SendCalls);
     }
 
     [Fact]
@@ -154,7 +226,7 @@ public sealed class WindowsInputSenderTests
             ScreenY: 200);
 
         var error = Assert.Throws<InspectorRpcException>(() =>
-            new WindowsInputSender(native).Send((nint)10, plan, CancellationToken.None));
+            CreateSender(native).Send((nint)10, plan, CancellationToken.None));
 
         Assert.Equal(InspectorErrorCode.CannotExecute, error.Code);
         Assert.Equal(0, native.SendCalls);
@@ -178,7 +250,7 @@ public sealed class WindowsInputSenderTests
             ScreenY: 200);
 
         var error = Assert.Throws<InspectorRpcException>(() =>
-            new WindowsInputSender(native).Send((nint)10, plan, CancellationToken.None));
+            CreateSender(native).Send((nint)10, plan, CancellationToken.None));
 
         Assert.Equal(InspectorErrorCode.OutcomeIndeterminate, error.Code);
     }
@@ -199,7 +271,7 @@ public sealed class WindowsInputSenderTests
         cancellation.Cancel();
 
         Assert.ThrowsAny<OperationCanceledException>(() =>
-            new WindowsInputSender(native).Send((nint)10, plan, cancellation.Token));
+            CreateSender(native).Send((nint)10, plan, cancellation.Token));
 
         Assert.Equal(0, native.SendCalls);
     }
@@ -220,7 +292,7 @@ public sealed class WindowsInputSenderTests
             ScreenY: null);
 
         var error = Assert.Throws<InspectorRpcException>(() =>
-            new WindowsInputSender(native).Send((nint)10, plan, cancellation.Token));
+            CreateSender(native).Send((nint)10, plan, cancellation.Token));
 
         Assert.Equal(InspectorErrorCode.OutcomeIndeterminate, error.Code);
         Assert.Equal(1, native.SendCalls);
@@ -231,5 +303,8 @@ public sealed class WindowsInputSenderTests
             [new WindowsInputRecord(WindowsInputRecordKind.Move)],
             ScreenX: 100,
             ScreenY: 200);
+
+    private static WindowsInputSender CreateSender(FakeWindowsInputNative native)
+        => new(native, window => window == (nint)10);
 
 }

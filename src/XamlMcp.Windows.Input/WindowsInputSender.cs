@@ -9,15 +9,20 @@ namespace XamlMcp.Windows.Input;
 internal sealed class WindowsInputSender
 {
     private readonly IWindowsInputNative _native;
+    private readonly Func<nint, bool> _isRegisteredWindow;
 
-    public WindowsInputSender()
-        : this(WindowsInputNative.Instance)
+    public WindowsInputSender(Func<nint, bool> isRegisteredWindow)
+        : this(WindowsInputNative.Instance, isRegisteredWindow)
     {
     }
 
-    internal WindowsInputSender(IWindowsInputNative native)
+    internal WindowsInputSender(
+        IWindowsInputNative native,
+        Func<nint, bool> isRegisteredWindow)
     {
         _native = native ?? throw new ArgumentNullException(nameof(native));
+        _isRegisteredWindow = isRegisteredWindow
+            ?? throw new ArgumentNullException(nameof(isRegisteredWindow));
     }
 
     public WindowsInputPoint GetClientOrigin(nint window)
@@ -40,7 +45,8 @@ internal sealed class WindowsInputSender
         }
 
         _native.TryAcquireForeground(window);
-        if (!IsAcceptableWindow(window, _native.ForegroundRoot()))
+        var foreground = _native.ForegroundRoot();
+        if (!IsAcceptableWindow(window, foreground))
         {
             throw Cannot("Windows did not grant foreground ownership to the target window or an owned popup");
         }
@@ -109,6 +115,11 @@ internal sealed class WindowsInputSender
             if (current == owner)
             {
                 return true;
+            }
+
+            if (_isRegisteredWindow(current))
+            {
+                return false;
             }
 
             if (ownerHops == 32)

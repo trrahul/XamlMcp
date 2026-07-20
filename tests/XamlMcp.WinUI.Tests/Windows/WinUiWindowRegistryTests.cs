@@ -169,6 +169,37 @@ public sealed class WinUiWindowRegistryTests
     }
 
     [Fact]
+    public async Task IsRegisteredInputWindow_Should_Recognize_Each_Registered_Hwnd()
+    {
+        await Fixture.InvokeAsync(window =>
+        {
+            var registry = new WinUiWindowRegistry(window.DispatcherQueue);
+            using var primary = registry.Register(window);
+            var secondary = new Window
+            {
+                Title = "registered-input-secondary",
+                Content = new Grid { Width = 80, Height = 80 },
+            };
+            secondary.Activate();
+            using var registration = registry.Register(secondary);
+            try
+            {
+                var primaryHwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+                var secondaryHwnd = WinRT.Interop.WindowNative.GetWindowHandle(secondary);
+
+                Assert.True(registry.IsRegisteredInputWindow(primaryHwnd));
+                Assert.True(registry.IsRegisteredInputWindow(secondaryHwnd));
+                Assert.False(registry.IsRegisteredInputWindow((nint)(-1)));
+            }
+            finally
+            {
+                secondary.Close();
+            }
+            return true;
+        });
+    }
+
+    [Fact]
     public async Task ResolveInputOwner_Should_Reject_A_Detached_Target()
     {
         await Fixture.InvokeAsync(window =>

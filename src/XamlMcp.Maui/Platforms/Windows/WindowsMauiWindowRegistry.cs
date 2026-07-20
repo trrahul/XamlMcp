@@ -108,6 +108,29 @@ internal sealed class WindowsMauiWindowRegistry(WindowsMauiPlatformJournal journ
         }
     }
 
+    public bool IsRegisteredInputWindow(nint hwnd)
+    {
+        if (hwnd == 0)
+        {
+            return false;
+        }
+
+        lock (_gate)
+        {
+            Prune();
+            foreach (var entry in _windows)
+            {
+                if (entry.Window.TryGetTarget(out var window)
+                    && InputWindowHandle(window) == hwnd)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     private bool TryId(Window window, out long id)
     {
         lock (_gate)
@@ -122,6 +145,25 @@ internal sealed class WindowsMauiWindowRegistry(WindowsMauiPlatformJournal journ
 
     private void Prune()
         => _windows.RemoveAll(entry => !entry.Window.TryGetTarget(out _));
+
+    private static nint InputWindowHandle(Window window)
+    {
+        nint hwnd;
+        try
+        {
+            hwnd = Microsoft.Maui.Platform.WindowExtensions.GetWindowHandle(window);
+        }
+        catch (Exception exception)
+        {
+            throw Invalid($"the registered MAUI Windows window has no HWND ({exception.GetType().Name})");
+        }
+        if (hwnd == 0)
+        {
+            throw Invalid("the registered MAUI Windows window has no HWND");
+        }
+
+        return hwnd;
+    }
 
     private static string Path(long id) => $"/windows/{id}";
     private static InspectorRpcException Invalid(string message)
