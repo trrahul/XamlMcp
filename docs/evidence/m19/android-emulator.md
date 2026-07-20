@@ -1,6 +1,6 @@
 # M19 Android emulator evidence
 
-Status: passed on 2026-07-19; reverified on the review-fixed tree on 2026-07-20.
+Status: passed on 2026-07-19; reverified on the final current tree on 2026-07-20.
 
 ## Environment
 
@@ -17,12 +17,14 @@ The emulator ran headlessly. A visible emulator window is not required by the te
 ```powershell
 $env:XAMLMCP_ANDROID_LIVE='1'
 $env:XAMLMCP_ANDROID_DEVICE='emulator-5554'
-dotnet test tests/XamlMcp.Maui.Tests --filter FullyQualifiedName~LiveMauiAndroid
+dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -c Debug --filter FullyQualifiedName~LiveMauiAndroid
 Remove-Item Env:XAMLMCP_ANDROID_DEVICE
 Remove-Item Env:XAMLMCP_ANDROID_LIVE
 ```
 
-Result: all three emulator tests passed in one host lifecycle.
+Result: 3 passed, 2 expected skips, 0 failures in one host lifecycle (1m56s). The skips were the
+separately gated fresh-package-consumer and optional physical-device tests; the physical suite was
+not run.
 
 ## Coverage
 

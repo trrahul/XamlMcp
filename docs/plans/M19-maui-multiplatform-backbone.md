@@ -1249,32 +1249,31 @@ proofs.
   Expected: default tests skip device lanes explicitly and remain green; both Avalonia legs,
   Protocol, Hosting, Server, Driver, WPF, WinUI, and MAUI deterministic suites pass.
 
-  Verification (2026-07-20): clean restore and Release build passed with zero warnings and errors.
-  The Debug matrix passed sequentially with 968 tests passed, 19 explicit opt-in/live skips, and
-  zero failures. The Avalonia 12.1 matrix passed with the same totals. Project-level parallelism is
-  disabled because independent Windows UI test hosts can contend for the interactive desktop; a
-  parallel run produced one transient WinUI pipe break, and the same test passed immediately in
-  isolation. A build-backed Release pack produced
+  Current-tree verification (2026-07-20, `1889bd1`): clean restore and Release build passed with
+  zero warnings and errors. Both sequential Debug matrices passed with 975 tests passed, 19
+  explicit opt-in/live skips, and zero failures. Project-level parallelism is disabled because
+  independent Windows UI test hosts can contend for the interactive desktop. A build-backed
+  Release pack produced
   `artifacts/m19-final/XamlMcp.Maui.0.1.0-dev.nupkg` with SHA-256
-  `03785C45773C8D6AEF0865C77CED2B8410A7E1803812200BD67835AC4B5ABF1E`. A diagnostic
+  `7F754F471FAD27C281C3E19DD67908D918BB5248658ADE8ADDA1C5990E13679C`. A diagnostic
   `--no-build` pack was rejected because it omitted the Windows PRI; the documented gate therefore
   requires a normal pack that regenerates all platform resources.
 
-- [ ] **Step 3: Re-run required live closeout lanes**
+- [x] **Step 3: Re-run required live closeout lanes**
 
   Re-run complete Windows live/MCP/Driver/fresh-consumer tests and Android emulator live/MCP/
   fresh-consumer tests. Link their sanitized evidence from the plan. The physical-device lane stays
   optional and unrun unless a non-emulator device is available.
 
-  Current-tree verification (2026-07-20): the five Windows host/MCP/Driver tests passed; two tests
-  initially lost foreground ownership while the interactive desktop was contended and both passed
-  immediately in isolation, followed by a clean five-test collection run. The three Android
-  emulator host/MCP tests passed. One exact package candidate passed both fresh-consumer probes;
-  see `docs/evidence/m19/fresh-consumers.md`. The physical trait rejected `emulator-5554` with
-  `Physical-device tests reject emulator devices.` The retained physical lane is optional and
-  remains unrun; the required closeout run is the API-26-or-later emulator workflow.
+  Current-tree verification (2026-07-20, `1889bd1`): the Windows host/MCP/Driver collection
+  passed 5/5. The Android emulator host/MCP collection passed 3/3, with only the separately gated
+  package-consumer and optional physical-device facts skipped. One exact candidate,
+  `XamlMcp.Maui.0.19.0-consumer.20260720110859.nupkg`
+  (`692D96A44A145709F8C0B487FDF876E3C7F8EA4DD10F54FD159381D7D60D3FAC`), passed both
+  fresh-consumer probes; see `docs/evidence/m19/fresh-consumers.md`. The physical lane is optional
+  and remains unrun; the required closeout run is the API-26-or-later emulator workflow.
 
-- [ ] **Step 4: Audit all design exit gates and capability rows**
+- [x] **Step 4: Audit all design exit gates and capability rows**
 
   For each design section 17 gate and section 18 statement, add the exact passing test/command and
   evidence path to this plan. Check every task only after its evidence exists. Verify every enabled
@@ -1285,16 +1284,16 @@ proofs.
 
   | Gate | Status | Evidence |
   |---|---|---|
-  | 1 package shape/API | Passed | Normal Release pack plus both package-only probes |
-  | 2 platform gates | Pending Task 4 current-tree verification | The required Android evidence is an API-26-or-later emulator run; physical Android validation is optional |
-  | 3 enabled capabilities | Pending Task 4 current-tree verification | Unit/live/MCP evidence must be rerun on Windows and the required Android emulator workflow |
+  | 1 package shape/API | Passed | Normal Release pack and both package-only probes on current tree |
+  | 2 platform gates | Passed | Android API-35 emulator 3/3; physical Android validation remains optional and unrun |
+  | 3 enabled capabilities | Passed | Windows live 5/5; Android emulator live/MCP 3/3; package consumers 1/1 on each platform |
   | 4 typed disabled paths | Passed | Deterministic policy tests and Windows/Android live capability suites |
   | 5 Android security/cleanup | Passed | Emulator transport lifecycle plus catalog/server teardown tests |
-  | 6 fresh consumers | Passed | `docs/evidence/m19/fresh-consumers.md` |
-  | 7 regression/live matrix | Pending Task 4 current-tree verification | Rerun both deterministic matrices and the required emulator workflow; the physical lane is optional |
+  | 6 fresh consumers | Passed | `docs/evidence/m19/fresh-consumers.md` candidate `0.19.0-consumer.20260720110859` |
+  | 7 regression/live matrix | Passed | Both Debug matrices 975 passed/19 explicit skips; Windows live 5/5; Android emulator 3/3 |
   | 8 documentation | Passed for emulator-gated state | README, matrix, plan, and evidence agree |
   | 9 governance | Passed | M15 remains immutable; M19 owns the backbone; Apple work remains future |
-  | 10 closeout tag | Pending after Task 4 | No `m19` tag until Task 4 reruns and passes gates 2, 3, and 7 |
+  | 10 closeout tag | Pending final closeout | No `m19` tag until final scope/governance review is clean |
 
 - [x] **Step 5: Run milestone reviews**
 
