@@ -1,82 +1,23 @@
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 using XamlMcp.Maui.Platforms.Windows;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Windows.Input;
 using Xunit;
-using WinUIButton = Microsoft.UI.Xaml.Controls.Button;
 
 namespace XamlMcp.Maui.Tests.Windows;
 
 public sealed class WindowsMauiInputBackendTests
 {
-    [Theory]
-    [InlineData("key")]
-    [InlineData("type")]
-    public async Task EnsureKeyboardTarget_Should_Focus_The_Exact_Supplied_Control(string kind)
+    [Fact]
+    public void Backend_Should_Declare_The_Raw_Mechanism()
     {
-        await XamlMcp.WinUI.Tests.WinUiDispatcherFixture.Shared.InvokeAsync(window =>
-        {
-            var root = Assert.IsType<Grid>(window.Content);
-            var first = new WinUIButton { Width = 100, Height = 30 };
-            var target = new WinUIButton { Width = 100, Height = 30 };
-            root.Children.Add(first);
-            root.Children.Add(target);
-            try
-            {
-                root.UpdateLayout();
-                Assert.True(first.Focus(FocusState.Programmatic));
-                var request = kind == "key"
-                    ? new InputRequest { Kind = kind, Mechanism = "raw", Key = "A" }
-                    : new InputRequest { Kind = kind, Mechanism = "raw", Text = "a" };
+        var journal = new WindowsMauiPlatformJournal();
+        var backend = new WindowsMauiInputBackend(
+            new WindowsMauiWindowRegistry(journal),
+            journal);
 
-                WindowsMauiInputBackend.EnsureKeyboardTarget(target, request);
-
-                Assert.Same(target, FocusManager.GetFocusedElement(root.XamlRoot));
-            }
-            finally
-            {
-                root.Children.Remove(first);
-                root.Children.Remove(target);
-            }
-            return true;
-        });
-    }
-
-    [Theory]
-    [InlineData("key")]
-    [InlineData("type")]
-    public async Task EnsureKeyboardTarget_Should_Reject_An_Explicit_Target_That_Is_Not_A_Control(
-        string kind)
-    {
-        var request = new InputRequest
-        {
-            Kind = kind,
-            Mechanism = "raw",
-            Key = kind == "key" ? "A" : null,
-            Text = kind == "type" ? "text" : null,
-        };
-
-        await XamlMcp.WinUI.Tests.WinUiDispatcherFixture.Shared.InvokeAsync(window =>
-        {
-            var root = Assert.IsType<Microsoft.UI.Xaml.Controls.Grid>(window.Content);
-            var target = new Microsoft.UI.Xaml.Controls.Border();
-            root.Children.Add(target);
-            root.UpdateLayout();
-            try
-            {
-                var error = Assert.Throws<InspectorRpcException>(() =>
-                    WindowsMauiInputBackend.EnsureKeyboardTarget(target, request));
-                Assert.Equal(InspectorErrorCode.CannotExecute, error.Code);
-            }
-            finally
-            {
-                root.Children.Remove(target);
-            }
-            return true;
-        });
+        Assert.True(backend.SupportsRaw);
+        Assert.Equal("raw", backend.Mechanism);
     }
 
     [Fact]

@@ -1,10 +1,8 @@
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
-using Windows.Foundation;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Windows.Input;
+using XamlMcp.Windows.Xaml;
 using XamlMcp.WinUI.Nodes;
 using XamlMcp.WinUI.Windows;
 
@@ -41,40 +39,15 @@ internal sealed class WinUiInputService
             throw Unsupported("raw input is not running on the owning WinUI dispatcher");
         }
 
-        var origin = _sender.GetClientOrigin(owner.Hwnd);
-        var scale = owner.Root.XamlRoot?.RasterizationScale ?? 0;
-        if (!double.IsFinite(scale) || scale <= 0)
-        {
-            throw Invalid("the owning WinUI window has no valid rasterization scale");
-        }
-
-        WindowsInputTarget? inputTarget = null;
-        var translated = request;
-        if (element is not null)
-        {
-            var point = element.TransformToVisual(owner.Root).TransformPoint(new Point());
-            inputTarget = new WindowsInputTarget(
-                origin.X + point.X * scale,
-                origin.Y + point.Y * scale,
-                element.ActualWidth * scale,
-                element.ActualHeight * scale);
-        }
-        if (request.X is { } x)
-        {
-            translated = translated with { X = origin.X + x * scale };
-        }
-        if (request.Y is { } y)
-        {
-            translated = translated with { Y = origin.Y + y * scale };
-        }
-
+        var translated = WindowsXamlInputTargeting.Translate(
+            owner.Root, element, _sender.GetClientOrigin(owner.Hwnd), request);
         var plan = WindowsInputPlanner.Plan(
-            translated,
-            inputTarget,
+            translated.Request,
+            translated.Target,
             _sender.GetVirtualScreen());
         cancellationToken.ThrowIfCancellationRequested();
         _sender.EnsureForeground(owner.Hwnd);
-        EnsureKeyboardTarget(element, request);
+        WindowsXamlInputTargeting.FocusKeyboardTarget(element, request);
         _sender.Send(owner.Hwnd, plan, cancellationToken);
 
         return new InputResult(
@@ -84,28 +57,6 @@ internal sealed class WinUiInputService
             string.IsNullOrWhiteSpace(element?.Name) ? null : element.Name);
     }
 
-    internal static void EnsureKeyboardTarget(FrameworkElement? element, InputRequest request)
-    {
-        if (element is null || request.Kind is not ("key" or "type"))
-        {
-            return;
-        }
-
-        if (element.XamlRoot is not { } xamlRoot
-            || element is not Control control
-            || !control.Focus(FocusState.Programmatic)
-            || !ReferenceEquals(FocusManager.GetFocusedElement(xamlRoot), element))
-        {
-            throw Cannot("the explicit WinUI keyboard target could not receive focus");
-        }
-    }
-
-    private static InspectorRpcException Invalid(string message)
-        => new(InspectorErrorCode.InvalidQuery, message);
-
     private static InspectorRpcException Unsupported(string message)
         => new(InspectorErrorCode.UnsupportedCapability, message);
-
-    private static InspectorRpcException Cannot(string message)
-        => new(InspectorErrorCode.CannotExecute, message);
 }
