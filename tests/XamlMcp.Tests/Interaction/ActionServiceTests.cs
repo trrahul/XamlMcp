@@ -27,8 +27,8 @@ public class ActionServiceTests
         return new NodeRef(snapshotId, nodeId);
     }
 
-    /// <summary>Always-executable command that records what it was executed with, for the
-    /// command-slot tests. <see cref="CanExecuteValue"/> lets a test force CanExecute false.</summary>
+    /// <summary>Always-executable command that records what it was executed with. <see cref="CanExecuteValue"/>
+    /// forces CanExecute to return false.</summary>
     private sealed class RecordingCommand : ICommand
     {
         public bool Executed { get; private set; }
@@ -45,8 +45,7 @@ public class ActionServiceTests
         }
     }
 
-    /// <summary>A second ICommand-typed property on the same owner, for the ambiguity test
-    /// (design §8.3: the plan's exact shape for the two-slot fixture).</summary>
+    /// <summary>A second ICommand-typed property on the same owner, used to create command-slot ambiguity.</summary>
     private sealed class TwoCommandControl : Button
     {
         public static readonly StyledProperty<ICommand?> ExtraCommandProperty =
@@ -56,9 +55,9 @@ public class ActionServiceTests
     [Fact]
     public async Task Every_Advertised_Pattern_Should_Be_Accepted_By_InvokeAction()
     {
-        // Guards the discovery/dispatch round trip (design A2): a verb added to the
-        // ActionPatterns table but not the InvokeAction switch is advertised yet rejected
-        // as unknown. Any typed outcome except "Unknown action pattern" is acceptable here.
+        // Guards the discovery/dispatch round trip: a verb added to the ActionPatterns table but
+        // not the InvokeAction switch is advertised yet rejected as unknown. Any typed outcome
+        // except "Unknown action pattern" is acceptable here.
         var rejected = await HeadlessFixture.Dispatch(() =>
         {
             var controls = new Control[]
@@ -125,9 +124,9 @@ public class ActionServiceTests
     public async Task A_Dead_ItemsControl_Scroll_Provider_Should_Not_Be_Advertised()
     {
         // ItemsControlAutomationPeer implements IScrollProvider over a private _scroller field
-        // that nothing ever populates (upstream gap, both lines), so scroll can NEVER execute on
-        // such a peer - advertising it would break the A2 round trip (props advertises exactly
-        // what action accepts).
+        // that nothing ever populates (upstream gap, both lines), so scroll can never execute on
+        // such a peer - advertising it would violate the invariant that props advertises exactly
+        // what action accepts.
         var patterns = await HeadlessFixture.Dispatch(() =>
         {
             var listBox = new ListBox { ItemsSource = new[] { "a", "b", "c" } };
@@ -456,8 +455,7 @@ public class ActionServiceTests
             slot => slot == new CommandSlotDto("Button", "Command", "CommandParameter", true));
     }
 
-    /// <summary>App-defined command whose CanExecute throws - inspection must survive it
-    /// (the M2 SafeValueText principle applied to command slots).</summary>
+    /// <summary>App-defined command whose CanExecute throws - inspection must survive it.</summary>
     private sealed class ThrowingCommand : ICommand
     {
         public event EventHandler? CanExecuteChanged { add { } remove { } }
@@ -500,9 +498,8 @@ public class ActionServiceTests
     // calls that property. So scroll is a silent no-op for every ItemsControl-backed peer
     // (ListBox, TreeView, ComboBox's popup list, ...), regardless of whether the control is
     // actually scrollable - confirmed here by proving the real inner ScrollViewer IS scrollable
-    // (Extent > Viewport) yet InvokeAction leaves its Offset untouched. A no-op that also throws
-    // nothing is exactly the case the M12 plan calls a bug to fix, not pin: ActionService.Scroll
-    // must report a typed cannot-execute for this case instead.
+    // (Extent > Viewport) yet InvokeAction leaves its Offset untouched. ActionService.Scroll
+    // must report a typed cannot-execute for this case instead of silently no-opping.
     [Fact]
     public async Task Calling_Scroll_On_A_ListBox_Should_Report_Cannot_Execute_Instead_Of_Silently_No_Opping()
     {
@@ -539,7 +536,7 @@ public class ActionServiceTests
             return (before, after, caught);
         });
 
-        Assert.Equal(offsetBefore, offsetAfter); // the underlying no-op, still true post-fix
+        Assert.Equal(offsetBefore, offsetAfter); // still a no-op at the Avalonia layer
         var rpcException = Assert.IsType<InspectorRpcException>(thrown);
         Assert.Equal(InspectorErrorCode.CannotExecute, rpcException.Code);
     }
