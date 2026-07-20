@@ -26,6 +26,7 @@ internal sealed partial class WindowsInputNative : IWindowsInputNative
     private const uint MouseEventHWheel = 0x1000;
     private const uint MouseEventVirtualDesk = 0x4000;
     private const uint MouseEventAbsolute = 0x8000;
+    private const uint KeyEventExtendedKey = 0x0001;
     private const uint KeyEventKeyUp = 0x0002;
     private const uint KeyEventUnicode = 0x0004;
 
@@ -108,11 +109,7 @@ internal sealed partial class WindowsInputNative : IWindowsInputNative
             {
                 VirtualKey = unicode ? (ushort)0 : record.Value,
                 ScanCode = unicode ? record.Value : (ushort)0,
-                Flags = (unicode ? KeyEventUnicode : 0)
-                    | (record.Kind is WindowsInputRecordKind.KeyUp
-                        or WindowsInputRecordKind.UnicodeUp
-                        ? KeyEventKeyUp
-                        : 0),
+                Flags = KeyboardFlags(record),
             };
             return result;
         }
@@ -140,6 +137,16 @@ internal sealed partial class WindowsInputNative : IWindowsInputNative
             },
         };
         return result;
+    }
+
+    internal static uint KeyboardFlags(WindowsInputRecord record)
+    {
+        var unicode = record.Kind is WindowsInputRecordKind.UnicodeDown
+            or WindowsInputRecordKind.UnicodeUp;
+        return (unicode ? KeyEventUnicode : record.Extended ? KeyEventExtendedKey : 0)
+            | (record.Kind is WindowsInputRecordKind.KeyUp or WindowsInputRecordKind.UnicodeUp
+                ? KeyEventKeyUp
+                : 0);
     }
 
     private static unsafe int Send(NativeInput[] inputs)

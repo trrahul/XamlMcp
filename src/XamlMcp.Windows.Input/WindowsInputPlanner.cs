@@ -28,7 +28,8 @@ internal sealed record WindowsInputRecord(
     ushort Value = 0,
     int Data = 0,
     int NormalizedX = 0,
-    int NormalizedY = 0);
+    int NormalizedY = 0,
+    bool Extended = false);
 
 internal sealed record WindowsInputPlan(
     IReadOnlyList<WindowsInputRecord> Records,
@@ -38,16 +39,20 @@ internal sealed record WindowsInputPlan(
 /// <summary>Pure validation and Win32 record planning for the Windows raw-input backend.</summary>
 internal static class WindowsInputPlanner
 {
-    private static readonly IReadOnlyDictionary<string, ushort> s_keys =
-        new Dictionary<string, ushort>(StringComparer.OrdinalIgnoreCase)
+    private readonly record struct WindowsKey(ushort VirtualKey, bool Extended = false);
+
+    private static readonly IReadOnlyDictionary<string, WindowsKey> s_keys =
+        new Dictionary<string, WindowsKey>(StringComparer.OrdinalIgnoreCase)
         {
-            ["backspace"] = 0x08, ["tab"] = 0x09, ["enter"] = 0x0D,
-            ["shift"] = 0x10, ["control"] = 0x11, ["alt"] = 0x12,
-            ["escape"] = 0x1B, ["space"] = 0x20, ["pageUp"] = 0x21,
-            ["pageDown"] = 0x22, ["end"] = 0x23, ["home"] = 0x24,
-            ["left"] = 0x25, ["up"] = 0x26, ["right"] = 0x27,
-            ["down"] = 0x28, ["insert"] = 0x2D, ["delete"] = 0x2E,
-            ["meta"] = 0x5B,
+            ["backspace"] = new(0x08), ["tab"] = new(0x09), ["enter"] = new(0x0D),
+            ["shift"] = new(0x10), ["control"] = new(0x11), ["alt"] = new(0x12),
+            ["escape"] = new(0x1B), ["space"] = new(0x20),
+            ["pageUp"] = new(0x21, true), ["pageDown"] = new(0x22, true),
+            ["end"] = new(0x23, true), ["home"] = new(0x24, true),
+            ["left"] = new(0x25, true), ["up"] = new(0x26, true),
+            ["right"] = new(0x27, true), ["down"] = new(0x28, true),
+            ["insert"] = new(0x2D, true), ["delete"] = new(0x2E, true),
+            ["meta"] = new(0x5B, true),
         };
 
     public static WindowsInputPlan Plan(
@@ -146,13 +151,21 @@ internal static class WindowsInputPlanner
         var records = new List<WindowsInputRecord>();
         foreach (var modifier in modifiers)
         {
-            records.Add(new(WindowsInputRecordKind.KeyDown, modifier));
+            records.Add(new(WindowsInputRecordKind.KeyDown, modifier.VirtualKey,
+                Extended: modifier.Extended));
         }
-        if (direction is "down" or "press") { records.Add(new(WindowsInputRecordKind.KeyDown, key)); }
-        if (direction is "up" or "press") { records.Add(new(WindowsInputRecordKind.KeyUp, key)); }
+        if (direction is "down" or "press")
+        {
+            records.Add(new(WindowsInputRecordKind.KeyDown, key.VirtualKey, Extended: key.Extended));
+        }
+        if (direction is "up" or "press")
+        {
+            records.Add(new(WindowsInputRecordKind.KeyUp, key.VirtualKey, Extended: key.Extended));
+        }
         for (var index = modifiers.Count - 1; index >= 0; index--)
         {
-            records.Add(new(WindowsInputRecordKind.KeyUp, modifiers[index]));
+            records.Add(new(WindowsInputRecordKind.KeyUp, modifiers[index].VirtualKey,
+                Extended: modifiers[index].Extended));
         }
         return new WindowsInputPlan(records, null, null);
     }
@@ -168,10 +181,28 @@ internal static class WindowsInputPlanner
             throw Invalid("type text exceeds the 4096 UTF-16 code-unit cap");
         }
         var records = new List<WindowsInputRecord>(request.Text.Length * 2);
-        foreach (var codeUnit in request.Text)
+        for (var index = 0; index < request.Text.Length; index++)
         {
-            records.Add(new(WindowsInputRecordKind.UnicodeDown, codeUnit));
-            records.Add(new(WindowsInputRecordKind.UnicodeUp, codeUnit));
+            var first = request.Text[index];
+            if (char.IsLowSurrogate(first))
+            {
+                throw Invalid("type text contains an unpaired UTF-16 surrogate");
+            }
+            if (!char.IsHighSurrogate(first))
+            {
+                records.Add(new(WindowsInputRecordKind.UnicodeDown, first));
+                records.Add(new(WindowsInputRecordKind.UnicodeUp, first));
+                continue;
+            }
+            if (++index >= request.Text.Length || !char.IsLowSurrogate(request.Text[index]))
+            {
+                throw Invalid("type text contains an unpaired UTF-16 surrogate");
+            }
+            var second = request.Text[index];
+            records.Add(new(WindowsInputRecordKind.UnicodeDown, first));
+            records.Add(new(WindowsInputRecordKind.UnicodeDown, second));
+            records.Add(new(WindowsInputRecordKind.UnicodeUp, first));
+            records.Add(new(WindowsInputRecordKind.UnicodeUp, second));
         }
         return new WindowsInputPlan(records, null, null);
     }
@@ -211,7 +242,7 @@ internal static class WindowsInputPlanner
         return (rootX, rootY);
     }
 
-    private static ushort MapKey(string? key)
+    private static WindowsKey MapKey(string? key)
     {
         if (string.IsNullOrWhiteSpace(key))
         {
@@ -222,30 +253,30 @@ internal static class WindowsInputPlanner
             var value = char.ToUpperInvariant(key[0]);
             if (value is >= 'A' and <= 'Z' or >= '0' and <= '9')
             {
-                return value;
+                return new WindowsKey(value);
             }
         }
         if (key.Length is 2 or 3 && key[0] is 'F' or 'f'
             && int.TryParse(key.AsSpan(1), out var function) && function is >= 1 and <= 24)
         {
-            return checked((ushort)(0x70 + function - 1));
+            return new WindowsKey(checked((ushort)(0x70 + function - 1)));
         }
         return s_keys.TryGetValue(key, out var mapped)
             ? mapped
             : throw Unsupported($"Windows has no raw-input mapping for key '{key}'.");
     }
 
-    private static List<ushort> ParseModifiers(string value)
+    private static List<WindowsKey> ParseModifiers(string value)
     {
-        var result = new List<ushort>();
+        var result = new List<WindowsKey>();
         foreach (var token in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var key = token.ToLowerInvariant() switch
             {
-                "control" => (ushort)0x11,
-                "shift" => (ushort)0x10,
-                "alt" => (ushort)0x12,
-                "meta" => (ushort)0x5B,
+                "control" => s_keys["control"],
+                "shift" => s_keys["shift"],
+                "alt" => s_keys["alt"],
+                "meta" => s_keys["meta"],
                 _ => throw Invalid($"unknown modifier '{token}'"),
             };
             if (!result.Contains(key)) { result.Add(key); }
