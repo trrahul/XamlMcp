@@ -35,8 +35,16 @@ Before implementation code, the main design doc gains an amendment superseding A
 input conclusion for WinUI. The verified facts it must cite:
 
 - Injection proceeds only when `GetForegroundWindow()` resolves to this process, checked
-  immediately before `SendInput`; otherwise the agent throws typed `cannot-execute`. This closes
-  the M14 "input lands in an unrelated process" objection within the v1 security boundary.
+  immediately before `SendInput`; otherwise the agent throws typed `cannot-execute`. For pointer
+  kinds, the shared core additionally verifies that `WindowFromPoint` at the planned screen
+  coordinates resolves to an HWND owned by this process, rejecting with `cannot-execute` when a
+  foreign window (including topmost no-activate overlays) covers the target point. These checks
+  **narrow** the M14 "input lands in an unrelated process" objection to a documented residual
+  race — neither check is atomic with `SendInput`, so a foreground or z-order change in the
+  microseconds between check and send can still divert input. The amendment must state this
+  residual risk explicitly (it applies equally to the shipped M19 MAUI backend) and accept it as
+  a dev-time-tool limitation, attributed by the `raw` mechanism tag; it must not claim the
+  objection is closed.
 - The mechanism is attributed as `raw` in every `InputResult`; no routed-input fidelity is
   claimed.
 - Precedent: the same pipeline shipped for MAUI-on-Windows in M19, whose windows are WinUI
@@ -48,7 +56,7 @@ input conclusion for WinUI. The verified facts it must cite:
 |---|---|
 | `XamlMcp.Windows.Input` (new project) | Pure input planning and Win32 send/foreground interop shared by MAUI-Windows and WinUI |
 | `WindowsInputPlanner` (moved) | Validates an `InputRequest` and plans Win32 input records; today's `WindowsMauiInputPlanner`, renamed MAUI-neutral |
-| Win32 interop (moved) | `SendInput` marshalling, `OwnsForeground`/`TryAcquireForeground`, virtual-screen metrics, `ClientToScreen` |
+| Win32 interop (moved + extended) | `SendInput` marshalling, `OwnsForeground`/`TryAcquireForeground`, virtual-screen metrics, `ClientToScreen`, new `WindowFromPoint` destination verification for pointer kinds |
 | `WindowsMauiInputBackend` (refactored) | Keeps lease resolution and `XamlRoot` coordinate transform; delegates planning and sending to the shared core |
 | `WinUiInputService` (new) | Resolves the node, transforms coordinates, runs the guard-plan-send pipeline, observes the outcome |
 
@@ -70,6 +78,19 @@ coordinate transform; record planning, native structs, and the foreground guard 
 unchanged. Lands as its own commit before any WinUI code, gated on the existing M19 Windows
 tests, so in-flight M19 work continues on an unchanged mechanism.
 
+Two hardenings then land as separate commits *after* the extraction, each covered by its own
+tests:
+
+- pointer destination verification (`WindowFromPoint` must resolve to this process before button,
+  wheel, or move records are sent) — lives in the shared core's Win32 interop, so MAUI inherits
+  it automatically; and
+- the keyboard-focus precondition for `key`/`type` with an explicit target. This cannot live in
+  the shared core (it needs WinUI focus APIs the `net8.0` library deliberately lacks), so it is a
+  documented per-consumer obligation: the WinUI service implements it in this milestone, and the
+  MAUI Windows backend — whose platform views are also WinUI `FrameworkElement`s and which lacks
+  the same precondition today (its live tests mask the gap by clicking the entry before typing) —
+  gets the identical fix in its own resolution layer in the same hardening commit.
+
 ### WinUiInputService
 
 Mirrors the MAUI backend's pipeline:
@@ -82,9 +103,18 @@ Mirrors the MAUI backend's pipeline:
 3. Transform the element rect to screen coordinates: `TransformToVisual(root)` +
    `XamlRoot.RasterizationScale` + `ClientToScreen`; reject a missing or non-finite scale as
    `invalid-query`.
-4. Foreground guard, plan, send via the shared core.
-5. Observe through `WinUiObservationService` so `InputResult` carries the same digest/snapshot
-   payload as `action` and `set-prop`.
+4. For `key` and `type` with a non-null `request.Ref`: focus the target first. The planner routes
+   keyboard records by focus, not geometry, so an unfocused ref would silently type into whatever
+   control currently holds focus. The service calls `Control.Focus(FocusState.Programmatic)` and
+   verifies `FocusManager.GetFocusedElement(XamlRoot)` is the target afterwards; a target that is
+   not focusable or fails the postcondition is rejected with `cannot-execute` rather than
+   injected blind. A null ref keeps current focus by definition and skips this step.
+5. Foreground guard, plan, send via the shared core.
+6. Observe through `WinUiObservationService` so `InputResult` carries the same digest/snapshot
+   payload as `action` and `set-prop`. `WinUiObservationService.RunObservedAsync` currently lets
+   cancellation escape from its settle delay; before input routes through it, it must adopt
+   `MauiObservationService`'s mutation-started tracking so post-send cancellation surfaces as
+   `outcome-indeterminate` instead of a cancellation error.
 
 Endpoint wiring replaces `Disabled("input")` with the service route and flips
 `tools["input-raw"]` to true.
@@ -97,7 +127,9 @@ Identical to the MAUI Windows backend, so MCP clients see one raw-input contract
 |---|---|
 | `mechanism: "routed"` | `unsupported-capability` |
 | Foreground not granted after one acquisition attempt | `cannot-execute` |
-| Partial `SendInput` acceptance; cancellation after send | `outcome-indeterminate` |
+| A foreign process's window covers the planned pointer coordinates | `cannot-execute` |
+| Keyboard target not focusable, or focus postcondition fails | `cannot-execute` |
+| Partial `SendInput` acceptance; cancellation after send (including during observation settle) | `outcome-indeterminate` |
 | Missing/invalid coordinates or rasterization scale | `invalid-query` |
 
 ## Out of scope
@@ -117,9 +149,12 @@ Identical to the MAUI Windows backend, so MCP clients see one raw-input contract
 
 - Planner unit tests move with the code and run from both consumers' test suites.
 - The existing M19 MAUI Windows live tests are the refactor's regression net.
-- New live WinUI tests in `tests/XamlMcp.WinUI.Tests` drive click, type, and wheel against
-  `WinUiTestHost`, behind an opt-in fact attribute: raw input needs an interactive,
-  foreground-grantable desktop (the M11 desktop-choreography discipline).
+- New live WinUI tests in `tests/XamlMcp.WinUI.Tests` cover **every advertised kind** — click,
+  move (asserted via cursor position and a `PointerMoved` handler on the host), wheel, key
+  (asserted via `KeyDown` delivery to a focused control), and type — against `WinUiTestHost`,
+  behind an opt-in fact attribute: raw input needs an interactive, foreground-grantable desktop
+  (the M11 desktop-choreography discipline). The capability flag flips only when all five pass
+  live, plus the focus-precondition rejection and foreign-overlay rejection paths.
 - Milestone gates per the roadmap: solution green on both Avalonia lines; live `/verify` of
   WinUI input over MCP; `/code-review` and `/codex-review` on the cumulative diff; feature
   matrix and roadmap status updated in the closing commit.
