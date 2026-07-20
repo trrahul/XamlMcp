@@ -1364,8 +1364,10 @@ Final branch review follow-up:
   for the foreground and destination guards. Regression tests cover a registered secondary window
   natively owned by the target and an intermediate registered owner.
 - The ownership suite now proves that exactly 32 owner hops are accepted while 33 are rejected.
-- The Task 4 report now distinguishes its exact-focus baseline from Task 5's descendant-focus
-  coverage, and the popup probe captures `GetCursorPos` failures with `SetLastError = true`.
+- The Task 4 report now records that exact-focus was characterized in the pre-extraction MAUI
+  baseline, no retained positive post-refactor unit case existed, and later Task 5/live evidence
+  covers focus behavior. The popup probe captures `GetCursorPos` failures with
+  `SetLastError = true`.
 - Production summaries describe the guarded registered-window/owned-popup behavior.
 
 The deterministic follow-up suites, Release solution build, and all three packs passed except for
