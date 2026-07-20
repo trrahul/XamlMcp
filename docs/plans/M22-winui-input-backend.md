@@ -22,14 +22,44 @@
 
 ---
 
-### Task 1: Extract the shared planner package without changing MAUI behavior
+### Task 0: Record the main-design amendment before implementation
+
+**Files:**
+- Modify: `docs/specs/2026-07-11-avalonia-ai-inspector-design.md`
+- Modify: `docs/specs/2026-07-20-winui-input-backend-design.md`
+
+**Interfaces:**
+- Produces: Amendment A7, which supersedes Amendment A4's disabled-input verdict.
+- Produces: the exact-HWND, pointer-destination, raw-attribution, and residual-race constraints consumed by every implementation task.
+
+- [x] **Step 1: Add Amendment A7 and align the focused input design**
+
+Amendment A7 enables protocol-v1 raw WinUI input, requires exact owning-HWND foreground and pointer-destination checks, records explicit keyboard focus obligations, and documents the remaining non-atomic `SendInput` race.
+
+- [x] **Step 2: Verify the docs-only prerequisite**
+
+Run: `git diff --check -- docs/specs/2026-07-11-avalonia-ai-inspector-design.md docs/specs/2026-07-20-winui-input-backend-design.md`
+
+Expected: no whitespace errors or contradictions with the focused design.
+
+- [x] **Step 3: Commit before implementation code**
+
+Completed by commit `a49402a` (`docs(winui): require exact input window ownership`). No production-code commit precedes it.
+
+### Task 1: Extract the complete shared Windows input core without changing MAUI behavior
 
 **Files:**
 - Create: `src/XamlMcp.Windows.Input/XamlMcp.Windows.Input.csproj`
 - Create: `src/XamlMcp.Windows.Input/Properties/AssemblyInfo.cs`
+- Create: `src/XamlMcp.Windows.Input/IWindowsInputNative.cs`
+- Create: `src/XamlMcp.Windows.Input/WindowsInputNative.cs`
+- Create: `src/XamlMcp.Windows.Input/WindowsInputSender.cs`
 - Create: `src/XamlMcp.Windows.Input/WindowsInputPlanner.cs`
+- Modify: `src/XamlMcp.Maui/Platforms/Windows/WindowsMauiInputBackend.cs`
 - Modify: `src/XamlMcp.Maui/XamlMcp.Maui.csproj`
 - Modify: `tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj`
+- Create: `tests/XamlMcp.WinUI.Tests/Interaction/WindowsInputPlannerTests.cs`
+- Modify: `tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj`
 - Modify: `XamlMcp.slnx`
 - Delete: `src/XamlMcp.Maui/Platforms/Windows/WindowsMauiInputPlanner.cs`
 - Test: `tests/XamlMcp.Maui.Tests/Windows/WindowsMauiInputBackendTests.cs`
@@ -37,6 +67,8 @@
 **Interfaces:**
 - Produces: `WindowsInputPlanner.Plan(InputRequest, WindowsInputTarget?, WindowsVirtualScreen) -> WindowsInputPlan`.
 - Produces: internal records `WindowsInputTarget`, `WindowsVirtualScreen`, `WindowsInputRecord`, and `WindowsInputPlan` in namespace `XamlMcp.Windows.Input`.
+- Produces: `WindowsInputSender.Send(nint ownerHwnd, WindowsInputPlan plan, CancellationToken)` with the existing process-wide foreground behavior only.
+- Preserves: `WindowsMauiInputBackend.SendAsync` behavior, error codes, messages, geometry, journal attribution, and result shape.
 
 - [ ] **Step 1: Point the MAUI planner tests at the wished-for shared namespace and class**
 
@@ -49,13 +81,17 @@ var click = WindowsInputPlanner.Plan(
     new WindowsVirtualScreen(0, 0, 1920, 1080));
 ```
 
+Add the same representative click/wheel, modifier/key, Unicode text, invalid-coordinate, and unsupported-mechanism assertions to `WindowsInputPlannerTests` in the WinUI test assembly. These tests exercise only the shared planner and contain no WinUI production code.
+
 - [ ] **Step 2: Run the focused tests and verify RED**
 
 Run: `dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -f net10.0-windows10.0.26100.0 --filter FullyQualifiedName~WindowsMauiInputBackendTests`
 
+Run: `dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj --filter FullyQualifiedName~WindowsInputPlannerTests`
+
 Expected: compilation fails because `XamlMcp.Windows.Input` and `WindowsInputPlanner` do not exist.
 
-- [ ] **Step 3: Add the shared project and move the planner unchanged except for its namespace/name**
+- [ ] **Step 3: Add the shared project and move planner/native/sender code without hardening it**
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
@@ -81,36 +117,43 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("XamlMcp.WinUI.Tests")]
 ```
 
-Rename `WindowsMauiInputPlanner` to `WindowsInputPlanner`; preserve every validation branch, key mapping, normalization rule, and record shape from the source file.
+Rename `WindowsMauiInputPlanner` to `WindowsInputPlanner`; preserve every validation branch, key mapping, normalization rule, and record shape from the source file. Move the existing MAUI native structs, marshalling, `OwnsForeground`, `TryAcquireForeground`, virtual-screen metrics, `ClientToScreen`, and partial-send classification into the shared project. Do not add `WindowFromPoint`, `GetAncestor`, exact-HWND comparison, or focus logic in this task.
 
-- [ ] **Step 4: Add conditional project references and verify GREEN**
+- [ ] **Step 4: Switch MAUI to the behavior-equivalent shared core and add project references**
 
-Add `XamlMcp.Windows.Input` to `XamlMcp.slnx`, reference it unconditionally from WinUI tests later, and reference it from MAUI production/tests only when the target platform identifier is `windows`.
+Add `XamlMcp.Windows.Input` to `XamlMcp.slnx`; reference it from MAUI production/tests only when the target platform identifier is `windows`, and reference it unconditionally from WinUI tests. Replace MAUI's embedded planner/native/send code with calls to the shared types while retaining the process-wide foreground predicate and the original order of cancellation, acquisition, send, journal, and result steps. Confirm the project remains unsigned so plain `InternalsVisibleTo` names are valid, and confirm `Directory.Build.props` contributes the repository README and package metadata during `dotnet pack`.
+
+- [ ] **Step 5: Verify the behavior-preserving extraction**
 
 Run: `dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -f net10.0-windows10.0.26100.0 --filter FullyQualifiedName~WindowsMauiInputBackendTests`
 
-Expected: 4 tests pass with no planner behavior changes.
+Run: `dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -f net10.0-windows10.0.26100.0`
 
-- [ ] **Step 5: Commit the extraction**
+Run: `dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj --filter FullyQualifiedName~WindowsInputPlannerTests`
+
+Expected: planner tests and the complete MAUI Windows suite pass with no behavior changes.
+
+- [ ] **Step 6: Commit the extraction alone**
 
 ```powershell
-git add XamlMcp.slnx src/XamlMcp.Windows.Input src/XamlMcp.Maui/XamlMcp.Maui.csproj tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj tests/XamlMcp.Maui.Tests/Windows/WindowsMauiInputBackendTests.cs src/XamlMcp.Maui/Platforms/Windows/WindowsMauiInputPlanner.cs
-git commit -m "refactor(input): extract shared Windows planner"
+git add XamlMcp.slnx src/XamlMcp.Windows.Input src/XamlMcp.Maui/Platforms/Windows/WindowsMauiInputBackend.cs src/XamlMcp.Maui/Platforms/Windows/WindowsMauiInputPlanner.cs src/XamlMcp.Maui/XamlMcp.Maui.csproj tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj tests/XamlMcp.Maui.Tests/Windows/WindowsMauiInputBackendTests.cs tests/XamlMcp.WinUI.Tests/Interaction/WindowsInputPlannerTests.cs tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj
+git commit -m "refactor(input): extract shared Windows input core"
 ```
 
-### Task 2: Add testable exact-window Win32 guarding and sending
+### Task 2: Harden the shared sender with exact-window guards
 
 **Files:**
-- Create: `src/XamlMcp.Windows.Input/IWindowsInputNative.cs`
-- Create: `src/XamlMcp.Windows.Input/WindowsInputNative.cs`
-- Create: `src/XamlMcp.Windows.Input/WindowsInputSender.cs`
+- Modify: `src/XamlMcp.Windows.Input/IWindowsInputNative.cs`
+- Modify: `src/XamlMcp.Windows.Input/WindowsInputNative.cs`
+- Modify: `src/XamlMcp.Windows.Input/WindowsInputSender.cs`
 - Create: `tests/XamlMcp.WinUI.Tests/Interaction/WindowsInputSenderTests.cs`
 - Modify: `tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj`
 
 **Interfaces:**
 - Produces: `WindowsInputSender.EnsureForeground(nint ownerHwnd)`.
 - Produces: `WindowsInputSender.Send(nint ownerHwnd, WindowsInputPlan plan, CancellationToken) -> void`.
-- Produces: `WindowsInputNative.ClientOrigin(nint)`, `WindowsInputNative.VirtualScreen()`, and production P/Invoke implementation.
+- Changes: process-wide foreground acceptance to exact root-HWND acceptance for MAUI and future WinUI consumers.
+- Adds: exact root-HWND `WindowFromPoint` rejection for every pointer plan.
 
 - [ ] **Step 1: Write sender tests with a deterministic fake native surface**
 
@@ -163,13 +206,13 @@ public void Send_Should_Classify_Partial_Acceptance_As_Indeterminate()
 }
 ```
 
-The fake implements the complete interface below and records acquisition/send calls.
+Add a companion test where `ForegroundRoot` is a same-process sibling HWND; assert one acquisition attempt followed by `cannot-execute`. The fake records acquisition/send calls and treats HWND identity independently of process ownership.
 
 - [ ] **Step 2: Run sender tests and verify RED**
 
 Run: `dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj --filter FullyQualifiedName~WindowsInputSenderTests`
 
-Expected: compilation fails because `IWindowsInputNative` and `WindowsInputSender` do not exist.
+Expected: tests fail because the extracted sender still accepts process-wide foreground ownership and has no pointer-destination check.
 
 - [ ] **Step 3: Implement the native seam and sender**
 
@@ -219,7 +262,7 @@ internal sealed class WindowsInputSender(IWindowsInputNative native)
 }
 ```
 
-`WindowsInputNative` moves the existing MAUI `SendInput`, input structs, virtual-screen metrics, `ClientToScreen`, and foreground-acquisition P/Invokes. Add `WindowFromPoint` and `GetAncestor(GA_ROOT)`; both `ForegroundRoot()` and `RootWindowFromPoint()` return root HWNDs.
+Extend the extracted `WindowsInputNative` with `WindowFromPoint` and `GetAncestor(GA_ROOT)`; both `ForegroundRoot()` and `RootWindowFromPoint()` return root HWNDs. This task changes no focus behavior.
 
 - [ ] **Step 4: Run sender and planner tests and verify GREEN**
 
@@ -227,16 +270,16 @@ Run: `dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj --filter 
 
 Run: `dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -f net10.0-windows10.0.26100.0 --filter FullyQualifiedName~WindowsMauiInputBackendTests`
 
-Expected: all focused tests pass.
+Expected: sender tests pass, and MAUI planner/input tests remain green while inheriting the exact-window behavior.
 
 - [ ] **Step 5: Commit the guarded sender**
 
 ```powershell
 git add src/XamlMcp.Windows.Input tests/XamlMcp.WinUI.Tests
-git commit -m "feat(input): guard exact Windows input destination"
+git commit -m "fix(input): require exact Windows input destination"
 ```
 
-### Task 3: Refactor and harden the MAUI Windows consumer
+### Task 3: Add the MAUI explicit-keyboard focus hardening
 
 **Files:**
 - Modify: `src/XamlMcp.Maui/Platforms/Windows/WindowsMauiInputBackend.cs`
@@ -245,6 +288,7 @@ git commit -m "feat(input): guard exact Windows input destination"
 **Interfaces:**
 - Consumes: `WindowsInputPlanner`, `WindowsInputNative`, and `WindowsInputSender`.
 - Preserves: `IMauiInputBackend.SendAsync(MauiPlatformViewLease?, InputRequest, CancellationToken)`.
+- Adds: `WindowsMauiInputBackend.EnsureKeyboardTarget(FrameworkElement?, InputRequest)`.
 
 - [ ] **Step 1: Add focus-policy tests before changing the backend**
 
@@ -269,18 +313,18 @@ public void SendAsync_Should_Reject_An_Explicit_Keyboard_Target_That_Is_Not_A_Co
 }
 ```
 
-Use `WinUiDispatcherFixture` and the existing MAUI Windows test-object helpers so the test owns a real `FrameworkElement` and never calls `SendInput`.
+This test uses only `Microsoft.UI.Xaml.Controls.Border` and the existing MAUI test assembly's `InternalsVisibleTo` access. Focus-success coverage uses `WindowsMauiTestObjects` and the MAUI-linked `WinUiDispatcherFixture`; do not reference the WinUI test project.
 
 - [ ] **Step 2: Run the focus tests and verify RED**
 
 Run: `dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -f net10.0-windows10.0.26100.0 --filter FullyQualifiedName~WindowsMauiInputBackendTests`
 
-Expected: the new focus-precondition assertion fails because the current backend reaches foreground/send logic.
+Expected: compilation fails because `EnsureKeyboardTarget` does not exist.
 
 - [ ] **Step 3: Replace embedded interop with the shared core and enforce focus**
 
 ```csharp
-private static void FocusKeyboardTarget(FrameworkElement? element, InputRequest request)
+internal static void EnsureKeyboardTarget(FrameworkElement? element, InputRequest request)
 {
     if (element is null || request.Kind is not ("key" or "type")) return;
     if (element is not Control control || !control.Focus(FocusState.Programmatic)
@@ -293,7 +337,7 @@ private static void FocusKeyboardTarget(FrameworkElement? element, InputRequest 
 }
 ```
 
-The backend resolves geometry as it does today, calls `sender.EnsureForeground(hwnd)`, focuses and verifies explicit keyboard targets, plans through `WindowsInputPlanner`, calls `sender.Send(hwnd, plan, token)`, and records the existing journal entry. Remove all local P/Invoke structs and methods.
+The backend keeps the shared-core pipeline from Tasks 1–2. It calls `sender.EnsureForeground(hwnd)`, then `EnsureKeyboardTarget`, then `sender.Send(hwnd, plan, token)`. No extraction or exact-window behavior belongs in this commit.
 
 - [ ] **Step 4: Verify the MAUI Windows regression net**
 
@@ -305,7 +349,7 @@ Expected: all MAUI Windows tests pass.
 
 ```powershell
 git add src/XamlMcp.Maui/Platforms/Windows/WindowsMauiInputBackend.cs tests/XamlMcp.Maui.Tests/Windows/WindowsMauiInputBackendTests.cs
-git commit -m "refactor(maui): use guarded Windows input core"
+git commit -m "fix(maui): require focused raw keyboard targets"
 ```
 
 ### Task 4: Implement WinUI target resolution and input service
@@ -428,7 +472,8 @@ git commit -m "feat(winui): add guarded raw input service"
 
 **Interfaces:**
 - Consumes: `WinUiInputService.Input`.
-- Preserves: `RunObservedAsync<T>` signature while translating cancellation after mutation start.
+- Preserves: `RunObservedAsync<T>` signature.
+- Changes: cancellation during settle/diff after `mutate()` returns becomes `outcome-indeterminate`; cancellation thrown by `mutate()` remains the mutation's own classification.
 
 - [ ] **Step 1: Add RED tests for post-mutation cancellation and endpoint capability/routing**
 
@@ -441,6 +486,17 @@ public async Task RunObservedAsync_Should_Classify_Cancellation_After_Mutation_A
         new ObserveOptionsDto { SettleMs = 100 }, null,
         () => { cancellation.Cancel(); return 42; }, cancellation.Token));
     Assert.Equal(InspectorErrorCode.OutcomeIndeterminate, error.Code);
+}
+
+[Fact]
+public async Task RunObservedAsync_Should_Preserve_Cancellation_Thrown_By_The_Mutation()
+{
+    using var cancellation = new CancellationTokenSource();
+    cancellation.Cancel();
+
+    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.RunObservedAsync<int>(
+        new ObserveOptionsDto { SettleMs = 100 }, null,
+        () => Task.FromCanceled<int>(cancellation.Token), CancellationToken.None));
 }
 
 [Fact]
@@ -459,25 +515,32 @@ public async Task Composed_Endpoint_Should_Advertise_Raw_Input_And_Reject_Routed
 
 Run: `dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj --filter "FullyQualifiedName~WinUiObservationServiceTests|FullyQualifiedName~WinUiInspectorEndpointTests"`
 
-Expected: cancellation escapes as `OperationCanceledException`; composed input remains disabled.
+Expected: post-mutation settle cancellation escapes as `OperationCanceledException`; mutation-thrown cancellation already passes through; composed input remains disabled.
 
-- [ ] **Step 3: Add mutation-started tracking and endpoint input composition**
+- [ ] **Step 3: Scope indeterminate cancellation to the post-mutation observation phase and compose input**
 
 ```csharp
-var mutationStarted = false;
+var result = await mutate();
 try
 {
-    mutationStarted = true;
-    var result = await mutate();
-    // Keep the current settle, diff, and snapshot statements in this try block.
+    if (settleMs > 0)
+    {
+        await Task.Delay(settleMs, cancellationToken);
+    }
+    cancellationToken.ThrowIfCancellationRequested();
+    await Task.Yield();
+
+    // The existing roots-after capture, diff, optional hash, and snapshot code remains here.
 }
-catch (OperationCanceledException) when (mutationStarted)
+catch (OperationCanceledException)
 {
     throw new InspectorRpcException(
         InspectorErrorCode.OutcomeIndeterminate,
-        "The WinUI mutation started before observation was cancelled; its outcome is indeterminate.");
+        "The WinUI mutation completed before observation was cancelled; its outcome is indeterminate.");
 }
 ```
+
+Do not wrap `await mutate()` in this catch. `WindowsInputSender` preserves pre-send cancellation and returns `outcome-indeterminate` itself only after records were accepted.
 
 Compose `_input = new WinUiInputService(nodes, windows)`, replace `Disabled("input")` with a `ServiceMethod`, add `ObservedInput`, and set `tools["input-raw"] = tools["input"]`.
 
@@ -500,12 +563,15 @@ git commit -m "feat(winui): route observed raw input"
 - Modify: `tests/WinUiTestHost/MainWindow.xaml`
 - Modify: `tests/WinUiTestHost/MainWindow.xaml.cs`
 - Create: `tests/XamlMcp.WinUI.Tests/Live/LiveWinUiInputTests.cs`
+- Create: `tests/XamlMcp.WinUI.Tests/Live/ForeignOverlayWindow.cs`
 - Modify: `tests/XamlMcp.WinUI.Tests/Live/LiveWinUiMcpTests.cs`
 - Modify: `tests/WinUiAttachProbe/run-consumer-proof.ps1`
 
 **Interfaces:**
 - Produces fixture status nodes `pointerStatus`, `wheelStatus`, and `keyStatus`.
 - Verifies real RPC results for click, move, wheel, key, and type.
+- Verifies live `cannot-execute` for an explicit unfocusable target.
+- Verifies live `cannot-execute` when a topmost no-activate HWND from the test-runner process covers the requested root point.
 
 - [ ] **Step 1: Add the live workflow and change the MCP expectation from disabled to enabled**
 
@@ -513,7 +579,7 @@ git commit -m "feat(winui): route observed raw input"
 [WinUiDesktopFact]
 public async Task Raw_Input_Should_Drive_Every_Advertised_Kind()
 {
-    await using var host = await WinUiProcessFixture.StartAsync();
+    await using var host = await WinUiProcessFixture.StartAsync(hidden: false);
     var tree = await host.CallResultAsync("getTree", new TreeRequest());
     var snapshot = tree.GetProperty("snapshotId").GetInt64();
     NodeRef Ref(string name) => new(snapshot, RequireNodeId(tree, name));
@@ -534,14 +600,40 @@ public async Task Raw_Input_Should_Drive_Every_Advertised_Kind()
     Assert.StartsWith("wheel:", await PropertyText(host, Ref("wheelStatus"), "Text"));
 
     await host.CallResultAsync("input", new InputRequest
-        { Ref = Ref("inputText"), Kind = "key", Key = "A", Mechanism = "raw" });
+        { Ref = Ref("incrementButton"), Kind = "key", Key = "A", Mechanism = "raw" });
     Assert.Contains("A", await PropertyText(host, Ref("keyStatus"), "Text"));
 
+    await host.CallResultAsync("setProp", new SetPropRequest
+    {
+        Ref = Ref("inputText"),
+        Name = "Text",
+        Value = new ValueDto(ValueKind.String, "", null, null, false),
+        Observe = new ObserveOptionsDto { Enabled = false },
+    });
     var typed = await host.CallResultAsync("input", new InputRequest
         { Ref = Ref("inputText"), Kind = "type", Text = "winui-input", Mechanism = "raw" });
     Assert.Equal("raw", typed.GetProperty("mechanism").GetString());
     Assert.True(typed.TryGetProperty("digest", out _));
     Assert.Equal("winui-input", await PropertyText(host, Ref("inputText"), "Text"));
+}
+
+[WinUiDesktopFact]
+public async Task Raw_Input_Should_Reject_Live_Focus_And_Foreign_Overlay_Failures()
+{
+    await using var host = await WinUiProcessFixture.StartAsync(hidden: false);
+    var tree = await host.CallResultAsync("getTree", new TreeRequest());
+    var snapshot = tree.GetProperty("snapshotId").GetInt64();
+    var renderProbe = new NodeRef(snapshot, RequireNodeId(tree, "renderProbe"));
+
+    var focusError = await host.CallErrorAsync("input", new InputRequest
+        { Ref = renderProbe, Kind = "key", Key = "A", Mechanism = "raw" });
+    Assert.Equal((int)InspectorErrorCode.CannotExecute, focusError.GetProperty("code").GetInt32());
+
+    using var overlay = ForeignOverlayWindow.CoverClientPoint(
+        host.Process.MainWindowHandle, clientX: 5, clientY: 5);
+    var overlayError = await host.CallErrorAsync("input", new InputRequest
+        { X = 5, Y = 5, Kind = "move", Mechanism = "raw" });
+    Assert.Equal((int)InspectorErrorCode.CannotExecute, overlayError.GetProperty("code").GetInt32());
 }
 ```
 
@@ -551,7 +643,7 @@ In `LiveWinUiMcpTests`, call raw input against a ref and assert success plus `"m
 
 Run: `$env:XAMLMCP_DESKTOP_TESTS='1'; dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj --filter FullyQualifiedName~LiveWinUiInputTests`
 
-Expected: the test fails because the host lacks the status probes and/or endpoint input is not yet fully wired.
+Expected: the five-kind test fails because the host lacks the status probes; the rejection test fails because the focus and foreign-overlay live paths are not yet proven.
 
 - [ ] **Step 3: Add host event probes and complete the live assertions**
 
@@ -565,8 +657,10 @@ Expected: the test fails because the host lacks the status probes and/or endpoin
 Root.PointerMoved += (_, _) => pointerStatus.Text = "pointer-moved";
 rootScroll.PointerWheelChanged += (_, args) =>
     wheelStatus.Text = $"wheel:{args.GetCurrentPoint(rootScroll).Properties.MouseWheelDelta}";
-inputText.KeyDown += (_, args) => keyStatus.Text = $"key:{args.Key}";
+Root.KeyDown += (_, args) => keyStatus.Text = $"key:{args.Key}";
 ```
+
+`ForeignOverlayWindow` converts the host HWND's `(5,5)` client point with `ClientToScreen`, creates a `STATIC` `WS_POPUP` HWND in the xUnit process with `WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`, positions it over that point, and destroys it on dispose. The foreign process identity makes this a real `WindowFromPoint` rejection, not a fake-native unit assertion.
 
 Update the package proof pack list to include `XamlMcp.Windows.Input` before packing `XamlMcp.WinUI`.
 
@@ -576,7 +670,7 @@ Run: `$env:XAMLMCP_DESKTOP_TESTS='1'; dotnet test tests/XamlMcp.WinUI.Tests/Xaml
 
 Run: `powershell -ExecutionPolicy Bypass -File tests/WinUiAttachProbe/run-consumer-proof.ps1`
 
-Expected: every raw kind passes on an interactive foreground-grantable desktop; clean package consumption succeeds.
+Expected: every raw kind passes on an interactive foreground-grantable desktop; live unfocusable-target and foreign-overlay requests return `cannot-execute`; clean package consumption succeeds.
 
 - [ ] **Step 5: Commit the live proof**
 
