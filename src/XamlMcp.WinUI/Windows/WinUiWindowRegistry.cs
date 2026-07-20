@@ -1,5 +1,7 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using XamlMcp.Protocol;
+using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.WinUI.Windows;
 
@@ -66,6 +68,46 @@ public sealed class WinUiWindowRegistry
         BindRoot(window, entry);
         Changed?.Invoke(this, EventArgs.Empty);
         return new Registration(this, window);
+    }
+
+    /// <summary>Resolves the registered top-level owner for an input target or the primary root.</summary>
+    internal WinUiInputOwner ResolveInputOwner(FrameworkElement? element)
+    {
+        VerifyAccess();
+        if (element is not null && element.XamlRoot is null)
+        {
+            throw Invalid("the WinUI target is detached from a live XamlRoot");
+        }
+
+        var window = element is null
+            ? PrimaryWindow ?? throw Invalid("no registered WinUI input window is available")
+            : _entries.Keys.FirstOrDefault(candidate =>
+                candidate.Content is FrameworkElement root
+                && root.XamlRoot is not null
+                && ReferenceEquals(root.XamlRoot, element.XamlRoot))
+              ?? throw Invalid("the WinUI target has no registered owning window");
+        var owningRoot = window.Content as FrameworkElement
+            ?? throw Invalid("the owning WinUI window has no root");
+        if (owningRoot.XamlRoot is null)
+        {
+            throw Invalid("the owning WinUI window has no live XamlRoot");
+        }
+
+        nint hwnd;
+        try
+        {
+            hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+        }
+        catch (Exception exception)
+        {
+            throw Invalid($"the owning WinUI window has no HWND ({exception.GetType().Name})");
+        }
+        if (hwnd == 0)
+        {
+            throw Invalid("the owning WinUI window has no HWND");
+        }
+
+        return new WinUiInputOwner(window, hwnd, owningRoot);
     }
 
     /// <summary>Removes every registration and subscription on the owning queue.</summary>
@@ -178,6 +220,9 @@ public sealed class WinUiWindowRegistry
         }
     }
 
+    private static InspectorRpcException Invalid(string message)
+        => new(InspectorErrorCode.InvalidQuery, message);
+
     private sealed class Entry
     {
         public int ReferenceCount;
@@ -198,3 +243,5 @@ public sealed class WinUiWindowRegistry
         }
     }
 }
+
+internal sealed record WinUiInputOwner(Window Window, nint Hwnd, FrameworkElement Root);

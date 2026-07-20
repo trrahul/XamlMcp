@@ -5,6 +5,7 @@ using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Input;
 using Windows.Graphics;
 using WinRT.Interop;
 
@@ -21,12 +22,23 @@ public sealed partial class MainWindow : Window
         commandButton.Command = new FixtureCommand(
             parameter => commandStatus.Text = $"ran:{parameter}");
         commandButton.CommandParameter = 42;
+        Root.PointerMoved += (_, _) => pointerStatus.Text = "pointer-moved";
+        rootScroll.AddHandler(
+            UIElement.PointerWheelChangedEvent,
+            new PointerEventHandler((_, args) =>
+                wheelStatus.Text = $"wheel:{args.GetCurrentPoint(rootScroll).Properties.MouseWheelDelta}"),
+            handledEventsToo: true);
+        Root.KeyDown += (_, args) => keyStatus.Text = $"key:{args.Key}";
         var appWindow = AppWindow.GetFromWindowId(
             Win32Interop.GetWindowIdFromWindow(WindowNative.GetWindowHandle(this)));
         appWindow.Resize(new SizeInt32(640, 720));
         if (Environment.GetCommandLineArgs().Contains("--hidden", StringComparer.Ordinal))
         {
             Root.Loaded += (_, _) => appWindow.Move(new PointInt32(-32_000, -32_000));
+        }
+        else
+        {
+            appWindow.Move(new PointInt32(80, 80));
         }
         if (Environment.GetEnvironmentVariable("XAMLMCP_WINUI_DIALOG_SIGNAL") is { Length: > 0 } signal)
         {

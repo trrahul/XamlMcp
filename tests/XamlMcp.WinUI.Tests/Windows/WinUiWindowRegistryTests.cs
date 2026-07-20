@@ -1,5 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using XamlMcp.Protocol;
+using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.WinUI.Windows;
 using Xunit;
 
@@ -75,6 +77,55 @@ public sealed class WinUiWindowRegistryTests
             {
                 window.Content = original;
             }
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task ResolveInputOwner_Should_Return_The_Window_Whose_XamlRoot_Owns_The_Target()
+    {
+        await Fixture.InvokeAsync(window =>
+        {
+            var registry = new WinUiWindowRegistry(window.DispatcherQueue);
+            using var primary = registry.Register(window);
+            var secondaryRoot = new Grid { Width = 80, Height = 80 };
+            var secondary = new Window
+            {
+                Title = "input-owner-secondary",
+                Content = secondaryRoot,
+            };
+            secondary.Activate();
+            using var registration = registry.Register(secondary);
+            try
+            {
+                secondaryRoot.UpdateLayout();
+
+                var owner = registry.ResolveInputOwner(secondaryRoot);
+
+                Assert.Same(secondary, owner.Window);
+                Assert.Same(secondaryRoot, owner.Root);
+                Assert.NotEqual(0, owner.Hwnd);
+            }
+            finally
+            {
+                secondary.Close();
+            }
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task ResolveInputOwner_Should_Reject_A_Detached_Target()
+    {
+        await Fixture.InvokeAsync(window =>
+        {
+            var registry = new WinUiWindowRegistry(window.DispatcherQueue);
+            using var registration = registry.Register(window);
+
+            var exception = Assert.Throws<InspectorRpcException>(
+                () => registry.ResolveInputOwner(new Border()));
+
+            Assert.Equal(InspectorErrorCode.InvalidQuery, exception.Code);
             return true;
         });
     }

@@ -1,20 +1,55 @@
 using XamlMcp.Maui.Platforms.Windows;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
+using XamlMcp.Windows.Input;
 using Xunit;
 
 namespace XamlMcp.Maui.Tests.Windows;
 
 public sealed class WindowsMauiInputBackendTests
 {
+    [Theory]
+    [InlineData("key")]
+    [InlineData("type")]
+    public async Task EnsureKeyboardTarget_Should_Reject_An_Explicit_Target_That_Is_Not_A_Control(
+        string kind)
+    {
+        var request = new InputRequest
+        {
+            Kind = kind,
+            Mechanism = "raw",
+            Key = kind == "key" ? "A" : null,
+            Text = kind == "type" ? "text" : null,
+        };
+
+        await XamlMcp.WinUI.Tests.WinUiDispatcherFixture.Shared.InvokeAsync(window =>
+        {
+            var root = Assert.IsType<Microsoft.UI.Xaml.Controls.Grid>(window.Content);
+            var target = new Microsoft.UI.Xaml.Controls.Border();
+            root.Children.Add(target);
+            root.UpdateLayout();
+            try
+            {
+                var error = Assert.Throws<InspectorRpcException>(() =>
+                    WindowsMauiInputBackend.EnsureKeyboardTarget(target, request));
+                Assert.Equal(InspectorErrorCode.CannotExecute, error.Code);
+            }
+            finally
+            {
+                root.Children.Remove(target);
+            }
+            return true;
+        });
+    }
+
     [Fact]
     public void Plan_Should_Create_Complete_Mouse_And_Wheel_Sequences()
     {
-        var click = WindowsMauiInputPlanner.Plan(
+        var click = WindowsInputPlanner.Plan(
             new InputRequest { Kind = "click", Mechanism = "raw", Button = "right" },
             new WindowsInputTarget(10, 20, 30, 40),
             new WindowsVirtualScreen(0, 0, 1920, 1080));
-        var wheel = WindowsMauiInputPlanner.Plan(
+        var wheel = WindowsInputPlanner.Plan(
             new InputRequest { Kind = "wheel", Mechanism = "raw", DeltaX = 120, DeltaY = -240 },
             new WindowsInputTarget(10, 20, 30, 40),
             new WindowsVirtualScreen(0, 0, 1920, 1080));
@@ -30,13 +65,13 @@ public sealed class WindowsMauiInputBackendTests
     [Fact]
     public void Plan_Should_Map_Modifiers_Key_Directions_And_Unicode_Text()
     {
-        var key = WindowsMauiInputPlanner.Plan(
+        var key = WindowsInputPlanner.Plan(
             new InputRequest
             {
                 Kind = "key", Mechanism = "raw", Key = "A", Direction = "press",
                 Modifiers = "control,shift",
             }, null, new WindowsVirtualScreen(0, 0, 1920, 1080));
-        var text = WindowsMauiInputPlanner.Plan(
+        var text = WindowsInputPlanner.Plan(
             new InputRequest { Kind = "type", Mechanism = "raw", Text = "A😀" },
             null, new WindowsVirtualScreen(0, 0, 1920, 1080));
 
@@ -51,7 +86,7 @@ public sealed class WindowsMauiInputBackendTests
     [InlineData("raw", "unknown")]
     public void Plan_Should_Reject_Unsupported_Mechanisms_And_Kinds(string mechanism, string kind)
     {
-        var error = Assert.Throws<InspectorRpcException>(() => WindowsMauiInputPlanner.Plan(
+        var error = Assert.Throws<InspectorRpcException>(() => WindowsInputPlanner.Plan(
             new InputRequest { Kind = kind, Mechanism = mechanism },
             null,
             new WindowsVirtualScreen(0, 0, 1920, 1080)));
@@ -64,7 +99,7 @@ public sealed class WindowsMauiInputBackendTests
     {
         AssertInvalid(new InputRequest { Kind = "click", Mechanism = "raw", Button = "back" },
             new WindowsInputTarget(0, 0, 10, 10));
-        var unsupportedKey = Assert.Throws<InspectorRpcException>(() => WindowsMauiInputPlanner.Plan(
+        var unsupportedKey = Assert.Throws<InspectorRpcException>(() => WindowsInputPlanner.Plan(
             new InputRequest { Kind = "key", Mechanism = "raw", Key = "not-a-key" },
             null, new WindowsVirtualScreen(0, 0, 1920, 1080)));
         Assert.Equal(InspectorErrorCode.UnsupportedCapability, unsupportedKey.Code);
@@ -75,7 +110,7 @@ public sealed class WindowsMauiInputBackendTests
 
     private static void AssertInvalid(InputRequest request, WindowsInputTarget? target = null)
     {
-        var error = Assert.Throws<InspectorRpcException>(() => WindowsMauiInputPlanner.Plan(
+        var error = Assert.Throws<InspectorRpcException>(() => WindowsInputPlanner.Plan(
             request, target, new WindowsVirtualScreen(0, 0, 1920, 1080)));
         Assert.Equal(InspectorErrorCode.InvalidQuery, error.Code);
     }

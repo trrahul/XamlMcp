@@ -30,7 +30,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M19 | MAUI multiplatform backbone + Windows/Android completion | inline | in progress |
 | M20 | MAUI iOS attach and logical backend | — | not started |
 | M21 | MAUI Mac Catalyst attach and logical backend | — | not started |
-| M22 | WinUI guarded raw input backend | inline | plan written |
+| M22 | WinUI guarded raw input backend | inline | done (2026-07-20) |
 
 Status values: `not started` → `plan written` → `in progress` → `gates` → `done (YYYY-MM-DD)`.
 

@@ -24,6 +24,7 @@
     <ProjectReference Include="..\..\src\XamlMcp.WinUI\XamlMcp.WinUI.csproj" />
     <ProjectReference Include="..\..\src\XamlMcp.Agent.Hosting\XamlMcp.Agent.Hosting.csproj" />
     <ProjectReference Include="..\..\src\XamlMcp.Protocol\XamlMcp.Protocol.csproj" />
+    <ProjectReference Include="..\..\src\XamlMcp.Windows.Input\XamlMcp.Windows.Input.csproj" />
     <!-- Restore/build dependencies for live executables; never copy their XBF/PRI into VSTest. -->
     <ProjectReference Include="..\..\src\XamlMcp.Server\XamlMcp.Server.csproj"
                       ReferenceOutputAssembly="false" BuildReference="false" Private="false" />

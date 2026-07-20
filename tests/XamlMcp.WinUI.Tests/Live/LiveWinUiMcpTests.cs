@@ -95,12 +95,12 @@ public sealed class LiveWinUiMcpTests
         Assert.True(pseudo.IsError == true);
         Assert.Contains("unsupported-capability", Text(pseudo), StringComparison.Ordinal);
 
-        var input = await client.CallToolAsync("input", new Dictionary<string, object?>
+        var routedInput = await client.CallToolAsync("input", new Dictionary<string, object?>
         {
             ["kind"] = "key", ["key"] = "Enter", ["settleMs"] = 0,
         });
-        Assert.True(input.IsError == true);
-        Assert.Contains("unsupported-capability", Text(input), StringComparison.Ordinal);
+        Assert.True(routedInput.IsError == true);
+        Assert.Contains("unsupported-capability", Text(routedInput), StringComparison.Ordinal);
 
         var shot = await client.CallToolAsync("screenshot");
         Assert.NotEqual(true, shot.IsError);
@@ -116,6 +116,37 @@ public sealed class LiveWinUiMcpTests
         Assert.NotEqual(true, asset.IsError);
         Assert.Contains(asset.Content.OfType<TextContentBlock>(),
             block => block.Text.Contains("xamlmcp-winui-test-asset", StringComparison.Ordinal));
+    }
+
+    [WinUiDesktopFact]
+    public async Task Real_Mcp_Client_Should_Send_Guarded_Raw_Input()
+    {
+        await using var host = await WinUiProcessFixture.StartAsync(connect: false, hidden: false);
+        var transport = new StdioClientTransport(new StdioClientTransportOptions
+        {
+            Name = "xamlmcp-winui-raw-input-live",
+            Command = "dotnet",
+            Arguments = [WinUiProcessFixture.ServerOutputPath()],
+            EnvironmentVariables = new Dictionary<string, string?>
+            {
+                ["XAML_MCP_DIR"] = host.DiscoveryDirectory,
+            },
+        });
+        await using var client = await McpClient.CreateAsync(transport);
+        await CallText(client, "attach", new() { ["pid"] = host.Process.Id });
+
+        var tree = JsonDocument.Parse(await CallText(client, "tree")).RootElement.Clone();
+        var snapshotId = tree.GetProperty("snapshotId").GetInt64();
+        var increment = RequireNodeId(tree, "incrementButton");
+
+        var input = await CallText(client, "input", Ref(snapshotId, increment, new()
+        {
+            ["kind"] = "click",
+            ["mechanism"] = "raw",
+            ["settleMs"] = 0,
+        }));
+
+        Assert.Contains("\"mechanism\":\"raw\"", input.Replace(" ", ""), StringComparison.Ordinal);
     }
 
     internal static async Task<string> CallText(

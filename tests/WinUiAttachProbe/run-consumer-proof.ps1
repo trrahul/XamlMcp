@@ -20,7 +20,11 @@ function Invoke-DotNet {
 try {
     New-Item -ItemType Directory -Path $feed, $packages, $publish -Force | Out-Null
 
-    foreach ($project in @('XamlMcp.Protocol', 'XamlMcp.Agent.Hosting', 'XamlMcp.WinUI')) {
+    foreach ($project in @(
+            'XamlMcp.Protocol',
+            'XamlMcp.Agent.Hosting',
+            'XamlMcp.Windows.Input',
+            'XamlMcp.WinUI')) {
         Invoke-DotNet pack (Join-Path $repoRoot "src\$project\$project.csproj") `
             -c Release -o $feed '-p:Version=0.1.0-dev'
     }

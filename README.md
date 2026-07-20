@@ -21,6 +21,7 @@ capability limits, and milestone evidence.
 | `XamlMcp.Wpf` | In-process agent for modern .NET WPF apps (net8.0-windows) |
 | `XamlMcp.WinUI` | In-process agent for unpackaged WinUI 3 apps (Windows App SDK 2.3.1) |
 | `XamlMcp.Maui` | Windows-first logical agent for .NET MAUI 10.0.80 (`net10.0-windows10.0.19041.0`) |
+| `XamlMcp.Windows.Input` | Shared guarded Win32 raw-input core used by Windows framework agents |
 | `XamlMcp.Agent.Hosting` | Framework-neutral desktop discovery, authentication, and named-pipe host |
 | `XamlMcp.Protocol` | Shared JSON-RPC contract — DTOs and framing; no UI-framework dependency |
 | `XamlMcp.Server` | Stdio MCP server: a `dotnet tool` named `xamlmcp` that connects AI clients to running agents |
@@ -270,8 +271,13 @@ Two things AI-client authors should know:
 - `styles` is enabled but degraded because WinUI does not expose a complete applied selector
   cascade. Screenshots use `RenderTargetBitmap`; native HWND, airspace/GPU content, and separate
   top-level surfaces retain the documented rendering limits.
-- Input, raw input, pseudo-class mutation, and style-class/pseudo-class search are disabled and
-  return `unsupported-capability`. Visual states are not presented as pseudo-classes.
+- `input` is enabled only for `mechanism: "raw"`; routed injection returns
+  `unsupported-capability`. Raw click, move, wheel, key, and type use guarded `SendInput`: the
+  registered owner must be the exact foreground root, pointer coordinates must still resolve to
+  that HWND, and an explicit keyboard target must accept focus. These checks and injection are not
+  atomic, so the residual foreground/z-order race makes this a development-only capability.
+- Pseudo-class mutation and style-class/pseudo-class search remain disabled. Visual states are not
+  presented as pseudo-classes.
 - Assets are rooted in the unpackaged application directory, use opaque `xamlmcp-asset:///`
   identifiers, enforce containment and byte limits, and reject traversal and reparse-point paths.
 - Observation is a bounded sampled diff with Window/Popup journaling. Requesting a scoped snapshot
@@ -389,6 +395,14 @@ The interactive Driver fact is opt-in because it opens a native desktop dialog:
 ```powershell
 $env:XAMLMCP_DESKTOP_TESTS = "1"
 dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj -c Debug --filter FullyQualifiedName~WinUiDriverLiveTests
+```
+
+The guarded raw-input proof is also desktop opt-in because it moves the real pointer and requires
+the test host to receive foreground ownership:
+
+```powershell
+$env:XAMLMCP_DESKTOP_TESTS = "1"
+dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj -c Debug --filter FullyQualifiedName~LiveWinUiInputTests
 ```
 
 To verify the deployable unpackaged output, publish Release to a fresh directory:

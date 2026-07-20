@@ -40,14 +40,15 @@ public sealed class LiveWinUiAgentTests
         foreach (var name in new[]
                  {
                      "tree", "search", "ancestors", "props", "set-prop", "styles", "resources",
-                     "screenshot", "action", "assets", "open-asset", "observe", "action.command",
+                     "screenshot", "input", "input-raw", "action", "assets", "open-asset",
+                     "observe", "action.command",
                  })
         {
             Assert.True(tools.GetProperty(name).GetBoolean(), name);
         }
         foreach (var name in new[]
                  {
-                     "tree.logical", "props.complete", "pseudo-class", "input", "input-raw",
+                     "tree.logical", "props.complete", "pseudo-class",
                      "search.styleClass", "search.pseudoClass",
                  })
         {

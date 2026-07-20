@@ -7,6 +7,7 @@
     <Project Path="src/XamlMcp.WinUI/XamlMcp.WinUI.csproj" />
     <Project Path="src/XamlMcp.Server/XamlMcp.Server.csproj" />
     <Project Path="src/XamlMcp.Protocol/XamlMcp.Protocol.csproj" />
+    <Project Path="src/XamlMcp.Windows.Input/XamlMcp.Windows.Input.csproj" />
     <Project Path="src/XamlMcp.Driver/XamlMcp.Driver.csproj" />
     <Project Path="src/XamlMcp.Driver.Contracts/XamlMcp.Driver.Contracts.csproj" />
   </Folder>

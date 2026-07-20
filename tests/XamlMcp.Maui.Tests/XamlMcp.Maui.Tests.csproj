@@ -29,6 +29,7 @@
     <Compile Include="Windows\**\*.cs" />
     <Compile Include="..\XamlMcp.WinUI.Tests\WinUiDispatcherFixture.cs"
              Link="Windows\WinUiDispatcherFixture.cs" />
+    <ProjectReference Include="..\..\src\XamlMcp.Windows.Input\XamlMcp.Windows.Input.csproj" />
   </ItemGroup>
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'windows'">
     <Compile Remove="Windows\**\*.cs" />
