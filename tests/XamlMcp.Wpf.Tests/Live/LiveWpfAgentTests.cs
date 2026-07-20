@@ -15,7 +15,7 @@ public sealed class LiveWpfAgentTests
         Assert.Equal("wpf", capabilities.GetProperty("frameworkId").GetString());
         var tools = capabilities.GetProperty("tools");
         foreach (var name in new[] { "tree", "search", "ancestors", "props", "set-prop", "styles",
-                     "resources", "screenshot", "input", "action", "assets", "open-asset", "observe" })
+                     "resources", "screenshot", "input", "input-routed", "action", "assets", "open-asset", "observe" })
         {
             Assert.True(tools.GetProperty(name).GetBoolean(), name);
         }

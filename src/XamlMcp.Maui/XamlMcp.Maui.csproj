@@ -17,6 +17,9 @@
          Source files must not enter the PRI or become copy-local package payload. -->
     <Content Remove="Assets\**\*.cs" />
     <ProjectReference Include="..\XamlMcp.Windows.Input\XamlMcp.Windows.Input.csproj" />
+    <Compile Include="..\XamlMcp.WinUI\Interaction\WindowsXamlInputTargeting.cs"
+             Link="Platforms\Windows\WindowsXamlInputTargeting.cs"
+             Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'windows'" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\XamlMcp.Agent.Hosting\XamlMcp.Agent.Hosting.csproj" />

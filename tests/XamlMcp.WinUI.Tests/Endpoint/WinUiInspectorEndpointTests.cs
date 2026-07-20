@@ -18,13 +18,14 @@ public sealed class WinUiInspectorEndpointTests
     [Fact]
     public void BuildCapabilities_Should_Describe_The_Initial_Protocol_V1_Boundary()
     {
-        var capabilities = new WinUiInspectorEndpoint().BuildCapabilities();
+        var winUiCapabilities = new WinUiInspectorEndpoint().BuildCapabilities();
 
-        Assert.Equal("XamlMcp.WinUI", capabilities.Product);
-        Assert.Equal("winui", capabilities.FrameworkId);
-        Assert.Equal(ProtocolInfo.ProtocolVersion, capabilities.ProtocolVersion);
-        Assert.Equal(20, capabilities.Tools.Count);
-        Assert.All(capabilities.Tools, pair => Assert.False(pair.Value, pair.Key));
+        Assert.Equal("XamlMcp.WinUI", winUiCapabilities.Product);
+        Assert.Equal("winui", winUiCapabilities.FrameworkId);
+        Assert.Equal(ProtocolInfo.ProtocolVersion, winUiCapabilities.ProtocolVersion);
+        Assert.Equal(21, winUiCapabilities.Tools.Count);
+        Assert.All(winUiCapabilities.Tools, pair => Assert.False(pair.Value, pair.Key));
+        Assert.False(winUiCapabilities.Tools["input-routed"]);
     }
 
     [Theory]
@@ -94,6 +95,7 @@ public sealed class WinUiInspectorEndpointTests
             Assert.True(capabilities.Tools["observe"]);
             Assert.True(capabilities.Tools["input"]);
             Assert.True(capabilities.Tools["input-raw"]);
+            Assert.False(capabilities.Tools["input-routed"]);
             Assert.False(capabilities.Tools["tree.logical"]);
             Assert.False(capabilities.Tools["props.complete"]);
             Assert.False(capabilities.Tools["search.styleClass"]);

@@ -242,6 +242,7 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
         tools["search.pseudoClass"] = false;
         tools["props.complete"] = false;
         tools["input-raw"] = tools["input"];
+        tools["input-routed"] = false;
         tools["action.command"] = tools["action"];
         tools["observe"] = _observation is not null;
 

@@ -4,26 +4,22 @@
 > tasks (mixed execution; most tasks are inline because they end in USER ACTION gates or
 > external verification). Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A stranger who searches "wpf mcp" or "avalonia mcp" finds XamlMcp, copies one
-command per install surface, and it works — all five packages live on nuget.org, the server
-discoverable as a typed MCP server (nuget.org MCP filter, `dnx` one-shot run), listed in the
-official MCP Registry under `io.github.trrahul/xamlmcp`, with per-client install snippets
-(Claude Code, Codex, VS Code, Cursor, Gemini, JetBrains) in the README and a standalone
-SEO landing page + docs on rahultr.dev.
+**Goal:** A stranger who searches for a XAML-framework MCP server finds XamlMcp, copies
+version-locked install commands, and successfully inspects a running app. A public
+`1.0.0-preview.N` release proves the real NuGet and MCP Registry paths; the first stable release is
+`1.0.0` after that preview passes every distribution gate.
 
-**Architecture:** Three layers. (1) *Repo goes public with CI* — the M9-deferred workflow
-lands with the remote push. (2) *Modern NuGet release* — `XamlMcp.Server` gains
-`<PackageType>McpServer</PackageType>` and an embedded `.mcp/server.json`; a tag-triggered
-release workflow packs all five packages on windows-latest (the driver payload only packs on
-Windows) and pushes to nuget.org. (3) *Distribution* — one publish to the official MCP
-Registry (GitHub's registry has announced ingestion from it — still forthcoming per
-Microsoft's guide, hence Task 10's manual path — and directory sites track it), README
-install matrix,
-blog landing page, then directory submissions. There is **no per-client store** for local
-stdio servers: Claude's Connectors Directory is remote-HTTP-only and Codex has no directory,
-so "publish to claude/codex" = registry + README snippets.
+**Architecture:** Four layers. (1) *Repo and CI* — the M9-deferred workflow lands before any
+public package. (2) *One package inventory* — `eng/release-packages.json` is the dependency-ordered
+source of truth and CI rejects drift from `IsPackable=true`. (3) *Two-stage release* — the same
+tag workflow publishes `1.0.0-preview.N` candidates and `1.0.0`; each release embeds a versioned
+MCP manifest, retains its package bundle, and fails closed on NuGet collisions or network errors.
+(4) *Distribution* — both the accepted preview and stable release go to the official MCP Registry;
+the landing pages and directory launch happen only for `1.0.0`. There is no per-client store for
+local stdio servers, so Claude Code/Codex distribution means registry discovery plus exact README
+commands.
 
-**Tech Stack:** GitHub Actions (windows-latest), .NET 10 SDK (`dnx`, `dotnet pack`),
+**Tech Stack:** GitHub Actions (windows-latest), .NET SDK 10.0.301 (`dnx`, `dotnet pack`),
 `mcp-publisher` CLI (GitHub device-flow auth), Jekyll/Chirpy (blog repo
 `D:\workspace\repos\trrahul.github.io`, site `https://www.rahultr.dev`).
 
@@ -39,44 +35,56 @@ so "publish to claude/codex" = registry + README snippets.
   GitHub repo settings (rename/visibility/rulesets/environments), nuget.org Trusted
   Publishing policy + prefix reservation, `mcp-publisher login github` device flow,
   directory submissions, pushing either repo.
-- **Release version for this milestone: `0.1.0-preview.2`** (stays prerelease — the
-  protocol may still move for WinUI/MAUI; README already documents `--prerelease`).
-  `XamlMcp.Protocol 0.1.0-preview.1` already exists on nuget.org (M6 ID claim); the other
-  four IDs are unpublished. Local builds keep `0.1.0-dev` from `Directory.Build.props`; CI
-  stamps the real version from the git tag.
+- **Release train:** publish `1.0.0-preview.1` first. If any public-distribution check fails,
+  fix forward and publish `1.0.0-preview.2`, then `.3`, and so on. Publish `1.0.0` only after
+  one preview passes every gate in Tasks 7-9. `XamlMcp.Protocol 0.1.0-preview.1` already exists
+  from M6; it does not collide with this train. Local builds keep `0.1.0-dev` from
+  `Directory.Build.props`.
+- **Version lockstep:** every public agent install command and every server command names the same
+  exact release. The agent/server protocol uses exact-match compatibility, so `--prerelease`
+  without `--version` is forbidden in user-facing commands. Before each tag, commit matching
+  versions in README and `.mcp/server.json`; the workflow validates them and never rewrites tracked
+  content.
 - **Registry identity:** server name `io.github.trrahul/xamlmcp` (GitHub device-flow auth
   grants exactly the `io.github.trrahul/*` namespace). nuget.org must render a README
   containing the HTML comment `<!-- mcp-name: io.github.trrahul/xamlmcp -->` before the
   registry accepts the publish, and nuget.org only exposes the README after post-push
-  validation — poll `https://api.nuget.org/v3-flatcontainer/xamlmcp.server/<version>/readme`
-  until 200 before running `mcp-publisher publish`.
-- **Pack per project** — multi-project pack fails on this SDK. Packable projects (exactly
-  five **as of plan-writing, post-M13**): `XamlMcp.Protocol`, `XamlMcp.Agent.Hosting`,
-  `XamlMcp.Avalonia`, `XamlMcp.Wpf`, `XamlMcp.Server`. `XamlMcp.Driver`/
-  `XamlMcp.Driver.Contracts` are `IsPackable=false` by design (payload rides inside the
-  Server tool package). **Package-set drift:** WinUI (M17) and MAUI (M15/M19–M21) agent
-  packages join this set before some M18 tasks execute — at execution time, re-enumerate
-  `IsPackable=true` projects (`Select-String -Path src/*/*.csproj -Pattern IsPackable`)
-  and update every hard-coded list that mirrors it: the release workflow's pack loop,
-  preflight ID list, and artifact-count assertion (Task 4), the README packages table
-  (Task 3), the smoke matrix (Task 7), and the closeout note (Task 11). The counts baked
-  into assertions ("5 nupkgs", "19 tools") are plan-time snapshots, not invariants.
+  validation — construct the flat-container README URL from the candidate tag and poll it until
+  200 before running `mcp-publisher publish`.
+- **Pack per project** — multi-project pack fails on this SDK. The dependency-ordered inventory is
+  `XamlMcp.Protocol`, `XamlMcp.Agent.Hosting`, `XamlMcp.Windows.Input`, `XamlMcp.Avalonia`,
+  `XamlMcp.Wpf`, `XamlMcp.WinUI`, `XamlMcp.Maui`, `XamlMcp.Server`. `XamlMcp.Driver` and
+  `XamlMcp.Driver.Contracts` remain `IsPackable=false`; their payload rides inside Server.
+  `eng/release-packages.json` is the only hard-coded package list. The workflow derives preflight,
+  pack, artifact-count, and push operations from it and fails when its project set differs from
+  `IsPackable=true`.
 - **Release CI must run windows-latest:** the Server csproj's `PackDriverPayload` target is
   `Condition="$([MSBuild]::IsOSPlatform('Windows'))"` — a Linux pack silently ships a
   driverless tool. Test legs also need Windows for `XamlMcp.Wpf.Tests`.
+- **SDK/workload determinism:** `global.json` pins SDK `10.0.301` with patch roll-forward. Both
+  workflows install the Android and MAUI Windows workloads explicitly; they do not assume that a
+  mutable runner image contains compatible workload manifests.
 - **CI safety of live tests:** desktop/driver live tests are gated by
   `DesktopFactAttribute`/`WpfDesktopFactAttribute` (`XAMLMCP_DESKTOP_TESTS=1` + interactive
   session) and auto-skip on runners. Headless TestHost e2e tests run everywhere.
-- **M14 is in flight** in the working tree. M18 touches disjoint files (workflows, Server
-  csproj, README, roadmap, blog repo). Stage only M18 files in each commit; never sweep the
-  M14 modifications in.
+- **M19 is in flight.** It also touches MAUI, Server transport, README, the feature matrix, and
+  roadmap. Do not begin the preview candidate until M19 closes. During earlier M18 setup work,
+  stage only the named M18 files and never sweep unrelated M19 changes into a commit.
 - **User-facing install story — keep this framing everywhere:** a user touches exactly
-  **two** things — one agent package in their app (`XamlMcp.Avalonia` *or* `XamlMcp.Wpf`)
-  and one server command in their AI client (`dnx XamlMcp.Server@<version> --yes`; no
-  install step). `XamlMcp.Agent.Hosting` and `XamlMcp.Protocol` are transitive
-  dependencies only — never name them in install instructions, landing-page copy, or
-  directory descriptions. The five-package set exists solely for the release workflow
-  (dependency chains must resolve on nuget.org).
+  **two** things — one agent package in their app (`XamlMcp.Avalonia`, `XamlMcp.Wpf`,
+  `XamlMcp.WinUI`, or `XamlMcp.Maui`) and one server command in their AI client
+  (`dnx XamlMcp.Server@1.0.0-preview.1 --yes` for the first final-test candidate, then the exact
+  accepted preview or `dnx XamlMcp.Server@1.0.0 --yes`; no install step).
+  `XamlMcp.Agent.Hosting` and
+  `XamlMcp.Protocol` are transitive dependencies; `XamlMcp.Windows.Input` is Windows-agent
+  plumbing. Never present these three as direct user installs.
+- **Promotion discipline:** final `v1.0.0` must be based on the last accepted preview. Between the
+  accepted preview tag and final tag, only README/manifest version promotion plus release
+  notes, evidence, and roadmap bookkeeping may change. Any source, project, workflow, package
+  inventory, or other package-content change requires a new preview.
+- **Public preview vs. launch:** preview packages and their Registry entry are public but labeled
+  as final testing. Landing pages, directory submissions, and stable install snippets go live only
+  after `1.0.0` passes its post-publish verification.
 - **Decision defaults** (user can override at Task 5, nothing before Task 5 depends on
   them): recommend renaming the GitHub repo `AvaloniaAiInspector` → `xamlmcp` *before* it
   goes public (GitHub auto-redirects; directories index whatever name they first see; the
@@ -87,8 +95,9 @@ so "publish to claude/codex" = registry + README snippets.
 
 Repo `d:\workspace\repos\AvaloniaAiInspector`:
 
-- Create: `.github/workflows/ci.yml`, `.github/workflows/release.yml`,
-  `src/XamlMcp.Server/.mcp/server.json`
+- Create: `global.json`, `eng/release-packages.json`, `.github/workflows/ci.yml`,
+  `.github/workflows/release.yml`, `src/XamlMcp.Server/.mcp/server.json`,
+  `docs/evidence/m18/preview.md`
 - Modify: `src/XamlMcp.Server/XamlMcp.Server.csproj` (PackageType + pack the manifest),
   `README.md` (mcp-name comment, tagline, install matrix), `docs/roadmap.md` (M18 row)
 
@@ -104,12 +113,38 @@ Repo `D:\workspace\repos\trrahul.github.io` (Jekyll/Chirpy, pattern precedent:
 
 - [ ] Confirm ground truth still holds: `git tag --list "m1[2-4]"` (m12 exists; note m13
   tag is **missing** despite the roadmap saying M13 done — flag to user, create it at
-  Task 5 push time if they confirm), five 404s/200 on
-  `https://api.nuget.org/v3-flatcontainer/xamlmcp.<id>/index.json` unchanged.
+  Task 5 push time if they confirm). Confirm `XamlMcp.Protocol` contains only
+  `0.1.0-preview.1`, the other seven inventory IDs return 404, and
+  `io.github.trrahul/xamlmcp` is absent from the MCP Registry.
+- [ ] Create `global.json`:
+
+```json
+{
+  "sdk": {
+    "version": "10.0.301",
+    "rollForward": "latestPatch"
+  }
+}
+```
+
+- [ ] Create `eng/release-packages.json` in dependency order:
+
+```json
+[
+  { "id": "XamlMcp.Protocol", "project": "src/XamlMcp.Protocol/XamlMcp.Protocol.csproj" },
+  { "id": "XamlMcp.Agent.Hosting", "project": "src/XamlMcp.Agent.Hosting/XamlMcp.Agent.Hosting.csproj" },
+  { "id": "XamlMcp.Windows.Input", "project": "src/XamlMcp.Windows.Input/XamlMcp.Windows.Input.csproj" },
+  { "id": "XamlMcp.Avalonia", "project": "src/XamlMcp.Avalonia/XamlMcp.Avalonia.csproj" },
+  { "id": "XamlMcp.Wpf", "project": "src/XamlMcp.Wpf/XamlMcp.Wpf.csproj" },
+  { "id": "XamlMcp.WinUI", "project": "src/XamlMcp.WinUI/XamlMcp.WinUI.csproj" },
+  { "id": "XamlMcp.Maui", "project": "src/XamlMcp.Maui/XamlMcp.Maui.csproj" },
+  { "id": "XamlMcp.Server", "project": "src/XamlMcp.Server/XamlMcp.Server.csproj" }
+]
+```
 - [ ] Add the roadmap row (after M17):
-  `| M18 | Packaging, release & distribution | mixed | plan written — may run ahead of M15–M17 (precedent: M11) |`
-- [ ] Commit **only** this plan + roadmap:
-  `git add docs/plans/M18-packaging-release.md docs/roadmap.md && git commit -m "docs(m18): packaging, release and distribution plan"`
+  `| M18 | Packaging, release & distribution | mixed | plan revised — public preview acceptance gates stable 1.0.0 |`
+- [ ] Commit the revised plan, roadmap row, SDK pin, and package inventory:
+  `git add docs/plans/M18-packaging-release.md docs/roadmap.md global.json eng/release-packages.json && git commit -m "docs(m18): revise stable release and preview gates"`
 
 ---
 
@@ -134,11 +169,14 @@ on:
 jobs:
   test:
     runs-on: windows-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 10.0.301
+          workloads: android, maui-windows
       - name: Test - full suite, Avalonia 11.3.x leg
         run: dotnet test -c Release
       - name: Test - full suite, Avalonia 12.x leg
@@ -150,14 +188,14 @@ live tests auto-skip on the runner; headless e2e runs. **Matrix rule — framewo
 one leg per supported framework-version line.** Every leg runs the whole solution —
 Avalonia, WPF, and driver test projects. Today only Avalonia contributes multiple lines
 (the app picks an Avalonia *package* version; we support 11.3.18+ and 12.x), so only its
-pins vary between legs. WPF is TFM-bound runtime, one line, nothing to vary. When the
-WinUI agent ships (M17), Windows App SDK is again app-pinned — add its version legs to
-this same job then.)
+  pins vary between legs. WPF is TFM-bound runtime, one line, nothing to vary. WinUI currently
+  supports one tested Windows App SDK line; if it supports multiple lines later, add one full-suite
+  leg per line to this same job.)
 
 - [ ] **Step 2: Local sanity** — YAML parses: `pwsh -c "ConvertFrom-Yaml"` isn't stock;
   instead `python -c "import yaml,sys; yaml.safe_load(open('.github/workflows/ci.yml'))"`
   or eyeball indentation. Real verification is Task 6 (needs the remote).
-- [ ] **Step 3: Commit** — `git add .github/workflows/ci.yml && git commit -m "ci: build and both-leg test matrix on windows-latest"`
+- [ ] **Step 3: Commit** — `git add .github/workflows/ci.yml && git commit -m "ci: pin SDK workloads and run both test legs"`
 
 ---
 
@@ -167,8 +205,8 @@ this same job then.)
 `src/XamlMcp.Server/.mcp/server.json`.
 
 **Interfaces:** Produces the nupkg shape nuget.org needs to tag the package "MCP Server"
-and auto-generate `dnx` snippets; produces the `server.json` that Task 4 stamps and Task 8
-publishes to the registry.
+and auto-generate `dnx` snippets; produces the version-committed `server.json` that Task 4
+validates and Tasks 9 and 10 publish to the Registry.
 
 - [ ] **Step 1: csproj** — inside the first `<PropertyGroup>` add, directly under
   `<PackAsTool>true</PackAsTool>`:
@@ -186,15 +224,15 @@ publishes to the registry.
 ```
 
 - [ ] **Step 2: server.json** — create `src/XamlMcp.Server/.mcp/server.json`
-  (`description` must be ≤100 chars; this one is 98):
+  (`description` must be ≤100 chars):
 
 ```json
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.trrahul/xamlmcp",
   "title": "XamlMcp",
-  "description": "Inspect and drive running Avalonia and WPF apps: tree, props, styles, screenshots, input, actions.",
-  "version": "0.1.0-preview.2",
+  "description": "Inspect and drive running Avalonia, WPF, WinUI, and .NET MAUI apps through MCP.",
+  "version": "1.0.0-preview.1",
   "websiteUrl": "https://www.rahultr.dev/xamlmcp/",
   "repository": {
     "url": "https://github.com/trrahul/xamlmcp",
@@ -205,7 +243,7 @@ publishes to the registry.
       "registryType": "nuget",
       "registryBaseUrl": "https://api.nuget.org/v3/index.json",
       "identifier": "XamlMcp.Server",
-      "version": "0.1.0-preview.2",
+      "version": "1.0.0-preview.1",
       "runtimeHint": "dnx",
       "transport": { "type": "stdio" }
     }
@@ -213,7 +251,8 @@ publishes to the registry.
 }
 ```
 
-  (If `mcp-publisher init` at Task 8 emits a newer `$schema` date, adopt it then.)
+  (Before every preview candidate and final tag, compare this file with the current
+  `mcp-publisher init` output and adopt a newer schema before packing.)
 
 - [ ] **Step 3: Verify pack shape** —
   `dotnet pack src/XamlMcp.Server -c Release -o "$env:TEMP\m18pack"`, then expand the
@@ -258,61 +297,70 @@ client):
 |---|---|
 | `XamlMcp.Avalonia` | In-process agent for Avalonia apps (net8.0, Avalonia 11.3.18+ and 12.x) |
 | `XamlMcp.Wpf` | In-process agent for modern .NET WPF apps (net8.0-windows) |
+| `XamlMcp.WinUI` | In-process agent for unpackaged WinUI 3 apps |
+| `XamlMcp.Maui` | In-process agent for .NET MAUI apps on the platforms listed in the feature matrix |
 | `XamlMcp.Server` | The `xamlmcp` MCP server your AI client launches (run via `dnx`, or install as a dotnet global tool) |
 
-`XamlMcp.Agent.Hosting` (shared pipe host) and `XamlMcp.Protocol` (shared JSON-RPC
-contract) also exist on NuGet, but only as dependencies — restore pulls them in
-automatically; you never install them directly.
+`XamlMcp.Agent.Hosting` (shared authenticated transport), `XamlMcp.Protocol` (shared JSON-RPC
+contract), and `XamlMcp.Windows.Input` (Windows input plumbing) also exist on NuGet, but only as
+dependencies — restore pulls them in automatically; you never install them directly.
 ```
 
 - [ ] **Step 2: H1 + tagline** — replace `# XamlMcp` and the opening sentence so the literal
   search phrases appear in the first heading block:
 
 ```markdown
-# XamlMcp — MCP server for Avalonia and WPF
+# XamlMcp — MCP server for Avalonia, WPF, WinUI, and .NET MAUI
 
-An Avalonia MCP / WPF MCP toolkit: let an AI assistant (Claude Code, Codex, Copilot, Cursor,
-…) inspect and drive a **running** app you build — walk the visual/logical tree, read and
-write properties, inspect styles and resources, take screenshots, synthesize input, invoke
-commands and automation patterns, and observe what changed — over a local named pipe.
+An Avalonia MCP, WPF MCP, WinUI MCP, and .NET MAUI MCP toolkit: let an AI assistant inspect and
+drive a **running** app you build — walk the visual/logical tree, read and write properties,
+inspect styles and resources, take screenshots, synthesize input, invoke commands and automation
+patterns, and observe what changed over an authenticated local transport.
 ```
 
 - [ ] **Step 3: Verify `dnx` arg forwarding + live driver before publishing snippets** —
-  pack all five packages at `0.1.0-preview.2` into a local feed
-  (`dotnet pack src/<proj> -c Release -p:Version=0.1.0-preview.2 -o "$env:TEMP\m18feed"`,
-  five invocations, per-leg exit codes). The server prints **no banner and has no custom
+  read the projects from `eng/release-packages.json` and pack them at `1.0.0-preview.1` into a
+  clean local feed. The server prints **no banner and has no custom
   `--help`** (`Program.cs` goes straight to the stdio host), so "it started" proves
   nothing — the observable contract is `tools/list`: driver tools are statically
   advertised only when `--enable-driver` produced a live driver. Using the repo's
   existing M8 `McpClient`-over-stdio e2e pattern (see
   `tests/XamlMcp.Tests/EndToEnd/`), point the client's command at
-  `dnx XamlMcp.Server@0.1.0-preview.2 --source "$env:TEMP\m18feed" --yes --enable-driver`
-  and assert `tools/list` returns **all 19 tools including the four driver tools**
+  `dnx XamlMcp.Server@1.0.0-preview.1 --source "$env:TEMP\m18feed" --yes --enable-driver`
+  and assert `tools/list` contains the four driver tools
   (`dialog-wait`, `dialog-act`, `window-list`, `window-act`). If `dnx` refuses to forward
   `--enable-driver` bare, find the supported separator (`--`) and use that exact shape in
-  every snippet below. Without `--enable-driver`, assert exactly 15 tools (driver tools
-  absent) — that pins the gating in both directions.
+  every snippet below. Without `--enable-driver`, assert those four tools are absent; compare all
+  other tool names with the enabled result so the gate does not freeze a stale total count.
 - [ ] **Step 4: Replace the "Connect an AI client" install block** with a `dnx`-first
-  matrix (keep `dotnet tool install --global XamlMcp.Server --prerelease` + bare `xamlmcp`
-  as the "alternative: global tool" fallback paragraph):
+  matrix (keep `dotnet tool install --global XamlMcp.Server --version 1.0.0-preview.1` + bare
+  `xamlmcp` as the version-locked global-tool fallback paragraph):
 
 ````markdown
 ## Connect an AI client
 
-The one-shot runner [`dnx`](https://learn.microsoft.com/dotnet/core/tools/dnx) ships with
-the .NET 10 SDK — no separate install step. Append `--enable-driver` for native dialog and
-window management (Windows only).
+`1.0.0-preview.1` is the public final-test candidate. Keep the agent and server on this exact
+version; the README changes to stable `1.0.0` only after the candidate passes every release gate.
+
+Install the agent and server at the same version. For example:
+
+```
+dotnet add package XamlMcp.Avalonia --version 1.0.0-preview.1
+```
+
+The one-shot runner [`dnx`](https://learn.microsoft.com/dotnet/core/tools/dnx) ships with the
+.NET 10 SDK. Append `--enable-driver` for native dialog and window management on Windows.
 
 **Claude Code**
 
 ```
-claude mcp add xamlmcp -- dnx XamlMcp.Server@0.1.0-preview.2 --yes
+claude mcp add xamlmcp -- dnx XamlMcp.Server@1.0.0-preview.1 --yes
 ```
 
 **OpenAI Codex** (note: Codex TOML is snake_case `mcp_servers`, not `mcpServers`)
 
 ```
-codex mcp add xamlmcp -- dnx XamlMcp.Server@0.1.0-preview.2 --yes
+codex mcp add xamlmcp -- dnx XamlMcp.Server@1.0.0-preview.1 --yes
 ```
 
 or in `~/.codex/config.toml`:
@@ -320,7 +368,7 @@ or in `~/.codex/config.toml`:
 ```toml
 [mcp_servers.xamlmcp]
 command = "dnx"
-args = ["XamlMcp.Server@0.1.0-preview.2", "--yes"]
+args = ["XamlMcp.Server@1.0.0-preview.1", "--yes"]
 ```
 
 **VS Code** — `.vscode/mcp.json` (or click *Configure* on the
@@ -332,16 +380,15 @@ args = ["XamlMcp.Server@0.1.0-preview.2", "--yes"]
     "xamlmcp": {
       "type": "stdio",
       "command": "dnx",
-      "args": ["XamlMcp.Server@0.1.0-preview.2", "--yes"]
+      "args": ["XamlMcp.Server@1.0.0-preview.1", "--yes"]
     }
   }
 }
 ```
 
-**Visual Studio** — an `mcp.json` associated with the solution (place it next to the
-`.sln`/`.slnx`; VS discovers it for Copilot agent mode), same `servers` shape as the VS
-Code snippet above — or use the one-click *Configure* button on the nuget.org package
-page from within VS.
+**Visual Studio** — create `<SOLUTIONDIR>/.mcp.json` (including the leading dot), using the same
+`servers` shape as the VS Code snippet above. Visual Studio also discovers
+`<SOLUTIONDIR>/.vscode/mcp.json`. Alternatively, use the package page's *Configure* button.
 
 **Cursor** — `~/.cursor/mcp.json` (or project `.cursor/mcp.json`):
 
@@ -350,7 +397,7 @@ page from within VS.
   "mcpServers": {
     "xamlmcp": {
       "command": "dnx",
-      "args": ["XamlMcp.Server@0.1.0-preview.2", "--yes"]
+      "args": ["XamlMcp.Server@1.0.0-preview.1", "--yes"]
     }
   }
 }
@@ -358,12 +405,12 @@ page from within VS.
 
 **Gemini CLI** — `~/.gemini/settings.json`, same `mcpServers` shape as Cursor.
 
-**JetBrains (Rider) AI Assistant** — Settings → Tools → MCP, add a stdio server with
-command `dnx` and the args above.
+**JetBrains (Rider) AI Assistant** — Settings → Tools → AI Assistant → Model Context Protocol
+(MCP), add a STDIO server with command `dnx` and the args above.
 ````
 
 - [ ] **Step 5: Version-pin note** — add an HTML comment next to the matrix:
-  `<!-- release checklist: bump the @0.1.0-preview.2 pins in this section -->`
+  `<!-- release checklist: keep every agent --version and XamlMcp.Server@ pin identical -->`
 - [ ] **Step 6: Commit** — `git add README.md && git commit -m "docs: mcp-name comment, SEO tagline, dnx-first per-client install matrix"`
 
 ---
@@ -372,10 +419,10 @@ command `dnx` and the args above.
 
 **Files:** Create `.github/workflows/release.yml`.
 
-**Interfaces:** Consumes the git tag `v<version>`; produces five nupkgs on nuget.org.
-Auth is **NuGet Trusted Publishing** (GitHub OIDC via `NuGet/login@v1`, one-hour
-credential, no durable secret) — the trust policy + protected `release` environment are
-Task 5 USER ACTIONs; a scoped `NUGET_API_KEY` secret is the documented fallback only.
+**Interfaces:** Consumes `v1.0.0-preview.N` or `v1.0.0`; produces one retained package bundle and
+publishes every inventory package to nuget.org. Auth is NuGet Trusted Publishing through GitHub
+OIDC. A partial push never rebuilds or silently skips packages: the workflow stops, preserves the
+original bundle, and requires explicit recovery from that bundle.
 
 - [ ] **Step 1: Write the workflow**
 
@@ -383,95 +430,155 @@ Task 5 USER ACTIONs; a scoped `NUGET_API_KEY` secret is the documented fallback 
 name: Release
 on:
   push:
-    tags: ['v*']
+    tags: ['v1.0.0', 'v1.0.0-preview.*']
 
 jobs:
   publish:
-    runs-on: windows-latest   # driver payload only packs on Windows
-    environment: release      # protected environment (Task 5)
+    runs-on: windows-latest
+    environment: release
     permissions:
-      id-token: write         # OIDC for NuGet Trusted Publishing
+      id-token: write
       contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
         with:
-          dotnet-version: 10.0.x
-      - name: Validate tag and derive version
+          dotnet-version: 10.0.301
+          workloads: android, maui-windows
+      - name: Validate release tag
         shell: pwsh
         run: |
           $tag = '${{ github.ref_name }}'
-          if ($tag -notmatch '^v(\d+\.\d+\.\d+(-[0-9A-Za-z][0-9A-Za-z.-]*)?)$') {
-            Write-Error "Tag '$tag' is not v<SemVer>"; exit 1
+          if ($tag -notmatch '^v(1\.0\.0(?:-preview\.[1-9]\d*)?)$') {
+            Write-Error "Tag '$tag' is not v1.0.0-preview.N or v1.0.0"; exit 1
           }
           "VERSION=$($Matches[1])" >> $env:GITHUB_ENV
-      - name: Verify README version pins match the tag
+      - name: Verify package inventory matches the repository
         shell: pwsh
         run: |
-          $stale = Select-String -Path README.md -Pattern 'XamlMcp\.Server@(\S+?)[" \]]' -AllMatches |
-            ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } |
-            Where-Object { $_ -ne $env:VERSION }
-          if ($stale) { Write-Error "README pins [$($stale -join ', ')] != $env:VERSION - the packed README would tell users to run the wrong version"; exit 1 }
-      - name: Stamp .mcp/server.json
+          $inventory = @(Get-Content eng/release-packages.json -Raw | ConvertFrom-Json)
+          $declared = @($inventory.project | Sort-Object)
+          $actual = @(Get-ChildItem src -Filter *.csproj -Recurse |
+            Where-Object { Select-String -Path $_.FullName -Pattern '<IsPackable>true</IsPackable>' -Quiet } |
+            ForEach-Object { [IO.Path]::GetRelativePath($PWD.Path, $_.FullName).Replace('\', '/') } |
+            Sort-Object)
+          $drift = Compare-Object $declared $actual
+          if ($drift) { $drift | Format-Table | Out-String | Write-Error; exit 1 }
+      - name: Verify committed public versions match the tag
         shell: pwsh
         run: |
-          $p = 'src/XamlMcp.Server/.mcp/server.json'
-          $j = Get-Content $p -Raw | ConvertFrom-Json
-          $j.version = $env:VERSION
-          $j.packages[0].version = $env:VERSION
-          $j | ConvertTo-Json -Depth 10 | Set-Content $p
-      - name: NuGet preflight - target version must be absent
-        shell: pwsh
-        run: |
-          # Versions are immutable on nuget.org. Any package already at $VERSION that we
-          # did not just push is an unrecoverable collision; a PARTIAL set from a failed
-          # run of this same workflow is the one recoverable case (--skip-duplicate).
-          $existing = @()
-          foreach ($id in 'xamlmcp.protocol','xamlmcp.agent.hosting','xamlmcp.avalonia','xamlmcp.wpf','xamlmcp.server') {
-            try {
-              $idx = Invoke-RestMethod "https://api.nuget.org/v3-flatcontainer/$id/index.json"
-              if ($idx.versions -contains $env:VERSION) { $existing += $id }
-            } catch {}
+          $manifest = Get-Content src/XamlMcp.Server/.mcp/server.json -Raw | ConvertFrom-Json
+          if ($manifest.version -ne $env:VERSION -or $manifest.packages[0].version -ne $env:VERSION) {
+            Write-Error 'server.json versions do not match the tag'; exit 1
           }
-          if ($existing.Count -eq 5) { Write-Error "All five packages already exist at $env:VERSION - retag mistake, nothing to release"; exit 1 }
-          if ($existing) { Write-Warning "Resuming partial release; already published: $($existing -join ', ')" }
+          $text = Get-Content README.md -Raw
+          $agentIds = 'Avalonia','Wpf','WinUI','Maui'
+          foreach ($id in $agentIds) {
+            if ($text -notmatch "dotnet add package XamlMcp\.$id --version $([regex]::Escape($env:VERSION))") {
+              Write-Error "README is missing the XamlMcp.$id $env:VERSION install pin"; exit 1
+            }
+          }
+          $versions = @(
+            [regex]::Matches($text, 'dotnet add package XamlMcp\.(?:Avalonia|Wpf|WinUI|Maui) --version ([0-9A-Za-z.-]+)') |
+              ForEach-Object { $_.Groups[1].Value }
+            [regex]::Matches($text, 'XamlMcp\.Server@([0-9A-Za-z.-]+)') |
+              ForEach-Object { $_.Groups[1].Value }
+          )
+          if (-not $versions.Count -or ($versions | Where-Object { $_ -ne $env:VERSION })) {
+            Write-Error "README agent/server pins must all equal $env:VERSION"; exit 1
+          }
+      - name: NuGet preflight - every target version must be absent
+        shell: pwsh
+        run: |
+          $inventory = @(Get-Content eng/release-packages.json -Raw | ConvertFrom-Json)
+          foreach ($pkg in $inventory) {
+            try {
+              $idx = Invoke-RestMethod "https://api.nuget.org/v3-flatcontainer/$($pkg.id.ToLowerInvariant())/index.json"
+              if ($idx.versions -contains $env:VERSION) {
+                Write-Error "$($pkg.id) $env:VERSION already exists; never rebuild or skip a published version"
+                exit 1
+              }
+            } catch {
+              $response = $_.Exception.Response
+              if ($null -ne $response -and [int]$response.StatusCode -eq 404) { continue }
+              throw
+            }
+          }
       - name: Test - full suite, Avalonia 11.3.x leg
         run: dotnet test -c Release
       - name: Test - full suite, Avalonia 12.x leg
         run: dotnet test -c Release -p:AvaloniaTestVersion=12.1.0
-      - name: Pack (per project - multi-project pack fails on this SDK)
+      - name: Pack in dependency order
         shell: pwsh
         run: |
-          foreach ($p in 'XamlMcp.Protocol','XamlMcp.Agent.Hosting','XamlMcp.Avalonia','XamlMcp.Wpf','XamlMcp.Server') {
-            dotnet pack "src/$p" -c Release -p:Version=$env:VERSION -o artifacts/packages
+          $inventory = @(Get-Content eng/release-packages.json -Raw | ConvertFrom-Json)
+          foreach ($pkg in $inventory) {
+            dotnet pack $pkg.project -c Release -p:Version=$env:VERSION -o artifacts/packages
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
-      - name: Assert exactly five packages at the tagged version
+      - name: Verify package set and Server payload
         shell: pwsh
         run: |
-          $pkgs = Get-ChildItem artifacts/packages/*.nupkg
-          if ($pkgs.Count -ne 5) { Write-Error "Expected 5 nupkgs, found $($pkgs.Count)"; exit 1 }
-          $bad = $pkgs | Where-Object { $_.Name -notlike "*.$env:VERSION.nupkg" }
-          if ($bad) { Write-Error "Version mismatch in: $($bad.Name -join ', ')"; exit 1 }
+          $inventory = @(Get-Content eng/release-packages.json -Raw | ConvertFrom-Json)
+          $files = @(Get-ChildItem artifacts/packages/*.nupkg)
+          if ($files.Count -ne $inventory.Count) {
+            Write-Error "Expected $($inventory.Count) nupkgs, found $($files.Count)"; exit 1
+          }
+          foreach ($pkg in $inventory) {
+            $expected = "$($pkg.id).$env:VERSION.nupkg"
+            if (-not (Test-Path "artifacts/packages/$expected")) {
+              Write-Error "Missing $expected"; exit 1
+            }
+          }
+          $scratch = Join-Path $env:RUNNER_TEMP 'xamlmcp-server-package'
+          New-Item $scratch -ItemType Directory -Force | Out-Null
+          $zip = Join-Path $env:RUNNER_TEMP 'xamlmcp-server-package.zip'
+          Copy-Item "artifacts/packages/XamlMcp.Server.$env:VERSION.nupkg" $zip
+          Expand-Archive $zip $scratch -Force
+          if (-not (Test-Path "$scratch/.mcp/server.json")) { Write-Error 'Missing .mcp/server.json'; exit 1 }
+          $packedManifest = Get-Content "$scratch/.mcp/server.json" -Raw | ConvertFrom-Json
+          if ($packedManifest.version -ne $env:VERSION -or $packedManifest.packages[0].version -ne $env:VERSION) {
+            Write-Error 'Packed manifest versions do not match the tag'; exit 1
+          }
+          [xml]$nuspec = Get-Content (Get-ChildItem $scratch/*.nuspec).FullName -Raw
+          $types = @($nuspec.SelectNodes('//*[local-name()="packageType"]') | ForEach-Object { $_.name })
+          foreach ($type in 'DotnetTool','McpServer') {
+            if ($types -notcontains $type) { Write-Error "Missing package type $type"; exit 1 }
+          }
+          foreach ($name in 'XamlMcp.Driver.dll','FlaUI.Core.dll','FlaUI.UIA3.dll','Interop.UIAutomationClient.dll','System.Management.dll') {
+            if (-not (Test-Path "$scratch/tools/net10.0/any/driver/$name")) { Write-Error "Missing driver payload $name"; exit 1 }
+          }
+      - name: Retain exact package bundle before publishing
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: xamlmcp-${{ github.ref_name }}-packages
+          path: artifacts/packages/*.nupkg
+          if-no-files-found: error
+          retention-days: 30
       - name: NuGet login (Trusted Publishing, OIDC)
         id: nuget-login
-        uses: NuGet/login@v1
+        uses: NuGet/login@ebc737b6fc418a6ca0073cf116ec8dc156d8b81e # v1
         with:
           user: trrahul
-      - name: Push to nuget.org
+      - name: Push to nuget.org in dependency order
         shell: pwsh
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
-          foreach ($f in Get-ChildItem artifacts/packages/*.nupkg) {
-            dotnet nuget push $f.FullName --api-key ${{ steps.nuget-login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+          $inventory = @(Get-Content eng/release-packages.json -Raw | ConvertFrom-Json)
+          foreach ($pkg in $inventory) {
+            $file = "artifacts/packages/$($pkg.id).$env:VERSION.nupkg"
+            dotnet nuget push $file --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json
             if ($LASTEXITCODE -ne 0) { exit 1 }
           }
 ```
 
-  (`--skip-duplicate` exists **only** to resume a partial release the preflight step has
-  already characterized — Protocol `0.1.0-preview.1` predating this workflow is that
-  case; the preflight is what prevents it from masking an unrelated collision.)
-
-- [ ] **Step 2: Commit** — `git add .github/workflows/release.yml && git commit -m "ci: tag-triggered nuget release workflow"`
+- [ ] **Step 2: Document partial-push recovery** — if a push fails after one or more packages
+  publish, do not rerun the workflow. Download `xamlmcp-<git-ref-name>-packages` from the failed run,
+  confirm its SHA-256 locally, and push only the missing files from that retained bundle. Record the
+  incident and exact commands in the release notes.
+- [ ] **Step 3: Commit** —
+  `git add .github/workflows/release.yml && git commit -m "ci: add fail-closed preview and stable release workflow"`
 
 ---
 
@@ -498,17 +605,19 @@ Nothing here is scriptable with the credentials in this session; present as a ch
   `git rev-list --count origin/master..master` — don't trust any count written in this
   plan, it goes stale), push the missing `m13` tag if confirmed, make the repo **public**.
 - [ ] **(USER)** Repo settings: description
-  `MCP server for Avalonia and WPF — AI agents inspect and drive your running XAML app`,
-  topics: `mcp`, `model-context-protocol`, `mcp-server`, `avalonia`, `wpf`, `xaml`,
-  `devtools`, `dotnet`, `ai-agent`.
+  `MCP server for Avalonia, WPF, WinUI, and .NET MAUI — inspect and drive running XAML apps`,
+  topics: `mcp`, `model-context-protocol`, `mcp-server`, `avalonia`, `wpf`, `winui`,
+  `dotnet-maui`, `xaml`, `devtools`, `dotnet`, `ai-agent`.
 - [ ] **(USER)** After the first CI run completes (Task 6): create a **ruleset** on
   `master` requiring the **`test`** status check (that's the job name — GitHub identifies
   checks by job, not workflow, name). Creating the workflow alone protects nothing.
 - [ ] **(USER)** nuget.org **Trusted Publishing**: create a trusted-publishing policy for
   `trrahul/xamlmcp` + workflow `release.yml`, and in GitHub create the protected
-  `release` **environment** the workflow declares (restrict it to `v*` tags). Fallback
+  `release` **environment** the workflow declares (restrict it to `v1.0.0` and
+  `v1.0.0-preview.*` tags, with required approval). Fallback
   only if Trusted Publishing is unavailable: repo secret `NUGET_API_KEY` scoped to push
   `XamlMcp.*`, and swap the workflow's login step for the secret.
+- [ ] **(USER)** GitHub Actions settings: require actions to be pinned to full commit SHAs.
 - [ ] **(USER)** nuget.org: verify whether the M6 `XamlMcp.*` **prefix reservation**
   request went through; if not, re-request via the nuget.org prefix-reservation issue form.
 
@@ -523,65 +632,107 @@ Nothing here is scriptable with the credentials in this session; present as a ch
 
 ---
 
-### Task 7: Cut `v0.1.0-preview.2` `[inline + USER gate]`
+### Task 7: Build and test the local preview candidate `[inline]`
 
-- [ ] **Pre-tag registry compatibility gate** — the nupkg (and its embedded
-  `.mcp/server.json`) is **immutable** after push, so registry-schema problems must be
-  found *before* tagging, not in Task 8:
-  - Download `mcp-publisher` (windows_amd64) from the `modelcontextprotocol/registry`
-    GitHub releases into the scratchpad and **verify its SHA-256 against the checksums
-    file (or Sigstore bundle) on the same release page** — running `--version` proves
-    nothing about integrity.
-  - Run `mcp-publisher init` in a scratch directory and diff its emitted `$schema`/shape
-    against `src/XamlMcp.Server/.mcp/server.json`; validate our file against its
-    `$schema` (any JSON Schema validator). Fix + commit any drift **now**.
-- [ ] **(USER)** approve cutting the release; then:
-  `git tag v0.1.0-preview.2 && git push origin v0.1.0-preview.2`
-- [ ] Watch the `Release` workflow to completion.
-- [ ] Verify all five on nuget.org:
-  `https://api.nuget.org/v3-flatcontainer/<id>/index.json` returns the new version for
-  `xamlmcp.protocol`, `xamlmcp.agent.hosting`, `xamlmcp.avalonia`, `xamlmcp.wpf`,
-  `xamlmcp.server`.
-- [ ] Verify the `XamlMcp.Server` package page shows the **MCP Server** type/filter and the
-  auto-generated VS Code `dnx` snippet.
-- [ ] Poll until 200 (registry precondition):
-  `https://api.nuget.org/v3-flatcontainer/xamlmcp.server/0.1.0-preview.2/readme`
-- [ ] Fresh-machine smoke, **both driver states**, against the *published* package (not
-  the local feed): using the M8 `McpClient`-over-stdio pattern from Task 3 Step 3,
-  `tools/list` returns 15 tools without `--enable-driver` and 19 with it (the four driver
-  tools present). Then the real loop, **once per shipped framework**, after
-  `claude mcp add xamlmcp -- dnx XamlMcp.Server@0.1.0-preview.2 --yes`:
-  - **Avalonia:** launch `samples/SampleApp` with `XAML_MCP=1`;
-    `list-apps` → `attach` → `tree` works.
-  - **WPF:** launch `samples/WpfSampleApp` (its Debug build attaches automatically:
-    `dotnet run --project samples/WpfSampleApp`); `list-apps` reports it with the WPF
-    framework tag, `attach` → `tree` works.
+**Candidate:** Start with `1.0.0-preview.1`. Increase only `N` after a failed public preview.
+
+- [ ] Confirm the stable-release scope is complete: Avalonia, WPF, WinUI, MAUI Windows, and MAUI
+  Android rows in `docs/framework-feature-matrix.md` contain no promise-only enabled capability.
+  M20 iOS and M21 Mac Catalyst are outside `1.0.0` and receive no launch page in this milestone.
+- [ ] Replace every README agent `--version` and server `@version` pin with
+  `1.0.0-preview.1`. Set both version fields in `src/XamlMcp.Server/.mcp/server.json` to the same
+  value. Commit: `git commit -m "chore: prepare XamlMcp 1.0.0-preview.1"`.
+- [ ] Download the latest `mcp-publisher` Windows AMD64 asset from the official Registry release.
+  Verify its SHA-256 against the release asset digest or its Sigstore bundle before executing it.
+- [ ] Run `mcp-publisher init` in a scratch directory, compare its schema and package shape with
+  `src/XamlMcp.Server/.mcp/server.json`, and validate the committed manifest against its `$schema`.
+  Fix and commit schema drift before continuing.
+- [ ] Pack every entry in `eng/release-packages.json` at `1.0.0-preview.1` into a new local feed.
+  Run the same package-set, nuspec, manifest, and driver-payload assertions as the release workflow.
+- [ ] Run fresh-consumer gates against the local feed before any immutable upload:
+  - Avalonia 11.3.18 and 12.1.0 template consumers install `XamlMcp.Avalonia --version
+    1.0.0-preview.1` and complete `list-apps → attach → tree`.
+  - A modern .NET WPF template installs `XamlMcp.Wpf --version 1.0.0-preview.1` and completes the
+    same flow.
+  - An unpackaged WinUI template installs `XamlMcp.WinUI --version 1.0.0-preview.1`, publishes the
+    supported x64 shape, launches outside `bin`, and completes the same flow.
+  - MAUI Windows and Android consumers install `XamlMcp.Maui --version 1.0.0-preview.1`; Windows
+    completes the desktop flow, and Android completes the approved emulator plus physical-device
+    ADB flow.
+- [ ] Run `dnx XamlMcp.Server@1.0.0-preview.1 --source "$env:TEMP\m18feed" --yes` through the real MCP
+  client harness. Verify the full non-driver tool set, then enable the driver and verify exactly the
+  four driver tools are added.
+- [ ] Run both complete test legs on final candidate HEAD and record their independent exit codes.
+- [ ] Push candidate HEAD to `master`, fetch `origin`, and verify the intended tag commit is exactly
+  `origin/master`. Never publish an orphaned or unreviewed tag commit.
 
 ---
 
-### Task 8: Official MCP Registry publish `[inline + USER gate]`
+### Task 8: Publish and smoke `v1.0.0-preview.1` `[inline + USER gate]`
 
-Prereq: the Task 7 pre-tag gate already downloaded, integrity-checked, and
-schema-validated everything — this task is login + publish only. If publish still fails
-on schema grounds, the embedded manifest in the shipped nupkg is already divergent: the
-fix is a corrected `server.json` **and a new release tag**, never a repo-only edit.
+- [ ] **(USER)** Approve the public final-test candidate; then run:
+  `git tag v1.0.0-preview.1 && git push origin v1.0.0-preview.1`.
+- [ ] Watch the `Release` workflow. Download the retained package bundle and record SHA-256 hashes
+  for every `.nupkg` in the release evidence.
+- [ ] For every ID in `eng/release-packages.json`, poll the NuGet flat-container index until it
+  contains `1.0.0-preview.1`. Verify `XamlMcp.Server` displays the MCP Server type and generated
+  `dnx` configuration.
+- [ ] Poll
+  `https://api.nuget.org/v3-flatcontainer/xamlmcp.server/1.0.0-preview.1/readme` until it returns
+  200 and contains `mcp-name: io.github.trrahul/xamlmcp`.
+- [ ] On a clean machine, repeat the Task 7 consumer matrix using nuget.org only. Exercise every
+  README client configuration: Claude Code, Codex, VS Code, Visual Studio, Cursor, Gemini CLI, and
+  JetBrains AI Assistant. Record the client/version/result matrix in `docs/evidence/m18/preview.md`.
+- [ ] Repeat server startup with and without `--enable-driver`; verify the four driver tools are
+  present only in the enabled run.
 
-- [ ] **(USER)** `mcp-publisher login github` — device-code flow grants the
+---
+
+### Task 9: Publish the preview to the MCP Registry and accept it `[inline + USER gate]`
+
+- [ ] **(USER)** Run `mcp-publisher login github`; the device flow must authenticate the
   `io.github.trrahul/*` namespace.
-- [ ] `mcp-publisher publish src/XamlMcp.Server/.mcp/server.json` (from repo root).
-- [ ] Verify:
-  `curl "https://registry.modelcontextprotocol.io/v0/servers?search=xamlmcp"` returns the
-  server with the right version and nuget package reference.
+- [ ] Check out `v1.0.0-preview.1` or verify `HEAD` is its exact commit, then run
+  `mcp-publisher publish src/XamlMcp.Server/.mcp/server.json`.
+- [ ] Verify
+  `https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.trrahul/xamlmcp`
+  returns `1.0.0-preview.1` with the correct NuGet package reference.
+- [ ] Install from at least one downstream registry/client that has ingested the official entry and
+  complete `list-apps → attach → tree`.
+- [ ] Review `docs/evidence/m18/preview.md`. If any NuGet, Registry, client, framework, driver, or
+  documentation check failed, fix forward, change all pins and manifest versions to the next
+  `1.0.0-preview.N`, and repeat Tasks 7-9. Never reuse a tag or registry version.
+- [ ] When every row passes, record the accepted preview tag and commit SHA in
+  `docs/evidence/m18/preview.md`; this tag becomes the only valid base for Task 10.
 
 ---
 
-### Task 9: Blog — hub landing page, per-framework SEO spokes, docs `[inline]` (repo `D:\workspace\repos\trrahul.github.io`)
+### Task 10: Promote the accepted preview to `v1.0.0` `[inline + USER gate]`
 
-**Sequencing:** this task runs **after M17 and M19–M21 close** — every framework page
-describes shipped functionality with working commands; no promise-only pages (they bounce
-visitors and rank poorly for exactly the phrases they target). The rest of M18 (NuGet
-release, registry, README) may run earlier per the roadmap; publishing each spoke at its
-framework's launch is itself a freshness signal.
+- [ ] Diff the accepted preview tag against `HEAD`. Before promotion, only README, MCP manifest,
+  release notes/evidence, and roadmap changes are allowed. If code, project, workflow, package
+  inventory, or package content changed, publish and accept a new preview first.
+- [ ] Change every README agent/server pin and both manifest version fields to `1.0.0`. Change the
+  copy from "preview/final testing" to stable installation. Commit:
+  `git commit -m "chore: promote XamlMcp 1.0.0"`.
+- [ ] Repeat the manifest validation, local-feed consumer matrix, driver gate, and both full test
+  legs from Task 7 at version `1.0.0`.
+- [ ] Push the promotion commit to `master`, fetch `origin`, and verify the intended stable tag
+  commit is exactly `origin/master`.
+- [ ] **(USER)** Approve stable publication; then run
+  `git tag v1.0.0 && git push origin v1.0.0`.
+- [ ] Watch the Release workflow, retain the artifact hashes, and repeat the nuget.org package,
+  README, typed MCP Server, fresh-client, framework, and driver checks from Task 8 at `1.0.0`.
+- [ ] Check out `v1.0.0`, run `mcp-publisher publish src/XamlMcp.Server/.mcp/server.json`, and
+  verify the `/v0.1/servers` response marks `1.0.0` as the current stable version.
+
+---
+
+### Task 11: Stable landing page, framework spokes, and docs `[inline]` (repo `D:\workspace\repos\trrahul.github.io`)
+
+**Sequencing:** this task runs only after Task 10 publishes and verifies `1.0.0`. It documents the
+stable scope: Avalonia, WPF, WinUI, MAUI Windows, and MAUI Android. Do not create iOS or Mac
+Catalyst pages in M18; M20/M21 add those pages only after their own packages are publicly released.
 
 **Structure — hub and spokes.** The hub is a nav tab (precedent: `_tabs/nodify-avalonia.md`);
 the spokes are plain permalink pages, **not** tabs (the nav must not grow five entries) —
@@ -594,7 +745,8 @@ same mechanism as `nodify-avalonia/docs/*`. Sitemap:
 | `/xamlmcp/wpf/` | `xamlmcp/wpf.md` | "wpf mcp" |
 | `/xamlmcp/winui/` | `xamlmcp/winui.md` | "winui mcp" |
 | `/xamlmcp/maui/` | `xamlmcp/maui.md` | "maui mcp" / ".net maui mcp" |
-| `/xamlmcp/maui/android/` | `xamlmcp/maui-android.md` | "maui android mcp" (iOS/Catalyst pages same pattern) |
+| `/xamlmcp/maui/windows/` | `xamlmcp/maui-windows.md` | "maui windows mcp" |
+| `/xamlmcp/maui/android/` | `xamlmcp/maui-android.md` | "maui android mcp" |
 | `/xamlmcp/docs/…` | `xamlmcp/docs/*.md` | reference, linked from everything |
 
 - [ ] **Step 1: Check tab ordering** —
@@ -603,8 +755,8 @@ same mechanism as `nodify-avalonia/docs/*`. Sitemap:
   to the first free slot).
 - [ ] **Step 2: Hub page** — create `_tabs/xamlmcp.md`. Pragmatic layout, command-first:
   hero one-liner → the two-command quickstart **above the fold** → framework cards →
-  compact tool overview → client links → docs links. Update the framework list to
-  whatever has shipped at execution time:
+  compact tool overview → client links → docs links. Every install command uses stable version
+  `1.0.0`:
 
 ```markdown
 ---
@@ -633,15 +785,15 @@ is actually on screen, not what the markup says should be.
 
 Add the agent to your app, point your AI client at the server:
 
-    dotnet add package XamlMcp.<Framework> --prerelease
-    claude mcp add xamlmcp -- dnx XamlMcp.Server@<version> --yes
+    dotnet add package XamlMcp.Avalonia --version 1.0.0
+    claude mcp add xamlmcp -- dnx XamlMcp.Server@1.0.0 --yes
 
 ## Your framework
 
 - [Avalonia]({{ '/xamlmcp/avalonia/' | relative_url }})
 - [WPF]({{ '/xamlmcp/wpf/' | relative_url }})
 - [WinUI]({{ '/xamlmcp/winui/' | relative_url }})
-- [.NET MAUI]({{ '/xamlmcp/maui/' | relative_url }}) — Windows, [Android]({{ '/xamlmcp/maui/android/' | relative_url }}), iOS, Mac Catalyst
+- [.NET MAUI]({{ '/xamlmcp/maui/' | relative_url }}) — [Windows]({{ '/xamlmcp/maui/windows/' | relative_url }}) and [Android]({{ '/xamlmcp/maui/android/' | relative_url }})
 
 ## Start here
 
@@ -657,10 +809,10 @@ Source, issues, and the framework feature matrix live in the
 [XamlMcp repository](https://github.com/trrahul/xamlmcp). Apache-2.0.
 ```
 
-  (Quickstart pins and the framework/tool lists are finalized at execution time from the
-  then-current README; the hub keeps the exact quickstart commands, not paraphrases.)
+  (Framework/tool lists come from the accepted `1.0.0` feature matrix. The hub copies the exact
+  stable README commands, including both version pins.)
 
-- [ ] **Step 3: Spoke pages** — one per framework (+ per MAUI platform), all from this
+- [ ] **Step 3: Spoke pages** — one per stable framework plus MAUI Windows and Android, all from this
   skeleton, with **hard rules**: unique `title`/`description`/H1 each containing that
   page's exact target phrase; the framework-specific attach snippet on the first screen;
   no verbatim duplication of the README or of sibling spokes (write for the audience —
@@ -681,21 +833,32 @@ seo:
 
 # WPF MCP server
 
-<lede: two sentences, framework-specific>
+XamlMcp connects an AI assistant to a running modern .NET WPF application. It inspects the live
+visual and logical trees, reads and changes dependency properties, captures windows, sends routed
+input, and invokes supported automation patterns.
 
-## Attach the agent            <- framework attach snippet, from that framework's README section
-## Connect your AI client      <- the dnx one-liner + link to /xamlmcp/docs/clients/
-## What works on <framework>   <- capability summary derived from the feature matrix,
-                                  including the honest degradations (WPF: no pseudo-classes,
-                                  degraded styles, routed input) - limitations content answers
-                                  real searches and builds trust
-## FAQ                         <- 3-5 real questions (works with <framework version>? release
-                                  builds? CI?)
-<footer: links to hub, docs, GitHub>
+## Attach the WPF agent
+
+Use the exact `App.OnStartup` sample from the stable README. State directly beneath it that the
+`[Conditional("DEBUG")]` call site is removed from Release builds.
+
+## Connect your AI client
+
+Use `dnx XamlMcp.Server@1.0.0 --yes` and link to `/xamlmcp/docs/clients/`.
+
+## What works on WPF
+
+Translate the accepted `1.0.0` WPF row from `docs/framework-feature-matrix.md`, including no
+pseudo-classes, degraded style inspection, and routed input.
+
+## FAQ
+
+Answer the supported .NET/WPF version, Release-build gating, CI use, secondary UI-thread boundary,
+and native-dialog driver questions. End with links to the XamlMcp hub, docs, and GitHub repository.
 ```
 
-  The MAUI hub spoke (`/xamlmcp/maui/`) additionally carries a per-platform status table
-  linking to the platform spokes.
+  The MAUI hub spoke (`/xamlmcp/maui/`) carries a per-platform status table linking to Windows and
+  Android. It identifies iOS and Mac Catalyst as future work without install commands or SEO spokes.
 - [ ] **Step 4: Docs pages** — create the four files, each with this frontmatter shape
   (title/permalink varying):
 
@@ -731,14 +894,15 @@ permalink: /xamlmcp/docs/getting-started/
 
 ---
 
-### Task 10: Directory submissions — USER ACTION
+### Task 12: Directory submissions — USER ACTION
 
-All scrape public GitHub, so Task 5 must be done and settled first:
+Execute this only after Tasks 10 and 11 have published and verified stable `1.0.0`. These services
+scrape public GitHub, so Task 5 must also be complete and settled:
 
 - [ ] **(USER)** PulseMCP (pulsemcp.com — submit form), Glama (glama.ai/mcp/servers —
   auto-indexes public repos; claim the listing), mcp.so (submit form).
 - [ ] **(USER)** GitHub MCP Registry (github.com/mcp): manual curation today via
-  `partnerships@github.com`; the `io.github.trrahul/xamlmcp` registry entry from Task 8
+  `partnerships@github.com`; the stable `io.github.trrahul/xamlmcp` registry entry from Task 10
   positions us for their announced self-serve ingestion — recheck whether that shipped
   before emailing.
 - [ ] **(USER, optional)** Record a ~30s GIF of an agent driving SampleApp for the README
@@ -749,10 +913,10 @@ All scrape public GitHub, so Task 5 must be done and settled first:
 
 ---
 
-### Task 11: Closeout `[inline]`
+### Task 13: Closeout `[inline]`
 
-- [ ] Roadmap row → `done (YYYY-MM-DD)` with a note recording: the released package set
-  and version, registry name `io.github.trrahul/xamlmcp`, rename decision taken,
-  directory submissions dispatched, landing pages live.
+- [ ] Roadmap row → `done (YYYY-MM-DD)` with a note recording: accepted preview version/SHA,
+  stable `1.0.0`, all eight package IDs, registry name `io.github.trrahul/xamlmcp`, rename
+  decision, directory submissions, and live landing pages.
 - [ ] Both test legs green (per-leg exit codes) on final HEAD.
 - [ ] Tag `m18`; **(USER)** push master + tag.

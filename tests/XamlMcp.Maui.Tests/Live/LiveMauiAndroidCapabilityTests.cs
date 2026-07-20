@@ -19,7 +19,7 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
             foreach (var capability in new[]
             {
                 "tree", "search", "ancestors", "props", "set-prop", "styles", "resources",
-                "screenshot", "input", "action", "assets", "open-asset", "observe",
+                "screenshot", "input", "input-routed", "action", "assets", "open-asset", "observe",
                 "search.styleClass",
             })
             {

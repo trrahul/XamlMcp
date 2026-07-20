@@ -120,7 +120,7 @@ public sealed class WinUiInputServiceTests
             ForegroundRootValue = hwnd,
             PointRootValue = hwnd,
         };
-        var sender = new WindowsInputSender(native);
+        var sender = new WindowsInputSender(native, windows.IsRegisteredInputWindow);
         return new Harness(
             new WinUiInputService(nodes, windows, sender),
             nodes,
@@ -137,38 +137,4 @@ public sealed class WinUiInputServiceTests
         FakeWindowsInputNative Native,
         IDisposable Registration);
 
-    private sealed class FakeWindowsInputNative : IWindowsInputNative
-    {
-        public nint ForegroundRootValue { get; set; }
-        public nint PointRootValue { get; set; }
-        public int SendCalls { get; private set; }
-
-        public bool TryGetClientOrigin(nint window, out WindowsInputPoint point)
-        {
-            _ = window;
-            point = default;
-            return true;
-        }
-
-        public WindowsVirtualScreen GetVirtualScreen()
-            => new(-100_000, -100_000, 200_000, 200_000);
-
-        public nint ForegroundRoot() => ForegroundRootValue;
-
-        public nint RootWindowFromPoint(int x, int y)
-        {
-            _ = x;
-            _ = y;
-            return PointRootValue;
-        }
-
-        public void TryAcquireForeground(nint window)
-            => ForegroundRootValue = window;
-
-        public int Send(IReadOnlyList<WindowsInputRecord> records)
-        {
-            SendCalls++;
-            return records.Count;
-        }
-    }
 }

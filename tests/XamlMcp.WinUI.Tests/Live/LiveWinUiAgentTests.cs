@@ -48,7 +48,7 @@ public sealed class LiveWinUiAgentTests
         }
         foreach (var name in new[]
                  {
-                     "tree.logical", "props.complete", "pseudo-class",
+                     "tree.logical", "props.complete", "pseudo-class", "input-routed",
                      "search.styleClass", "search.pseudoClass",
                  })
         {

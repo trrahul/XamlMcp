@@ -33,7 +33,7 @@ public sealed class WpfInspectorEndpointTests
         Assert.Equal(1, capabilities.ProtocolVersion);
         Assert.Equal(ProtocolInfo.ProtocolVersion, capabilities.ProtocolVersion);
         Assert.Equal(
-            ["action", "action.command", "ancestors", "assets", "input", "input-raw", "observe",
+            ["action", "action.command", "ancestors", "assets", "input", "input-raw", "input-routed", "observe",
              "open-asset", "props", "pseudo-class", "resources", "screenshot", "search",
              "search.pseudoClass", "search.styleClass", "set-prop", "styles", "tree"],
             capabilities.Tools.Keys.OrderBy(key => key, StringComparer.Ordinal));
@@ -48,6 +48,7 @@ public sealed class WpfInspectorEndpointTests
         Assert.True(capabilities.Tools["assets"]);
         Assert.True(capabilities.Tools["open-asset"]);
         Assert.True(capabilities.Tools["input"]);
+        Assert.True(capabilities.Tools["input-routed"]);
         Assert.True(capabilities.Tools["action"]);
         Assert.True(capabilities.Tools["action.command"]);
         Assert.True(capabilities.Tools["observe"]);
@@ -56,7 +57,7 @@ public sealed class WpfInspectorEndpointTests
                 capability.Key is not "tree" and not "search" and not "ancestors"
                     and not "props" and not "set-prop" and not "styles" and not "resources"
                     and not "screenshot" and not "assets" and not "open-asset"
-                    and not "input" and not "action" and not "action.command" and not "observe"),
+                    and not "input" and not "input-routed" and not "action" and not "action.command" and not "observe"),
             capability => Assert.False(capability.Value));
     }
 

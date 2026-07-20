@@ -5,6 +5,7 @@ using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.Graphics;
 using WinRT.Interop;
@@ -60,6 +61,22 @@ public sealed partial class MainWindow : Window
         _ = sender;
         _ = args;
         counterText.Text = (++_count).ToString(CultureInfo.InvariantCulture);
+    }
+
+    private void WindowedPopupCombo_SelectionChanged(object sender, SelectionChangedEventArgs args)
+    {
+        _ = sender;
+        _ = args;
+        popupStatus.Text = windowedPopupCombo.SelectedItem is ComboBoxItem item
+            ? $"selected:{item.Content}"
+            : "popup-idle";
+    }
+
+    private void WindowedPopupItem_PointerEntered(object sender, PointerRoutedEventArgs args)
+    {
+        _ = sender;
+        _ = args;
+        popupStatus.Text = "popup-ready";
     }
 
     private void OpenDialog_Click(object sender, RoutedEventArgs args)
