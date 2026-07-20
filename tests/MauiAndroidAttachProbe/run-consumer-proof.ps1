@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $artifactRoot = Join-Path $repoRoot 'artifacts\m19-package'
-$workParent = Join-Path $artifactRoot 'work'
+$workParent = Join-Path ([IO.Path]::GetTempPath()) 'xamlmcp-m19'
 $runRoot = Join-Path $workParent ([Guid]::NewGuid().ToString('N'))
 $feed = Join-Path $runRoot 'feed'
 $packages = Join-Path $runRoot 'packages'
