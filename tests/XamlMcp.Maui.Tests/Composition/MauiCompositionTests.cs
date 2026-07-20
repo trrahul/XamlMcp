@@ -28,6 +28,32 @@ public sealed class MauiCompositionTests
     }
 
     [Fact]
+    public void Sample_Project_Should_Target_Windows_And_Android_With_Platform_Metadata()
+    {
+        var root = RepoRoot();
+        var project = File.ReadAllText(Path.Combine(
+            root, "samples", "MauiSampleApp", "MauiSampleApp.csproj"));
+
+        Assert.Contains(
+            "<TargetFrameworks>net10.0-windows10.0.19041.0;net10.0-android</TargetFrameworks>",
+            project,
+            StringComparison.Ordinal);
+        Assert.Contains(">26.0</SupportedOSPlatformVersion>", project, StringComparison.Ordinal);
+        Assert.Contains(
+            "$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'",
+            project,
+            StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(
+            root, "samples", "MauiSampleApp", "Platforms", "Android", "AndroidManifest.xml")));
+        Assert.True(File.Exists(Path.Combine(
+            root, "samples", "MauiSampleApp", "Platforms", "Android", "MainActivity.cs")));
+        Assert.True(File.Exists(Path.Combine(
+            root, "samples", "MauiSampleApp", "Platforms", "Android", "MainApplication.cs")));
+        Assert.True(File.Exists(Path.Combine(
+            root, "samples", "MauiSampleApp", "Platforms", "Android", "MauiNativeDialog.cs")));
+    }
+
+    [Fact]
     public void Public_Builder_Entry_Should_Delegate_To_Target_Composition_Without_Ifdefs()
     {
         var source = File.ReadAllText(Path.Combine(
