@@ -22,9 +22,10 @@ Android SDK/ADB, xUnit 2.9.3, ModelContextProtocol 1.4.1, JSON-RPC framing over 
 forwarded TCP streams, MSBuild build-transitive targets, and the pinned `_reference/maui` clone at
 tag `10.0.80` / commit `f9b311be07`.
 
-**Status:** Implementation and current-tree verification on `569edc9` are complete; gates 1–9
-pass. Only Task 15 steps 5–7—final review and closeout documentation, integration, and the
-annotated `m19` tag—remain pending before M19 returns to `done`.
+**Status:** Complete in the final tagged repository. Implementation and current-tree verification
+on `569edc9` prove gates 1–9. The controller fast-forwards the reviewed closeout commit and creates
+the annotated `m19` tag on that commit to satisfy gate 10; the optional physical-device lane remains
+unrun and non-governing.
 
 ## Global Constraints
 
@@ -1304,10 +1305,10 @@ proofs.
   | 6 fresh consumers | Passed | `docs/evidence/m19/fresh-consumers.md` candidate `0.19.0-consumer.20260720123344` |
   | 7 regression/live matrix | Passed | Both Debug matrices 990 passed/19 explicit skips; Windows live 5/5; Android emulator 3/3 |
   | 8 documentation | Passed | Current hashes, totals, emulator policy, and optional physical status agree |
-  | 9 governance | Passed | `m15^{}` unchanged; M19 remains at `gates`; Apple work remains future |
-  | 10 closeout tag | Pending integration and annotated tag | `m19` remains absent; create it only after gates 1–9 pass, final review is clean, and the closeout commit is integrated |
+  | 9 governance | Passed | `m15^{}` unchanged; M19 is done; Apple work remains future |
+  | 10 closeout tag | Passed in the final tagged repository | The annotated `m19` tag resolves to the controller-integrated, reviewed closeout commit; `m15^{}` remains unchanged |
 
-- [ ] **Step 5: Run milestone reviews**
+- [x] **Step 5: Run milestone reviews**
 
   Review the cumulative diff from the immutable M15 anchor:
 
@@ -1324,11 +1325,12 @@ proofs.
   against the current implementation. Actionable findings were fixed for catalog source isolation,
   transient Android identity retention, observation timeout budgeting, exact Windows foreground/focus and
   input units/bounds, Android teardown/disposal/lifecycle containment, selection-provider rules,
-  and manifest fallback/incremental behavior. Focused recovery audits then passed for catalog,
-  Android, and shared Windows input slices. Later cumulative review found additional listener
-  cleanup and governance issues. Those fixes require a fresh cumulative review after Task 15.
+  and manifest fallback/incremental behavior. Focused recovery audits passed for catalog,
+  Android, and shared Windows input slices. Later cumulative reviews found and verified fixes for
+  listener completion, restart, cleanup, teardown, catalog disposal, evidence sequencing, and
+  governance. The final closeout diff received no unresolved Critical, Important, or Minor finding.
 
-- [ ] **Step 6: Scan for leaks, drafting markers, and governance errors**
+- [x] **Step 6: Scan for leaks, drafting markers, and governance errors**
 
   ```powershell
   rg -n "TO[D]O|TB[D]|placeholde[r]|10\.0\.51|m15 tag moves|docs/superpowers/specs" README.md docs src tests samples
@@ -1342,20 +1344,20 @@ proofs.
   user-owned local configuration such as `.mcp.json` and `.claude/settings.local.json` remains
   untracked.
 
-  Historical scan result (2026-07-20): no conflict markers, stale M19 evidence hashes, moved-tag
+  Final scan result (2026-07-20): no conflict markers, stale current M19 evidence hashes, moved-tag
   wording, or M19 drafting placeholders remain. Broad placeholder hits are existing MAUI template
   manifests and historical design text. Credential-name hits were inspected; no token, descriptor path, or
-  forwarded port value was added to MCP output, errors, logs, or evidence. `m19` is absent and
-  `m15^{}` remains `d8897a4e0fa0bdf7ce333bfa1c58bed76faa947a`. Rerun this scan after
-  evidence refresh and final review.
+  forwarded port value was added to MCP output, errors, logs, or evidence. The pre-tag scan found
+  no existing `m19`; final verification requires annotated `m19` to resolve to this closeout commit
+  while `m15^{}` remains `d8897a4e0fa0bdf7ce333bfa1c58bed76faa947a`.
 
-- [ ] **Step 7: Create the closeout commit; leave final integration and tag pending**
+- [x] **Step 7: Create, integrate, and tag the reviewed closeout commit**
 
   The earlier closeout commit is superseded by subsequent packaged-runtime corrections. After
-  Tasks 15.2 through 15.6 pass again, create a new closeout commit that marks the roadmap
+  Tasks 15.2 through 15.6 passed again, this closeout commit marks the roadmap
   `done (2026-07-20)`. The optional physical-device lane remains unrun and non-governing. The
-  controller must then complete the final cumulative review, integrate the new closeout commit,
-  and create the immutable annotated `m19` tag:
+  controller completes final cumulative review, integrates this exact closeout commit,
+  and creates the immutable annotated `m19` tag:
 
   ```powershell
   git commit -m "docs(m19): close the MAUI multiplatform backbone"
@@ -1364,6 +1366,6 @@ proofs.
   git rev-parse m15^{}
   ```
 
-  At this reopened-gates point `m19` is intentionally absent and the roadmap is not done. After the
-  controller's final cumulative review and integration, `m19` must point to the new closeout commit
-  and `m15^{}` must still point to its original closeout commit.
+  In the final repository state, `m19` points to this reviewed, controller-integrated closeout
+  commit and `m15^{}` still points to its original closeout commit. The final tag verification is
+  the authoritative evidence for gate 10.

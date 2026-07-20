@@ -27,7 +27,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M16 | WPF control-interaction matrix | inline | done (2026-07-19) — 27 live MCP control cells plus provider/state, Driver, solution, and both-Avalonia-line gates pass; see the [findings ledger](specs/2026-07-19-wpf-control-matrix-findings.md) |
 | M17 | WinUI agent implementation | inline | done (2026-07-19) |
 | M18 | Packaging, release & distribution | mixed | plan written — may run ahead of M15–M17 (precedent: M11) |
-| M19 | MAUI multiplatform backbone + Windows/Android completion | inline | gates |
+| M19 | MAUI multiplatform backbone + Windows/Android completion | inline | done (2026-07-20) |
 | M20 | MAUI iOS attach and logical backend | — | not started |
 | M21 | MAUI Mac Catalyst attach and logical backend | — | not started |
 | M22 | WinUI guarded raw input backend | inline | done (2026-07-20) |

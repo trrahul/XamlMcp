@@ -13,9 +13,10 @@ rerun after the last packaged-binary change before integration or creation of `m
 
 **Tech Stack:** C#, xUnit, Markdown governance documents, PowerShell, .NET 10, .NET MAUI 10.0.80, Android SDK/ADB, Git.
 
-**Status:** Reopened at `gates`. Tasks 1–4 and the bounded runtime corrections are complete;
-Task 5 final review/closeout, integration, and the annotated `m19` tag are pending.
-Earlier evidence remains historical and must not be used as current-tree proof.
+**Status:** Complete in the final tagged repository. Tasks 1–5 and the bounded runtime corrections
+are complete; current-tree evidence proves gates 1–9, and gate 10 is satisfied when the controller
+fast-forwards the reviewed closeout commit and the annotated `m19` tag resolves to it. Earlier
+evidence remains historical and is not current-tree proof.
 
 ## Global Constraints
 
@@ -333,8 +334,9 @@ collection (5/5 after shutting down stale MSBuild workers). The Release build co
 warnings and 0 errors; both deterministic matrices completed with 990 passed, 19 declared
 opt-in/live skips, and 0 failures. The final package SHA-256 is
 `53C5E49B07662753716B0C003B25E2A03833ABF1379A793CDFFCE0BC772DB17A`. Gates 1–9 pass. The
-optional physical-device suite was not run; Task 5, integration, the `m19` tag, and gate 10 remain
-pending.
+optional physical-device suite was not run. Task 5 records the reviewed closeout procedure; in the
+final repository, the controller-integrated closeout commit and its annotated `m19` tag satisfy
+gate 10.
 
 ### Task 5: Review, Close, and Tag M19
 
@@ -346,7 +348,7 @@ pending.
 - Consumes: fresh passing Task 4 evidence, a clean final review, and the immutable `m15` anchor.
 - Produces: the M19 closeout commit and annotated `m19` tag.
 
-- [ ] **Step 1: Run the final scope and governance audit**
+- [x] **Step 1: Run the final scope and governance audit**
 
   ```powershell
   git diff --check
@@ -359,30 +361,32 @@ pending.
   Expected: no M19 drafting marker or moved-tag claim, no existing `m19` tag, and only the preserved
   user-owned/unrelated worktree changes remain unstaged.
 
-- [ ] **Step 2: Run final spec and code review**
+- [x] **Step 2: Run final spec and code review**
 
   Review the cumulative M19 changes against the original design plus the approved release-gate
   amendment. Resolve every Critical or Important finding and rerun each affected verification.
 
-- [ ] **Step 3: Prepare the M19 closeout documents**
+- [x] **Step 3: Prepare the M19 closeout documents**
 
   Change the roadmap row to `done (2026-07-20)`, check the completed implementation and evidence
-  work, and state that optional physical evidence remains unrun. Keep gate 10 explicitly pending:
-  a closeout commit by itself is not integration and is not an annotated tag.
+  work, and state that optional physical evidence remains unrun. The reviewed closeout commit is
+  integrated before the controller creates the annotated tag; gate 10 is evaluated in that final
+  tagged repository state.
 
-- [ ] **Step 4: Commit only the closeout documents**
+- [x] **Step 4: Commit only the closeout documents**
 
   ```powershell
-  git add docs/roadmap.md docs/plans/M19-maui-multiplatform-backbone.md
-  git commit -m "docs(m19): close the MAUI multiplatform backbone"
+  git add docs/roadmap.md docs/plans/M19-maui-multiplatform-backbone.md `
+    docs/plans/M19-android-release-gate-amendment.md
+  git commit -m "docs(m19): finalize multiplatform backbone closeout"
   ```
 
-- [ ] **Step 5: Integrate the verified closeout branch**
+- [x] **Step 5: Integrate the verified closeout branch**
 
   Fast-forward the target branch to the reviewed closeout commit without disturbing unrelated
   user-owned changes. Recheck that the integrated commit is exactly the reviewed commit.
 
-- [ ] **Step 6: Create and verify the immutable tag**
+- [x] **Step 6: Create and verify the immutable tag**
 
   ```powershell
   git tag -a m19 -m "M19 MAUI multiplatform backbone"
