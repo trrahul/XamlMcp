@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Windows.Input;
@@ -49,10 +50,23 @@ internal static class WindowsXamlInputTargeting
         if (element.XamlRoot is not { } xamlRoot
             || element is not Control control
             || !control.Focus(FocusState.Programmatic)
-            || !ReferenceEquals(FocusManager.GetFocusedElement(xamlRoot), element))
+            || !IsTargetOrDescendant(FocusManager.GetFocusedElement(xamlRoot) as DependencyObject, element))
         {
             throw Cannot("the explicit Windows XAML keyboard target could not receive focus");
         }
+    }
+
+    private static bool IsTargetOrDescendant(DependencyObject? focused, FrameworkElement target)
+    {
+        for (var current = focused; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (ReferenceEquals(current, target))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static InspectorRpcException Invalid(string message)
