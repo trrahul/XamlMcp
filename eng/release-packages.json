@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "candidateVersion": "1.0.0-preview.1",
+  "sdk": {
+    "version": "10.0.301",
+    "rollForward": "latestPatch",
+    "allowPrerelease": false
+  },
+  "packages": [
+    { "id": "XamlMcp.Protocol", "project": "src/XamlMcp.Protocol/XamlMcp.Protocol.csproj", "frameworks": ["net8.0"] },
+    { "id": "XamlMcp.Agent.Hosting", "project": "src/XamlMcp.Agent.Hosting/XamlMcp.Agent.Hosting.csproj", "frameworks": ["net8.0"] },
+    { "id": "XamlMcp.Windows.Input", "project": "src/XamlMcp.Windows.Input/XamlMcp.Windows.Input.csproj", "frameworks": ["net8.0"] },
+    { "id": "XamlMcp.Avalonia", "project": "src/XamlMcp.Avalonia/XamlMcp.Avalonia.csproj", "frameworks": ["net8.0"] },
+    { "id": "XamlMcp.Wpf", "project": "src/XamlMcp.Wpf/XamlMcp.Wpf.csproj", "frameworks": ["net8.0-windows"] },
+    { "id": "XamlMcp.WinUI", "project": "src/XamlMcp.WinUI/XamlMcp.WinUI.csproj", "frameworks": ["net8.0-windows10.0.19041.0"] },
+    { "id": "XamlMcp.Maui", "project": "src/XamlMcp.Maui/XamlMcp.Maui.csproj", "frameworks": ["net10.0", "net10.0-windows10.0.19041.0", "net10.0-android"] },
+    { "id": "XamlMcp.Server", "project": "src/XamlMcp.Server/XamlMcp.Server.csproj", "frameworks": ["net10.0"] }
+  ]
+}
