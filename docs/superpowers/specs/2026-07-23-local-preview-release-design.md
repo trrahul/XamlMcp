@@ -9,6 +9,8 @@
 Produce one fully local, reproducible `1.0.0-preview.1` release candidate for XamlMcp. A single
 local command must build, test, pack, inspect, consume, and exercise the candidate across Avalonia,
 WPF, WinUI, .NET MAUI Windows, and .NET MAUI Android, then emit a self-contained evidence bundle.
+Consumer-loaded packages use the lowest verified, supported framework and platform floors rather
+than inheriting the release host's newest SDK targets.
 
 The result is a candidate that is ready for a later publication decision. This design does not
 publish it.
@@ -20,8 +22,11 @@ publish it.
 - No NuGet upload.
 - No MCP Registry publication.
 - No repository rename, landing page, directory submission, or stable `1.0.0` promotion.
-- No physical Android-device requirement. The Android emulator proof is mandatory.
+- No physical Android-device requirement. Minimum-floor and full-fidelity Android emulator proofs
+  are mandatory.
 - No change to the repository's default development version, `0.1.0-dev`.
+- No .NET MAUI 8 or 9 compatibility promise. The first preview targets the current .NET MAUI 10
+  line.
 
 The existing public-release work in M18 is replaced for the current milestone by this local
 candidate scope. Its earlier publication design remains recoverable from git history if public
@@ -60,6 +65,24 @@ An accepted run must produce exactly these eight packages from one clean commit:
 `eng/release-packages.json` is the dependency-ordered source of truth. Preflight fails if its
 project set differs from the projects declaring `IsPackable=true`.
 
+Compatibility floors follow these rules:
+
+- framework-neutral and desktop consumer libraries target .NET 8, the lowest supported LTS that
+  covers the implemented Avalonia, WPF, and WinUI integrations;
+- the standalone Server and its private Driver payload target .NET 10 LTS because they do not load
+  into consumer applications;
+- `XamlMcp.WinUI` targets `net8.0-windows10.0.19041.0`, the lowest Windows SDK target verified to
+  compile the implementation, while retaining Windows 10 1809 (`10.0.17763.0`) as the runtime
+  minimum;
+- `XamlMcp.Maui` targets .NET MAUI 10 and supports Android API 21 or later;
+- Android API 21–25 supports inspection, mutation, actions, input, assets, and observation but
+  reports screenshots as an unavailable capability; API 26 or later provides the full screenshot
+  surface through `PixelCopy`.
+
+A higher consumer requirement is acceptable only when a used API or supported dependency requires
+it and a lower-floor compatibility test proves the boundary. Test and sample projects may target
+.NET 10 without raising package consumer requirements.
+
 ## Components and responsibilities
 
 ### Package inventory
@@ -91,8 +114,9 @@ candidate. It:
 7. runs real MCP and Android emulator proofs;
 8. writes sanitized evidence and package checksums.
 
-The runner requires the caller to identify the Android emulator. It rejects an offline,
-unauthorized, physical, pre-API-26, or ambiguous device.
+The runner requires the caller to identify two Android emulators: one API 21 minimum-floor device
+and one API 26-or-later full-fidelity device. It rejects an offline, unauthorized, physical,
+wrong-API, or ambiguous device.
 
 ### Shared process helpers
 
@@ -164,7 +188,9 @@ Preflight verifies:
 - `global.json` selects .NET SDK `10.0.301` with patch roll-forward;
 - the selected SDK has compatible `android` and `maui-windows` workloads;
 - Java, Android SDK tools, and ADB are available;
-- the explicitly selected emulator is online, authorized, emulated, and API 26 or later;
+- the explicitly selected minimum-floor emulator is online, authorized, emulated, and API 21;
+- the explicitly selected full-fidelity emulator is online, authorized, emulated, and API 26 or
+  later;
 - no current release process or test host from an earlier run is using the selected output paths;
 - the candidate version is exactly `1.0.0-preview.1`;
 - the package inventory matches every `IsPackable=true` source project.
@@ -208,14 +234,28 @@ in Debug while referencing that Release-built package.
 
 ### WinUI
 
-Run the complete WinUI suite in Release with required interactive gates enabled. Then repeat the
-credential-cleanup test enough times to detect the observed intermittent discovery-file cleanup
-failure. Any recurrence fails the candidate; the runner does not retry a failure into a pass.
+Change the package target from `net8.0-windows10.0.26100.0` to the verified
+`net8.0-windows10.0.19041.0` floor while retaining
+`SupportedOSPlatformVersion=10.0.17763.0`. Run the complete WinUI suite in Release with required
+interactive gates enabled. Add a package-only consumer targeting exactly
+`net8.0-windows10.0.19041.0`; restore must prove that the package does not force the consumer to
+retarget to Windows SDK `26100`.
+
+Then repeat the credential-cleanup test enough times to detect the observed intermittent
+discovery-file cleanup failure. Any recurrence fails the candidate; the runner does not retry a
+failure into a pass.
 
 ### .NET MAUI
 
+Lower the Android package floor and build-transitive consumer check from API 26 to API 21. Guard
+all `PixelCopy` use behind an API-26 runtime check. On API 21–25, the capability descriptor omits
+screenshot support and a direct screenshot request returns the protocol's typed unavailable
+result; the agent does not attempt `PixelCopy`.
+
 Run the neutral and Windows MAUI suites in Release, followed by Android policy tests. Run the live
-Android agent, transport, MCP, and package-consumer tests against the selected emulator.
+agent, transport, MCP, and package-consumer tests once against an API 21 emulator and once against
+an API 26-or-later emulator. The API 21 lane proves the degraded screenshot contract and every
+other advertised capability. The API 26+ lane proves the full screenshot surface.
 
 Mandatory test groups must report zero unexplained skips. The optional physical-device group is
 excluded from the mandatory count and is reported as intentionally out of scope.
@@ -230,6 +270,7 @@ The archive verifier requires:
 - license, README, description, repository URL, and exact repository commit metadata;
 - expected assemblies and XML documentation for every target framework;
 - the MAUI neutral, Windows, and Android assets plus `buildTransitive` targets;
+- the MAUI package accepts an API 21 consumer and does not impose API 26 at restore or build time;
 - the Server's `DotnetTool` and `McpServer` package types;
 - `.mcp/server.json` with matching manifest and NuGet package versions;
 - the complete Windows Driver payload inside the Server package;
@@ -247,9 +288,10 @@ Every consumer uses the isolated feed and package cache from the current run:
 | Avalonia | 11.3.18 |
 | Avalonia | 12.1.0 |
 | WPF | modern .NET, Debug consumer against Release package |
-| WinUI | self-contained unpackaged Windows x64 |
+| WinUI | `net8.0-windows10.0.19041.0`, self-contained unpackaged Windows x64 |
 | .NET MAUI | Windows x64 |
-| .NET MAUI | Android emulator, API 26 or later |
+| .NET MAUI | Android API 21 emulator, screenshots unavailable |
+| .NET MAUI | Android API 26-or-later emulator, full screenshot fidelity |
 
 Each applicable consumer must:
 
@@ -311,7 +353,8 @@ after package metadata has captured it and avoids a self-referential evidence co
 Add a maintainer-facing local release guide containing the bootstrap command, the single full-run
 command, prerequisites, expected output, and failure-recovery guidance. Public installation text
 remains labeled as prerelease/unpublished and does not claim that `1.0.0-preview.1` exists on
-NuGet.
+NuGet. Framework documentation distinguishes compile targets from runtime floors and records the
+Android API 21–25 screenshot limitation.
 
 Rewrite `docs/plans/M18-packaging-release.md` around this local-preview scope rather than creating
 a competing milestone plan. Explicitly exclude CI and publication tasks.
@@ -329,9 +372,9 @@ The local preview candidate is ready only when one uninterrupted run proves all 
 3. every mandatory automated test group passes with no unexplained skip;
 4. exactly eight valid `1.0.0-preview.1` packages are produced;
 5. all package-content and metadata assertions pass;
-6. all six fresh-consumer matrix rows pass;
+6. all seven fresh-consumer matrix rows pass;
 7. the real packaged MCP Server smoke test passes;
-8. the mandatory Android emulator proof passes and cleans up;
+8. both mandatory Android emulator proofs pass and clean up;
 9. every process, credential, temporary directory, and ADB forward owned by the run is cleaned up;
 10. `result.json`, `summary.md`, and `checksums.sha256` agree on the version, commit, status, and
     package set.
