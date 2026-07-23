@@ -4,6 +4,8 @@
 
 **Date:** 2026-07-23
 
+**Amended:** 2026-07-23 after compatibility and repository-consistency review
+
 ## Goal
 
 Produce one fully local, reproducible `1.0.0-preview.1` release candidate for XamlMcp. A single
@@ -73,11 +75,15 @@ Compatibility floors follow these rules:
   into consumer applications;
 - `XamlMcp.WinUI` targets `net8.0-windows10.0.19041.0`, the lowest Windows SDK target verified to
   compile the implementation, while retaining Windows 10 1809 (`10.0.17763.0`) as the runtime
-  minimum;
-- `XamlMcp.Maui` targets .NET MAUI 10 and supports Android API 21 or later;
-- Android API 21–25 supports inspection, mutation, actions, input, assets, and observation but
+  minimum; the reproducible spike is recorded in
+  [`docs/evidence/m18/winui-19041-build-spike.md`](../../evidence/m18/winui-19041-build-spike.md);
+- `XamlMcp.Maui` targets .NET MAUI 10 and supports Android API 24 or later;
+- Android API 24–25 supports inspection, mutation, actions, input, assets, and observation but
   reports screenshots as an unavailable capability; API 26 or later provides the full screenshot
-  surface through `PixelCopy`.
+  surface through `PixelCopy`;
+- API 24 is the durable Android floor: .NET 10 can target API 21, but
+  [.NET 11 raises its minimum to API 24](https://learn.microsoft.com/en-us/dotnet/core/compatibility/maui/11/android-minimum-api-level),
+  so this preview does not make an API 21–23 promise that its next TFM would have to retract.
 
 A higher consumer requirement is acceptable only when a used API or supported dependency requires
 it and a lower-floor compatibility test proves the boundary. Test and sample projects may target
@@ -94,11 +100,16 @@ No release script carries a second package list.
 ### Environment bootstrap
 
 `eng/release/Initialize-LocalReleaseEnvironment.ps1` is an explicit, separately invoked bootstrap
-command. It restores or installs the Android and MAUI Windows workloads selected by the pinned
-.NET SDK.
+command. It verifies that a stable .NET `10.0.3xx` SDK is installed, creates a temporary
+`global.json` outside the tracked source tree with baseline `10.0.301` and
+`rollForward: latestPatch`, and restores or installs the Android and MAUI Windows workloads
+selected by the resolved patch SDK.
 
 The bootstrap is separate because it changes machine-wide tooling. The release runner never
 installs workloads, modifies the SDK, starts an emulator, or silently selects an Android device.
+The repository does not gain a tracked `global.json`: ordinary development may use another
+compatible SDK, while the release harness creates an ephemeral pin beneath the current run
+directory and executes every release `dotnet` command from beneath that pin.
 
 ### Release runner
 
@@ -114,7 +125,7 @@ candidate. It:
 7. runs real MCP and Android emulator proofs;
 8. writes sanitized evidence and package checksums.
 
-The runner requires the caller to identify two Android emulators: one API 21 minimum-floor device
+The runner requires the caller to identify two Android emulators: one API 24 minimum-floor device
 and one API 26-or-later full-fidelity device. It rejects an offline, unauthorized, physical,
 wrong-API, or ambiguous device.
 
@@ -133,16 +144,17 @@ A committed template describes the typed MCP Server package without a candidate 
 source. The runner renders it under the current run directory with both manifest version fields set
 to `1.0.0-preview.1`.
 
-`XamlMcp.Server.csproj` permanently declares the `DotnetTool` and `McpServer` package types. During
-candidate packing, the runner supplies the rendered manifest path and the project packs it as
-`.mcp/server.json`.
+M18 changes `XamlMcp.Server.csproj` to permanently declare the `DotnetTool` and `McpServer` package
+types. During candidate packing, the runner supplies the rendered manifest path and the project
+packs it as `.mcp/server.json`.
 
-### Existing consumer proofs
+### Consumer proofs
 
-The harness reuses the repository's WPF, WinUI, MAUI Windows, and MAUI Android consumer-proof
-scripts where they already provide the required isolation and runtime assertions. The release
-harness coordinates them, supplies the local feed and candidate version, captures their results,
-and adds only missing assertions. It does not fork duplicate consumer implementations.
+The harness reuses the existing WinUI, MAUI Windows, and MAUI Android
+`run-consumer-proof.ps1` scripts after parameterizing them for the current feed, version, and run
+directory. WPF's existing test-driven probe becomes a package-only script. Both Avalonia
+compatibility rows are new package-consumer work. The release harness coordinates all seven rows
+without duplicating consumers that already exist.
 
 ## Run isolation and data flow
 
@@ -185,10 +197,11 @@ Preflight verifies:
 
 - the tracked working tree is clean;
 - the operating system is Windows x64 and the session is interactive;
-- `global.json` selects .NET SDK `10.0.301` with patch roll-forward;
+- the run-local ephemeral `global.json` with baseline `10.0.301` and patch roll-forward resolves a
+  stable SDK `>=10.0.301` and `<10.0.400`, and the exact resolved patch is recorded;
 - the selected SDK has compatible `android` and `maui-windows` workloads;
 - Java, Android SDK tools, and ADB are available;
-- the explicitly selected minimum-floor emulator is online, authorized, emulated, and API 21;
+- the explicitly selected minimum-floor emulator is online, authorized, emulated, and API 24;
 - the explicitly selected full-fidelity emulator is online, authorized, emulated, and API 26 or
   later;
 - no current release process or test host from an earlier run is using the selected output paths;
@@ -196,6 +209,10 @@ Preflight verifies:
 - the package inventory matches every `IsPackable=true` source project.
 
 NuGet restore is allowed. Publishing and registry network operations are not.
+
+The interactive-session requirement is deliberate because the mandatory desktop Driver
+choreography needs a foreground-capable input desktop. This harness cannot be moved to unattended
+scheduled execution or CI without a new design that replaces or reclassifies that gate.
 
 ## Compilation and automated tests
 
@@ -212,6 +229,11 @@ Run `XamlMcp.Tests` in Release against both supported compatibility lines:
 - Avalonia `12.1.0`.
 
 The two invocations have independent logs and exit-code records.
+
+Release Avalonia fresh consumers attach through the non-conditional `AppBuilder.AttachXamlMcp()`
+path and launch with `XAML_MCP=1`. They do not call the
+`Application.AttachXamlMcp()` overload, whose `[Conditional("DEBUG")]` attribute intentionally
+removes a Release consumer's call site.
 
 ### Driver
 
@@ -234,7 +256,7 @@ in Debug while referencing that Release-built package.
 
 ### WinUI
 
-Change the package target from `net8.0-windows10.0.26100.0` to the verified
+Change the package target from `net8.0-windows10.0.26100.0` to the spike-verified
 `net8.0-windows10.0.19041.0` floor while retaining
 `SupportedOSPlatformVersion=10.0.17763.0`. Run the complete WinUI suite in Release with required
 interactive gates enabled. Add a package-only consumer targeting exactly
@@ -247,14 +269,14 @@ failure into a pass.
 
 ### .NET MAUI
 
-Lower the Android package floor and build-transitive consumer check from API 26 to API 21. Guard
-all `PixelCopy` use behind an API-26 runtime check. On API 21–25, the capability descriptor omits
+Lower the Android package floor and build-transitive consumer check from API 26 to API 24. Guard
+all `PixelCopy` use behind an API-26 runtime check. On API 24–25, the capability descriptor omits
 screenshot support and a direct screenshot request returns the protocol's typed unavailable
 result; the agent does not attempt `PixelCopy`.
 
 Run the neutral and Windows MAUI suites in Release, followed by Android policy tests. Run the live
-agent, transport, MCP, and package-consumer tests once against an API 21 emulator and once against
-an API 26-or-later emulator. The API 21 lane proves the degraded screenshot contract and every
+agent, transport, MCP, and package-consumer tests once against an API 24 emulator and once against
+an API 26-or-later emulator. The API 24 lane proves the degraded screenshot contract and every
 other advertised capability. The API 26+ lane proves the full screenshot surface.
 
 Mandatory test groups must report zero unexplained skips. The optional physical-device group is
@@ -270,7 +292,7 @@ The archive verifier requires:
 - license, README, description, repository URL, and exact repository commit metadata;
 - expected assemblies and XML documentation for every target framework;
 - the MAUI neutral, Windows, and Android assets plus `buildTransitive` targets;
-- the MAUI package accepts an API 21 consumer and does not impose API 26 at restore or build time;
+- the MAUI package accepts an API 24 consumer and does not impose API 26 at restore or build time;
 - the Server's `DotnetTool` and `McpServer` package types;
 - `.mcp/server.json` with matching manifest and NuGet package versions;
 - the complete Windows Driver payload inside the Server package;
@@ -285,12 +307,12 @@ Every consumer uses the isolated feed and package cache from the current run:
 
 | Consumer | Required line or platform |
 |---|---|
-| Avalonia | 11.3.18 |
-| Avalonia | 12.1.0 |
+| Avalonia | 11.3.18; Release consumer attaches through `AppBuilder` with `XAML_MCP=1` |
+| Avalonia | 12.1.0; Release consumer attaches through `AppBuilder` with `XAML_MCP=1` |
 | WPF | modern .NET, Debug consumer against Release package |
 | WinUI | `net8.0-windows10.0.19041.0`, self-contained unpackaged Windows x64 |
 | .NET MAUI | Windows x64 |
-| .NET MAUI | Android API 21 emulator, screenshots unavailable |
+| .NET MAUI | Android API 24 emulator, screenshots unavailable |
 | .NET MAUI | Android API 26-or-later emulator, full screenshot fidelity |
 
 Each applicable consumer must:
@@ -300,7 +322,8 @@ Each applicable consumer must:
 3. start and publish valid discovery credentials;
 4. attach through the packaged Server;
 5. inspect a tree and mutate observable state;
-6. capture a screenshot;
+6. prove the screenshot contract: capture a screenshot on screenshot-capable rows; on the API 24
+   Android row, explicitly request a screenshot and assert the typed unavailable result;
 7. exercise supported input and action paths;
 8. read a packaged asset;
 9. exit and remove private discovery credentials and ADB forwards.
@@ -353,8 +376,11 @@ after package metadata has captured it and avoids a self-referential evidence co
 Add a maintainer-facing local release guide containing the bootstrap command, the single full-run
 command, prerequisites, expected output, and failure-recovery guidance. Public installation text
 remains labeled as prerelease/unpublished and does not claim that `1.0.0-preview.1` exists on
-NuGet. Framework documentation distinguishes compile targets from runtime floors and records the
-Android API 21–25 screenshot limitation.
+NuGet. The implementation explicitly updates
+`docs/specs/2026-07-19-m19-maui-multiplatform-backbone-design.md` and
+`docs/framework-feature-matrix.md` to distinguish the API 24 package floor from the API 26
+screenshot floor. The completed M19 implementation plan and API-26 evidence remain unchanged as
+historical records.
 
 Rewrite `docs/plans/M18-packaging-release.md` around this local-preview scope rather than creating
 a competing milestone plan. Explicitly exclude CI and publication tasks.

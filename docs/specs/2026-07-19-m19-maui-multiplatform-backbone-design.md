@@ -1,12 +1,24 @@
 # M19: .NET MAUI multiplatform inspector backbone
 
-**Status:** implemented and verified (2026-07-20); amended by the approved Android release-gate amendment
+**Status:** implemented and verified (2026-07-20); amended by the approved Android release-gate
+amendment and the M18 local-preview compatibility decision (2026-07-23)
 
 **Date:** 2026-07-19
 
 **Builds on:** `docs/specs/2026-07-19-m15-maui-agent-design.md` and the immutable `m15` tag
 
 **Amends:** the roadmap's M19 Android milestone into the Windows/Android MAUI backbone milestone
+
+> **2026-07-23 compatibility amendment:** M19 originally required Android API 26 so every supported
+> Android consumer could use `PixelCopy`. M18 supersedes that package-floor decision: the package
+> floor becomes API 24, inspection and non-screenshot capabilities remain supported on API 24–25,
+> and screenshot capability is advertised only on API 26+. A direct screenshot request on API
+> 24–25 returns the established typed unavailable-capability result without calling `PixelCopy`.
+> API 24 is deliberately preferred over .NET 10's technically supported API 21 floor because
+> [.NET 11 raises its Android minimum to API 24](https://learn.microsoft.com/en-us/dotnet/core/compatibility/maui/11/android-minimum-api-level).
+> The original API-26 evidence and completed M19 implementation plan remain historical records;
+> `docs/plans/M18-packaging-release.md` owns the code, fresh-consumer, emulator, and feature-matrix
+> changes required to implement this amendment.
 
 ## 1. Decision
 
@@ -66,11 +78,13 @@ must remain transport-neutral and preserve the behavior of Avalonia, WPF, and Wi
 | `net10.0-windows10.0.19041.0` | Windows lifecycle, named pipe, WinUI rendering/actions, and Win32 input |
 | `net10.0-android` | Android lifecycle, ADB-forwarded transport, rendering, routed input, and actions |
 
-The Android implementation deliberately raises MAUI 10.0.80's template floor from API 21 to API
-26. API 26 provides the `PixelCopy` window path required for the advertised screenshot fidelity.
-The Android target sets `SupportedOSPlatformVersion` to `26.0`, and the package's build-transitive
-target fails a consuming Android build whose effective floor is below 26. The error names the
-required property and value. The agent never reaches runtime on API 21–25 under a supported build.
+The implemented M19 baseline raised MAUI 10.0.80's template floor from API 21 to API 26 because
+API 26 provides the `PixelCopy` window path used by its advertised screenshot fidelity. The
+2026-07-23 compatibility amendment lowers the supported package floor to API 24 while retaining
+API 26 as the screenshot floor. The Android target and build-transitive check must reject a
+consumer below API 24. On API 24–25 the agent reaches runtime, advertises its supported
+non-screenshot capabilities, omits screenshot capability, and returns the established typed
+unavailable-capability result for a direct screenshot request without calling `PixelCopy`.
 
 A future Mac-hosted build will add `net10.0-ios`. Until then, the neutral target contains only the
 interfaces and shared logic required by that backend. The package must not advertise iOS
