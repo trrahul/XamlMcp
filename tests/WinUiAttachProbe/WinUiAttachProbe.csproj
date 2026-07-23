@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -13,11 +13,12 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <EnableMsixTooling>false</EnableMsixTooling>
     <IsPackable>false</IsPackable>
+    <XamlMcpPackageVersion Condition="'$(XamlMcpPackageVersion)' == ''">0.1.0-dev</XamlMcpPackageVersion>
   </PropertyGroup>
   <ItemGroup>
     <Manifest Include="$(ApplicationManifest)" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.3.1" />
-    <PackageReference Include="XamlMcp.WinUI" Version="0.1.0-dev" />
+    <PackageReference Include="XamlMcp.WinUI" Version="$(XamlMcpPackageVersion)" />
   </ItemGroup>
   <ItemGroup>
     <None Update="Assets\**\*"
