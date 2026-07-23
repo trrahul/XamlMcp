@@ -1,0 +1,339 @@
+# Local Preview Release Design
+
+**Status:** Approved
+
+**Date:** 2026-07-23
+
+## Goal
+
+Produce one fully local, reproducible `1.0.0-preview.1` release candidate for XamlMcp. A single
+local command must build, test, pack, inspect, consume, and exercise the candidate across Avalonia,
+WPF, WinUI, .NET MAUI Windows, and .NET MAUI Android, then emit a self-contained evidence bundle.
+
+The result is a candidate that is ready for a later publication decision. This design does not
+publish it.
+
+## Non-goals
+
+- No GitHub Actions or other CI workflow.
+- No git push or release tag.
+- No NuGet upload.
+- No MCP Registry publication.
+- No repository rename, landing page, directory submission, or stable `1.0.0` promotion.
+- No physical Android-device requirement. The Android emulator proof is mandatory.
+- No change to the repository's default development version, `0.1.0-dev`.
+
+The existing public-release work in M18 is replaced for the current milestone by this local
+candidate scope. Its earlier publication design remains recoverable from git history if public
+distribution is authorized later.
+
+## Chosen approach
+
+Use a local PowerShell release harness under `eng/release/`.
+
+A manual checklist would be too easy to execute inconsistently, especially across eight packages,
+two Avalonia compatibility lines, desktop processes, and an Android emulator. A custom MSBuild
+orchestrator would handle compilation and packing but would be a poor fit for process lifetime,
+ADB forwarding, MCP smoke tests, redacted evidence, and cleanup. PowerShell is already used by the
+repository's package-consumer proofs and is the natural orchestration boundary on the required
+Windows host.
+
+## Candidate contract
+
+The candidate version is exactly `1.0.0-preview.1`.
+
+`Directory.Build.props` remains at `0.1.0-dev`. The release harness supplies the candidate version
+to every pack operation and renders versioned MCP metadata into the run's staging directory.
+Neither a successful nor a failed run changes tracked version files.
+
+An accepted run must produce exactly these eight packages from one clean commit:
+
+1. `XamlMcp.Protocol`
+2. `XamlMcp.Agent.Hosting`
+3. `XamlMcp.Windows.Input`
+4. `XamlMcp.Avalonia`
+5. `XamlMcp.Wpf`
+6. `XamlMcp.WinUI`
+7. `XamlMcp.Maui`
+8. `XamlMcp.Server`
+
+`eng/release-packages.json` is the dependency-ordered source of truth. Preflight fails if its
+project set differs from the projects declaring `IsPackable=true`.
+
+## Components and responsibilities
+
+### Package inventory
+
+`eng/release-packages.json` records each package ID and project path in dependency order. Packing,
+expected-file checks, internal dependency checks, and checksum generation all consume this file.
+No release script carries a second package list.
+
+### Environment bootstrap
+
+`eng/release/Initialize-LocalReleaseEnvironment.ps1` is an explicit, separately invoked bootstrap
+command. It restores or installs the Android and MAUI Windows workloads selected by the pinned
+.NET SDK.
+
+The bootstrap is separate because it changes machine-wide tooling. The release runner never
+installs workloads, modifies the SDK, starts an emulator, or silently selects an Android device.
+
+### Release runner
+
+`eng/release/Invoke-LocalPreview.ps1` is the only command that can produce an accepted local
+candidate. It:
+
+1. validates the environment and repository state;
+2. creates a unique run directory;
+3. runs compilation and automated-test gates;
+4. packs the eight projects into a local feed;
+5. validates every package archive;
+6. builds and runs fresh package consumers;
+7. runs real MCP and Android emulator proofs;
+8. writes sanitized evidence and package checksums.
+
+The runner requires the caller to identify the Android emulator. It rejects an offline,
+unauthorized, physical, pre-API-26, or ambiguous device.
+
+### Shared process helpers
+
+Shared PowerShell helpers own external-process execution, log capture, duration measurement,
+exit-code handling, redaction, path validation, and cleanup registration. Every external command
+is invoked directly with an argument list; scripts do not use `Invoke-Expression`.
+
+The helper records each command's exit code immediately. It does not depend on `$LASTEXITCODE`
+after another command has run.
+
+### MCP manifest template
+
+A committed template describes the typed MCP Server package without a candidate version baked into
+source. The runner renders it under the current run directory with both manifest version fields set
+to `1.0.0-preview.1`.
+
+`XamlMcp.Server.csproj` permanently declares the `DotnetTool` and `McpServer` package types. During
+candidate packing, the runner supplies the rendered manifest path and the project packs it as
+`.mcp/server.json`.
+
+### Existing consumer proofs
+
+The harness reuses the repository's WPF, WinUI, MAUI Windows, and MAUI Android consumer-proof
+scripts where they already provide the required isolation and runtime assertions. The release
+harness coordinates them, supplies the local feed and candidate version, captures their results,
+and adds only missing assertions. It does not fork duplicate consumer implementations.
+
+## Run isolation and data flow
+
+Every invocation creates a new directory:
+
+```text
+artifacts/releases/1.0.0-preview.1/<run-id>/
+├── staging/
+├── packages/
+├── logs/
+├── consumer-results/
+├── result.json
+├── summary.md
+└── checksums.sha256
+```
+
+The run ID is unique and an existing directory is never reused. Package restore for fresh
+consumers uses a new NuGet cache within the run directory. Consumers reference only the local feed
+for XamlMcp packages and contain no project references back to the repository.
+
+The data flow is:
+
+```text
+clean commit + package inventory + manifest template
+    -> preflight
+    -> compilation and tests
+    -> eight Release packages
+    -> archive validation
+    -> isolated fresh consumers
+    -> MCP and Android live proofs
+    -> result, summary, and checksums
+```
+
+An accepted candidate consists only of artifacts from one uninterrupted full run. Phase-specific
+commands may exist for diagnosis, but their outputs cannot be combined into an accepted result.
+
+## Preflight
+
+Preflight verifies:
+
+- the tracked working tree is clean;
+- the operating system is Windows x64 and the session is interactive;
+- `global.json` selects .NET SDK `10.0.301` with patch roll-forward;
+- the selected SDK has compatible `android` and `maui-windows` workloads;
+- Java, Android SDK tools, and ADB are available;
+- the explicitly selected emulator is online, authorized, emulated, and API 26 or later;
+- no current release process or test host from an earlier run is using the selected output paths;
+- the candidate version is exactly `1.0.0-preview.1`;
+- the package inventory matches every `IsPackable=true` source project.
+
+NuGet restore is allowed. Publishing and registry network operations are not.
+
+## Compilation and automated tests
+
+### Release build
+
+The complete solution builds in Release with warnings treated as errors. Every package is packed
+from Release output.
+
+### Avalonia and server
+
+Run `XamlMcp.Tests` in Release against both supported compatibility lines:
+
+- Avalonia `11.3.18`;
+- Avalonia `12.1.0`.
+
+The two invocations have independent logs and exit-code records.
+
+### Driver
+
+Run `XamlMcp.Driver.Tests` in Release. The interactive Driver choreography is mandatory on the
+local release host and must be enabled explicitly.
+
+### WPF
+
+WPF's public attachment method is intentionally marked `[Conditional("DEBUG")]`, so a consumer's
+Release call site disappears. The current blanket Release test command contradicts that product
+contract and is replaced by two complementary gates:
+
+- run the complete WPF functional and live suite in Debug;
+- run a Release contract suite that proves a Release consumer produces no discovery credential
+  from the conditional call site, while reflection-level tests exercise the packaged method's
+  argument validation and lifecycle behavior.
+
+The WPF package itself is always built and packed in Release. A fresh functional consumer is built
+in Debug while referencing that Release-built package.
+
+### WinUI
+
+Run the complete WinUI suite in Release with required interactive gates enabled. Then repeat the
+credential-cleanup test enough times to detect the observed intermittent discovery-file cleanup
+failure. Any recurrence fails the candidate; the runner does not retry a failure into a pass.
+
+### .NET MAUI
+
+Run the neutral and Windows MAUI suites in Release, followed by Android policy tests. Run the live
+Android agent, transport, MCP, and package-consumer tests against the selected emulator.
+
+Mandatory test groups must report zero unexplained skips. The optional physical-device group is
+excluded from the mandatory count and is reported as intentionally out of scope.
+
+## Package validation
+
+The archive verifier requires:
+
+- exactly eight `.nupkg` files and no symbol or stale packages in the candidate feed;
+- package filenames and nuspec versions equal to `1.0.0-preview.1`;
+- every internal XamlMcp dependency uses `1.0.0-preview.1`;
+- license, README, description, repository URL, and exact repository commit metadata;
+- expected assemblies and XML documentation for every target framework;
+- the MAUI neutral, Windows, and Android assets plus `buildTransitive` targets;
+- the Server's `DotnetTool` and `McpServer` package types;
+- `.mcp/server.json` with matching manifest and NuGet package versions;
+- the complete Windows Driver payload inside the Server package;
+- no build or pack warning.
+
+The verifier reads package archives directly. It does not trust successful `dotnet pack` exit codes
+as proof of package shape.
+
+## Fresh-consumer matrix
+
+Every consumer uses the isolated feed and package cache from the current run:
+
+| Consumer | Required line or platform |
+|---|---|
+| Avalonia | 11.3.18 |
+| Avalonia | 12.1.0 |
+| WPF | modern .NET, Debug consumer against Release package |
+| WinUI | self-contained unpackaged Windows x64 |
+| .NET MAUI | Windows x64 |
+| .NET MAUI | Android emulator, API 26 or later |
+
+Each applicable consumer must:
+
+1. install the exact candidate package without a project reference;
+2. build successfully;
+3. start and publish valid discovery credentials;
+4. attach through the packaged Server;
+5. inspect a tree and mutate observable state;
+6. capture a screenshot;
+7. exercise supported input and action paths;
+8. read a packaged asset;
+9. exit and remove private discovery credentials and ADB forwards.
+
+The packaged Server is also launched from the local feed through a real MCP client. The smoke test
+must perform application listing, attach, tree inspection, and one mutation through MCP rather
+than calling server classes directly.
+
+## Failure semantics and cleanup
+
+The scripts use strict PowerShell error handling. A failed mandatory gate stops subsequent gates,
+but a `finally` path always:
+
+- terminates only processes started by the current run;
+- removes only ADB forwards registered by the current run;
+- removes only temporary paths proven to be below the current run directory;
+- records cleanup success or failure;
+- writes a partial `result.json` and `summary.md`.
+
+Failed runs do not write `checksums.sha256` and cannot report an accepted status. The runner never
+silently retries a failed test, reuses a package, or merges evidence from another run.
+
+Logs redact discovery tokens, private credential paths, forwarded ports, and Android device
+serials. A sanitized emulator API level, ABI, and model category may be retained.
+
+## Evidence contract
+
+`result.json` records:
+
+- candidate version;
+- exact git commit and clean-tree result;
+- SDK and workload versions;
+- sanitized operating-system and emulator facts;
+- every gate's name, command identifier, duration, exit code, pass/fail/skip status, and log path;
+- package IDs, filenames, sizes, and SHA-256 hashes;
+- cleanup results;
+- final `accepted` or `failed` status.
+
+`summary.md` presents the same result for a human reviewer without secrets or machine-specific
+private paths.
+
+`checksums.sha256` is written only after every mandatory gate passes. It contains all and only the
+eight accepted packages.
+
+Generated evidence remains under the gitignored `artifacts/` tree. This avoids changing the commit
+after package metadata has captured it and avoids a self-referential evidence commit.
+
+## Documentation and milestone state
+
+Add a maintainer-facing local release guide containing the bootstrap command, the single full-run
+command, prerequisites, expected output, and failure-recovery guidance. Public installation text
+remains labeled as prerelease/unpublished and does not claim that `1.0.0-preview.1` exists on
+NuGet.
+
+Rewrite `docs/plans/M18-packaging-release.md` around this local-preview scope rather than creating
+a competing milestone plan. Explicitly exclude CI and publication tasks.
+
+M18 moves from `plan written` to `in progress` when implementation starts. It reaches its local
+candidate gate only when one full run is accepted. It does not claim that XamlMcp has been publicly
+released.
+
+## Acceptance criteria
+
+The local preview candidate is ready only when one uninterrupted run proves all of the following:
+
+1. preflight passes on a clean commit;
+2. the complete Release build succeeds with no warnings;
+3. every mandatory automated test group passes with no unexplained skip;
+4. exactly eight valid `1.0.0-preview.1` packages are produced;
+5. all package-content and metadata assertions pass;
+6. all six fresh-consumer matrix rows pass;
+7. the real packaged MCP Server smoke test passes;
+8. the mandatory Android emulator proof passes and cleans up;
+9. every process, credential, temporary directory, and ADB forward owned by the run is cleaned up;
+10. `result.json`, `summary.md`, and `checksums.sha256` agree on the version, commit, status, and
+    package set.
+
+Anything less is a failed candidate, not a partial release.
