@@ -14,6 +14,7 @@ public sealed class AndroidBackendSourceTests
         Assert.Contains("IsSurfaceBacked", source, StringComparison.Ordinal);
         Assert.Contains("MauiResponseLimits.MaxSidePixels", source, StringComparison.Ordinal);
         Assert.Contains("MauiResponseLimits.MaxTotalPixels", source, StringComparison.Ordinal);
+        Assert.Contains("InspectorErrorCode.UnsupportedCapability", source, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -50,7 +51,7 @@ public sealed class AndroidBackendSourceTests
         Assert.Contains("ActionArgumentSetTextCharsequence", actions, StringComparison.Ordinal);
         Assert.Contains("ActionArgumentProgressValue", actions, StringComparison.Ordinal);
         Assert.Contains("FileSystem.Current.OpenAppPackageFileAsync", assets, StringComparison.Ordinal);
-        Assert.Contains("ScreenshotAvailable: true", composition, StringComparison.Ordinal);
+        Assert.Contains("OperatingSystem.IsAndroidVersionAtLeast(26)", composition, StringComparison.Ordinal);
         Assert.Contains("InputAvailable: true", composition, StringComparison.Ordinal);
         Assert.Contains("PlatformActionsAvailable: true", composition, StringComparison.Ordinal);
     }

@@ -27,6 +27,8 @@ internal enum AndroidScreenshotSizeOutcome
 /// <summary>Pure geometry, status, and resource limits used by Android screenshot capture.</summary>
 internal static class AndroidScreenshotPolicy
 {
+    public static bool IsPixelCopyAvailable(int apiLevel) => apiLevel >= 26;
+
     public static AndroidPixelRect ToWindowRect(
         AndroidPixelRect screenRect,
         int windowScreenX,

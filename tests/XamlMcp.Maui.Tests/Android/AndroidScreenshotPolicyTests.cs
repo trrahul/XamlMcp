@@ -30,6 +30,14 @@ public sealed class AndroidScreenshotPolicyTests
         string expected)
         => Assert.Equal(expected, AndroidScreenshotPolicy.MapStatus(status).ToString());
 
+    [Theory]
+    [InlineData(24, false)]
+    [InlineData(25, false)]
+    [InlineData(26, true)]
+    [InlineData(35, true)]
+    public void PixelCopy_Availability_Should_Start_At_Api_26(int apiLevel, bool expected)
+        => Assert.Equal(expected, AndroidScreenshotPolicy.IsPixelCopyAvailable(apiLevel));
+
     [Fact]
     public void Dimension_And_Fallback_Policies_Should_Be_Honest()
     {

@@ -17,15 +17,21 @@ internal static class AndroidMauiComposition
 
     public static Activity? CurrentActivity => Activities.CurrentActivity;
 
-    public static MauiPlatformServices Services { get; } = new(
-        s_resolver,
-        s_screenshot,
-        s_input,
-        s_action,
-        s_files,
-        Journal,
-        PackagedFilesAvailable: true,
-        ScreenshotAvailable: true,
-        InputAvailable: true,
-        PlatformActionsAvailable: true);
+    public static MauiPlatformServices Services { get; } = CreateServices();
+
+    private static MauiPlatformServices CreateServices()
+    {
+        var screenshotAvailable = OperatingSystem.IsAndroidVersionAtLeast(26);
+        return new MauiPlatformServices(
+            s_resolver,
+            s_screenshot,
+            s_input,
+            s_action,
+            s_files,
+            Journal,
+            PackagedFilesAvailable: true,
+            ScreenshotAvailable: screenshotAvailable,
+            InputAvailable: true,
+            PlatformActionsAvailable: true);
+    }
 }

@@ -25,7 +25,7 @@ support; runtime capabilities remain authoritative for one process.
 | Avalonia 11.3.x and 12.x | **S** | M1–M9; M12 control × interaction evidence in the [findings ledger](specs/2026-07-19-control-matrix-findings.md) | In-process desktop agent; cross-platform framework, with platform limits per tool |
 | WPF on modern .NET | **S** | [M10 ledger](specs/2026-07-19-m10-contract-ledger.md), [v1 recommendation](specs/2026-07-19-m10-protocol-recommendation.md), [M13 implementation](specs/2026-07-19-m13-wpf-agent-design.md), [M16 control matrix](specs/2026-07-19-wpf-control-matrix-findings.md) | Windows desktop, one supported WPF UI dispatcher per process |
 | WinUI 3 | **S** | [M14 ledger](specs/2026-07-19-m14-winui-contract-ledger.md), [architecture](specs/2026-07-19-m14-winui-agent-design.md), [M17 implementation](plans/M17-winui-agent.md) | Self-contained unpackaged Windows desktop; explicit windows on one DispatcherQueue |
-| .NET MAUI | **C** | [M15 architecture](specs/2026-07-19-m15-maui-agent-design.md), [M19 design](specs/2026-07-19-m19-maui-multiplatform-backbone-design.md), [emulator evidence](evidence/m19/android-emulator.md), [package evidence](evidence/m19/fresh-consumers.md) | Shipped Windows and Android API 26+ agent; platform-, node-, and fidelity-dependent capabilities remain limited |
+| .NET MAUI | **C** | [M15 architecture](specs/2026-07-19-m15-maui-agent-design.md), [M19 design](specs/2026-07-19-m19-maui-multiplatform-backbone-design.md), [emulator evidence](evidence/m19/android-emulator.md), [package evidence](evidence/m19/fresh-consumers.md) | Shipped Windows and Android API 24+ agent; screenshots require API 26+; platform-, node-, and fidelity-dependent capabilities remain limited |
 
 ## MCP discovery and attachment
 
@@ -37,7 +37,7 @@ These tools run in `XamlMcp.Server`, not in a framework UI service.
 | `attach` | **S** | **S** | **S** | **C** | Opaque instance id on both platforms; PID remains Windows-only compatibility |
 | token authentication | **S** | **S** | **S** | **C** | Per-launch token on Windows named pipes and Android loopback streams |
 | desktop named-pipe transport | **S** | **S** | **S** | **C** | MAUI Windows only |
-| Android ADB-forwarded loopback transport | **—** | **—** | **—** | **S** | Debuggable package, private descriptor, lazy owned forward, and API 26+ emulator evidence |
+| Android ADB-forwarded loopback transport | **—** | **—** | **—** | **S** | Debuggable package, private descriptor, lazy owned forward, and API 24+ emulator evidence |
 
 ## Inspection and mutation tools
 
@@ -144,7 +144,7 @@ Driver tools.
 | Avalonia | 11.3.x/12.x compatibility shim; some styles/raw-input behavior capability-gated. Tree responses are wire-depth-bounded; bare-name `Text` writes need `owner` once TextSearch loads; virtualized-container node identity is snapshot-scoped, not item-scoped; password-box `Text` reads back clear (by design — the pipe is a privileged dev surface) |
 | WPF | Modern .NET only; one supported UI dispatcher; no pseudo/style classes; styles degraded; asset enumeration convention-based. Routed input does not claim physical/global gesture state; rich text automation has no protocol value verb; virtualized node identity is snapshot-scoped; DataGrid action support follows resolvable row/cell item peers |
 | WinUI | Windows App SDK 2.3.1; self-contained unpackaged x64; Windows 10 1809 floor; one DispatcherQueue; explicit windows; visual tree only; property/styles/screenshot degraded; raw input is exact-window foreground-dependent while routed input remains unsupported; pseudo/style classes unsupported; XAML Islands excluded |
-| MAUI | MAUI 10.0.80; logical nodes only; public bindable-property inventory incomplete; styles degraded; Windows raw input vs Android routed input; actions depend on platform providers; native nodes and pseudo-classes unsupported; Android API 26+ with debuggable ADB attach; Apple targets unsupported |
+| MAUI | MAUI 10.0.80; logical nodes only; public bindable-property inventory incomplete; styles degraded; Windows raw input vs Android routed input; actions depend on platform providers; native nodes and pseudo-classes unsupported; Android API 24+ with debuggable ADB attach; PixelCopy screenshots API 26+; Apple targets unsupported |
 
 ## Update rules
 

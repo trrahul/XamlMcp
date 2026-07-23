@@ -82,7 +82,7 @@ public sealed class MauiBuildTransitiveTargetsTests
     }
 
     [Fact]
-    public async Task Android_Floor_Target_Should_Reject_25_And_Accept_26()
+    public async Task Android_Floor_Target_Should_Reject_23_And_Accept_24()
     {
         var directory = Directory.CreateTempSubdirectory("xamlmcp-maui-floor-");
         try
@@ -93,7 +93,7 @@ public sealed class MauiBuildTransitiveTargetsTests
                 <Project Sdk="Microsoft.NET.Sdk">
                   <PropertyGroup>
                     <TargetFramework>net10.0-android</TargetFramework>
-                    <SupportedOSPlatformVersion>25.0</SupportedOSPlatformVersion>
+                    <SupportedOSPlatformVersion>23.0</SupportedOSPlatformVersion>
                   </PropertyGroup>
                   <Import Project="{{targets}}" />
                 </Project>
@@ -105,10 +105,10 @@ public sealed class MauiBuildTransitiveTargetsTests
                 ["msbuild", "-t:XamlMcpValidateAndroidFloor"],
                 expectSuccess: false);
             Assert.Contains("SupportedOSPlatformVersion", failure, StringComparison.Ordinal);
-            Assert.Contains("26.0", failure, StringComparison.Ordinal);
+            Assert.Contains("24.0", failure, StringComparison.Ordinal);
 
             var text = await File.ReadAllTextAsync(project);
-            await File.WriteAllTextAsync(project, text.Replace(">25.0<", ">26.0<", StringComparison.Ordinal));
+            await File.WriteAllTextAsync(project, text.Replace(">23.0<", ">24.0<", StringComparison.Ordinal));
             await RunAsync(directory.FullName, "dotnet", "msbuild", "-t:XamlMcpValidateAndroidFloor");
         }
         finally

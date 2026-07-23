@@ -14,7 +14,7 @@ namespace XamlMcp.Maui.Tests.Composition;
 public sealed class MauiCompositionTests
 {
     [Fact]
-    public void Package_Project_Should_Target_Neutral_Windows_And_Android_With_Api_26_Floor()
+    public void Package_Project_Should_Target_Neutral_Windows_And_Android_With_Api_24_Floor()
     {
         var project = File.ReadAllText(Path.Combine(
             RepoRoot(), "src", "XamlMcp.Maui", "XamlMcp.Maui.csproj"));
@@ -24,7 +24,7 @@ public sealed class MauiCompositionTests
             project,
             StringComparison.Ordinal);
         Assert.Contains("SupportedOSPlatformVersion", project, StringComparison.Ordinal);
-        Assert.Contains(">26.0</SupportedOSPlatformVersion>", project, StringComparison.Ordinal);
+        Assert.Contains(">24.0</SupportedOSPlatformVersion>", project, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -38,7 +38,7 @@ public sealed class MauiCompositionTests
             "<TargetFrameworks>net10.0-windows10.0.19041.0;net10.0-android</TargetFrameworks>",
             project,
             StringComparison.Ordinal);
-        Assert.Contains(">26.0</SupportedOSPlatformVersion>", project, StringComparison.Ordinal);
+        Assert.Contains(">24.0</SupportedOSPlatformVersion>", project, StringComparison.Ordinal);
         Assert.Contains(
             "$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'",
             project,

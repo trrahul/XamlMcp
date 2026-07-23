@@ -74,8 +74,9 @@
   <Target Name="XamlMcpValidateAndroidFloor"
           BeforeTargets="PrepareForBuild"
           Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
-    <Error Condition="'$(SupportedOSPlatformVersion)' == '' Or $([MSBuild]::VersionLessThan('$(SupportedOSPlatformVersion)', '26.0'))"
-           Text="XamlMcp.Maui requires SupportedOSPlatformVersion 26.0 or later for Android." />
+    <Error Condition="'$(SupportedOSPlatformVersion)' == '' Or
+      $([MSBuild]::VersionLessThan('$(SupportedOSPlatformVersion)', '24.0'))"
+      Text="XamlMcp.Maui requires SupportedOSPlatformVersion 24.0 or later for Android." />
   </Target>
 
   <Target Name="XamlMcpGenerateMauiAssetManifest"

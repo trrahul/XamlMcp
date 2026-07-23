@@ -19,6 +19,13 @@ internal sealed class AndroidMauiScreenshotBackend : IMauiScreenshotBackend
         ScreenshotRequest request,
         CancellationToken cancellationToken)
     {
+        if (!OperatingSystem.IsAndroidVersionAtLeast(26))
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.UnsupportedCapability,
+                "Android screenshots require API 26 or later.");
+        }
+
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
         if (request.MaxBytes <= 0) { throw Invalid("maxBytes must be positive"); }
@@ -109,6 +116,12 @@ internal sealed class AndroidMauiScreenshotBackend : IMauiScreenshotBackend
         using var rect = new AndroidRect(source.Left, source.Top, source.Right, source.Bottom);
         var handler = window.DecorView?.Handler
             ?? throw Invalid("the Android window has no main-thread handler");
+        if (!OperatingSystem.IsAndroidVersionAtLeast(26))
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.UnsupportedCapability,
+                "Android screenshots require API 26 or later.");
+        }
         PixelCopy.Request(window, rect, bitmap, listener, handler);
         // Once requested, PixelCopy owns the destination until its callback. Do not abandon and
         // dispose the bitmap on caller cancellation while Android may still be writing into it.
