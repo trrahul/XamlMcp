@@ -1,241 +1,695 @@
-# M18: Packaging, Release & Distribution Implementation Plan
+# M18 Local Preview Release Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans for `[inline]`
-> tasks (mixed execution; most tasks are inline because they end in USER ACTION gates or
-> external verification). Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development
+> (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use
+> checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A stranger who searches for a XAML-framework MCP server finds XamlMcp, copies
-version-locked install commands, and successfully inspects a running app. A public
-`1.0.0-preview.N` release proves the real NuGet and MCP Registry paths; the first stable release is
-`1.0.0` after that preview passes every distribution gate.
+**Goal:** Produce one accepted, fully local `1.0.0-preview.1` candidate that builds, tests, packs,
+inspects, consumes, and exercises all eight XamlMcp packages without publishing, tagging, pushing,
+or adding CI.
 
-**Architecture:** Four layers. (1) *Repo and CI* — the M9-deferred workflow lands before any
-public package. (2) *One package inventory* — `eng/release-packages.json` is the dependency-ordered
-source of truth and CI rejects drift from `IsPackable=true`. (3) *Two-stage release* — the same
-tag workflow publishes `1.0.0-preview.N` candidates and `1.0.0`; each release embeds a versioned
-MCP manifest, retains its package bundle, and fails closed on NuGet collisions or network errors.
-(4) *Distribution* — both the accepted preview and stable release go to the official MCP Registry;
-the landing pages and directory launch happen only for `1.0.0`. There is no per-client store for
-local stdio servers, so Claude Code/Codex distribution means registry discovery plus exact README
-commands.
+**Architecture:** A Windows PowerShell harness under `eng/release/` creates a unique run directory,
+uses one dependency-ordered package inventory, invokes focused build/test/package/consumer gates,
+and writes redacted evidence. Product compatibility changes are implemented and tested before the
+harness: WinUI compiles at Windows SDK 19041, and MAUI supports Android API 24+ while advertising
+screenshots only on API 26+. A run is accepted only as one uninterrupted transaction; diagnostic
+phase commands cannot merge results into a candidate.
 
-**Tech Stack:** GitHub Actions (windows-latest), .NET SDK 10.0.301 (`dnx`, `dotnet pack`),
-`mcp-publisher` CLI (GitHub device-flow auth), Jekyll/Chirpy (blog repo
-`D:\workspace\repos\trrahul.github.io`, site `https://www.rahultr.dev`).
+**Tech Stack:** PowerShell 7, .NET SDK 10.0.3xx, .NET 8 consumer libraries, .NET 10 Server/Driver
+and MAUI 10.0.80, NuGet package archives, xUnit 2.9.3, Avalonia 11.3.18 and 12.1.0, WPF, Windows
+App SDK 2.3.1, Android SDK/ADB, ModelContextProtocol 1.4.1, and `dnx`.
 
 ## Global Constraints
 
-- **Both Avalonia legs** before every commit touching src/tests: `dotnet test` and
-  `dotnet test -p:AvaloniaTestVersion=12.1.0`; capture **per-leg exit codes immediately**
-  (never gate a chained commit on `$LASTEXITCODE` after multiple dotnet commands). Tasks
-  that touch only workflows/docs/blog may skip the legs but must still leave HEAD green.
-- **No AI signatures/trailers in commit messages — ever.** Applies to subagents. Applies to
-  the blog repo too.
-- **USER ACTION** items (marked per task) need credentials or judgment only the user has:
-  GitHub repo settings (rename/visibility/rulesets/environments), nuget.org Trusted
-  Publishing policy + prefix reservation, `mcp-publisher login github` device flow,
-  directory submissions, pushing either repo.
-- **Release train:** publish `1.0.0-preview.1` first. If any public-distribution check fails,
-  fix forward and publish `1.0.0-preview.2`, then `.3`, and so on. Publish `1.0.0` only after
-  one preview passes every gate in Tasks 7-9. `XamlMcp.Protocol 0.1.0-preview.1` already exists
-  from M6; it does not collide with this train. Local builds keep `0.1.0-dev` from
-  `Directory.Build.props`.
-- **Version lockstep:** every public agent install command and every server command names the same
-  exact release. The agent/server protocol uses exact-match compatibility, so `--prerelease`
-  without `--version` is forbidden in user-facing commands. Before each tag, commit matching
-  versions in README and `.mcp/server.json`; the workflow validates them and never rewrites tracked
-  content.
-- **Registry identity:** server name `io.github.trrahul/xamlmcp` (GitHub device-flow auth
-  grants exactly the `io.github.trrahul/*` namespace). nuget.org must render a README
-  containing the HTML comment `<!-- mcp-name: io.github.trrahul/xamlmcp -->` before the
-  registry accepts the publish, and nuget.org only exposes the README after post-push
-  validation — construct the flat-container README URL from the candidate tag and poll it until
-  200 before running `mcp-publisher publish`.
-- **Pack per project** — multi-project pack fails on this SDK. The dependency-ordered inventory is
-  `XamlMcp.Protocol`, `XamlMcp.Agent.Hosting`, `XamlMcp.Windows.Input`, `XamlMcp.Avalonia`,
-  `XamlMcp.Wpf`, `XamlMcp.WinUI`, `XamlMcp.Maui`, `XamlMcp.Server`. `XamlMcp.Driver` and
-  `XamlMcp.Driver.Contracts` remain `IsPackable=false`; their payload rides inside Server.
-  `eng/release-packages.json` is the only hard-coded package list. The workflow derives preflight,
-  pack, artifact-count, and push operations from it and fails when its project set differs from
-  `IsPackable=true`.
-- **Release CI must run windows-latest:** the Server csproj's `PackDriverPayload` target is
-  `Condition="$([MSBuild]::IsOSPlatform('Windows'))"` — a Linux pack silently ships a
-  driverless tool. Test legs also need Windows for `XamlMcp.Wpf.Tests`.
-- **SDK/workload determinism:** `global.json` pins SDK `10.0.301` with patch roll-forward. Both
-  workflows install the Android and MAUI Windows workloads explicitly; they do not assume that a
-  mutable runner image contains compatible workload manifests.
-- **CI safety of live tests:** desktop/driver live tests are gated by
-  `DesktopFactAttribute`/`WpfDesktopFactAttribute` (`XAMLMCP_DESKTOP_TESTS=1` + interactive
-  session) and auto-skip on runners. Headless TestHost e2e tests run everywhere.
-- **M19 is in flight.** It also touches MAUI, Server transport, README, the feature matrix, and
-  roadmap. Do not begin the preview candidate until M19 closes. During earlier M18 setup work,
-  stage only the named M18 files and never sweep unrelated M19 changes into a commit.
-- **User-facing install story — keep this framing everywhere:** a user touches exactly
-  **two** things — one agent package in their app (`XamlMcp.Avalonia`, `XamlMcp.Wpf`,
-  `XamlMcp.WinUI`, or `XamlMcp.Maui`) and one server command in their AI client
-  (`dnx XamlMcp.Server@1.0.0-preview.1 --yes` for the first final-test candidate, then the exact
-  accepted preview or `dnx XamlMcp.Server@1.0.0 --yes`; no install step).
-  `XamlMcp.Agent.Hosting` and
-  `XamlMcp.Protocol` are transitive dependencies; `XamlMcp.Windows.Input` is Windows-agent
-  plumbing. Never present these three as direct user installs.
-- **Promotion discipline:** final `v1.0.0` must be based on the last accepted preview. Between the
-  accepted preview tag and final tag, only README/manifest version promotion plus release
-  notes, evidence, and roadmap bookkeeping may change. Any source, project, workflow, package
-  inventory, or other package-content change requires a new preview.
-- **Public preview vs. launch:** preview packages and their Registry entry are public but labeled
-  as final testing. Landing pages, directory submissions, and stable install snippets go live only
-  after `1.0.0` passes its post-publish verification.
-- **Decision defaults** (user can override at Task 5, nothing before Task 5 depends on
-  them): recommend renaming the GitHub repo `AvaloniaAiInspector` → `xamlmcp` *before* it
-  goes public (GitHub auto-redirects; directories index whatever name they first see; the
-  current name misses both "mcp" and WPF). All URLs below assume the rename; if declined,
-  substitute `AvaloniaAiInspector` — everything still works.
+- The only candidate version is `1.0.0-preview.1`; tracked `Directory.Build.props` stays
+  `0.1.0-dev`.
+- All work and evidence stay local. Do not add GitHub Actions, push, tag, upload to NuGet, publish
+  to the MCP Registry, or promote stable `1.0.0`.
+- Produce exactly these packages: `XamlMcp.Protocol`, `XamlMcp.Agent.Hosting`,
+  `XamlMcp.Windows.Input`, `XamlMcp.Avalonia`, `XamlMcp.Wpf`, `XamlMcp.WinUI`, `XamlMcp.Maui`,
+  and `XamlMcp.Server`.
+- Framework-neutral/Avalonia/WPF/WinUI consumer libraries keep .NET 8 floors. The standalone
+  Server and private Driver payload keep .NET 10.
+- Avalonia compatibility rows are exactly `11.3.18` and `12.1.0`. Release consumers attach through
+  `AppBuilder.AttachXamlMcp()` and launch with `XAML_MCP=1`.
+- `XamlMcp.WinUI` targets `net8.0-windows10.0.19041.0`, retains runtime minimum
+  `10.0.17763.0`, and supports the current Windows App SDK 2.3.1 line.
+- WPF functional tests and its fresh consumer run in Debug against Release-built packages.
+  Release tests prove the `[Conditional("DEBUG")]` omission contract and invoke the packaged
+  method through reflection where method behavior must still be tested.
+- `XamlMcp.Maui` stays on MAUI 10.0.80, supports Android API 24+, advertises screenshots only on
+  API 26+, and returns `UnsupportedCapability` for screenshot requests on API 24–25.
+- API 24 and API 26+ emulator lanes are both mandatory. Physical Android hardware remains optional
+  and cannot satisfy either emulator lane.
+- Do not add a tracked `global.json`. Release commands use a run-local ephemeral file with SDK
+  baseline `10.0.301`, `rollForward: latestPatch`, and `allowPrerelease: false`; preflight accepts
+  only a resolved stable SDK `>=10.0.301` and `<10.0.400`.
+- The accepted host is Windows x64 in an interactive session. Moving the gate to unattended
+  execution or CI requires a new design because mandatory Driver choreography needs an input
+  desktop.
+- Every package consumer uses the current run's local feed, a run-private NuGet cache, and no
+  XamlMcp project reference.
+- Every change follows test-first order, Release warnings remain errors, and each task ends in its
+  own commit.
 
-## File structure
+## File and responsibility map
 
-Repo `d:\workspace\repos\AvaloniaAiInspector`:
-
-- Create: `global.json`, `eng/release-packages.json`, `.github/workflows/ci.yml`,
-  `.github/workflows/release.yml`, `src/XamlMcp.Server/.mcp/server.json`,
-  `docs/evidence/m18/preview.md`
-- Modify: `src/XamlMcp.Server/XamlMcp.Server.csproj` (PackageType + pack the manifest),
-  `README.md` (mcp-name comment, tagline, install matrix), `docs/roadmap.md` (M18 row)
-
-Repo `D:\workspace\repos\trrahul.github.io` (Jekyll/Chirpy, pattern precedent:
-`_tabs/nodify-avalonia.md` + `nodify-avalonia/docs/*`):
-
-- Create: `_tabs/xamlmcp.md`, `xamlmcp/docs/getting-started.md`,
-  `xamlmcp/docs/clients.md`, `xamlmcp/docs/tools.md`, `xamlmcp/docs/security.md`
+| Path | Responsibility |
+|---|---|
+| `eng/release-packages.json` | Single dependency-ordered package inventory and SDK policy |
+| `eng/release/Release.Common.psm1` | Run context, process execution, redaction, result writing, and cleanup |
+| `eng/release/Initialize-LocalReleaseEnvironment.ps1` | Explicit workload-mutating bootstrap |
+| `eng/release/Test-ReleasePreflight.ps1` | Read-only host, git, SDK, workload, ADB, and inventory checks |
+| `eng/release/Invoke-ReleaseTests.ps1` | Mandatory build/test matrix with TRX validation |
+| `eng/release/Invoke-ReleasePack.ps1` | Manifest rendering and eight candidate pack operations |
+| `eng/release/Test-ReleasePackages.ps1` | Direct nupkg/nuspec/content/dependency verification |
+| `eng/release/Invoke-ReleaseConsumers.ps1` | Seven isolated package-consumer rows |
+| `eng/release/Invoke-PackagedServerSmoke.ps1` | `dnx`-launched Server plus real MCP client proof |
+| `eng/release/Invoke-LocalPreview.ps1` | Only accepted-candidate entry point |
+| `eng/release/Test-ReleaseScripts.ps1` | Fast tests for release-script pure behavior |
+| `eng/release/templates/server.json` | Version-tokenized MCP Server manifest |
+| `tests/XamlMcp.Tests/Packaging/ReleaseInventoryTests.cs` | Product inventory and no-tracked-SDK-pin contract |
+| `tests/XamlMcp.Tests/Packaging/ServerPackageMetadataTests.cs` | Server project/template source contract |
+| `tests/XamlMcp.WinUI.Tests/Packaging/WinUiPackageTargetTests.cs` | WinUI compile/runtime floor contract |
+| `tests/AvaloniaAttachProbe/` | New package-only Avalonia 11/12 Release consumer |
+| `tests/WpfAttachProbe/run-consumer-proof.ps1` | New package-only WPF Debug consumer proof |
+| `tests/PackageServerSmoke/` | Source-independent real MCP client for the packaged Server |
+| Existing `tests/*AttachProbe/run-consumer-proof.ps1` files | Parameterized WinUI/MAUI consumers; no packing |
 
 ---
 
-### Task 0: Preflight & plan commit `[inline]`
+### Task 1: Establish the package inventory and harness-local SDK policy
 
-- [ ] Confirm ground truth still holds: `git tag --list "m1[2-4]"` (m12 exists; note m13
-  tag is **missing** despite the roadmap saying M13 done — flag to user, create it at
-  Task 5 push time if they confirm). Confirm `XamlMcp.Protocol` contains only
-  `0.1.0-preview.1`, the other seven inventory IDs return 404, and
-  `io.github.trrahul/xamlmcp` is absent from the MCP Registry.
-- [ ] Create `global.json`:
+**Files:**
 
-```json
+- Create: `eng/release-packages.json`
+- Create: `tests/XamlMcp.Tests/Packaging/ReleaseInventoryTests.cs`
+- Modify: `docs/roadmap.md`
+
+**Interfaces:**
+
+- Produces: JSON properties `schemaVersion`, `candidateVersion`, `sdk.version`,
+  `sdk.rollForward`, `sdk.allowPrerelease`, and ordered `packages[]` entries with `id`,
+  `project`, and `frameworks`.
+- Consumed by: Tasks 6–12 through `Read-ReleaseInventory -Path $inventoryPath`.
+
+- [ ] **Step 1: Write the failing inventory tests**
+
+Create `ReleaseInventoryTests.cs` with repository-root discovery matching the existing packaging
+tests and these assertions:
+
+```csharp
+[Fact]
+public void Release_Inventory_Should_Match_Every_Packable_Source_Project()
 {
-  "sdk": {
-    "version": "10.0.301",
-    "rollForward": "latestPatch"
-  }
+    var root = RepoRoot();
+    using var document = JsonDocument.Parse(File.ReadAllBytes(
+        Path.Combine(root, "eng", "release-packages.json")));
+    var packages = document.RootElement.GetProperty("packages").EnumerateArray()
+        .Select(item => (
+            Id: item.GetProperty("id").GetString()!,
+            Project: item.GetProperty("project").GetString()!))
+        .ToArray();
+
+    var declared = Directory.GetFiles(Path.Combine(root, "src"), "*.csproj",
+            SearchOption.AllDirectories)
+        .Where(path => XDocument.Load(path).Descendants("IsPackable")
+            .Any(value => value.Value == "true"))
+        .Select(path => (
+            Id: Path.GetFileNameWithoutExtension(path),
+            Project: Path.GetRelativePath(root, path).Replace('\\', '/')))
+        .OrderBy(item => item.Id, StringComparer.Ordinal)
+        .ToArray();
+
+    Assert.Equal(8, packages.Length);
+    Assert.Equal(declared, packages.OrderBy(item => item.Id, StringComparer.Ordinal));
+    Assert.Equal(packages.Length, packages.Select(item => item.Id).Distinct().Count());
+}
+
+[Fact]
+public void Release_Sdk_Policy_Should_Be_Run_Local()
+{
+    var root = RepoRoot();
+    Assert.False(File.Exists(Path.Combine(root, "global.json")));
+    using var document = JsonDocument.Parse(File.ReadAllBytes(
+        Path.Combine(root, "eng", "release-packages.json")));
+    var sdk = document.RootElement.GetProperty("sdk");
+    Assert.Equal("10.0.301", sdk.GetProperty("version").GetString());
+    Assert.Equal("latestPatch", sdk.GetProperty("rollForward").GetString());
+    Assert.False(sdk.GetProperty("allowPrerelease").GetBoolean());
 }
 ```
 
-- [ ] Create `eng/release-packages.json` in dependency order:
+- [ ] **Step 2: Run the focused test and verify RED**
+
+Run:
+
+```powershell
+dotnet test tests/XamlMcp.Tests/XamlMcp.Tests.csproj -c Release `
+  --filter FullyQualifiedName~ReleaseInventoryTests
+```
+
+Expected: FAIL because `eng/release-packages.json` does not exist.
+
+- [ ] **Step 3: Add the exact inventory**
+
+Create:
 
 ```json
-[
-  { "id": "XamlMcp.Protocol", "project": "src/XamlMcp.Protocol/XamlMcp.Protocol.csproj" },
-  { "id": "XamlMcp.Agent.Hosting", "project": "src/XamlMcp.Agent.Hosting/XamlMcp.Agent.Hosting.csproj" },
-  { "id": "XamlMcp.Windows.Input", "project": "src/XamlMcp.Windows.Input/XamlMcp.Windows.Input.csproj" },
-  { "id": "XamlMcp.Avalonia", "project": "src/XamlMcp.Avalonia/XamlMcp.Avalonia.csproj" },
-  { "id": "XamlMcp.Wpf", "project": "src/XamlMcp.Wpf/XamlMcp.Wpf.csproj" },
-  { "id": "XamlMcp.WinUI", "project": "src/XamlMcp.WinUI/XamlMcp.WinUI.csproj" },
-  { "id": "XamlMcp.Maui", "project": "src/XamlMcp.Maui/XamlMcp.Maui.csproj" },
-  { "id": "XamlMcp.Server", "project": "src/XamlMcp.Server/XamlMcp.Server.csproj" }
-]
+{
+  "schemaVersion": 1,
+  "candidateVersion": "1.0.0-preview.1",
+  "sdk": {
+    "version": "10.0.301",
+    "rollForward": "latestPatch",
+    "allowPrerelease": false
+  },
+  "packages": [
+    { "id": "XamlMcp.Protocol", "project": "src/XamlMcp.Protocol/XamlMcp.Protocol.csproj", "frameworks": ["net8.0"] },
+    { "id": "XamlMcp.Agent.Hosting", "project": "src/XamlMcp.Agent.Hosting/XamlMcp.Agent.Hosting.csproj", "frameworks": ["net8.0"] },
+    { "id": "XamlMcp.Windows.Input", "project": "src/XamlMcp.Windows.Input/XamlMcp.Windows.Input.csproj", "frameworks": ["net8.0"] },
+    { "id": "XamlMcp.Avalonia", "project": "src/XamlMcp.Avalonia/XamlMcp.Avalonia.csproj", "frameworks": ["net8.0"] },
+    { "id": "XamlMcp.Wpf", "project": "src/XamlMcp.Wpf/XamlMcp.Wpf.csproj", "frameworks": ["net8.0-windows"] },
+    { "id": "XamlMcp.WinUI", "project": "src/XamlMcp.WinUI/XamlMcp.WinUI.csproj", "frameworks": ["net8.0-windows10.0.19041.0"] },
+    { "id": "XamlMcp.Maui", "project": "src/XamlMcp.Maui/XamlMcp.Maui.csproj", "frameworks": ["net10.0", "net10.0-windows10.0.19041.0", "net10.0-android"] },
+    { "id": "XamlMcp.Server", "project": "src/XamlMcp.Server/XamlMcp.Server.csproj", "frameworks": ["net10.0"] }
+  ]
+}
 ```
-- [ ] Add the roadmap row (after M17):
-  `| M18 | Packaging, release & distribution | mixed | plan revised — public preview acceptance gates stable 1.0.0 |`
-- [ ] Commit the revised plan, roadmap row, SDK pin, and package inventory:
-  `git add docs/plans/M18-packaging-release.md docs/roadmap.md global.json eng/release-packages.json && git commit -m "docs(m18): revise stable release and preview gates"`
+
+Update the M18 roadmap cell from `plan written` to
+`in progress — local 1.0.0-preview.1 gate; no CI or publication`.
+
+- [ ] **Step 4: Run the focused test and verify GREEN**
+
+Run the Step 2 command.
+
+Expected: PASS, 2 tests, 0 failed.
+
+- [ ] **Step 5: Commit**
+
+```powershell
+git add eng/release-packages.json tests/XamlMcp.Tests/Packaging/ReleaseInventoryTests.cs docs/roadmap.md
+git commit -m "build(m18): define local preview package inventory"
+```
 
 ---
 
-### Task 1: CI workflow `[inline]`
+### Task 2: Lower and prove the WinUI compile floor
 
-**Files:** Create `.github/workflows/ci.yml`.
+**Files:**
 
-**Interfaces:** Produces the workflow whose **job name `test` is the check name** GitHub
-exposes (checks are identified by job, not workflow, name). Merely creating the workflow
-does **not** protect master — requiring the `test` check via a ruleset is a Task 5 USER
-ACTION. release.yml (Task 4) duplicates the two test legs rather than depending on it.
+- Create: `tests/XamlMcp.WinUI.Tests/Packaging/WinUiPackageTargetTests.cs`
+- Modify: `src/XamlMcp.WinUI/XamlMcp.WinUI.csproj`
+- Modify: `tests/WinUiAttachProbe/WinUiAttachProbe.csproj`
+- Modify: `tests/WinUiAttachProbe/run-consumer-proof.ps1`
 
-- [ ] **Step 1: Write the workflow**
+**Interfaces:**
 
-```yaml
-name: CI
-on:
-  push:
-    branches: [master]
-  pull_request:
+- Produces: product TFM `net8.0-windows10.0.19041.0` with runtime minimum
+  `10.0.17763.0`.
+- Produces: consumer script parameters `PackageFeed`, `PackageVersion`, `RunDirectory`.
 
-jobs:
-  test:
-    runs-on: windows-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
-      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
-        with:
-          dotnet-version: 10.0.301
-          workloads: android, maui-windows
-      - name: Test - full suite, Avalonia 11.3.x leg
-        run: dotnet test -c Release
-      - name: Test - full suite, Avalonia 12.x leg
-        run: dotnet test -c Release -p:AvaloniaTestVersion=12.1.0
+- [ ] **Step 1: Write the failing project-contract test**
+
+```csharp
+[Fact]
+public void Package_Should_Compile_At_19041_And_Run_From_17763()
+{
+    var project = XDocument.Load(Path.Combine(
+        RepoRoot(), "src", "XamlMcp.WinUI", "XamlMcp.WinUI.csproj"));
+    Assert.Equal("net8.0-windows10.0.19041.0",
+        project.Descendants("TargetFramework").Single().Value);
+    Assert.Equal("10.0.17763.0",
+        project.Descendants("SupportedOSPlatformVersion").Single().Value);
+    Assert.Equal("10.0.17763.0",
+        project.Descendants("TargetPlatformMinVersion").Single().Value);
+}
 ```
 
-(Each `run:` is its own step, so per-leg exit codes gate the job natively. Desktop-gated
-live tests auto-skip on the runner; headless e2e runs. **Matrix rule — framework-neutral:
-one leg per supported framework-version line.** Every leg runs the whole solution —
-Avalonia, WPF, and driver test projects. Today only Avalonia contributes multiple lines
-(the app picks an Avalonia *package* version; we support 11.3.18+ and 12.x), so only its
-  pins vary between legs. WPF is TFM-bound runtime, one line, nothing to vary. WinUI currently
-  supports one tested Windows App SDK line; if it supports multiple lines later, add one full-suite
-  leg per line to this same job.)
+- [ ] **Step 2: Verify RED**
 
-- [ ] **Step 2: Local sanity** — YAML parses: `pwsh -c "ConvertFrom-Yaml"` isn't stock;
-  instead `python -c "import yaml,sys; yaml.safe_load(open('.github/workflows/ci.yml'))"`
-  or eyeball indentation. Real verification is Task 6 (needs the remote).
-- [ ] **Step 3: Commit** — `git add .github/workflows/ci.yml && git commit -m "ci: pin SDK workloads and run both test legs"`
+```powershell
+dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj -c Release `
+  --filter FullyQualifiedName~WinUiPackageTargetTests
+```
+
+Expected: FAIL; actual product TFM ends in `26100.0`.
+
+- [ ] **Step 3: Lower product and consumer targets**
+
+Change the product project and probe to:
+
+```xml
+<TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+<SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+<TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+```
+
+In the probe, replace the literal package version with:
+
+```xml
+<XamlMcpPackageVersion Condition="'$(XamlMcpPackageVersion)' == ''">0.1.0-dev</XamlMcpPackageVersion>
+<PackageReference Include="XamlMcp.WinUI" Version="$(XamlMcpPackageVersion)" />
+```
+
+Give `run-consumer-proof.ps1` this contract:
+
+```powershell
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$PackageFeed,
+    [Parameter(Mandatory)][ValidatePattern('^1\.0\.0-preview\.1$')][string]$PackageVersion,
+    [Parameter(Mandatory)][string]$RunDirectory
+)
+```
+
+Remove its `dotnet pack` calls and hard-coded `artifacts/m17`/`0.1.0-dev` values. Restore with a
+NuGet config whose first source is `$PackageFeed`, use
+`$RunDirectory\nuget-packages\winui`, publish with
+`-p:XamlMcpPackageVersion=$PackageVersion`, and retain the existing
+`WinUiPackageConsumerLiveTests` runtime proof.
+
+- [ ] **Step 4: Prove compile and source tests**
+
+```powershell
+dotnet build src/XamlMcp.WinUI/XamlMcp.WinUI.csproj -c Release
+dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj -c Release `
+  --filter FullyQualifiedName~WinUiPackageTargetTests
+```
+
+Expected: both commands succeed with 0 warnings and 0 errors.
+
+- [ ] **Step 5: Commit**
+
+```powershell
+git add src/XamlMcp.WinUI tests/XamlMcp.WinUI.Tests tests/WinUiAttachProbe
+git commit -m "fix(winui): lower package compile floor to Windows SDK 19041"
+```
 
 ---
 
-### Task 2: Server package becomes a typed MCP server `[inline]`
+### Task 3: Lower Android to API 24 with typed screenshot degradation
 
-**Files:** Modify `src/XamlMcp.Server/XamlMcp.Server.csproj`; create
-`src/XamlMcp.Server/.mcp/server.json`.
+**Files:**
 
-**Interfaces:** Produces the nupkg shape nuget.org needs to tag the package "MCP Server"
-and auto-generate `dnx` snippets; produces the version-committed `server.json` that Task 4
-validates and Tasks 9 and 10 publish to the Registry.
+- Modify: `src/XamlMcp.Maui/XamlMcp.Maui.csproj`
+- Modify: `src/XamlMcp.Maui/buildTransitive/XamlMcp.Maui.targets`
+- Modify: `src/XamlMcp.Maui/Platforms/Android/AndroidScreenshotPolicy.cs`
+- Modify: `src/XamlMcp.Maui/Platforms/Android/AndroidMauiComposition.cs`
+- Modify: `src/XamlMcp.Maui/Platforms/Android/AndroidMauiScreenshotBackend.cs`
+- Modify: `samples/MauiSampleApp/MauiSampleApp.csproj`
+- Modify: `tests/MauiAndroidTestHost/MauiAndroidTestHost.csproj`
+- Modify: `tests/MauiAndroidAttachProbe/MauiAndroidAttachProbe.csproj`
+- Modify: `tests/XamlMcp.Maui.Tests/Android/AndroidScreenshotPolicyTests.cs`
+- Modify: `tests/XamlMcp.Maui.Tests/Android/AndroidBackendSourceTests.cs`
+- Modify: `tests/XamlMcp.Maui.Tests/Composition/MauiCompositionTests.cs`
+- Modify: `tests/XamlMcp.Maui.Tests/Packaging/MauiBuildTransitiveTargetsTests.cs`
+- Modify: `docs/framework-feature-matrix.md`
 
-- [ ] **Step 1: csproj** — inside the first `<PropertyGroup>` add, directly under
-  `<PackAsTool>true</PackAsTool>`:
+**Interfaces:**
 
-```xml
-    <PackageType>McpServer</PackageType>
+- Produces: `AndroidScreenshotPolicy.IsPixelCopyAvailable(int apiLevel)`.
+- Produces: API-aware `MauiPlatformServices.ScreenshotAvailable`.
+- Error contract: `InspectorErrorCode.UnsupportedCapability` below API 26.
+
+- [ ] **Step 1: Write failing floor and screenshot-availability tests**
+
+Add:
+
+```csharp
+[Theory]
+[InlineData(24, false)]
+[InlineData(25, false)]
+[InlineData(26, true)]
+[InlineData(35, true)]
+public void PixelCopy_Availability_Should_Start_At_Api_26(int apiLevel, bool expected)
+    => Assert.Equal(expected, AndroidScreenshotPolicy.IsPixelCopyAvailable(apiLevel));
 ```
 
-  and a new item group after the existing `<ItemGroup>`s:
+Change the build-transitive test to `Android_Floor_Target_Should_Reject_23_And_Accept_24`, use
+`SupportedOSPlatformVersion` 23 first, assert the error contains `24.0`, then replace 23 with 24
+and expect success. Change project/source assertions from 26 to 24 and require these source
+fragments:
+
+```csharp
+Assert.Contains("OperatingSystem.IsAndroidVersionAtLeast(26)", composition);
+Assert.Contains("InspectorErrorCode.UnsupportedCapability", screenshotBackend);
+```
+
+- [ ] **Step 2: Verify RED**
+
+```powershell
+dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -c Release -f net10.0 `
+  --filter "FullyQualifiedName~AndroidScreenshotPolicyTests|FullyQualifiedName~MauiCompositionTests|FullyQualifiedName~MauiBuildTransitiveTargetsTests|FullyQualifiedName~AndroidBackendSourceTests"
+```
+
+Expected: failures for missing policy method, API 26 project/target values, and static screenshot
+availability.
+
+- [ ] **Step 3: Implement the API 24 package floor**
+
+Set Android `SupportedOSPlatformVersion` to `24.0` in the product, sample, test host, and attach
+probe. Change the build-transitive error to:
 
 ```xml
+<Error Condition="'$(SupportedOSPlatformVersion)' == '' Or
+  $([MSBuild]::VersionLessThan('$(SupportedOSPlatformVersion)', '24.0'))"
+  Text="XamlMcp.Maui requires SupportedOSPlatformVersion 24.0 or later for Android." />
+```
+
+Add the pure policy:
+
+```csharp
+public static bool IsPixelCopyAvailable(int apiLevel) => apiLevel >= 26;
+```
+
+Replace the Android composition's static literal with:
+
+```csharp
+public static MauiPlatformServices Services { get; } = CreateServices();
+
+private static MauiPlatformServices CreateServices()
+{
+    var screenshotAvailable = OperatingSystem.IsAndroidVersionAtLeast(26);
+    return new MauiPlatformServices(
+        s_resolver,
+        s_screenshot,
+        s_input,
+        s_action,
+        s_files,
+        Journal,
+        PackagedFilesAvailable: true,
+        ScreenshotAvailable: screenshotAvailable,
+        InputAvailable: true,
+        PlatformActionsAvailable: true);
+}
+```
+
+Place this check at the start of `CaptureAsync`, before resolving an Activity, Window, bitmap, or
+calling `PixelCopy`:
+
+```csharp
+if (!OperatingSystem.IsAndroidVersionAtLeast(26))
+{
+    throw new InspectorRpcException(
+        InspectorErrorCode.UnsupportedCapability,
+        "Android screenshots require API 26 or later.");
+}
+```
+
+Repeat the same `OperatingSystem.IsAndroidVersionAtLeast(26)` guard inside `CopyAsync` immediately
+before `PixelCopy.Request`; this local guard is what the platform compatibility analyzer uses to
+prove the API-26 call is safe.
+
+- [ ] **Step 4: Align the feature matrix with the implemented split**
+
+Change its three API-26-only claims to:
+
+- platform summary: `Android API 24+ agent; screenshots require API 26+`;
+- ADB transport: `API 24+ emulator evidence`;
+- MAUI constraint: `Android API 24+ with debuggable ADB attach; PixelCopy screenshots API 26+`.
+
+Do not rewrite completed M19 evidence or its completed implementation plan; they remain evidence of
+the original API-26 baseline. The governing design change is already recorded in
+`docs/specs/2026-07-19-m19-maui-multiplatform-backbone-design.md`; this task makes the product and
+feature matrix match that amendment.
+
+- [ ] **Step 5: Verify GREEN and analyzer guarding**
+
+```powershell
+dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -c Release -f net10.0 `
+  --filter "FullyQualifiedName~AndroidScreenshotPolicyTests|FullyQualifiedName~MauiCompositionTests|FullyQualifiedName~MauiBuildTransitiveTargetsTests|FullyQualifiedName~AndroidBackendSourceTests"
+dotnet build src/XamlMcp.Maui/XamlMcp.Maui.csproj -c Release -f net10.0-android
+```
+
+Expected: focused tests pass; Android build has 0 warnings and 0 errors, including no unguarded
+platform-API warning.
+
+- [ ] **Step 6: Commit**
+
+```powershell
+git add src/XamlMcp.Maui samples/MauiSampleApp tests/MauiAndroidTestHost `
+  tests/MauiAndroidAttachProbe tests/XamlMcp.Maui.Tests docs/framework-feature-matrix.md
+git commit -m "feat(maui): support Android API 24 with screenshot gating"
+```
+
+---
+
+### Task 4: Make Avalonia and WPF conditional-attach contracts explicit
+
+**Files:**
+
+- Modify: `tests/WpfAttachProbe/Program.cs`
+- Modify: `tests/WpfAttachProbe/WpfAttachProbe.csproj`
+- Modify: `tests/XamlMcp.Wpf.Tests/Attach/AttachExtensionsTests.cs`
+- Create: `tests/WpfAttachProbe/run-consumer-proof.ps1`
+- Create: `tests/WpfAttachProbe/Assets/fixture.txt`
+- Create: `tests/XamlMcp.Wpf.Tests/Live/WpfPackageConsumerFactAttribute.cs`
+- Create: `tests/XamlMcp.Wpf.Tests/Live/WpfPackageConsumerTests.cs`
+- Create: `tests/AvaloniaAttachProbe/AvaloniaAttachProbe.csproj`
+- Create: `tests/AvaloniaAttachProbe/Program.cs`
+- Create: `tests/AvaloniaAttachProbe/App.cs`
+- Create: `tests/AvaloniaAttachProbe/MainWindow.cs`
+- Create: `tests/AvaloniaAttachProbe/Assets/fixture.txt`
+- Create: `tests/AvaloniaAttachProbe/run-consumer-proof.ps1`
+- Create: `tests/XamlMcp.Tests/Live/AvaloniaPackageConsumerFactAttribute.cs`
+- Create: `tests/XamlMcp.Tests/Live/AvaloniaPackageConsumerTests.cs`
+
+**Interfaces:**
+
+- WPF script parameters: `PackageFeed`, `PackageVersion`, `RunDirectory`.
+- Avalonia script parameters: `PackageFeed`, `PackageVersion`, `AvaloniaVersion`,
+  `RunDirectory`.
+- Avalonia runtime handoff: `XAMLMCP_AVALONIA_CONSUMER_DLL`.
+
+- [ ] **Step 1: Write failing conditional-contract tests**
+
+Change WPF's null test to invoke the public method through reflection so Release compilation cannot
+erase the call:
+
+```csharp
+[Fact]
+public void Attach_Should_Reject_A_Null_Application()
+{
+    var method = typeof(AttachExtensions).GetMethod(
+        nameof(AttachExtensions.AttachXamlMcp),
+        BindingFlags.Public | BindingFlags.Static,
+        [typeof(Application)]);
+    var error = Assert.Throws<TargetInvocationException>(
+        () => method!.Invoke(null, [null]));
+    Assert.IsType<ArgumentNullException>(error.InnerException);
+}
+```
+
+Add `[Trait("ReleaseContract", "true")]` to the null, conditional-attribute, and repeated-probe
+tests. In `WpfAttachProbe/Program.cs`, assert different compile-time outcomes:
+
+```csharp
+application.AttachXamlMcp();
+#if DEBUG
+var first = File.ReadAllText(discoveryPath);
+application.AttachXamlMcp();
+if (!string.Equals(first, File.ReadAllText(discoveryPath), StringComparison.Ordinal))
+{
+    result = 2;
+}
+#else
+if (File.Exists(discoveryPath))
+{
+    result = 3;
+}
+#endif
+```
+
+- [ ] **Step 2: Verify the current Release contract fails**
+
+```powershell
+dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj -c Release `
+  --filter ReleaseContract=true
+```
+
+Expected before the probe change: the repeated attach probe returns nonzero because its Release
+call site disappears before it tries to read discovery.
+
+- [ ] **Step 3: Add package-reference switches and the Avalonia probe**
+
+Keep WPF's project reference for ordinary solution builds, but allow a package-only proof:
+
+```xml
+<XamlMcpUseProjectReference Condition="'$(XamlMcpUseProjectReference)' == ''">true</XamlMcpUseProjectReference>
+<XamlMcpPackageVersion Condition="'$(XamlMcpPackageVersion)' == ''">0.1.0-dev</XamlMcpPackageVersion>
+<ItemGroup Condition="'$(XamlMcpUseProjectReference)' == 'true'">
+  <ProjectReference Include="..\..\src\XamlMcp.Wpf\XamlMcp.Wpf.csproj" />
+</ItemGroup>
+<ItemGroup Condition="'$(XamlMcpUseProjectReference)' != 'true'">
+  <PackageReference Include="XamlMcp.Wpf" Version="$(XamlMcpPackageVersion)" />
+</ItemGroup>
+```
+
+The Avalonia probe stays outside `XamlMcp.slnx` and contains only package references:
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AvaloniaVersion Condition="'$(AvaloniaVersion)' == ''">11.3.18</AvaloniaVersion>
+    <XamlMcpPackageVersion Condition="'$(XamlMcpPackageVersion)' == ''">0.1.0-dev</XamlMcpPackageVersion>
+  </PropertyGroup>
   <ItemGroup>
-    <None Include=".mcp\server.json" Pack="true" PackagePath=".mcp/" />
+    <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Themes.Simple" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="XamlMcp.Avalonia" Version="$(XamlMcpPackageVersion)" />
   </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\fixture.txt" />
+  </ItemGroup>
+</Project>
 ```
 
-- [ ] **Step 2: server.json** — create `src/XamlMcp.Server/.mcp/server.json`
-  (`description` must be ≤100 chars):
+Its entry point must use the non-conditional path:
+
+```csharp
+[STAThread]
+public static void Main(string[] args)
+    => AppBuilder.Configure<App>()
+        .UsePlatformDetect()
+        .AttachXamlMcp()
+        .StartWithClassicDesktopLifetime(args);
+```
+
+Both probes expose a window titled with the framework line, a `statusLabel` text element, a
+`runButton`, and the framework-native packaged resource `fixture.txt`. The Avalonia window content
+is:
+
+```csharp
+Content = new StackPanel
+{
+    Children =
+    {
+        new TextBlock { Name = "statusLabel", Text = "ready" },
+        new Button { Name = "runButton", Content = "Run" },
+    },
+};
+```
+
+`App.Initialize()` adds `new Avalonia.Themes.Simple.SimpleTheme()`, and
+`OnFrameworkInitializationCompleted()` assigns `new MainWindow()` to the classic desktop
+lifetime before calling the base implementation.
+
+WPF creates the equivalent `System.Windows.Controls.StackPanel`, `TextBlock`, and `Button`, and
+declares:
+
+```xml
+<Resource Include="Assets\fixture.txt" />
+```
+
+`AvaloniaPackageConsumerTests` and `WpfPackageConsumerTests` launch the supplied probe, require one
+valid discovery credential, attach, inspect `statusLabel`, set/read its text, capture a screenshot,
+exercise one supported action and input path, open `fixture.txt`, and verify discovery cleanup.
+Their custom fact attributes require the corresponding consumer environment variable rather than
+silently treating a missing package build as a pass.
+
+The two scripts create isolated NuGet configs/caches, never pack, build from the supplied local
+feed, set their consumer path environment variable, and invoke the focused existing/new live
+tests. WPF first builds/runs a Release package-only probe and requires no discovery credential,
+then builds `-c Debug -p:XamlMcpUseProjectReference=false` for its functional workflow. Avalonia
+builds `-c Release`, sets `XAML_MCP=1`, and varies only `-p:AvaloniaVersion`.
+
+- [ ] **Step 4: Verify both source contracts**
+
+```powershell
+dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj -c Debug `
+  --filter FullyQualifiedName!~WpfPackageConsumerTests
+dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj -c Release `
+  --filter ReleaseContract=true
+dotnet test tests/XamlMcp.Tests/XamlMcp.Tests.csproj -c Release `
+  --filter FullyQualifiedName~AttachExtensionsTests
+```
+
+Expected: Debug functional suite, Release contract, and Avalonia attach source-contract tests pass.
+Package-consumer tests compile here but are filter-excluded until Task 10 supplies built consumer
+paths.
+
+- [ ] **Step 5: Commit**
+
+```powershell
+git add tests/WpfAttachProbe tests/XamlMcp.Wpf.Tests tests/AvaloniaAttachProbe tests/XamlMcp.Tests
+git commit -m "test(consumers): encode Avalonia and WPF attach contracts"
+```
+
+---
+
+### Task 5: Add the typed MCP Server package manifest
+
+**Files:**
+
+- Create: `eng/release/templates/server.json`
+- Create: `tests/XamlMcp.Tests/Packaging/ServerPackageMetadataTests.cs`
+- Modify: `src/XamlMcp.Server/XamlMcp.Server.csproj`
+- Modify: `src/XamlMcp.Server/Program.cs` only if the test proves the reported product version is
+  not sourced from package assembly metadata
+- Modify: stale package descriptions in `src/XamlMcp.Protocol/XamlMcp.Protocol.csproj` and
+  `src/XamlMcp.Server/XamlMcp.Server.csproj`
+
+**Interfaces:**
+
+- Template token: exactly two occurrences of `__VERSION__`.
+- Pack properties: `BuildLocalPreview=true`, `McpServerManifestPath=$renderedManifestPath`.
+- Package archive path: `.mcp/server.json`.
+
+- [ ] **Step 1: Write failing source-contract tests**
+
+```csharp
+[Fact]
+public void Server_Project_Should_Require_A_Rendered_Manifest_For_Local_Preview()
+{
+    var project = XDocument.Load(Path.Combine(
+        RepoRoot(), "src", "XamlMcp.Server", "XamlMcp.Server.csproj"));
+    Assert.Equal("true", project.Descendants("PackAsTool").Single().Value);
+    Assert.Equal("McpServer", project.Descendants("PackageType").Single().Value);
+    Assert.Contains(project.Descendants("None"), item =>
+        (string?)item.Attribute("PackagePath") == ".mcp/");
+    Assert.Contains(project.Descendants("Error"), item =>
+        ((string?)item.Attribute("Text"))?.Contains(
+            "McpServerManifestPath", StringComparison.Ordinal) == true);
+}
+
+[Fact]
+public void Server_Manifest_Template_Should_Have_One_Version_Source()
+{
+    var text = File.ReadAllText(Path.Combine(
+        RepoRoot(), "eng", "release", "templates", "server.json"));
+    Assert.Equal(2, Regex.Matches(text, "__VERSION__").Count);
+    using var parsed = JsonDocument.Parse(text.Replace("__VERSION__", "1.0.0-preview.1"));
+    Assert.Equal("io.github.trrahul/xamlmcp",
+        parsed.RootElement.GetProperty("name").GetString());
+    Assert.Equal("nuget",
+        parsed.RootElement.GetProperty("packages")[0].GetProperty("registryType").GetString());
+}
+```
+
+- [ ] **Step 2: Verify RED**
+
+```powershell
+dotnet test tests/XamlMcp.Tests/XamlMcp.Tests.csproj -c Release `
+  --filter FullyQualifiedName~ServerPackageMetadataTests
+```
+
+Expected: FAIL because the template, `PackageType`, manifest item, and validation target are absent.
+
+- [ ] **Step 3: Add the manifest template**
 
 ```json
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.trrahul/xamlmcp",
   "title": "XamlMcp",
-  "description": "Inspect and drive running Avalonia, WPF, WinUI, and .NET MAUI apps through MCP.",
-  "version": "1.0.0-preview.1",
-  "websiteUrl": "https://www.rahultr.dev/xamlmcp/",
+  "description": "Inspect and drive Avalonia, WPF, WinUI, and .NET MAUI apps through MCP.",
+  "version": "__VERSION__",
   "repository": {
-    "url": "https://github.com/trrahul/xamlmcp",
+    "url": "https://github.com/trrahul/AvaloniaAiInspector",
     "source": "github"
   },
   "packages": [
@@ -243,7 +697,7 @@ validates and Tasks 9 and 10 publish to the Registry.
       "registryType": "nuget",
       "registryBaseUrl": "https://api.nuget.org/v3/index.json",
       "identifier": "XamlMcp.Server",
-      "version": "1.0.0-preview.1",
+      "version": "__VERSION__",
       "runtimeHint": "dnx",
       "transport": { "type": "stdio" }
     }
@@ -251,672 +705,1034 @@ validates and Tasks 9 and 10 publish to the Registry.
 }
 ```
 
-  (Before every preview candidate and final tag, compare this file with the current
-  `mcp-publisher init` output and adopt a newer schema before packing.)
+- [ ] **Step 4: Add conditional pack wiring and refresh descriptions**
 
-- [ ] **Step 3: Verify pack shape** —
-  `dotnet pack src/XamlMcp.Server -c Release -o "$env:TEMP\m18pack"`, then expand the
-  nupkg (it's a zip) and assert **all** of:
-  - `.mcp/server.json` at package root;
-  - the nuspec contains **both** `<packageType name="DotnetTool" />` and
-    `<packageType name="McpServer" />`;
-  - the driver payload actually shipped — these archive entries exist under
-    `tools/net10.0/any/driver/`: `XamlMcp.Driver.dll`, `FlaUI.Core.dll`,
-    `FlaUI.UIA3.dll`, `Interop.UIAutomationClient.dll`, `System.Management.dll`.
-    (A Linux/misconfigured pack produces a *driverless* package that passes every other
-    check silently — this assertion is the guard.)
-- [ ] **Step 4: Both test legs** (csproj changed): run both, capture per-leg exit codes.
-- [ ] **Step 5: Commit** — `git add src/XamlMcp.Server && git commit -m "feat(server): McpServer package type + embedded .mcp/server.json manifest"`
+Inside the Server's first property group:
+
+```xml
+<PackAsTool>true</PackAsTool>
+<PackageType>McpServer</PackageType>
+```
+
+Add:
+
+```xml
+<ItemGroup Condition="'$(BuildLocalPreview)' == 'true'">
+  <None Include="$(McpServerManifestPath)"
+        Pack="true"
+        PackagePath=".mcp/"
+        Link="server.json" />
+</ItemGroup>
+<Target Name="ValidateLocalPreviewManifest"
+        BeforeTargets="Pack"
+        Condition="'$(BuildLocalPreview)' == 'true'">
+  <Error Condition="'$(McpServerManifestPath)' == '' Or
+                    !Exists('$(McpServerManifestPath)')"
+         Text="BuildLocalPreview requires an existing McpServerManifestPath." />
+</Target>
+```
+
+Replace descriptions that still say WinUI/MAUI are planned with descriptions of the shipped
+framework-neutral protocol and the current four-framework Server.
+
+- [ ] **Step 5: Verify GREEN and the failure guard**
+
+```powershell
+dotnet test tests/XamlMcp.Tests/XamlMcp.Tests.csproj -c Release `
+  --filter FullyQualifiedName~ServerPackageMetadataTests
+dotnet pack src/XamlMcp.Server/XamlMcp.Server.csproj -c Release `
+  -p:BuildLocalPreview=true -p:Version=1.0.0-preview.1
+```
+
+Expected: tests pass; the pack command fails with
+`BuildLocalPreview requires an existing McpServerManifestPath.`
+
+- [ ] **Step 6: Commit**
+
+```powershell
+git add eng/release/templates src/XamlMcp.Server src/XamlMcp.Protocol tests/XamlMcp.Tests
+git commit -m "feat(server): add typed local preview package manifest"
+```
 
 ---
 
-### Task 3: README — mcp-name, SEO tagline, per-client install matrix `[inline]`
+### Task 6: Build and test the release-script primitives
 
-**Files:** Modify `README.md`.
+**Files:**
 
-- [ ] **Step 1: mcp-name comment** — very first line of the file, above the H1:
+- Create: `eng/release/Release.Common.psm1`
+- Create: `eng/release/Test-ReleaseScripts.ps1`
 
-```markdown
-<!-- mcp-name: io.github.trrahul/xamlmcp -->
+**Interfaces:**
+
+- `Read-ReleaseInventory -Path $inventoryPath -> PSCustomObject`
+- `New-ReleaseRunContext -RepoRoot $repoRoot -Version $version -> hashtable`
+- `New-ReleaseSdkPin -Context $context -Inventory $inventory -> string`
+- `Protect-ReleaseText -Text $text -> string`
+- `Assert-ReleasePathBelow -Path $path -Root $root`
+- `Invoke-ReleaseProcess -Context $context -Name $gateName -FilePath $executable
+  -ArgumentList $arguments [-Environment $environment] [-WorkingDirectory $workingDirectory]
+  -> object`
+- `Register-ReleaseCleanup -Context $context -Name $cleanupName -Action $action`
+- `Register-ReleaseOwnership -RunDirectory $runDirectory -Kind Process|AdbForward
+  -Identity $identity`
+- `Add-ReleaseFailure -Context $context -Exception $exception`
+- `Invoke-ReleaseCleanup -Context $context -> object[]`
+- `Write-ReleaseEvidence -Context $context -Status accepted|failed`
+- `Write-ReleaseChecksums -Context $context -PackagePaths $packagePaths`
+
+- [ ] **Step 1: Write the failing script tests**
+
+The test script imports the module and exercises pure behavior in a disposable directory:
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$module = Join-Path $PSScriptRoot 'Release.Common.psm1'
+Import-Module $module -Force
+
+$scratch = Join-Path ([IO.Path]::GetTempPath()) ("xamlmcp-release-test-" + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $scratch | Out-Null
+try {
+    $inventory = Read-ReleaseInventory (Join-Path $PSScriptRoot '..\release-packages.json')
+    if ($inventory.packages.Count -ne 8) { throw 'Expected eight packages.' }
+    if (Test-Path (Join-Path (Split-Path $PSScriptRoot -Parent) '..\global.json')) {
+        throw 'A tracked global.json is forbidden.'
+    }
+    $context = New-ReleaseRunContext -RepoRoot $scratch -Version '1.0.0-preview.1'
+    if (-not $context.RunRoot.StartsWith($scratch, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Run root escaped the supplied root.'
+    }
+    $log = Protect-ReleaseText "token=secret serial=emulator-5554 port=43123 C:\private\dir"
+    foreach ($secret in 'secret','emulator-5554','43123','C:\private\dir') {
+        if ($log.Contains($secret, [StringComparison]::Ordinal)) { throw "Redaction leaked $secret" }
+    }
+    Assert-ReleasePathBelow -Path (Join-Path $context.RunRoot 'logs') -Root $context.RunRoot
+    try { Assert-ReleasePathBelow -Path $scratch -Root $context.RunRoot; throw 'Escape accepted.' }
+    catch [System.ArgumentException] {}
+}
+finally {
+    Remove-Item -LiteralPath $scratch -Recurse -Force
+}
 ```
 
-  (nuget.org renders the README as the package page; the MCP Registry verifies ownership by
-  finding this comment there.)
+- [ ] **Step 2: Verify RED**
 
-- [ ] **Step 1.5: Packages table — separate "you install" from plumbing.** The current
-  five-row table gives transitive dependencies equal weight with the two things a user
-  actually touches. Restructure to:
-
-```markdown
-## Packages
-
-You install exactly one agent package (in your app) and run one server (from your AI
-client):
-
-| You use | What it is |
-|---|---|
-| `XamlMcp.Avalonia` | In-process agent for Avalonia apps (net8.0, Avalonia 11.3.18+ and 12.x) |
-| `XamlMcp.Wpf` | In-process agent for modern .NET WPF apps (net8.0-windows) |
-| `XamlMcp.WinUI` | In-process agent for unpackaged WinUI 3 apps |
-| `XamlMcp.Maui` | In-process agent for .NET MAUI apps on the platforms listed in the feature matrix |
-| `XamlMcp.Server` | The `xamlmcp` MCP server your AI client launches (run via `dnx`, or install as a dotnet global tool) |
-
-`XamlMcp.Agent.Hosting` (shared authenticated transport), `XamlMcp.Protocol` (shared JSON-RPC
-contract), and `XamlMcp.Windows.Input` (Windows input plumbing) also exist on NuGet, but only as
-dependencies — restore pulls them in automatically; you never install them directly.
+```powershell
+pwsh -NoProfile -File eng/release/Test-ReleaseScripts.ps1
 ```
 
-- [ ] **Step 2: H1 + tagline** — replace `# XamlMcp` and the opening sentence so the literal
-  search phrases appear in the first heading block:
+Expected: FAIL because `Release.Common.psm1` does not exist.
 
-```markdown
-# XamlMcp — MCP server for Avalonia, WPF, WinUI, and .NET MAUI
+- [ ] **Step 3: Implement focused helpers**
 
-An Avalonia MCP, WPF MCP, WinUI MCP, and .NET MAUI MCP toolkit: let an AI assistant inspect and
-drive a **running** app you build — walk the visual/logical tree, read and write properties,
-inspect styles and resources, take screenshots, synthesize input, invoke commands and automation
-patterns, and observe what changed over an authenticated local transport.
+`New-ReleaseRunContext` creates
+`artifacts/releases/{version}/{yyyyMMdd-HHmmss}-{8-hex-chars}/` with `staging`, `packages`,
+`logs`, `consumer-results`, `nuget-packages`, and `sdk` children and returns:
+
+```powershell
+@{
+    RepoRoot = $resolvedRepo
+    Version = $Version
+    RunId = $runId
+    RunRoot = $runRoot
+    Staging = Join-Path $runRoot 'staging'
+    Packages = Join-Path $runRoot 'packages'
+    Logs = Join-Path $runRoot 'logs'
+    ConsumerResults = Join-Path $runRoot 'consumer-results'
+    NuGetPackages = Join-Path $runRoot 'nuget-packages'
+    SdkRoot = Join-Path $runRoot 'sdk'
+    GitCommit = $null
+    SdkVersion = $null
+    Results = [Collections.Generic.List[object]]::new()
+    Cleanup = [Collections.Generic.Stack[object]]::new()
+}
 ```
 
-- [ ] **Step 3: Verify `dnx` arg forwarding + live driver before publishing snippets** —
-  read the projects from `eng/release-packages.json` and pack them at `1.0.0-preview.1` into a
-  clean local feed. The server prints **no banner and has no custom
-  `--help`** (`Program.cs` goes straight to the stdio host), so "it started" proves
-  nothing — the observable contract is `tools/list`: driver tools are statically
-  advertised only when `--enable-driver` produced a live driver. Using the repo's
-  existing M8 `McpClient`-over-stdio e2e pattern (see
-  `tests/XamlMcp.Tests/EndToEnd/`), point the client's command at
-  `dnx XamlMcp.Server@1.0.0-preview.1 --source "$env:TEMP\m18feed" --yes --enable-driver`
-  and assert `tools/list` contains the four driver tools
-  (`dialog-wait`, `dialog-act`, `window-list`, `window-act`). If `dnx` refuses to forward
-  `--enable-driver` bare, find the supported separator (`--`) and use that exact shape in
-  every snippet below. Without `--enable-driver`, assert those four tools are absent; compare all
-  other tool names with the enabled result so the gate does not freeze a stale total count.
-- [ ] **Step 4: Replace the "Connect an AI client" install block** with a `dnx`-first
-  matrix (keep `dotnet tool install --global XamlMcp.Server --version 1.0.0-preview.1` + bare
-  `xamlmcp` as the version-locked global-tool fallback paragraph):
+`New-ReleaseSdkPin` serializes the inventory's three SDK values to
+`$context.SdkRoot/global.json`, parses the file back, and returns its path. It refuses an existing
+tracked repository-root `global.json`.
 
-````markdown
-## Connect an AI client
+`Invoke-ReleaseProcess` must use `System.Diagnostics.ProcessStartInfo.ArgumentList`, capture stdout
+and stderr, redact before writing
+`$context.Logs/$ordinal-$safeName.log`, record exit code immediately,
+append `{ name, status, exitCode, durationMs, logPath }`, and throw after recording nonzero.
+Never use `Invoke-Expression`. Child scripts register every long-lived PID and ADB forward in the
+run's ownership file before returning control; `Invoke-ReleaseCleanup` removes only those recorded
+resources. `Write-ReleaseChecksums` sorts by package filename and refuses any count other than
+eight.
 
-`1.0.0-preview.1` is the public final-test candidate. Keep the agent and server on this exact
-version; the README changes to stable `1.0.0` only after the candidate passes every release gate.
+- [ ] **Step 4: Verify GREEN**
 
-Install the agent and server at the same version. For example:
-
-```
-dotnet add package XamlMcp.Avalonia --version 1.0.0-preview.1
+```powershell
+pwsh -NoProfile -File eng/release/Test-ReleaseScripts.ps1
 ```
 
-The one-shot runner [`dnx`](https://learn.microsoft.com/dotnet/core/tools/dnx) ships with the
-.NET 10 SDK. Append `--enable-driver` for native dialog and window management on Windows.
+Expected: `Release script tests passed.` and exit code 0.
 
-**Claude Code**
+- [ ] **Step 5: Commit**
 
-```
-claude mcp add xamlmcp -- dnx XamlMcp.Server@1.0.0-preview.1 --yes
-```
-
-**OpenAI Codex** (note: Codex TOML is snake_case `mcp_servers`, not `mcpServers`)
-
-```
-codex mcp add xamlmcp -- dnx XamlMcp.Server@1.0.0-preview.1 --yes
+```powershell
+git add eng/release/Release.Common.psm1 eng/release/Test-ReleaseScripts.ps1
+git commit -m "build(release): add local run and evidence primitives"
 ```
 
-or in `~/.codex/config.toml`:
+---
 
-```toml
-[mcp_servers.xamlmcp]
-command = "dnx"
-args = ["XamlMcp.Server@1.0.0-preview.1", "--yes"]
+### Task 7: Add explicit bootstrap and read-only preflight
+
+**Files:**
+
+- Create: `eng/release/Initialize-LocalReleaseEnvironment.ps1`
+- Create: `eng/release/Test-ReleasePreflight.ps1`
+- Modify: `eng/release/Test-ReleaseScripts.ps1`
+
+**Interfaces:**
+
+- Bootstrap parameters: `SdkBaseline='10.0.301'`, optional `-WhatIf`.
+- Preflight parameters: `Context`, `Inventory`, `MinimumAndroidDevice`,
+  `FullAndroidDevice`.
+- Pure assertions: `Assert-ReleaseSdkVersion -Version $version` and
+  `Assert-ReleaseAndroidPair -Minimum $minimumFacts -Full $fullFacts`.
+- Produces: exact SDK version, workload versions, git commit, sanitized API/ABI/model facts.
+
+- [ ] **Step 1: Add failing pure preflight tests**
+
+Add tests for:
+
+```powershell
+Assert-ReleaseSdkVersion -Version '10.0.301'
+Assert-ReleaseSdkVersion -Version '10.0.399'
+try { Assert-ReleaseSdkVersion -Version '10.0.400'; throw '10.0.400 accepted.' }
+catch [System.InvalidOperationException] {}
+try { Assert-ReleaseSdkVersion -Version '11.0.100-preview.4'; throw 'preview accepted.' }
+catch [System.InvalidOperationException] {}
+
+$api24 = @{ Serial='legacy'; State='device'; IsEmulator=$true; Api=24 }
+$api26 = @{ Serial='full'; State='device'; IsEmulator=$true; Api=35 }
+Assert-ReleaseAndroidPair -Minimum $api24 -Full $api26
 ```
 
-**VS Code** — `.vscode/mcp.json` (or click *Configure* on the
-[nuget.org package page](https://www.nuget.org/packages/XamlMcp.Server)):
+Also assert swapped, physical, identical, offline, API-23 minimum, and API-25 full devices fail.
+
+- [ ] **Step 2: Verify RED**
+
+```powershell
+pwsh -NoProfile -File eng/release/Test-ReleaseScripts.ps1
+```
+
+Expected: FAIL because the SDK/device assertion functions are missing.
+
+- [ ] **Step 3: Implement the bootstrap**
+
+The script verifies Windows x64, creates a temporary directory, writes:
 
 ```json
 {
-  "servers": {
-    "xamlmcp": {
-      "type": "stdio",
-      "command": "dnx",
-      "args": ["XamlMcp.Server@1.0.0-preview.1", "--yes"]
-    }
+  "sdk": {
+    "version": "10.0.301",
+    "rollForward": "latestPatch",
+    "allowPrerelease": false
   }
 }
 ```
 
-**Visual Studio** — create `<SOLUTIONDIR>/.mcp.json` (including the leading dot), using the same
-`servers` shape as the VS Code snippet above. Visual Studio also discovers
-`<SOLUTIONDIR>/.vscode/mcp.json`. Alternatively, use the package page's *Configure* button.
+From that directory, resolve `dotnet --version`, reject outside `10.0.3xx`, then run:
 
-**Cursor** — `~/.cursor/mcp.json` (or project `.cursor/mcp.json`):
+```powershell
+dotnet workload install android maui-windows --skip-manifest-update
+dotnet workload list
+```
 
-```json
+`-WhatIf` prints these commands and creates no file outside its temporary directory. The bootstrap
+deletes its temporary directory in `finally`. It never starts an emulator.
+
+- [ ] **Step 4: Implement preflight**
+
+Preflight must:
+
+1. acquire `artifacts/releases/.local-preview.lock` with `FileMode.CreateNew` and register its
+   disposal/deletion for cleanup;
+2. require `git status --porcelain=v1 --untracked-files=all` to be empty before the run directory
+   is created, then record `git rev-parse HEAD`;
+3. require Windows x64 and `[Environment]::UserInteractive`;
+4. render the run-local `sdk/global.json`, invoke `dotnet --version` from `Context.SdkRoot`, and
+   validate the stable `10.0.3xx` result;
+5. require `android` and `maui-windows` in `dotnet workload list`;
+6. locate Java and ADB, query only the two explicit serials, and require API 24 emulator for
+   `MinimumAndroidDevice` and API 26+ emulator for `FullAndroidDevice`;
+7. compare the inventory to every `src/**/*.csproj` with `IsPackable=true`;
+8. reject any candidate version other than `1.0.0-preview.1`.
+
+Return sanitized facts without serials or private paths. Never install a workload, select a device,
+or start an emulator.
+
+- [ ] **Step 5: Verify tests and safe diagnostic preflight**
+
+```powershell
+pwsh -NoProfile -File eng/release/Test-ReleaseScripts.ps1
+pwsh -NoProfile -File eng/release/Initialize-LocalReleaseEnvironment.ps1 -WhatIf
+```
+
+Expected: tests pass; bootstrap lists commands without changing workloads.
+
+- [ ] **Step 6: Commit**
+
+```powershell
+git add eng/release
+git commit -m "build(release): add explicit bootstrap and preflight"
+```
+
+---
+
+### Task 8: Pack and inspect exactly eight candidate archives
+
+**Files:**
+
+- Create: `eng/release/Invoke-ReleasePack.ps1`
+- Create: `eng/release/Test-ReleasePackages.ps1`
+- Modify: `eng/release/Test-ReleaseScripts.ps1`
+
+**Interfaces:**
+
+- `Invoke-ReleasePack -Context -Inventory -> string[]`
+- `Test-ReleasePackages -Context -Inventory -PackagePaths -> object[]`
+- `Test-ReleasePackageArchive -PackagePath $path -Expected $package -Context $context -> object`
+- Rendered manifest: `$context.Staging/server.json`.
+
+- [ ] **Step 1: Add failing archive-verifier tests**
+
+Build two small zip fixtures under the script-test scratch directory: one with a wrong ID/version
+and one structurally valid synthetic archive. Assert `Test-ReleasePackageArchive` rejects the first
+and returns one result with the expected SHA-256 for the second. Add a
+`Test-ReleasePackages` test that nine `.nupkg` paths fail before any archive is read.
+
+The synthetic nuspec must include:
+
+```xml
+<metadata>
+  <id>XamlMcp.Protocol</id>
+  <version>1.0.0-preview.1</version>
+  <authors>Rahul TR</authors>
+  <license type="expression">Apache-2.0</license>
+  <readme>README.md</readme>
+  <repository type="git"
+              url="https://github.com/trrahul/AvaloniaAiInspector"
+              commit="0123456789012345678901234567890123456789" />
+</metadata>
+```
+
+The valid fixture also contains `README.md`,
+`lib/net8.0/XamlMcp.Protocol.dll`, and
+`lib/net8.0/XamlMcp.Protocol.xml`; their bytes may be fixed test data because this step tests
+archive shape, not assembly validity.
+
+- [ ] **Step 2: Verify RED**
+
+```powershell
+pwsh -NoProfile -File eng/release/Test-ReleaseScripts.ps1
+```
+
+Expected: FAIL because pack/archive functions are absent.
+
+- [ ] **Step 3: Implement manifest rendering and pack**
+
+Read the template as text, require exactly two `__VERSION__` tokens, replace both with
+`Context.Version`, parse the result as JSON, and write it to `Context.Staging/server.json`.
+For every inventory entry, set `$projectPath` to its absolute project path and invoke:
+
+```text
+dotnet pack $projectPath -c Release --no-restore
+  -o $context.Packages
+  -p:Version=1.0.0-preview.1
+  -p:RepositoryCommit=$context.GitCommit
+  -p:ContinuousIntegrationBuild=true
+  -p:BuildLocalPreview=true
+  -p:McpServerManifestPath=$renderedManifestPath
+```
+
+Run from `Context.SdkRoot` so the ephemeral SDK pin applies. Capture one log/result per package.
+After each pack, require exactly one new
+`$packageId.1.0.0-preview.1.nupkg` and no `.snupkg`.
+
+- [ ] **Step 4: Implement direct archive validation**
+
+Use `System.IO.Compression.ZipFile` and `XDocument`; do not shell out to unzip. Validate:
+
+- exactly eight inventory-matching filenames and nuspec IDs/versions;
+- package license/readme/description/repository URL/exact commit;
+- every internal `XamlMcp.*` dependency is exactly `1.0.0-preview.1`;
+- inventory-declared `lib/$tfm/$packageId.dll` and `$packageId.xml` entries for the seven library
+  packages; Server output and XML documentation under `tools/net10.0/any/`;
+- MAUI neutral/Windows/Android libs plus `buildTransitive/XamlMcp.Maui.targets`;
+- Server nuspec has both `DotnetTool` and `McpServer`, `.mcp/server.json` has both versions equal to
+  the candidate, and these Driver files exist under `tools/net10.0/any/driver/`:
+  `XamlMcp.Driver.dll`, `FlaUI.Core.dll`, `FlaUI.UIA3.dll`,
+  `Interop.UIAutomationClient.dll`, `System.Management.dll`;
+- no pack result log contains a warning.
+
+- [ ] **Step 5: Verify script tests**
+
+```powershell
+pwsh -NoProfile -File eng/release/Test-ReleaseScripts.ps1
+```
+
+Expected: all pure archive tests pass.
+
+- [ ] **Step 6: Commit**
+
+```powershell
+git add eng/release
+git commit -m "build(release): pack and validate local preview archives"
+```
+
+---
+
+### Task 9: Encode the mandatory build and automated-test matrix
+
+**Files:**
+
+- Create: `eng/release/Invoke-ReleaseTests.ps1`
+- Modify: `eng/release/Release.Common.psm1`
+- Modify: `eng/release/Test-ReleaseScripts.ps1`
+- Modify: `tests/XamlMcp.Maui.Tests/Live/AndroidLiveFactAttribute.cs`
+- Create: `tests/XamlMcp.Maui.Tests/Live/AndroidScreenshotExpectation.cs`
+- Modify: Android live test files that currently require screenshots:
+  `LiveMauiAndroidCapabilityTests.cs`, `LiveMauiAndroidMcpTests.cs`, and
+  `LiveMauiAndroidPackageConsumerTests.cs`
+
+**Interfaces:**
+
+- `Invoke-ReleaseTestMatrix -Context -MinimumAndroidDevice -FullAndroidDevice`.
+- Android environment:
+  `XAMLMCP_ANDROID_DEVICE`, `XAMLMCP_ANDROID_LIVE=1`,
+  `XAMLMCP_ANDROID_EXPECT_SCREENSHOT=0|1`.
+- TRX gate: mandatory invocation must report `failed=0` and `notExecuted=0`.
+
+- [ ] **Step 1: Write failing API-24 live-expectation tests**
+
+Add pure parsing tests:
+
+```csharp
+[Theory]
+[InlineData("0", false)]
+[InlineData("1", true)]
+public void Screenshot_Expectation_Should_Be_Explicit(string value, bool expected)
 {
-  "mcpServers": {
-    "xamlmcp": {
-      "command": "dnx",
-      "args": ["XamlMcp.Server@1.0.0-preview.1", "--yes"]
-    }
-  }
+    Assert.Equal(expected, AndroidScreenshotExpectation.Parse(value));
+}
+
+[Theory]
+[InlineData(null)]
+[InlineData("")]
+[InlineData("true")]
+public void Screenshot_Expectation_Should_Reject_Ambiguity(string? value)
+{
+    Assert.Throws<InvalidOperationException>(
+        () => AndroidScreenshotExpectation.Parse(value));
 }
 ```
 
-**Gemini CLI** — `~/.gemini/settings.json`, same `mcpServers` shape as Cursor.
+Change `AndroidLivePrerequisites` from API 26 to API 24. In all mandatory Android live tests,
+branch assertions, not test execution:
 
-**JetBrains (Rider) AI Assistant** — Settings → Tools → AI Assistant → Model Context Protocol
-(MCP), add a STDIO server with command `dnx` and the args above.
-````
+```csharp
+var screenshotExpected = AndroidScreenshotExpectation.Current;
+Assert.Equal(
+    screenshotExpected,
+    capabilities.GetProperty("tools").GetProperty("screenshot").GetBoolean());
 
-- [ ] **Step 5: Version-pin note** — add an HTML comment next to the matrix:
-  `<!-- release checklist: keep every agent --version and XamlMcp.Server@ pin identical -->`
-- [ ] **Step 6: Commit** — `git add README.md && git commit -m "docs: mcp-name comment, SEO tagline, dnx-first per-client install matrix"`
-
----
-
-### Task 4: Release workflow `[inline]`
-
-**Files:** Create `.github/workflows/release.yml`.
-
-**Interfaces:** Consumes `v1.0.0-preview.N` or `v1.0.0`; produces one retained package bundle and
-publishes every inventory package to nuget.org. Auth is NuGet Trusted Publishing through GitHub
-OIDC. A partial push never rebuilds or silently skips packages: the workflow stops, preserves the
-original bundle, and requires explicit recovery from that bundle.
-
-- [ ] **Step 1: Write the workflow**
-
-```yaml
-name: Release
-on:
-  push:
-    tags: ['v1.0.0', 'v1.0.0-preview.*']
-
-jobs:
-  publish:
-    runs-on: windows-latest
-    environment: release
-    permissions:
-      id-token: write
-      contents: read
-    steps:
-      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
-      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6
-        with:
-          dotnet-version: 10.0.301
-          workloads: android, maui-windows
-      - name: Validate release tag
-        shell: pwsh
-        run: |
-          $tag = '${{ github.ref_name }}'
-          if ($tag -notmatch '^v(1\.0\.0(?:-preview\.[1-9]\d*)?)$') {
-            Write-Error "Tag '$tag' is not v1.0.0-preview.N or v1.0.0"; exit 1
-          }
-          "VERSION=$($Matches[1])" >> $env:GITHUB_ENV
-      - name: Verify package inventory matches the repository
-        shell: pwsh
-        run: |
-          $inventory = @(Get-Content eng/release-packages.json -Raw | ConvertFrom-Json)
-          $declared = @($inventory.project | Sort-Object)
-          $actual = @(Get-ChildItem src -Filter *.csproj -Recurse |
-            Where-Object { Select-String -Path $_.FullName -Pattern '<IsPackable>true</IsPackable>' -Quiet } |
-            ForEach-Object { [IO.Path]::GetRelativePath($PWD.Path, $_.FullName).Replace('\', '/') } |
-            Sort-Object)
-          $drift = Compare-Object $declared $actual
-          if ($drift) { $drift | Format-Table | Out-String | Write-Error; exit 1 }
-      - name: Verify committed public versions match the tag
-        shell: pwsh
-        run: |
-          $manifest = Get-Content src/XamlMcp.Server/.mcp/server.json -Raw | ConvertFrom-Json
-          if ($manifest.version -ne $env:VERSION -or $manifest.packages[0].version -ne $env:VERSION) {
-            Write-Error 'server.json versions do not match the tag'; exit 1
-          }
-          $text = Get-Content README.md -Raw
-          $agentIds = 'Avalonia','Wpf','WinUI','Maui'
-          foreach ($id in $agentIds) {
-            if ($text -notmatch "dotnet add package XamlMcp\.$id --version $([regex]::Escape($env:VERSION))") {
-              Write-Error "README is missing the XamlMcp.$id $env:VERSION install pin"; exit 1
-            }
-          }
-          $versions = @(
-            [regex]::Matches($text, 'dotnet add package XamlMcp\.(?:Avalonia|Wpf|WinUI|Maui) --version ([0-9A-Za-z.-]+)') |
-              ForEach-Object { $_.Groups[1].Value }
-            [regex]::Matches($text, 'XamlMcp\.Server@([0-9A-Za-z.-]+)') |
-              ForEach-Object { $_.Groups[1].Value }
-          )
-          if (-not $versions.Count -or ($versions | Where-Object { $_ -ne $env:VERSION })) {
-            Write-Error "README agent/server pins must all equal $env:VERSION"; exit 1
-          }
-      - name: NuGet preflight - every target version must be absent
-        shell: pwsh
-        run: |
-          $inventory = @(Get-Content eng/release-packages.json -Raw | ConvertFrom-Json)
-          foreach ($pkg in $inventory) {
-            try {
-              $idx = Invoke-RestMethod "https://api.nuget.org/v3-flatcontainer/$($pkg.id.ToLowerInvariant())/index.json"
-              if ($idx.versions -contains $env:VERSION) {
-                Write-Error "$($pkg.id) $env:VERSION already exists; never rebuild or skip a published version"
-                exit 1
-              }
-            } catch {
-              $response = $_.Exception.Response
-              if ($null -ne $response -and [int]$response.StatusCode -eq 404) { continue }
-              throw
-            }
-          }
-      - name: Test - full suite, Avalonia 11.3.x leg
-        run: dotnet test -c Release
-      - name: Test - full suite, Avalonia 12.x leg
-        run: dotnet test -c Release -p:AvaloniaTestVersion=12.1.0
-      - name: Pack in dependency order
-        shell: pwsh
-        run: |
-          $inventory = @(Get-Content eng/release-packages.json -Raw | ConvertFrom-Json)
-          foreach ($pkg in $inventory) {
-            dotnet pack $pkg.project -c Release -p:Version=$env:VERSION -o artifacts/packages
-            if ($LASTEXITCODE -ne 0) { exit 1 }
-          }
-      - name: Verify package set and Server payload
-        shell: pwsh
-        run: |
-          $inventory = @(Get-Content eng/release-packages.json -Raw | ConvertFrom-Json)
-          $files = @(Get-ChildItem artifacts/packages/*.nupkg)
-          if ($files.Count -ne $inventory.Count) {
-            Write-Error "Expected $($inventory.Count) nupkgs, found $($files.Count)"; exit 1
-          }
-          foreach ($pkg in $inventory) {
-            $expected = "$($pkg.id).$env:VERSION.nupkg"
-            if (-not (Test-Path "artifacts/packages/$expected")) {
-              Write-Error "Missing $expected"; exit 1
-            }
-          }
-          $scratch = Join-Path $env:RUNNER_TEMP 'xamlmcp-server-package'
-          New-Item $scratch -ItemType Directory -Force | Out-Null
-          $zip = Join-Path $env:RUNNER_TEMP 'xamlmcp-server-package.zip'
-          Copy-Item "artifacts/packages/XamlMcp.Server.$env:VERSION.nupkg" $zip
-          Expand-Archive $zip $scratch -Force
-          if (-not (Test-Path "$scratch/.mcp/server.json")) { Write-Error 'Missing .mcp/server.json'; exit 1 }
-          $packedManifest = Get-Content "$scratch/.mcp/server.json" -Raw | ConvertFrom-Json
-          if ($packedManifest.version -ne $env:VERSION -or $packedManifest.packages[0].version -ne $env:VERSION) {
-            Write-Error 'Packed manifest versions do not match the tag'; exit 1
-          }
-          [xml]$nuspec = Get-Content (Get-ChildItem $scratch/*.nuspec).FullName -Raw
-          $types = @($nuspec.SelectNodes('//*[local-name()="packageType"]') | ForEach-Object { $_.name })
-          foreach ($type in 'DotnetTool','McpServer') {
-            if ($types -notcontains $type) { Write-Error "Missing package type $type"; exit 1 }
-          }
-          foreach ($name in 'XamlMcp.Driver.dll','FlaUI.Core.dll','FlaUI.UIA3.dll','Interop.UIAutomationClient.dll','System.Management.dll') {
-            if (-not (Test-Path "$scratch/tools/net10.0/any/driver/$name")) { Write-Error "Missing driver payload $name"; exit 1 }
-          }
-      - name: Retain exact package bundle before publishing
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
-        with:
-          name: xamlmcp-${{ github.ref_name }}-packages
-          path: artifacts/packages/*.nupkg
-          if-no-files-found: error
-          retention-days: 30
-      - name: NuGet login (Trusted Publishing, OIDC)
-        id: nuget-login
-        uses: NuGet/login@ebc737b6fc418a6ca0073cf116ec8dc156d8b81e # v1
-        with:
-          user: trrahul
-      - name: Push to nuget.org in dependency order
-        shell: pwsh
-        env:
-          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
-        run: |
-          $inventory = @(Get-Content eng/release-packages.json -Raw | ConvertFrom-Json)
-          foreach ($pkg in $inventory) {
-            $file = "artifacts/packages/$($pkg.id).$env:VERSION.nupkg"
-            dotnet nuget push $file --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json
-            if ($LASTEXITCODE -ne 0) { exit 1 }
-          }
+if (screenshotExpected)
+{
+    AssertPng(await fixture.CallResultAsync("screenshot", new ScreenshotRequest()));
+}
+else
+{
+    var error = await fixture.CallErrorAsync("screenshot", new ScreenshotRequest());
+    Assert.Contains("unsupported-capability", error.ToString(), StringComparison.Ordinal);
+}
 ```
 
-- [ ] **Step 2: Document partial-push recovery** — if a push fails after one or more packages
-  publish, do not rerun the workflow. Download `xamlmcp-<git-ref-name>-packages` from the failed run,
-  confirm its SHA-256 locally, and push only the missing files from that retained bundle. Record the
-  incident and exact commands in the release notes.
-- [ ] **Step 3: Commit** —
-  `git add .github/workflows/release.yml && git commit -m "ci: add fail-closed preview and stable release workflow"`
+For MCP tool results, assert `IsError == true` and text contains `unsupported-capability` in the
+API-24 branch. Do not skip the screenshot assertion.
 
----
+- [ ] **Step 2: Verify RED then implement the helper**
 
-### Task 5: Repo goes public — USER ACTION
-
-Nothing here is scriptable with the credentials in this session; present as a checklist:
-
-- [ ] **(USER)** Rename repo `trrahul/AvaloniaAiInspector` → `trrahul/xamlmcp`
-  (recommended; GitHub redirects the old URL) — or explicitly decline, then substitute the
-  old name everywhere the next step touches.
-- [ ] **[inline, after the rename decision] Sweep the old repo URL out of package
-  metadata and docs** — the rename otherwise ships packages whose nuspec points at the
-  old name:
-  - `Directory.Build.props`: `PackageProjectUrl` and `RepositoryUrl` →
-    `https://github.com/trrahul/xamlmcp` (both currently say `AvaloniaAiInspector`).
-  - Every absolute `github.com/trrahul/AvaloniaAiInspector` link in `README.md` (the
-    samples section links at minimum) and in `src/XamlMcp.Server/.mcp/server.json`.
-  - Verify: repack `dotnet pack src/XamlMcp.Server -c Release -o "$env:TEMP\m18pack2"`,
-    open the nuspec, assert `repository url` and `projectUrl` contain
-    `github.com/trrahul/xamlmcp` and the string `AvaloniaAiInspector` appears nowhere in
-    it. Commit: `git commit -m "chore: point package metadata and docs at the renamed repo"`.
-- [ ] **(USER)** `git remote set-url origin https://github.com/trrahul/xamlmcp.git` (if
-  renamed), `git push origin master` (check what's ahead first:
-  `git rev-list --count origin/master..master` — don't trust any count written in this
-  plan, it goes stale), push the missing `m13` tag if confirmed, make the repo **public**.
-- [ ] **(USER)** Repo settings: description
-  `MCP server for Avalonia, WPF, WinUI, and .NET MAUI — inspect and drive running XAML apps`,
-  topics: `mcp`, `model-context-protocol`, `mcp-server`, `avalonia`, `wpf`, `winui`,
-  `dotnet-maui`, `xaml`, `devtools`, `dotnet`, `ai-agent`.
-- [ ] **(USER)** After the first CI run completes (Task 6): create a **ruleset** on
-  `master` requiring the **`test`** status check (that's the job name — GitHub identifies
-  checks by job, not workflow, name). Creating the workflow alone protects nothing.
-- [ ] **(USER)** nuget.org **Trusted Publishing**: create a trusted-publishing policy for
-  `trrahul/xamlmcp` + workflow `release.yml`, and in GitHub create the protected
-  `release` **environment** the workflow declares (restrict it to `v1.0.0` and
-  `v1.0.0-preview.*` tags, with required approval). Fallback
-  only if Trusted Publishing is unavailable: repo secret `NUGET_API_KEY` scoped to push
-  `XamlMcp.*`, and swap the workflow's login step for the secret.
-- [ ] **(USER)** GitHub Actions settings: require actions to be pinned to full commit SHAs.
-- [ ] **(USER)** nuget.org: verify whether the M6 `XamlMcp.*` **prefix reservation**
-  request went through; if not, re-request via the nuget.org prefix-reservation issue form.
-
----
-
-### Task 6: CI green on the remote `[inline]`
-
-- [ ] Watch the `CI` run for the Task 5 push (`gh run watch` or Actions tab). Expected:
-  both legs pass, desktop-gated tests report skipped.
-- [ ] If red: fix forward on master (runner-only issues like missing display or timing are
-  the likely class), keeping every commit green locally first.
-
----
-
-### Task 7: Build and test the local preview candidate `[inline]`
-
-**Candidate:** Start with `1.0.0-preview.1`. Increase only `N` after a failed public preview.
-
-- [ ] Confirm the stable-release scope is complete: Avalonia, WPF, WinUI, MAUI Windows, and MAUI
-  Android rows in `docs/framework-feature-matrix.md` contain no promise-only enabled capability.
-  M20 iOS and M21 Mac Catalyst are outside `1.0.0` and receive no launch page in this milestone.
-- [ ] Replace every README agent `--version` and server `@version` pin with
-  `1.0.0-preview.1`. Set both version fields in `src/XamlMcp.Server/.mcp/server.json` to the same
-  value. Commit: `git commit -m "chore: prepare XamlMcp 1.0.0-preview.1"`.
-- [ ] Download the latest `mcp-publisher` Windows AMD64 asset from the official Registry release.
-  Verify its SHA-256 against the release asset digest or its Sigstore bundle before executing it.
-- [ ] Run `mcp-publisher init` in a scratch directory, compare its schema and package shape with
-  `src/XamlMcp.Server/.mcp/server.json`, and validate the committed manifest against its `$schema`.
-  Fix and commit schema drift before continuing.
-- [ ] Pack every entry in `eng/release-packages.json` at `1.0.0-preview.1` into a new local feed.
-  Run the same package-set, nuspec, manifest, and driver-payload assertions as the release workflow.
-- [ ] Run fresh-consumer gates against the local feed before any immutable upload:
-  - Avalonia 11.3.18 and 12.1.0 template consumers install `XamlMcp.Avalonia --version
-    1.0.0-preview.1` and complete `list-apps → attach → tree`.
-  - A modern .NET WPF template installs `XamlMcp.Wpf --version 1.0.0-preview.1` and completes the
-    same flow.
-  - An unpackaged WinUI template installs `XamlMcp.WinUI --version 1.0.0-preview.1`, publishes the
-    supported x64 shape, launches outside `bin`, and completes the same flow.
-  - MAUI Windows and Android consumers install `XamlMcp.Maui --version 1.0.0-preview.1`; Windows
-    completes the desktop flow, and Android completes the approved emulator plus physical-device
-    ADB flow.
-- [ ] Run `dnx XamlMcp.Server@1.0.0-preview.1 --source "$env:TEMP\m18feed" --yes` through the real MCP
-  client harness. Verify the full non-driver tool set, then enable the driver and verify exactly the
-  four driver tools are added.
-- [ ] Run both complete test legs on final candidate HEAD and record their independent exit codes.
-- [ ] Push candidate HEAD to `master`, fetch `origin`, and verify the intended tag commit is exactly
-  `origin/master`. Never publish an orphaned or unreviewed tag commit.
-
----
-
-### Task 8: Publish and smoke `v1.0.0-preview.1` `[inline + USER gate]`
-
-- [ ] **(USER)** Approve the public final-test candidate; then run:
-  `git tag v1.0.0-preview.1 && git push origin v1.0.0-preview.1`.
-- [ ] Watch the `Release` workflow. Download the retained package bundle and record SHA-256 hashes
-  for every `.nupkg` in the release evidence.
-- [ ] For every ID in `eng/release-packages.json`, poll the NuGet flat-container index until it
-  contains `1.0.0-preview.1`. Verify `XamlMcp.Server` displays the MCP Server type and generated
-  `dnx` configuration.
-- [ ] Poll
-  `https://api.nuget.org/v3-flatcontainer/xamlmcp.server/1.0.0-preview.1/readme` until it returns
-  200 and contains `mcp-name: io.github.trrahul/xamlmcp`.
-- [ ] On a clean machine, repeat the Task 7 consumer matrix using nuget.org only. Exercise every
-  README client configuration: Claude Code, Codex, VS Code, Visual Studio, Cursor, Gemini CLI, and
-  JetBrains AI Assistant. Record the client/version/result matrix in `docs/evidence/m18/preview.md`.
-- [ ] Repeat server startup with and without `--enable-driver`; verify the four driver tools are
-  present only in the enabled run.
-
----
-
-### Task 9: Publish the preview to the MCP Registry and accept it `[inline + USER gate]`
-
-- [ ] **(USER)** Run `mcp-publisher login github`; the device flow must authenticate the
-  `io.github.trrahul/*` namespace.
-- [ ] Check out `v1.0.0-preview.1` or verify `HEAD` is its exact commit, then run
-  `mcp-publisher publish src/XamlMcp.Server/.mcp/server.json`.
-- [ ] Verify
-  `https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.trrahul/xamlmcp`
-  returns `1.0.0-preview.1` with the correct NuGet package reference.
-- [ ] Install from at least one downstream registry/client that has ingested the official entry and
-  complete `list-apps → attach → tree`.
-- [ ] Review `docs/evidence/m18/preview.md`. If any NuGet, Registry, client, framework, driver, or
-  documentation check failed, fix forward, change all pins and manifest versions to the next
-  `1.0.0-preview.N`, and repeat Tasks 7-9. Never reuse a tag or registry version.
-- [ ] When every row passes, record the accepted preview tag and commit SHA in
-  `docs/evidence/m18/preview.md`; this tag becomes the only valid base for Task 10.
-
----
-
-### Task 10: Promote the accepted preview to `v1.0.0` `[inline + USER gate]`
-
-- [ ] Diff the accepted preview tag against `HEAD`. Before promotion, only README, MCP manifest,
-  release notes/evidence, and roadmap changes are allowed. If code, project, workflow, package
-  inventory, or package content changed, publish and accept a new preview first.
-- [ ] Change every README agent/server pin and both manifest version fields to `1.0.0`. Change the
-  copy from "preview/final testing" to stable installation. Commit:
-  `git commit -m "chore: promote XamlMcp 1.0.0"`.
-- [ ] Repeat the manifest validation, local-feed consumer matrix, driver gate, and both full test
-  legs from Task 7 at version `1.0.0`.
-- [ ] Push the promotion commit to `master`, fetch `origin`, and verify the intended stable tag
-  commit is exactly `origin/master`.
-- [ ] **(USER)** Approve stable publication; then run
-  `git tag v1.0.0 && git push origin v1.0.0`.
-- [ ] Watch the Release workflow, retain the artifact hashes, and repeat the nuget.org package,
-  README, typed MCP Server, fresh-client, framework, and driver checks from Task 8 at `1.0.0`.
-- [ ] Check out `v1.0.0`, run `mcp-publisher publish src/XamlMcp.Server/.mcp/server.json`, and
-  verify the `/v0.1/servers` response marks `1.0.0` as the current stable version.
-
----
-
-### Task 11: Stable landing page, framework spokes, and docs `[inline]` (repo `D:\workspace\repos\trrahul.github.io`)
-
-**Sequencing:** this task runs only after Task 10 publishes and verifies `1.0.0`. It documents the
-stable scope: Avalonia, WPF, WinUI, MAUI Windows, and MAUI Android. Do not create iOS or Mac
-Catalyst pages in M18; M20/M21 add those pages only after their own packages are publicly released.
-
-**Structure — hub and spokes.** The hub is a nav tab (precedent: `_tabs/nodify-avalonia.md`);
-the spokes are plain permalink pages, **not** tabs (the nav must not grow five entries) —
-same mechanism as `nodify-avalonia/docs/*`. Sitemap:
-
-| Page | File | Target phrase |
-|---|---|---|
-| `/xamlmcp/` (hub, tab) | `_tabs/xamlmcp.md` | "xaml mcp", brand |
-| `/xamlmcp/avalonia/` | `xamlmcp/avalonia.md` | "avalonia mcp" |
-| `/xamlmcp/wpf/` | `xamlmcp/wpf.md` | "wpf mcp" |
-| `/xamlmcp/winui/` | `xamlmcp/winui.md` | "winui mcp" |
-| `/xamlmcp/maui/` | `xamlmcp/maui.md` | "maui mcp" / ".net maui mcp" |
-| `/xamlmcp/maui/windows/` | `xamlmcp/maui-windows.md` | "maui windows mcp" |
-| `/xamlmcp/maui/android/` | `xamlmcp/maui-android.md` | "maui android mcp" |
-| `/xamlmcp/docs/…` | `xamlmcp/docs/*.md` | reference, linked from everything |
-
-- [ ] **Step 1: Check tab ordering** —
-  `Select-String -Path _tabs/*.md -Pattern '^order:'` (PowerShell environment — no
-  `grep`) and pick the next free `order:` value (nodify-avalonia is 6; assume 7, adjust
-  to the first free slot).
-- [ ] **Step 2: Hub page** — create `_tabs/xamlmcp.md`. Pragmatic layout, command-first:
-  hero one-liner → the two-command quickstart **above the fold** → framework cards →
-  compact tool overview → client links → docs links. Every install command uses stable version
-  `1.0.0`:
-
-```markdown
----
-layout: page
-title: XamlMcp — MCP Server for Avalonia, WPF, WinUI, and .NET MAUI
-nav_title: XamlMcp
-description: Open-source MCP server that lets AI assistants like Claude Code, Codex, and Copilot inspect and drive running Avalonia, WPF, WinUI, and .NET MAUI applications — visual tree, properties, styles, screenshots, input, and UI automation.
-permalink: /xamlmcp/
-order: 7
-seo:
-  type: WebPage
----
-
-# MCP server for XAML applications
-
-XamlMcp is an open-source [Model Context Protocol](https://modelcontextprotocol.io) toolkit
-that lets an AI assistant inspect and drive a **running** XAML app you build: walk the
-visual and logical tree, read and write properties, inspect styles and resources, take
-screenshots, synthesize input, invoke commands and automation patterns, and observe what
-changed.
-
-Unlike XAML-authoring MCP servers, XamlMcp attaches to the live process — the AI sees what
-is actually on screen, not what the markup says should be.
-
-## Quickstart
-
-Add the agent to your app, point your AI client at the server:
-
-    dotnet add package XamlMcp.Avalonia --version 1.0.0
-    claude mcp add xamlmcp -- dnx XamlMcp.Server@1.0.0 --yes
-
-## Your framework
-
-- [Avalonia]({{ '/xamlmcp/avalonia/' | relative_url }})
-- [WPF]({{ '/xamlmcp/wpf/' | relative_url }})
-- [WinUI]({{ '/xamlmcp/winui/' | relative_url }})
-- [.NET MAUI]({{ '/xamlmcp/maui/' | relative_url }}) — [Windows]({{ '/xamlmcp/maui/windows/' | relative_url }}) and [Android]({{ '/xamlmcp/maui/android/' | relative_url }})
-
-## Start here
-
-- [Getting started]({{ '/xamlmcp/docs/getting-started/' | relative_url }}) — install both
-  pieces and drive the sample app.
-- [Connect your AI client]({{ '/xamlmcp/docs/clients/' | relative_url }}) — Claude Code,
-  Codex, VS Code, Visual Studio, Cursor, Gemini CLI, JetBrains.
-- [Tools reference]({{ '/xamlmcp/docs/tools/' | relative_url }}) — every MCP tool.
-- [Security model]({{ '/xamlmcp/docs/security/' | relative_url }}) — dev-gating, the token
-  handshake, and what never leaves the machine.
-
-Source, issues, and the framework feature matrix live in the
-[XamlMcp repository](https://github.com/trrahul/xamlmcp). Apache-2.0.
+```powershell
+dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -c Release -f net10.0 `
+  --filter FullyQualifiedName~AndroidScreenshotExpectation
 ```
 
-  (Framework/tool lists come from the accepted `1.0.0` feature matrix. The hub copies the exact
-  stable README commands, including both version pins.)
+Expected before implementation: compile failure. Implement:
 
-- [ ] **Step 3: Spoke pages** — one per stable framework plus MAUI Windows and Android, all from this
-  skeleton, with **hard rules**: unique `title`/`description`/H1 each containing that
-  page's exact target phrase; the framework-specific attach snippet on the first screen;
-  no verbatim duplication of the README or of sibling spokes (write for the audience —
-  the WPF dev gets the `OnStartup` snippet first, the Avalonia dev the `AppBuilder` one);
-  capability summaries **derived from `docs/framework-feature-matrix.md`** at execution
-  time, never hand-written, so pages can't drift from shipped reality. Skeleton
-  (`xamlmcp/wpf.md` shown; vary per page):
+```csharp
+internal static class AndroidScreenshotExpectation
+{
+    public static bool Current => Parse(
+        Environment.GetEnvironmentVariable("XAMLMCP_ANDROID_EXPECT_SCREENSHOT"));
 
-```markdown
----
-layout: page
-title: WPF MCP Server — AI Inspection for Running WPF Apps | XamlMcp
-description: Connect Claude Code, Codex, or Copilot to a running WPF application - inspect the visual tree, read and set properties, screenshot windows, send input, and drive native dialogs over MCP.
-permalink: /xamlmcp/wpf/
-seo:
-  type: WebPage
----
-
-# WPF MCP server
-
-XamlMcp connects an AI assistant to a running modern .NET WPF application. It inspects the live
-visual and logical trees, reads and changes dependency properties, captures windows, sends routed
-input, and invokes supported automation patterns.
-
-## Attach the WPF agent
-
-Use the exact `App.OnStartup` sample from the stable README. State directly beneath it that the
-`[Conditional("DEBUG")]` call site is removed from Release builds.
-
-## Connect your AI client
-
-Use `dnx XamlMcp.Server@1.0.0 --yes` and link to `/xamlmcp/docs/clients/`.
-
-## What works on WPF
-
-Translate the accepted `1.0.0` WPF row from `docs/framework-feature-matrix.md`, including no
-pseudo-classes, degraded style inspection, and routed input.
-
-## FAQ
-
-Answer the supported .NET/WPF version, Release-build gating, CI use, secondary UI-thread boundary,
-and native-dialog driver questions. End with links to the XamlMcp hub, docs, and GitHub repository.
+    public static bool Parse(string? value) => value switch
+    {
+        "0" => false,
+        "1" => true,
+        _ => throw new InvalidOperationException(
+            "XAMLMCP_ANDROID_EXPECT_SCREENSHOT must be exactly 0 or 1."),
+    };
+}
 ```
 
-  The MAUI hub spoke (`/xamlmcp/maui/`) carries a per-platform status table linking to Windows and
-  Android. It identifies iOS and Mac Catalyst as future work without install commands or SEO spokes.
-- [ ] **Step 4: Docs pages** — create the four files, each with this frontmatter shape
-  (title/permalink varying):
+- [ ] **Step 3: Implement the test matrix**
 
-```markdown
----
-layout: page
-title: Getting Started with XamlMcp
-permalink: /xamlmcp/docs/getting-started/
----
+Use `dotnet test --logger "trx;LogFileName=$gateName.trx" --results-directory
+$context.ConsumerResults/trx` for every test invocation and parse the TRX counters before
+continuing. Execute these gates in order from the run-local SDK directory:
+
+```text
+dotnet build XamlMcp.slnx -c Release -p:Version=1.0.0-preview.1
+dotnet test tests/XamlMcp.Tests/XamlMcp.Tests.csproj -c Release -p:AvaloniaTestVersion=11.3.18 --filter FullyQualifiedName!~AvaloniaPackageConsumerTests
+dotnet test tests/XamlMcp.Tests/XamlMcp.Tests.csproj -c Release -p:AvaloniaTestVersion=12.1.0 --filter FullyQualifiedName!~AvaloniaPackageConsumerTests
+dotnet test tests/XamlMcp.Driver.Tests/XamlMcp.Driver.Tests.csproj -c Release
+dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj -c Debug --filter FullyQualifiedName!~WpfPackageConsumerTests
+dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj -c Release --filter ReleaseContract=true
+dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj -c Release --filter FullyQualifiedName!~WinUiPackageConsumerLiveTests
+dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -c Release -f net10.0 --filter FullyQualifiedName!~.Live.
+dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -c Release -f net10.0-windows10.0.26100.0 --filter FullyQualifiedName!~LiveMauiWindowsPackageConsumerTests
 ```
 
-  Content is ported from the repo README, which stays canonical — copy these sections and
-  fix relative links to absolute GitHub links:
-  - `getting-started.md` ← "Install" + the per-framework attach sections + "Sample"
-    sections, ending with the `list-apps → attach → tree` flow.
-  - `clients.md` ← the Task 3 per-client install matrix, verbatim.
-  - `tools.md` ← the tool table + the two AI-client-author notes (observation digests,
-    snapshot/staleness) + the per-framework capability notes + driver choreography section.
-  - `security.md` ← "Security model" section + the dev-gating explanation from the attach
-    sections.
-- [ ] **Step 5: Build check** — `./jekyll-clean-serve.ps1` (or
-  `bundle exec jekyll build`) from the blog repo root; expect a clean build and
-  `_site/xamlmcp/index.html`, every spoke's `index.html`, and the four docs pages present.
-- [ ] **Step 6: Commit (blog repo)** —
-  `git add _tabs/xamlmcp.md xamlmcp && git commit -m "Add XamlMcp landing pages and docs"`
-- [ ] **(USER)** Push the blog repo; confirm `https://www.rahultr.dev/xamlmcp/` and each
-  spoke render.
-- [ ] **Step 7: Back-link (main repo)** — README gains, under the H1 tagline:
-  `Docs and guides: <https://www.rahultr.dev/xamlmcp/>` — commit
-  `git commit -m "docs: link the rahultr.dev landing page"`. (The bidirectional link is the
-  SEO play: the hub and spokes rank for the phrase searches and funnel to the repo; the
-  repo README links back to the hub.)
+Set `XAMLMCP_DESKTOP_TESTS=1` for shared, WPF, and WinUI interactive invocations and
+`XAMLMCP_MAUI_DESKTOP_TESTS=1` for MAUI Windows. The Android source runs invoke the three named
+transport/capability/MCP classes; the package-consumer class runs in Task 10, and
+`LiveMauiAndroidPhysicalTests` remains optional/out-of-scope.
+
+The package-consumer classes are filter-excluded here because Task 10 invokes them after the
+candidate packages exist. They remain mandatory gates there; they are not recorded as skips.
+
+Repeat this exact cleanup test 20 times as 20 independently recorded gates:
+
+```text
+FullyQualifiedName=XamlMcp.WinUI.Tests.Attach.WinUiXamlMcpSessionTests.DisposeAsync_Should_Remove_Discovery_Before_Dispatcher_Cleanup_Completes
+```
+
+A failed iteration stops the matrix; never retry the failed iteration as a pass.
+
+- [ ] **Step 4: Add Android API-24 and API-26+ live gates**
+
+For the API-24 serial set `XAMLMCP_ANDROID_EXPECT_SCREENSHOT=0`; for API-26+ set it to `1`. Run the
+same filtered live classes against both serials:
+
+```text
+LiveMauiAndroidTransportTests
+LiveMauiAndroidCapabilityTests
+LiveMauiAndroidMcpTests
+```
+
+The TRX parser rejects any skipped/not-executed result. The physical-device class is not invoked
+and is recorded once in `result.json` as optional/out-of-scope, not as a mandatory skip.
+
+- [ ] **Step 5: Verify deterministic portions**
+
+```powershell
+pwsh -NoProfile -File eng/release/Test-ReleaseScripts.ps1
+dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -c Release -f net10.0 `
+  --filter FullyQualifiedName~AndroidScreenshotExpectation
+```
+
+Expected: all pure tests pass. Live invocations remain for the full candidate run.
+
+- [ ] **Step 6: Commit**
+
+```powershell
+git add eng/release tests/XamlMcp.Maui.Tests
+git commit -m "test(release): encode mandatory local platform matrix"
+```
 
 ---
 
-### Task 12: Directory submissions — USER ACTION
+### Task 10: Parameterize and orchestrate all seven fresh consumers
 
-Execute this only after Tasks 10 and 11 have published and verified stable `1.0.0`. These services
-scrape public GitHub, so Task 5 must also be complete and settled:
+**Files:**
 
-- [ ] **(USER)** PulseMCP (pulsemcp.com — submit form), Glama (glama.ai/mcp/servers —
-  auto-indexes public repos; claim the listing), mcp.so (submit form).
-- [ ] **(USER)** GitHub MCP Registry (github.com/mcp): manual curation today via
-  `partnerships@github.com`; the stable `io.github.trrahul/xamlmcp` registry entry from Task 10
-  positions us for their announced self-serve ingestion — recheck whether that shipped
-  before emailing.
-- [ ] **(USER, optional)** Record a ~30s GIF of an agent driving SampleApp for the README
-  and landing page — highest-leverage single asset for both conversion and directory cards.
-- [ ] **Deferred by decision:** Claude Desktop `.mcpb` bundle (curated interest-form
-  directory; low ROI pre-traction) and Anthropic Connectors Directory (remote-HTTP-only —
-  structurally inapplicable to a local stdio server).
+- Create: `eng/release/Invoke-ReleaseConsumers.ps1`
+- Create: `tests/PackageConsumerSupport/PackagedServerMcp.cs`
+- Modify: `tests/WinUiAttachProbe/run-consumer-proof.ps1`
+- Modify: `tests/MauiWindowsAttachProbe/run-consumer-proof.ps1`
+- Modify: `tests/MauiAndroidAttachProbe/run-consumer-proof.ps1`
+- Modify: `tests/XamlMcp.Tests/XamlMcp.Tests.csproj`
+- Modify: `tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj`
+- Modify: `tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj`
+- Modify: `tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj`
+- Modify: `tests/XamlMcp.Tests/Live/AvaloniaPackageConsumerTests.cs`
+- Modify: `tests/XamlMcp.Wpf.Tests/Live/WpfPackageConsumerTests.cs`
+- Modify: `tests/XamlMcp.WinUI.Tests/Live/WinUiPackageConsumerLiveTests.cs`
+- Modify: `tests/XamlMcp.Maui.Tests/Live/LiveMauiWindowsPackageConsumerTests.cs`
+- Modify: `tests/XamlMcp.Maui.Tests/Live/LiveMauiAndroidPackageConsumerTests.cs`
+- Use the Avalonia/WPF scripts created in Task 4
+
+**Interfaces:**
+
+- `Invoke-ReleaseConsumers -Context -MinimumAndroidDevice -FullAndroidDevice`.
+- Every child script returns exit code 0 only after restore, build, runtime workflow, and cleanup.
+- Android script adds `DeviceSerial`, `ExpectedApiLevel`, and `ExpectScreenshot`.
+- Every row supplies `XAMLMCP_PACKAGE_FEED`, `XAMLMCP_PACKAGE_VERSION`, and
+  `XAMLMCP_PACKAGE_NUGET_CONFIG`; its live test attaches through `PackagedServerMcp`.
+
+- [ ] **Step 1: Add script contract tests**
+
+In `Test-ReleaseScripts.ps1`, parse each proof script's AST with
+`[System.Management.Automation.Language.Parser]::ParseFile` and assert:
+
+- no parse errors;
+- mandatory parameters `PackageFeed`, `PackageVersion`, `RunDirectory`;
+- no `dotnet pack`, `0.1.0-dev`, `artifacts\m17`, or `artifacts\m19` token;
+- Android additionally has `DeviceSerial`, `ExpectedApiLevel`, and `ExpectScreenshot`.
+
+- [ ] **Step 2: Verify RED**
+
+```powershell
+pwsh -NoProfile -File eng/release/Test-ReleaseScripts.ps1
+```
+
+Expected: existing scripts fail the parameter and hard-coded-token assertions.
+
+- [ ] **Step 3: Normalize desktop proof scripts**
+
+Each script must:
+
+1. resolve and validate its supplied paths;
+2. create a consumer-specific child below `RunDirectory`;
+3. import `eng/release/Release.Common.psm1` and register every launched app PID or created ADB
+   forward through `Register-ReleaseOwnership`;
+4. create `NuGet.Config` with the local feed first and nuget.org only for third-party packages;
+5. set `NUGET_PACKAGES` to a consumer-specific directory below `Context.NuGetPackages`;
+6. restore the committed probe with `-p:XamlMcpPackageVersion=1.0.0-preview.1`;
+7. inspect every restored `xamlmcp.*/1.0.0-preview.1/.nupkg.metadata` and require its normalized
+   `source` path to equal `PackageFeed`;
+8. build or locally `dotnet publish` the consumer and launch it;
+9. invoke its focused package-consumer live test, which must attach through the packaged Server,
+   inspect a tree, mutate/read observable state, prove its screenshot contract, exercise supported
+   input and action paths, and open the packaged `fixture.txt`;
+10. verify discovery-file removal and terminate only its own process in `finally`.
+
+The two Avalonia calls are Release and pass `11.3.18` then `12.1.0`. WPF is Debug against the
+Release local feed. WinUI is self-contained unpackaged x64 at 19041. MAUI Windows uses the current
+19041 consumer.
+
+- [ ] **Step 4: Add one shared packaged-Server MCP transport**
+
+Define the helper in namespace `XamlMcp.PackageConsumerSupport` and link it into the four test
+projects with:
+
+```xml
+<Compile Include="..\PackageConsumerSupport\PackagedServerMcp.cs"
+         Link="Live\PackagedServerMcp.cs" />
+```
+
+The helper reads the three mandatory environment variables, creates a
+`StdioClientTransport` after normalizing `serverArguments ??= []`:
+
+```csharp
+Name = "xamlmcp-package-consumer",
+Command = "dnx",
+Arguments =
+[
+    $"XamlMcp.Server@{version}",
+    "--configfile", config,
+    ..serverArguments,
+],
+EnvironmentVariables = new Dictionary<string, string?>
+{
+    ["XAML_MCP_DIR"] = discoveryDirectory,
+},
+```
+
+It exposes:
+
+```csharp
+public static Task<PackagedServerMcp> CreateAsync(
+    string? discoveryDirectory,
+    IReadOnlyList<string>? serverArguments = null);
+public Task<CallToolResult> CallAsync(string tool, IReadOnlyDictionary<string, object?>? arguments = null);
+public Task<string> CallTextAsync(string tool, IReadOnlyDictionary<string, object?>? arguments = null);
+public ValueTask DisposeAsync();
+```
+
+Each test calls `list-apps`, selects its own process/package, and attaches by opaque instance ID.
+The Android row passes
+`["--android-package", packageId, "--android-device", serial]` as `serverArguments`; desktop rows
+pass a private discovery directory and no extra arguments. Every package-consumer test performs
+tree inspection and one mutation through this helper in addition to its direct
+protocol/capability assertions. This makes
+"attach through the packaged Server" true for all seven rows, not only for the standalone smoke
+in Task 11.
+
+- [ ] **Step 5: Normalize the Android proof**
+
+Remove its pack step and API-25 rejection check; Task 3's build-transitive test owns the below-floor
+failure. Give it:
+
+```powershell
+[Parameter(Mandatory)][string]$DeviceSerial,
+[Parameter(Mandatory)][ValidateRange(24,99)][int]$ExpectedApiLevel,
+[Parameter(Mandatory)][bool]$ExpectScreenshot
+```
+
+Query the selected serial, require an emulator, require API exactly 24 for the minimum lane and
+API at least 26 for the full lane, install the same API-24-minimum APK, set:
+
+```powershell
+$env:XAMLMCP_ANDROID_LIVE = '1'
+$env:XAMLMCP_ANDROID_DEVICE = $DeviceSerial
+$env:XAMLMCP_ANDROID_EXPECT_SCREENSHOT = $(if ($ExpectScreenshot) { '1' } else { '0' })
+$env:XAMLMCP_MAUI_ANDROID_CONSUMER_PACKAGE = 'dev.xamlmcp.mauiandroidattachprobe'
+```
+
+Run `LiveMauiAndroidPackageConsumerTests`. In `finally`, force-stop and clear only that package,
+remove only forwards owned by the fixture/run, restore all prior environment values, and verify no
+credential remains.
+
+- [ ] **Step 6: Implement the seven-row orchestrator**
+
+Invoke and record, in order:
+
+```text
+avalonia-11.3.18
+avalonia-12.1.0
+wpf-debug-release-package
+winui-19041
+maui-windows
+maui-android-api24
+maui-android-api26plus
+```
+
+Afterward, require exactly seven passing consumer results and verify each consumer project file
+contains no `ProjectReference` to `src/XamlMcp.*`.
+
+- [ ] **Step 7: Verify script tests**
+
+```powershell
+pwsh -NoProfile -File eng/release/Test-ReleaseScripts.ps1
+```
+
+Expected: all proof scripts parse, expose the required parameters, and contain no packing or stale
+candidate literals.
+
+- [ ] **Step 8: Commit**
+
+```powershell
+git add eng/release tests/AvaloniaAttachProbe tests/WpfAttachProbe tests/WinUiAttachProbe `
+  tests/MauiWindowsAttachProbe tests/MauiAndroidAttachProbe tests/PackageConsumerSupport `
+  tests/XamlMcp.Tests tests/XamlMcp.Wpf.Tests tests/XamlMcp.WinUI.Tests tests/XamlMcp.Maui.Tests
+git commit -m "test(consumers): orchestrate seven isolated package proofs"
+```
 
 ---
 
-### Task 13: Closeout `[inline]`
+### Task 11: Prove the Server package through `dnx` and a real MCP client
 
-- [ ] Roadmap row → `done (YYYY-MM-DD)` with a note recording: accepted preview version/SHA,
-  stable `1.0.0`, all eight package IDs, registry name `io.github.trrahul/xamlmcp`, rename
-  decision, directory submissions, and live landing pages.
-- [ ] Both test legs green (per-leg exit codes) on final HEAD.
-- [ ] Tag `m18`; **(USER)** push master + tag.
+**Files:**
+
+- Create: `tests/PackageServerSmoke/PackageServerSmoke.csproj`
+- Create: `tests/PackageServerSmoke/Program.cs`
+- Create: `eng/release/Invoke-PackagedServerSmoke.ps1`
+- Modify: `eng/release/Test-ReleaseScripts.ps1`
+
+**Interfaces:**
+
+- Smoke arguments: `--consumer $consumerPath --feed $packageFeed --version
+  1.0.0-preview.1 --work $workDirectory`.
+- Server launch:
+  `dnx XamlMcp.Server@1.0.0-preview.1 --configfile $nugetConfig`, where that config lists the
+  current run's package feed first and nuget.org only for third-party dependencies.
+
+- [ ] **Step 1: Add a failing source-independence test**
+
+Add to the inventory tests:
+
+```csharp
+[Fact]
+public void Packaged_Server_Smoke_Should_Not_Reference_XamlMcp_Projects()
+{
+    var project = XDocument.Load(Path.Combine(
+        RepoRoot(), "tests", "PackageServerSmoke", "PackageServerSmoke.csproj"));
+    Assert.Empty(project.Descendants("ProjectReference"));
+    Assert.Contains(project.Descendants("PackageReference"), item =>
+        (string?)item.Attribute("Include") == "ModelContextProtocol");
+}
+```
+
+- [ ] **Step 2: Verify RED**
+
+Run the focused test; expect failure because the project is absent.
+
+- [ ] **Step 3: Add the real MCP client**
+
+The project targets `net10.0`, is not packable, and references only
+`ModelContextProtocol` 1.4.1. `Program.cs`:
+
+1. creates a private discovery directory;
+2. launches the supplied Avalonia 11 package consumer with `XAML_MCP=1` and `XAML_MCP_DIR`;
+3. waits for one valid discovery document;
+4. creates `StdioClientTransport` whose command is `dnx` and whose arguments select the exact local
+   Server package/feed/config;
+5. calls `list-apps`, attaches by the returned opaque instance ID, calls `tree`, mutates the probe
+   status text with `set-prop`, and reads it back with `props`;
+6. disposes the MCP client and consumer;
+7. asserts the consumer discovery credential is removed.
+
+Return nonzero for any missing result or cleanup failure. Print only step names; do not print the
+token, serial, path, or forwarded port.
+
+- [ ] **Step 4: Add the wrapper**
+
+`Invoke-PackagedServerSmoke.ps1` accepts `Context` and the Avalonia-11 consumer output recorded by
+Task 10, runs the smoke project with a run-private NuGet cache/config, verifies the restored
+`xamlmcp.server/1.0.0-preview.1/.nupkg.metadata` source is the current local feed, and records one
+`packaged-server-mcp` result through `Invoke-ReleaseProcess`.
+
+- [ ] **Step 5: Verify build and source independence**
+
+```powershell
+dotnet build tests/PackageServerSmoke/PackageServerSmoke.csproj -c Release
+dotnet test tests/XamlMcp.Tests/XamlMcp.Tests.csproj -c Release `
+  --filter FullyQualifiedName~Packaged_Server_Smoke
+pwsh -NoProfile -File eng/release/Test-ReleaseScripts.ps1
+```
+
+Expected: build and tests pass; runtime execution remains for the packed candidate.
+
+- [ ] **Step 6: Commit**
+
+```powershell
+git add tests/PackageServerSmoke tests/XamlMcp.Tests eng/release
+git commit -m "test(server): add dnx package MCP smoke"
+```
+
+---
+
+### Task 12: Assemble the one-shot candidate transaction and evidence
+
+**Files:**
+
+- Create: `eng/release/Invoke-LocalPreview.ps1`
+- Modify: `eng/release/Release.Common.psm1`
+- Modify: `eng/release/Test-ReleaseScripts.ps1`
+
+**Interfaces:**
+
+- Command:
+
+```powershell
+pwsh -NoProfile -File eng/release/Invoke-LocalPreview.ps1 `
+  -Version 1.0.0-preview.1 `
+  -MinimumAndroidDevice $Api24EmulatorSerial `
+  -FullAndroidDevice $Api26PlusEmulatorSerial
+```
+
+- Produces:
+  `artifacts/releases/1.0.0-preview.1/{run-id}/{staging,packages,logs,consumer-results,
+  result.json,summary.md,checksums.sha256}`.
+
+- [ ] **Step 1: Add failing orchestration-shape tests**
+
+Parse the top-level script AST and assert it:
+
+- requires all three parameters and validates the exact version;
+- calls preflight, test matrix, pack, archive validation, consumers, and packaged-server smoke once
+  each in that order;
+- has one `try/catch/finally`;
+- writes checksums only on the accepted path;
+- never contains `git push`, `git tag`, `nuget push`, `dotnet nuget push`, `mcp-publisher`,
+  `.github`, `Invoke-Expression`, or workload installation.
+
+- [ ] **Step 2: Verify RED**
+
+```powershell
+pwsh -NoProfile -File eng/release/Test-ReleaseScripts.ps1
+```
+
+Expected: FAIL because `Invoke-LocalPreview.ps1` is absent.
+
+- [ ] **Step 3: Implement the transaction**
+
+The script flow is:
+
+```powershell
+$context = New-ReleaseRunContext -RepoRoot $repoRoot -Version $Version
+$status = 'failed'
+try {
+    $inventory = Read-ReleaseInventory (Join-Path $repoRoot 'eng\release-packages.json')
+    Test-ReleasePreflight -Context $context -Inventory $inventory `
+        -MinimumAndroidDevice $MinimumAndroidDevice -FullAndroidDevice $FullAndroidDevice
+    Invoke-ReleaseTestMatrix -Context $context `
+        -MinimumAndroidDevice $MinimumAndroidDevice -FullAndroidDevice $FullAndroidDevice
+    $packages = Invoke-ReleasePack -Context $context -Inventory $inventory
+    Test-ReleasePackages -Context $context -Inventory $inventory -PackagePaths $packages
+    $consumers = Invoke-ReleaseConsumers -Context $context `
+        -MinimumAndroidDevice $MinimumAndroidDevice -FullAndroidDevice $FullAndroidDevice
+    Invoke-PackagedServerSmoke -Context $context -Consumer $consumers.Avalonia11
+    $status = 'accepted'
+}
+catch {
+    Add-ReleaseFailure -Context $context -Exception $_.Exception
+    throw
+}
+finally {
+    Invoke-ReleaseCleanup -Context $context
+    Write-ReleaseEvidence -Context $context -Status $status
+    if ($status -eq 'accepted' -and $context.CleanupFailed -ne $true) {
+        Write-ReleaseChecksums -Context $context -PackagePaths $packages
+    }
+}
+```
+
+If cleanup fails, change status to `failed` before writing evidence and do not write checksums.
+`result.json` contains version, commit, clean-tree result, resolved SDK/workloads, sanitized OS and
+emulator facts, every gate result, eight package hashes/sizes, cleanup results, and final status.
+`summary.md` contains the same decision without secrets or absolute private paths.
+
+- [ ] **Step 4: Verify script tests and diagnostic failure evidence**
+
+```powershell
+pwsh -NoProfile -File eng/release/Test-ReleaseScripts.ps1
+pwsh -NoProfile -File eng/release/Invoke-LocalPreview.ps1 `
+  -Version 1.0.0-preview.1 -MinimumAndroidDevice invalid-api24 `
+  -FullAndroidDevice invalid-api26
+```
+
+Expected: self-tests pass. The diagnostic run fails preflight, writes `failed` result/summary,
+writes no checksums, and removes its lock.
+
+- [ ] **Step 5: Commit**
+
+```powershell
+git add eng/release
+git commit -m "build(release): assemble one-shot local preview gate"
+```
+
+---
+
+### Task 13: Document, execute, and close the local preview gate
+
+**Files:**
+
+- Create: `docs/local-preview-release.md`
+- Modify: `README.md`
+- Modify: `docs/framework-feature-matrix.md`
+- Modify: `docs/roadmap.md`
+- Modify: `docs/plans/M18-packaging-release.md` checkboxes and evidence notes as execution proceeds
+
+**Interfaces:**
+
+- Maintainer bootstrap command and one full-run command.
+- Final evidence link points to one gitignored local run; no package URL or public-release claim.
+
+- [ ] **Step 1: Write the maintainer guide**
+
+Document:
+
+- Windows x64 interactive host;
+- stable .NET 10.0.3xx, PowerShell 7, Java, Android SDK/ADB;
+- separately run
+  `pwsh -NoProfile -File eng/release/Initialize-LocalReleaseEnvironment.ps1`;
+- start and explicitly identify one API-24 emulator and one API-26+ emulator;
+- run the Task 12 command;
+- accepted artifact layout and meaning of `result.json`, `summary.md`, and
+  `checksums.sha256`;
+- failed-run recovery: inspect the named log, fix the cause, start a new full run; never resume or
+  merge evidence;
+- no publishing, tagging, pushing, CI, or unattended execution.
+
+- [ ] **Step 2: Align public compatibility wording without claiming availability**
+
+README and feature matrix must state:
+
+```text
+Avalonia 11.3.18 and 12.x
+WPF on modern .NET
+WinUI package compile target 19041; Windows 10 1809 runtime floor
+.NET MAUI 10.0.80 on Windows and Android API 24+; Android screenshots require API 26+
+```
+
+Keep install examples labeled development/prerelease and do not claim
+`1.0.0-preview.1` is on NuGet or the MCP Registry.
+
+- [ ] **Step 3: Run deterministic repository verification**
+
+```powershell
+pwsh -NoProfile -File eng/release/Test-ReleaseScripts.ps1
+dotnet build XamlMcp.slnx -c Release
+dotnet test tests/XamlMcp.Tests/XamlMcp.Tests.csproj -c Release `
+  -p:AvaloniaTestVersion=11.3.18 --filter FullyQualifiedName!~AvaloniaPackageConsumerTests
+dotnet test tests/XamlMcp.Tests/XamlMcp.Tests.csproj -c Release `
+  -p:AvaloniaTestVersion=12.1.0 --filter FullyQualifiedName!~AvaloniaPackageConsumerTests
+dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj -c Debug `
+  --filter FullyQualifiedName!~WpfPackageConsumerTests
+dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj -c Release --filter ReleaseContract=true
+```
+
+Expected: all commands pass; Release build has 0 warnings and 0 errors.
+
+- [ ] **Step 4: Commit implementation and docs before candidate execution**
+
+```powershell
+git add README.md docs/local-preview-release.md docs/framework-feature-matrix.md `
+  docs/roadmap.md docs/plans/M18-packaging-release.md
+git commit -m "docs(m18): document the local preview gate"
+git status --short
+```
+
+Expected: clean tracked and untracked working tree.
+
+- [ ] **Step 5: Bootstrap workloads explicitly**
+
+```powershell
+pwsh -NoProfile -File eng/release/Initialize-LocalReleaseEnvironment.ps1
+```
+
+Expected: stable 10.0.3xx SDK selected; `android` and `maui-windows` listed. This is the only
+machine-mutating release command.
+
+- [ ] **Step 6: Run the complete candidate once**
+
+```powershell
+adb devices -l
+$Api24EmulatorSerial = Read-Host 'Enter the online API-24 emulator serial'
+$Api26PlusEmulatorSerial = Read-Host 'Enter the online API-26-or-later emulator serial'
+pwsh -NoProfile -File eng/release/Invoke-LocalPreview.ps1 `
+  -Version 1.0.0-preview.1 `
+  -MinimumAndroidDevice $Api24EmulatorSerial `
+  -FullAndroidDevice $Api26PlusEmulatorSerial
+```
+
+Expected: one run ends `accepted`; exactly eight packages and seven consumer results exist;
+mandatory tests have no failures or unexplained skips; cleanup succeeds; checksums list exactly
+eight packages.
+
+- [ ] **Step 7: Audit the accepted evidence**
+
+```powershell
+$run = Get-ChildItem artifacts/releases/1.0.0-preview.1 -Directory |
+  Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+$result = Get-Content (Join-Path $run.FullName 'result.json') -Raw | ConvertFrom-Json
+if ($result.status -ne 'accepted') { throw 'Candidate was not accepted.' }
+if (@($result.packages).Count -ne 8) { throw 'Expected eight packages.' }
+if (@($result.consumers).Count -ne 7) { throw 'Expected seven consumers.' }
+Get-Content (Join-Path $run.FullName 'checksums.sha256')
+git status --short
+```
+
+Expected: eight checksum lines; working tree remains clean; no credential token, private path,
+port, or emulator serial appears in `logs`, `summary.md`, or `result.json`.
+
+- [ ] **Step 8: Record local gate status without committing generated evidence**
+
+Update the M18 roadmap cell to
+`local preview candidate accepted — 1.0.0-preview.1; unpublished`
+and add the run ID, commit, and pass summary to this plan. Do not add anything below `artifacts/`.
+
+```powershell
+git add docs/roadmap.md docs/plans/M18-packaging-release.md
+git commit -m "docs(m18): record accepted local preview candidate"
+```
+
+M18 stops here. A public release, tag, push, CI workflow, NuGet upload, or MCP Registry publication
+requires separate authorization and a new plan.
