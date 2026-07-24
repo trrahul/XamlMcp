@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.VisualTree;
 using XamlMcp.Avalonia.Nodes;
 using XamlMcp.Protocol;
+using HostingFingerprint = XamlMcp.Agent.Hosting.TreeFingerprint;
 
 namespace XamlMcp.Avalonia.Observation;
 
@@ -11,16 +12,16 @@ namespace XamlMcp.Avalonia.Observation;
 public sealed class TreeFingerprint
 {
     /// <summary>Hard ceiling on captured nodes per fingerprint.</summary>
-    public const int MaxNodes = 10_000;
+    public const int MaxNodes = HostingFingerprint.MaxNodes;
 
-    private TreeFingerprint(IReadOnlyDictionary<AvaloniaObject, DigestNodeFacts> nodes, bool truncated)
+    private TreeFingerprint(IReadOnlyDictionary<Visual, DigestNodeFacts> nodes, bool truncated)
     {
         Nodes = nodes;
         Truncated = truncated;
     }
 
     /// <summary>Every captured node's facts, keyed by reference.</summary>
-    public IReadOnlyDictionary<AvaloniaObject, DigestNodeFacts> Nodes { get; }
+    public IReadOnlyDictionary<Visual, DigestNodeFacts> Nodes { get; }
 
     /// <summary>True when the walk hit MaxNodes; added/removed reporting may then be incomplete.</summary>
     public bool Truncated { get; }
@@ -28,46 +29,17 @@ public sealed class TreeFingerprint
     /// <summary>Walks the visual tree of every root, depth-first, up to <see cref="MaxNodes"/>.</summary>
     public static TreeFingerprint Capture(IReadOnlyList<TopLevel> roots)
     {
-        var nodes = new Dictionary<AvaloniaObject, DigestNodeFacts>(ReferenceEqualityComparer.Instance);
-        var truncated = false;
-        foreach (var root in roots)
-        {
-            Walk(root, parentPath: "", siblingIndex: 0, nodes, ref truncated);
-        }
-
-        return new TreeFingerprint(nodes, truncated);
+        var (facts, truncated) = HostingFingerprint.Capture<Visual, DigestNodeFacts>(
+            roots,
+            Name,
+            Children,
+            static (node, path, type, name) => new DigestNodeFacts(path, type, name, Properties(node)));
+        return new TreeFingerprint(facts, truncated);
     }
 
-    private static void Walk(
-        Visual node, string parentPath, int siblingIndex,
-        Dictionary<AvaloniaObject, DigestNodeFacts> nodes, ref bool truncated)
-    {
-        if (nodes.Count >= MaxNodes)
-        {
-            truncated = true;
-            return;
-        }
+    private static string? Name(Visual node) => (node as StyledElement)?.Name;
 
-        if (nodes.ContainsKey(node))
-        {
-            return;
-        }
-
-        var name = (node as StyledElement)?.Name;
-        var type = node.GetType().Name;
-        var segment = name is { Length: > 0 }
-            ? $"/{type}#{name}"
-            : $"/{type}[{siblingIndex}]";
-        var path = parentPath + segment;
-
-        nodes[node] = new DigestNodeFacts(path, type, name, Properties(node));
-
-        var index = 0;
-        foreach (var child in node.GetVisualChildren())
-        {
-            Walk(child, path, index++, nodes, ref truncated);
-        }
-    }
+    private static IReadOnlyList<Visual> Children(Visual node) => node.GetVisualChildren().ToArray();
 
     // The digest's canonical key set (finding 1): the fixed Avalonia facts become a property
     // dictionary with the same keys so they diff through the shared ChangeDigestBuilder. Values

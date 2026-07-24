@@ -167,7 +167,7 @@ internal sealed class MauiObservationService(
         var visited = new HashSet<IVisualTreeElement>(ReferenceEqualityComparer.Instance);
         queue.Enqueue(root);
         while (queue.TryDequeue(out var candidate)
-               && visited.Count < MauiTreeFingerprint.MaximumNodes)
+               && visited.Count < MauiTreeFingerprint.MaxNodes)
         {
             if (!visited.Add(candidate)) { continue; }
             try

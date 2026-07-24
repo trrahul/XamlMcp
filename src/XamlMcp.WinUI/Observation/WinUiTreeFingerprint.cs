@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using XamlMcp.Agent.Hosting;
 using XamlMcp.Protocol;
 using XamlMcp.WinUI.Nodes;
 
@@ -15,7 +16,7 @@ namespace XamlMcp.WinUI.Observation;
 public sealed class WinUiTreeFingerprint
 {
     /// <summary>Maximum nodes captured in one before or after state.</summary>
-    public const int MaxNodes = 10_000;
+    public const int MaxNodes = TreeFingerprint.MaxNodes;
 
     private WinUiTreeFingerprint(
         IReadOnlyDictionary<DependencyObject, DigestNodeFacts> nodes,
@@ -35,38 +36,15 @@ public sealed class WinUiTreeFingerprint
     public static WinUiTreeFingerprint Capture(IReadOnlyList<DependencyObject> roots)
     {
         ArgumentNullException.ThrowIfNull(roots);
-        var nodes = new Dictionary<DependencyObject, DigestNodeFacts>(ReferenceEqualityComparer.Instance);
-        var stack = new Stack<Pending>();
-        for (var index = roots.Count - 1; index >= 0; index--)
-        {
-            stack.Push(new Pending(roots[index], string.Empty, index));
-        }
-        var truncated = false;
-        while (stack.TryPop(out var pending))
-        {
-            if (nodes.Count >= MaxNodes)
-            {
-                truncated = true;
-                break;
-            }
-            if (nodes.ContainsKey(pending.Node))
-            {
-                continue;
-            }
-            var type = pending.Node.GetType().Name;
-            var name = (pending.Node as FrameworkElement)?.Name;
-            var path = pending.ParentPath + (string.IsNullOrEmpty(name)
-                ? $"/{type}[{pending.SiblingIndex}]"
-                : $"/{type}#{name}");
-            nodes[pending.Node] = new DigestNodeFacts(path, type, name, Properties(pending.Node));
-            var children = Children(pending.Node);
-            for (var index = children.Count - 1; index >= 0; index--)
-            {
-                stack.Push(new Pending(children[index], path, index));
-            }
-        }
-        return new WinUiTreeFingerprint(nodes, truncated);
+        var (facts, truncated) = TreeFingerprint.Capture(
+            roots,
+            Name,
+            Children,
+            static (node, path, type, name) => new DigestNodeFacts(path, type, name, Properties(node)));
+        return new WinUiTreeFingerprint(facts, truncated);
     }
+
+    private static string? Name(DependencyObject node) => (node as FrameworkElement)?.Name;
 
     private static IReadOnlyDictionary<string, string?> Properties(DependencyObject node)
     {
@@ -187,6 +165,4 @@ public sealed class WinUiTreeFingerprint
     }
 
     private static string Bool(bool value) => value ? "true" : "false";
-
-    private sealed record Pending(DependencyObject Node, string ParentPath, int SiblingIndex);
 }

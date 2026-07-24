@@ -30,12 +30,12 @@ public sealed class MauiTreeFingerprintTests
     [Fact]
     public void Capture_Should_Mark_An_Over_Cap_Tree_Truncated()
     {
-        var root = new ManyChildrenNode(MauiTreeFingerprint.MaximumNodes + 5);
+        var root = new ManyChildrenNode(MauiTreeFingerprint.MaxNodes + 5);
 
         var fingerprint = MauiTreeFingerprint.Capture([root]);
 
         Assert.True(fingerprint.Truncated);
-        Assert.Equal(MauiTreeFingerprint.MaximumNodes, fingerprint.Nodes.Count);
+        Assert.Equal(MauiTreeFingerprint.MaxNodes, fingerprint.Nodes.Count);
     }
 
     private sealed class CycleNode : IVisualTreeElement
