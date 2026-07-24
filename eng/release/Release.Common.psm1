@@ -684,6 +684,140 @@ function Invoke-ReleaseProcess {
     return $result
 }
 
+function Assert-ReleaseTrxGate {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable] $Context,
+
+        [Parameter(Mandatory)]
+        [object] $Result,
+
+        [Parameter(Mandatory)]
+        [string] $Path
+    )
+
+    try {
+        if (
+            -not $Context.ContainsKey('ConsumerResults') -or
+            [string]::IsNullOrWhiteSpace([string] $Context.ConsumerResults)
+        ) {
+            throw [System.IO.InvalidDataException]::new(
+                'TRX validation requires the run consumer-results directory.'
+            )
+        }
+
+        try {
+            Assert-ReleasePathBelow -Path $Path -Root $Context.ConsumerResults
+        }
+        catch [ArgumentException] {
+            throw [System.IO.InvalidDataException]::new(
+                'The TRX result must be strictly below the run consumer-results directory.',
+                $_.Exception
+            )
+        }
+        if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+            throw [System.IO.InvalidDataException]::new("The TRX result is missing: $Path")
+        }
+
+        $resolvedPath = (Resolve-Path -LiteralPath $Path -ErrorAction Stop).ProviderPath
+        try {
+            Assert-ReleasePathBelow -Path $resolvedPath -Root $Context.ConsumerResults
+        }
+        catch [ArgumentException] {
+            throw [System.IO.InvalidDataException]::new(
+                'The resolved TRX result escaped the run consumer-results directory.',
+                $_.Exception
+            )
+        }
+
+        $settings = [Xml.XmlReaderSettings]::new()
+        $settings.DtdProcessing = [Xml.DtdProcessing]::Prohibit
+        $settings.XmlResolver = $null
+        $reader = $null
+        try {
+            $reader = [Xml.XmlReader]::Create($resolvedPath, $settings)
+            $document = [Xml.Linq.XDocument]::Load(
+                $reader,
+                [Xml.Linq.LoadOptions]::None
+            )
+        }
+        catch {
+            throw [System.IO.InvalidDataException]::new(
+                'The mandatory test gate did not produce a readable TRX document.',
+                $_.Exception
+            )
+        }
+        finally {
+            if ($null -ne $reader) {
+                $reader.Dispose()
+            }
+        }
+
+        $counterElements = @(
+            $document.Descendants() |
+                Where-Object { $_.Name.LocalName -ceq 'Counters' }
+        )
+        if ($counterElements.Count -ne 1) {
+            throw [System.IO.InvalidDataException]::new(
+                'The TRX document must contain exactly one Counters element.'
+            )
+        }
+
+        $values = [ordered]@{}
+        foreach ($name in 'total', 'executed', 'passed', 'failed', 'notExecuted') {
+            $attribute = $counterElements[0].Attribute($name)
+            $parsed = 0
+            if (
+                $null -eq $attribute -or
+                $attribute.Value -cnotmatch '^[0-9]+$' -or
+                -not [int]::TryParse(
+                    $attribute.Value,
+                    [Globalization.NumberStyles]::None,
+                    [Globalization.CultureInfo]::InvariantCulture,
+                    [ref] $parsed
+                )
+            ) {
+                throw [System.IO.InvalidDataException]::new(
+                    "The TRX counter '$name' must be a non-negative integer."
+                )
+            }
+            $values[$name] = $parsed
+        }
+
+        if (
+            $values.total -le 0 -or
+            $values.executed -ne $values.total -or
+            $values.passed -ne $values.total -or
+            $values.failed -ne 0 -or
+            $values.notExecuted -ne 0
+        ) {
+            throw [System.IO.InvalidDataException]::new(
+                'A mandatory test gate requires a nonempty all-passed TRX result with ' +
+                'failed=0 and notExecuted=0.'
+            )
+        }
+
+        $relativePath = [IO.Path]::GetRelativePath($Context.RunRoot, $resolvedPath)
+        $Result | Add-Member -NotePropertyName 'trxPath' -NotePropertyValue $relativePath -Force
+        $Result | Add-Member -NotePropertyName 'testCounters' `
+            -NotePropertyValue ([pscustomobject] $values) -Force
+        return [pscustomobject] $values
+    }
+    catch {
+        if ($null -ne $Result.PSObject.Properties['status']) {
+            $Result.status = 'failed'
+        }
+        if ($_.Exception -is [System.IO.InvalidDataException]) {
+            throw
+        }
+        throw [System.IO.InvalidDataException]::new(
+            'The mandatory test gate TRX validation failed.',
+            $_.Exception
+        )
+    }
+}
+
 function Register-ReleaseCleanup {
     [CmdletBinding()]
     param(
@@ -1182,6 +1316,7 @@ Export-ModuleMember -Function @(
     'Protect-ReleaseText',
     'Assert-ReleasePathBelow',
     'Invoke-ReleaseProcess',
+    'Assert-ReleaseTrxGate',
     'Register-ReleaseCleanup',
     'Register-ReleaseOwnership',
     'Add-ReleaseFailure',

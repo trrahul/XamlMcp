@@ -127,15 +127,30 @@ public sealed class LiveMauiAndroidMcpTests(AndroidAdbFixture fixture)
             client, "props", Ref(snapshot, entry, new() { ["filter"] = "Text" })),
             StringComparison.Ordinal);
 
+        var screenshotExpected = AndroidScreenshotExpectation.Current;
         var screenshot = await client.CallToolAsync("screenshot");
-        Assert.False(screenshot.IsError == true, Text(screenshot));
-        var image = Assert.Single(screenshot.Content.OfType<ImageContentBlock>());
-        Assert.Equal("image/png", image.MimeType);
         var nodeScreenshot = await client.CallToolAsync(
             "screenshot", Ref(snapshot, marker));
-        Assert.False(nodeScreenshot.IsError == true, Text(nodeScreenshot));
-        Assert.Equal("image/png",
-            Assert.Single(nodeScreenshot.Content.OfType<ImageContentBlock>()).MimeType);
+        if (screenshotExpected)
+        {
+            Assert.False(screenshot.IsError == true, Text(screenshot));
+            Assert.Equal("image/png",
+                Assert.Single(screenshot.Content.OfType<ImageContentBlock>()).MimeType);
+            Assert.False(nodeScreenshot.IsError == true, Text(nodeScreenshot));
+            Assert.Equal("image/png",
+                Assert.Single(nodeScreenshot.Content.OfType<ImageContentBlock>()).MimeType);
+        }
+        else
+        {
+            Assert.True(screenshot.IsError == true,
+                $"screenshot unexpectedly succeeded: {Text(screenshot)}");
+            Assert.Contains("unsupported-capability", Text(screenshot),
+                StringComparison.Ordinal);
+            Assert.True(nodeScreenshot.IsError == true,
+                $"node screenshot unexpectedly succeeded: {Text(nodeScreenshot)}");
+            Assert.Contains("unsupported-capability", Text(nodeScreenshot),
+                StringComparison.Ordinal);
+        }
 
         await AssertError(client, "input", new()
         {

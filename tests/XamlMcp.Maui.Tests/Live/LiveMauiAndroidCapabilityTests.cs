@@ -16,10 +16,12 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
         {
             var capabilities = await fixture.CallResultAsync("getCapabilities");
             var tools = capabilities.GetProperty("tools");
+            var screenshotExpected = AndroidScreenshotExpectation.Current;
+            Assert.Equal(screenshotExpected, tools.GetProperty("screenshot").GetBoolean());
             foreach (var capability in new[]
             {
                 "tree", "search", "ancestors", "props", "set-prop", "styles", "resources",
-                "screenshot", "input", "input-routed", "action", "assets", "open-asset", "observe",
+                "input", "input-routed", "action", "assets", "open-asset", "observe",
                 "search.styleClass",
             })
             {
@@ -76,12 +78,23 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
             Assert.DoesNotContain("scroll", await Patterns(scroll));
             Assert.DoesNotContain("invoke", await Patterns(picker));
 
-            var rootImage = await fixture.CallResultAsync("screenshot", new ScreenshotRequest());
-            var nodeImage = await fixture.CallResultAsync(
-                "screenshot", new ScreenshotRequest { Ref = marker });
-            AssertPng(rootImage);
-            AssertPng(nodeImage);
-            await AssertError("screenshot", new ScreenshotRequest { MaxBytes = 1 }, "too-large");
+            if (screenshotExpected)
+            {
+                AssertPng(await fixture.CallResultAsync(
+                    "screenshot", new ScreenshotRequest()));
+                AssertPng(await fixture.CallResultAsync(
+                    "screenshot", new ScreenshotRequest { Ref = marker }));
+                await AssertError(
+                    "screenshot", new ScreenshotRequest { MaxBytes = 1 }, "too-large");
+            }
+            else
+            {
+                await AssertError(
+                    "screenshot", new ScreenshotRequest(), "unsupported-capability");
+                await AssertError(
+                    "screenshot", new ScreenshotRequest { Ref = marker },
+                    "unsupported-capability");
+            }
 
             var propertyObservation = await fixture.CallResultAsync("setProp", new SetPropRequest
             {

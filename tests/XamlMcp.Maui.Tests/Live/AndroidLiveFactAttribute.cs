@@ -52,9 +52,9 @@ internal static class AndroidLivePrerequisites
                     : "The configured Android device is not authorized and online.";
             }
             var api = Run(adb, ["-s", serial, "shell", "getprop", "ro.build.version.sdk"]).Trim();
-            if (!int.TryParse(api, out var apiLevel) || apiLevel < 26)
+            if (!int.TryParse(api, out var apiLevel) || apiLevel < 24)
             {
-                return "The selected Android device must run API 26 or later.";
+                return "The selected Android device must run API 24 or later.";
             }
             if (requirePhysical)
             {
@@ -92,5 +92,26 @@ internal static class AndroidLivePrerequisites
         var output = process.StandardOutput.ReadToEnd();
         if (process.ExitCode != 0) { throw new InvalidOperationException(); }
         return output;
+    }
+}
+
+public sealed class AndroidScreenshotExpectationTests
+{
+    [Theory]
+    [InlineData("0", false)]
+    [InlineData("1", true)]
+    public void Screenshot_Expectation_Should_Be_Explicit(string value, bool expected)
+    {
+        Assert.Equal(expected, AndroidScreenshotExpectation.Parse(value));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("true")]
+    public void Screenshot_Expectation_Should_Reject_Ambiguity(string? value)
+    {
+        Assert.Throws<InvalidOperationException>(
+            () => AndroidScreenshotExpectation.Parse(value));
     }
 }

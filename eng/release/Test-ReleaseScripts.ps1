@@ -4,11 +4,84 @@ Import-Module $module -Force
 . (Join-Path $PSScriptRoot 'Test-ReleasePreflight.ps1')
 $packScript = Join-Path $PSScriptRoot 'Invoke-ReleasePack.ps1'
 $packageTestScript = Join-Path $PSScriptRoot 'Test-ReleasePackages.ps1'
+$testMatrixScript = Join-Path $PSScriptRoot 'Invoke-ReleaseTests.ps1'
 if (Test-Path -LiteralPath $packScript -PathType Leaf) {
     . $packScript
 }
 if (Test-Path -LiteralPath $packageTestScript -PathType Leaf) {
     . $packageTestScript
+}
+if (-not (Test-Path -LiteralPath $testMatrixScript -PathType Leaf)) {
+    throw 'The release test-matrix script is missing.'
+}
+
+$testMatrixTokens = $null
+$testMatrixParseErrors = $null
+$testMatrixAst = [Management.Automation.Language.Parser]::ParseFile(
+    $testMatrixScript,
+    [ref] $testMatrixTokens,
+    [ref] $testMatrixParseErrors
+)
+if (@($testMatrixParseErrors).Count -ne 0) {
+    throw "The release test-matrix script has parse errors: $testMatrixParseErrors"
+}
+. $testMatrixScript
+
+$testMatrixCommand = Get-Command Invoke-ReleaseTestMatrix -CommandType Function
+foreach ($parameterName in 'Context', 'MinimumAndroidDevice', 'FullAndroidDevice') {
+    $parameter = $testMatrixCommand.Parameters[$parameterName]
+    if (
+        $null -eq $parameter -or
+        -not @($parameter.Attributes).Where({
+            $_ -is [Management.Automation.ParameterAttribute] -and $_.Mandatory
+        })
+    ) {
+        throw "Invoke-ReleaseTestMatrix must require $parameterName."
+    }
+}
+$testMatrixSource = [IO.File]::ReadAllText($testMatrixScript)
+foreach ($requiredToken in @(
+    'FullyQualifiedName!~AvaloniaPackageConsumerTests'
+    'FullyQualifiedName!~WpfPackageConsumerTests'
+    'ReleaseContract=true'
+    'FullyQualifiedName!~WinUiPackageConsumerLiveTests'
+    'FullyQualifiedName!~.Live.'
+    'FullyQualifiedName!~LiveMauiWindowsPackageConsumerTests'
+    'LiveMauiAndroidTransportTests'
+    'LiveMauiAndroidCapabilityTests'
+    'LiveMauiAndroidMcpTests'
+    'XAMLMCP_ANDROID_DEVICE'
+    'XAMLMCP_ANDROID_LIVE'
+    'XAMLMCP_ANDROID_EXPECT_SCREENSHOT'
+    'XAMLMCP_DESKTOP_TESTS'
+    'XAMLMCP_MAUI_DESKTOP_TESTS'
+    'optional'
+    'out-of-scope'
+)) {
+    if (-not $testMatrixSource.Contains($requiredToken, [StringComparison]::Ordinal)) {
+        throw "The release test matrix is missing '$requiredToken'."
+    }
+}
+$cleanupFilter = (
+    'FullyQualifiedName=XamlMcp.WinUI.Tests.Attach.WinUiXamlMcpSessionTests.' +
+    'DisposeAsync_Should_Remove_Discovery_Before_Dispatcher_Cleanup_Completes'
+)
+if (-not $testMatrixSource.Contains($cleanupFilter, [StringComparison]::Ordinal)) {
+    throw 'The release test matrix is missing the exact WinUI cleanup filter.'
+}
+if ($testMatrixSource -notmatch '(?s)foreach\s*\(\s*\$iteration\s+in\s+1\.\.20\s*\)') {
+    throw 'The release test matrix must record exactly 20 cleanup iterations.'
+}
+foreach ($forbiddenToken in @(
+    'LiveMauiAndroidPackageConsumerTests'
+    'LiveMauiAndroidPhysicalTests'
+    'Start-Process'
+    'emulator -avd'
+    'avdmanager'
+)) {
+    if ($testMatrixSource.Contains($forbiddenToken, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "The release test matrix contains forbidden execution token '$forbiddenToken'."
+    }
 }
 
 Assert-ReleaseSdkVersion -Version '10.0.301'
@@ -136,6 +209,71 @@ try {
     if (-not $context.RunRoot.StartsWith($scratch, [StringComparison]::OrdinalIgnoreCase)) {
         throw 'Run root escaped the supplied root.'
     }
+    $trxFixtureDirectory = Join-Path $context.ConsumerResults 'trx-fixtures'
+    New-Item -ItemType Directory -Path $trxFixtureDirectory | Out-Null
+    $passingTrxPath = Join-Path $trxFixtureDirectory 'passing.trx'
+    $failedTrxPath = Join-Path $trxFixtureDirectory 'failed.trx'
+    $notExecutedTrxPath = Join-Path $trxFixtureDirectory 'not-executed.trx'
+    $emptyTrxPath = Join-Path $trxFixtureDirectory 'empty.trx'
+    $trxTemplate = @'
+<?xml version="1.0" encoding="utf-8"?>
+<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <ResultSummary>
+    <Counters total="{0}" executed="{1}" passed="{2}" failed="{3}" notExecuted="{4}" />
+  </ResultSummary>
+</TestRun>
+'@
+    [IO.File]::WriteAllText(
+        $passingTrxPath,
+        ($trxTemplate -f 3, 3, 3, 0, 0),
+        [Text.UTF8Encoding]::new($false)
+    )
+    [IO.File]::WriteAllText(
+        $failedTrxPath,
+        ($trxTemplate -f 3, 3, 2, 1, 0),
+        [Text.UTF8Encoding]::new($false)
+    )
+    [IO.File]::WriteAllText(
+        $notExecutedTrxPath,
+        ($trxTemplate -f 3, 2, 2, 0, 1),
+        [Text.UTF8Encoding]::new($false)
+    )
+    [IO.File]::WriteAllText(
+        $emptyTrxPath,
+        ($trxTemplate -f 0, 0, 0, 0, 0),
+        [Text.UTF8Encoding]::new($false)
+    )
+
+    $passingTrxResult = [pscustomobject]@{ status = 'passed' }
+    $null = Assert-ReleaseTrxGate -Context $context -Result $passingTrxResult `
+        -Path $passingTrxPath
+    if (
+        $passingTrxResult.status -cne 'passed' -or
+        $passingTrxResult.testCounters.total -ne 3 -or
+        $passingTrxResult.testCounters.executed -ne 3 -or
+        $passingTrxResult.testCounters.passed -ne 3 -or
+        $passingTrxResult.testCounters.failed -ne 0 -or
+        $passingTrxResult.testCounters.notExecuted -ne 0 -or
+        $passingTrxResult.trxPath -cne (
+            [IO.Path]::GetRelativePath($context.RunRoot, $passingTrxPath)
+        )
+    ) {
+        throw 'A passing TRX gate did not record exact counters and its run-relative path.'
+    }
+
+    foreach ($rejectedTrxPath in $failedTrxPath, $notExecutedTrxPath, $emptyTrxPath) {
+        $rejectedTrxResult = [pscustomobject]@{ status = 'passed' }
+        try {
+            Assert-ReleaseTrxGate -Context $context -Result $rejectedTrxResult `
+                -Path $rejectedTrxPath
+            throw "A mandatory failing TRX gate was accepted: $rejectedTrxPath"
+        }
+        catch [System.IO.InvalidDataException] {}
+        if ($rejectedTrxResult.status -cne 'failed') {
+            throw 'A rejected TRX gate was not marked failed before throwing.'
+        }
+    }
+
     $logCountBeforeProbe = @(Get-ChildItem -LiteralPath $context.Logs -File).Count
     $probeOutput = Invoke-ReleasePreflightCommand -Context $context -Name 'no-log probe' `
         -FilePath 'pwsh' -ArgumentList @('-NoProfile', '-Command', '[Console]::Write("clean")') `

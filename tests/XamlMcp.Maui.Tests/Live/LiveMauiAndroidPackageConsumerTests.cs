@@ -19,7 +19,10 @@ public sealed class LiveMauiAndroidPackageConsumerTests
             await fixture.ConnectAsync();
             var capabilities = await fixture.CallResultAsync("getCapabilities");
             Assert.Equal("maui", capabilities.GetProperty("frameworkId").GetString());
-            Assert.True(capabilities.GetProperty("tools").GetProperty("screenshot").GetBoolean());
+            var screenshotExpected = AndroidScreenshotExpectation.Current;
+            Assert.Equal(
+                screenshotExpected,
+                capabilities.GetProperty("tools").GetProperty("screenshot").GetBoolean());
             Assert.False(capabilities.GetProperty("tools").GetProperty("input-raw").GetBoolean());
 
             var tree = await fixture.CallResultAsync(
@@ -44,10 +47,20 @@ public sealed class LiveMauiAndroidPackageConsumerTests
             Assert.Equal("android-package-set",
                 written.GetProperty("effectiveValue").GetProperty("text").GetString());
 
-            var screenshot = await fixture.CallResultAsync(
-                "screenshot", new ScreenshotRequest { Ref = entry });
-            Assert.Equal("png", screenshot.GetProperty("format").GetString());
-            Assert.True(screenshot.GetProperty("pixelWidth").GetInt32() > 0);
+            if (screenshotExpected)
+            {
+                var screenshot = await fixture.CallResultAsync(
+                    "screenshot", new ScreenshotRequest { Ref = entry });
+                Assert.Equal("png", screenshot.GetProperty("format").GetString());
+                Assert.True(screenshot.GetProperty("pixelWidth").GetInt32() > 0);
+            }
+            else
+            {
+                var error = await fixture.CallErrorAsync(
+                    "screenshot", new ScreenshotRequest { Ref = entry });
+                Assert.Contains(
+                    "unsupported-capability", error.ToString(), StringComparison.Ordinal);
+            }
 
             var input = await fixture.CallResultAsync("input", new InputRequest
             {
