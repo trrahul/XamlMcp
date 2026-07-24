@@ -216,11 +216,8 @@ public sealed class SerializedDispatchGateTests
         return true;
     }
 
-    /// <summary>
-    /// A delay whose completion the test triggers explicitly via <see cref="Fire"/>. Its
-    /// continuations run inline so a fired delay deterministically wins a <see cref="Task.WhenAny"/>
-    /// race against the gate's asynchronous-continuation completion source.
-    /// </summary>
+    // Fired explicitly via Fire(); continuations run inline so a fired delay deterministically
+    // wins the Task.WhenAny race against the gate's asynchronous-continuation completion source.
     private sealed class FakeDelay
     {
         private readonly TaskCompletionSource _fired = new();

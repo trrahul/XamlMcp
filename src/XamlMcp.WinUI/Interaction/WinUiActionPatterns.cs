@@ -22,7 +22,6 @@ internal static class WinUiActionPatterns
     public const string Scroll = "scroll";
     public const string Command = "command";
 
-    /// <summary>Every verb <see cref="WinUiActionService"/> can dispatch, including Command.</summary>
     internal static readonly FrozenSet<string> DispatchableVerbs = new[]
     {
         Invoke, Toggle, Value, RangeValue, Expand, Collapse,

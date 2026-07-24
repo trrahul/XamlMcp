@@ -59,7 +59,7 @@ public class DriverServiceTests
     }
 
     [Fact]
-    public void An_Act_With_A_Stale_Generation_Ref_Should_Report_Stale()
+    public void An_Act_After_Detach_Should_Report_Not_Attached()
     {
         var (service, win, uia, _, _) = Build();
         service.OnAttached(1234, DateTime.UtcNow);

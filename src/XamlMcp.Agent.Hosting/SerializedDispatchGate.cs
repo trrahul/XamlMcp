@@ -210,6 +210,9 @@ public sealed class SerializedDispatchGate
     {
         try
         {
+            // ConfigureAwait(false) only moves the TrySetResult continuation off the UI context;
+            // the operation body itself still starts on the dispatcher thread and its own awaits
+            // capture the UI context as before.
             completion.TrySetResult(await operation().ConfigureAwait(false));
         }
         catch (OperationCanceledException exception)
