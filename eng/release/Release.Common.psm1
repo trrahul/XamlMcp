@@ -754,13 +754,38 @@ function Assert-ReleaseTrxGate {
             }
         }
 
-        $counterElements = @(
-            $document.Descendants() |
-                Where-Object { $_.Name.LocalName -ceq 'Counters' }
-        )
-        if ($counterElements.Count -ne 1) {
+        $trxNamespace = 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'
+        $testRunName = [Xml.Linq.XName]::Get('TestRun', $trxNamespace)
+        $resultSummaryName = [Xml.Linq.XName]::Get('ResultSummary', $trxNamespace)
+        $countersName = [Xml.Linq.XName]::Get('Counters', $trxNamespace)
+        if (
+            $null -eq $document.Root -or
+            -not $document.Root.Name.Equals($testRunName)
+        ) {
             throw [System.IO.InvalidDataException]::new(
-                'The TRX document must contain exactly one Counters element.'
+                'The TRX document root must be TestRun in the official TRX namespace.'
+            )
+        }
+
+        $resultSummaries = @($document.Descendants($resultSummaryName))
+        $directResultSummaries = @($document.Root.Elements($resultSummaryName))
+        if (
+            $resultSummaries.Count -ne 1 -or
+            $directResultSummaries.Count -ne 1
+        ) {
+            throw [System.IO.InvalidDataException]::new(
+                'The TRX TestRun must contain exactly one direct ResultSummary element.'
+            )
+        }
+
+        $counterElements = @($document.Descendants($countersName))
+        $directCounterElements = @($directResultSummaries[0].Elements($countersName))
+        if (
+            $counterElements.Count -ne 1 -or
+            $directCounterElements.Count -ne 1
+        ) {
+            throw [System.IO.InvalidDataException]::new(
+                'The TRX ResultSummary must contain exactly one direct Counters element.'
             )
         }
 

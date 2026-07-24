@@ -215,6 +215,10 @@ try {
     $failedTrxPath = Join-Path $trxFixtureDirectory 'failed.trx'
     $notExecutedTrxPath = Join-Path $trxFixtureDirectory 'not-executed.trx'
     $emptyTrxPath = Join-Path $trxFixtureDirectory 'empty.trx'
+    $wrongNamespaceTrxPath = Join-Path $trxFixtureDirectory 'wrong-namespace.trx'
+    $missingCountersTrxPath = Join-Path $trxFixtureDirectory 'missing-counters.trx'
+    $misplacedCountersTrxPath = Join-Path $trxFixtureDirectory 'misplaced-counters.trx'
+    $multipleCountersTrxPath = Join-Path $trxFixtureDirectory 'multiple-counters.trx'
     $trxTemplate = @'
 <?xml version="1.0" encoding="utf-8"?>
 <TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
@@ -243,6 +247,51 @@ try {
         ($trxTemplate -f 0, 0, 0, 0, 0),
         [Text.UTF8Encoding]::new($false)
     )
+    [IO.File]::WriteAllText(
+        $wrongNamespaceTrxPath,
+        (($trxTemplate -f 3, 3, 3, 0, 0).Replace(
+            'http://microsoft.com/schemas/VisualStudio/TeamTest/2010',
+            'https://example.invalid/not-trx'
+        )),
+        [Text.UTF8Encoding]::new($false)
+    )
+    $missingCountersTrx = @'
+<?xml version="1.0" encoding="utf-8"?>
+<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <ResultSummary />
+</TestRun>
+'@
+    [IO.File]::WriteAllText(
+        $missingCountersTrxPath,
+        $missingCountersTrx,
+        [Text.UTF8Encoding]::new($false)
+    )
+    $misplacedCountersTrx = @'
+<?xml version="1.0" encoding="utf-8"?>
+<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Counters total="3" executed="3" passed="3" failed="0" notExecuted="0" />
+  <ResultSummary />
+</TestRun>
+'@
+    [IO.File]::WriteAllText(
+        $misplacedCountersTrxPath,
+        $misplacedCountersTrx,
+        [Text.UTF8Encoding]::new($false)
+    )
+    $multipleCountersTrx = @'
+<?xml version="1.0" encoding="utf-8"?>
+<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <ResultSummary>
+    <Counters total="3" executed="3" passed="3" failed="0" notExecuted="0" />
+    <Counters total="3" executed="3" passed="3" failed="0" notExecuted="0" />
+  </ResultSummary>
+</TestRun>
+'@
+    [IO.File]::WriteAllText(
+        $multipleCountersTrxPath,
+        $multipleCountersTrx,
+        [Text.UTF8Encoding]::new($false)
+    )
 
     $passingTrxResult = [pscustomobject]@{ status = 'passed' }
     $null = Assert-ReleaseTrxGate -Context $context -Result $passingTrxResult `
@@ -261,7 +310,15 @@ try {
         throw 'A passing TRX gate did not record exact counters and its run-relative path.'
     }
 
-    foreach ($rejectedTrxPath in $failedTrxPath, $notExecutedTrxPath, $emptyTrxPath) {
+    foreach ($rejectedTrxPath in @(
+        $failedTrxPath
+        $notExecutedTrxPath
+        $emptyTrxPath
+        $wrongNamespaceTrxPath
+        $missingCountersTrxPath
+        $misplacedCountersTrxPath
+        $multipleCountersTrxPath
+    )) {
         $rejectedTrxResult = [pscustomobject]@{ status = 'passed' }
         try {
             Assert-ReleaseTrxGate -Context $context -Result $rejectedTrxResult `
@@ -272,6 +329,388 @@ try {
         if ($rejectedTrxResult.status -cne 'failed') {
             throw 'A rejected TRX gate was not marked failed before throwing.'
         }
+    }
+
+    $matrixHook = Get-Variable -Name ReleaseTestProcessInvoker -Scope Script `
+        -ErrorAction SilentlyContinue
+    if ($null -eq $matrixHook) {
+        throw 'The release test matrix does not expose its scoped process-invocation hook.'
+    }
+
+    $newMatrixContext = {
+        param([string] $Name)
+
+        $runRoot = Join-Path $scratch $Name
+        $logs = Join-Path $runRoot 'logs'
+        $consumerResults = Join-Path $runRoot 'consumer-results'
+        $sdkRoot = Join-Path $runRoot 'sdk'
+        foreach ($directory in $runRoot, $logs, $consumerResults, $sdkRoot) {
+            [IO.Directory]::CreateDirectory($directory) | Out-Null
+        }
+        return @{
+            RepoRoot = $repositoryRoot
+            Version = '1.0.0-preview.1'
+            RunRoot = $runRoot
+            Logs = $logs
+            ConsumerResults = $consumerResults
+            SdkRoot = $sdkRoot
+            Results = [Collections.Generic.List[object]]::new()
+        }
+    }.GetNewClosure()
+
+    $matrixState = [pscustomobject]@{
+        Calls = [Collections.Generic.List[object]]::new()
+        FailureName = $null
+    }
+    $script:ReleaseTestProcessInvoker = {
+        param(
+            [hashtable] $Context,
+            [string] $Name,
+            [string] $FilePath,
+            [string[]] $ArgumentList,
+            [Collections.IDictionary] $Environment,
+            [string] $WorkingDirectory
+        )
+
+        $environmentCopy = [ordered]@{}
+        foreach ($environmentName in $Environment.Keys) {
+            $environmentCopy[[string] $environmentName] = $Environment[$environmentName]
+        }
+        $matrixState.Calls.Add([pscustomobject]@{
+            Name = $Name
+            FilePath = $FilePath
+            ArgumentList = @($ArgumentList)
+            Environment = $environmentCopy
+            EnvironmentReference = $Environment
+            WorkingDirectory = $WorkingDirectory
+        })
+
+        $ordinal = $Context.Results.Count + 1
+        $safeName = ($Name -replace '[^A-Za-z0-9._-]+', '-').Trim('-')
+        $logPath = Join-Path $Context.Logs ('{0:D3}-{1}.log' -f $ordinal, $safeName)
+        [IO.File]::WriteAllText(
+            $logPath,
+            "Build succeeded.`n    0 Warning(s)`n    0 Error(s)",
+            [Text.UTF8Encoding]::new($false)
+        )
+        $failed = $Name -ceq [string] $matrixState.FailureName
+        $result = [pscustomobject][ordered]@{
+            name = $Name
+            status = $(if ($failed) { 'failed' } else { 'passed' })
+            exitCode = $(if ($failed) { 1 } else { 0 })
+            durationMs = 1L
+            logPath = [IO.Path]::GetRelativePath($Context.RunRoot, $logPath)
+        }
+        $Context.Results.Add($result)
+        if ($failed) {
+            throw [InvalidOperationException]::new("Injected matrix failure at $Name.")
+        }
+
+        if ($ArgumentList[0] -ceq 'test') {
+            $loggerIndex = [Array]::IndexOf($ArgumentList, '--logger')
+            $resultsIndex = [Array]::IndexOf($ArgumentList, '--results-directory')
+            if (
+                $loggerIndex -lt 0 -or
+                $resultsIndex -lt 0 -or
+                $ArgumentList[$loggerIndex + 1] -cnotmatch '^trx;LogFileName=.+\.trx$'
+            ) {
+                throw 'Mocked test invocation did not declare a TRX logger and results directory.'
+            }
+            $trxName = $ArgumentList[$loggerIndex + 1].Substring(
+                'trx;LogFileName='.Length
+            )
+            $syntheticTrxPath = Join-Path $ArgumentList[$resultsIndex + 1] $trxName
+            $syntheticTrx = @'
+<?xml version="1.0" encoding="utf-8"?>
+<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <ResultSummary>
+    <Counters total="1" executed="1" passed="1" failed="0" notExecuted="0" />
+  </ResultSummary>
+</TestRun>
+'@
+            [IO.File]::WriteAllText(
+                $syntheticTrxPath,
+                $syntheticTrx,
+                [Text.UTF8Encoding]::new($false)
+            )
+        }
+        return $result
+    }.GetNewClosure()
+
+    try {
+        $minimumMatrixDevice = 'explicit-api24-device'
+        $fullMatrixDevice = 'explicit-api35-device'
+        $matrixContext = & $newMatrixContext 'matrix-success'
+        Invoke-ReleaseTestMatrix -Context $matrixContext `
+            -MinimumAndroidDevice $minimumMatrixDevice `
+            -FullAndroidDevice $fullMatrixDevice
+
+        $expectedGateNames = @(
+            'build-release'
+            'shared-avalonia-11.3.18'
+            'shared-avalonia-12.1.0'
+            'driver-release'
+            'wpf-debug'
+            'wpf-release-contract'
+            'winui-release'
+            'maui-net10'
+            'maui-windows'
+        ) + @(
+            1..20 | ForEach-Object { 'winui-cleanup-{0:D2}' -f $_ }
+        ) + @(
+            'maui-android-api24'
+            'maui-android-api26plus'
+        )
+        $actualGateNames = @($matrixState.Calls | ForEach-Object Name)
+        if (
+            $actualGateNames.Count -ne 31 -or
+            ($actualGateNames -join "`0") -cne ($expectedGateNames -join "`0")
+        ) {
+            throw 'The executable release matrix did not invoke the exact ordered 31 gates.'
+        }
+        if (
+            @($actualGateNames | Sort-Object -Unique).Count -ne 31 -or
+            $matrixState.Calls[0].ArgumentList[0] -cne 'build' -or
+            @($matrixState.Calls | Select-Object -Skip 1 |
+                Where-Object { $_.ArgumentList[0] -cne 'test' }).Count -ne 0 -or
+            @($matrixState.Calls | Where-Object {
+                $_.FilePath -cne 'dotnet' -or
+                $_.WorkingDirectory -cne $matrixContext.SdkRoot
+            }).Count -ne 0
+        ) {
+            throw (
+                'The executable release matrix did not record one run-local dotnet build and ' +
+                '30 unique run-local dotnet tests.'
+            )
+        }
+
+        $solutionPath = Join-Path $repositoryRoot 'XamlMcp.slnx'
+        $sharedTestPath = Join-Path $repositoryRoot `
+            'tests/XamlMcp.Tests/XamlMcp.Tests.csproj'
+        $driverTestPath = Join-Path $repositoryRoot `
+            'tests/XamlMcp.Driver.Tests/XamlMcp.Driver.Tests.csproj'
+        $wpfTestPath = Join-Path $repositoryRoot `
+            'tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj'
+        $winUiTestPath = Join-Path $repositoryRoot `
+            'tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj'
+        $mauiTestPath = Join-Path $repositoryRoot `
+            'tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj'
+        $trxMatrixDirectory = Join-Path $matrixContext.ConsumerResults 'trx'
+        $expectedArgumentPrefixes = [ordered]@{
+            'shared-avalonia-11.3.18' = @(
+                'test', $sharedTestPath, '-c', 'Release',
+                '-p:AvaloniaTestVersion=11.3.18', '--filter',
+                'FullyQualifiedName!~AvaloniaPackageConsumerTests'
+            )
+            'shared-avalonia-12.1.0' = @(
+                'test', $sharedTestPath, '-c', 'Release',
+                '-p:AvaloniaTestVersion=12.1.0', '--filter',
+                'FullyQualifiedName!~AvaloniaPackageConsumerTests'
+            )
+            'driver-release' = @('test', $driverTestPath, '-c', 'Release')
+            'wpf-debug' = @(
+                'test', $wpfTestPath, '-c', 'Debug', '--filter',
+                'FullyQualifiedName!~WpfPackageConsumerTests'
+            )
+            'wpf-release-contract' = @(
+                'test', $wpfTestPath, '-c', 'Release', '--filter',
+                'ReleaseContract=true'
+            )
+            'winui-release' = @(
+                'test', $winUiTestPath, '-c', 'Release', '--filter',
+                'FullyQualifiedName!~WinUiPackageConsumerLiveTests'
+            )
+            'maui-net10' = @(
+                'test', $mauiTestPath, '-c', 'Release', '-f', 'net10.0', '--filter',
+                'FullyQualifiedName!~.Live.'
+            )
+            'maui-windows' = @(
+                'test', $mauiTestPath, '-c', 'Release', '-f',
+                'net10.0-windows10.0.26100.0', '--filter',
+                'FullyQualifiedName!~LiveMauiWindowsPackageConsumerTests'
+            )
+            'maui-android-api24' = @(
+                'test', $mauiTestPath, '-c', 'Release', '-f', 'net10.0', '--filter',
+                'FullyQualifiedName~LiveMauiAndroidTransportTests|' +
+                'FullyQualifiedName~LiveMauiAndroidCapabilityTests|' +
+                'FullyQualifiedName~LiveMauiAndroidMcpTests'
+            )
+            'maui-android-api26plus' = @(
+                'test', $mauiTestPath, '-c', 'Release', '-f', 'net10.0', '--filter',
+                'FullyQualifiedName~LiveMauiAndroidTransportTests|' +
+                'FullyQualifiedName~LiveMauiAndroidCapabilityTests|' +
+                'FullyQualifiedName~LiveMauiAndroidMcpTests'
+            )
+        }
+        $cleanupMatrixFilter = (
+            'FullyQualifiedName=XamlMcp.WinUI.Tests.Attach.WinUiXamlMcpSessionTests.' +
+            'DisposeAsync_Should_Remove_Discovery_Before_Dispatcher_Cleanup_Completes'
+        )
+        foreach ($iteration in 1..20) {
+            $expectedArgumentPrefixes['winui-cleanup-{0:D2}' -f $iteration] = @(
+                'test', $winUiTestPath, '-c', 'Release', '--filter', $cleanupMatrixFilter
+            )
+        }
+        if (
+            ($matrixState.Calls[0].ArgumentList -join "`0") -cne (
+                @(
+                    'build'
+                    $solutionPath
+                    '-c'
+                    'Release'
+                    '-p:Version=1.0.0-preview.1'
+                ) -join "`0"
+            )
+        ) {
+            throw 'The executable matrix Release build arguments changed.'
+        }
+
+        $testLoggerNames = [Collections.Generic.List[string]]::new()
+        foreach ($call in @($matrixState.Calls | Select-Object -Skip 1)) {
+            $expectedArguments = @(
+                $expectedArgumentPrefixes[$call.Name]
+                '--logger'
+                "trx;LogFileName=$($call.Name).trx"
+                '--results-directory'
+                $trxMatrixDirectory
+            )
+            if (
+                $null -eq $expectedArgumentPrefixes[$call.Name] -or
+                ($call.ArgumentList -join "`0") -cne ($expectedArguments -join "`0")
+            ) {
+                throw "Executable matrix arguments changed for $($call.Name)."
+            }
+            $testLoggerNames.Add("$($call.Name).trx")
+            if (-not (Test-Path -LiteralPath (
+                Join-Path $trxMatrixDirectory "$($call.Name).trx"
+            ) -PathType Leaf)) {
+                throw "Executable matrix did not create the unique TRX for $($call.Name)."
+            }
+        }
+        if (@($testLoggerNames | Sort-Object -Unique).Count -ne 30) {
+            throw 'The executable matrix did not use 30 unique gate/TRX names.'
+        }
+
+        $relevantEnvironmentNames = @(
+            'XAMLMCP_DESKTOP_TESTS'
+            'XAMLMCP_MAUI_DESKTOP_TESTS'
+            'XAMLMCP_ANDROID_DEVICE'
+            'XAMLMCP_ANDROID_LIVE'
+            'XAMLMCP_ANDROID_EXPECT_SCREENSHOT'
+            'XAMLMCP_ANDROID_PHYSICAL'
+            'XAMLMCP_MAUI_ANDROID_CONSUMER_PACKAGE'
+        )
+        foreach ($call in $matrixState.Calls) {
+            $expectedEnvironment = [ordered]@{}
+            foreach ($environmentName in $relevantEnvironmentNames) {
+                $expectedEnvironment[$environmentName] = $null
+            }
+            if (
+                $call.Name -like 'shared-*' -or
+                $call.Name -like 'wpf-*' -or
+                $call.Name -like 'winui-*'
+            ) {
+                $expectedEnvironment.XAMLMCP_DESKTOP_TESTS = '1'
+            }
+            elseif ($call.Name -ceq 'maui-windows') {
+                $expectedEnvironment.XAMLMCP_MAUI_DESKTOP_TESTS = '1'
+            }
+            elseif ($call.Name -ceq 'maui-android-api24') {
+                $expectedEnvironment.XAMLMCP_ANDROID_DEVICE = $minimumMatrixDevice
+                $expectedEnvironment.XAMLMCP_ANDROID_LIVE = '1'
+                $expectedEnvironment.XAMLMCP_ANDROID_EXPECT_SCREENSHOT = '0'
+            }
+            elseif ($call.Name -ceq 'maui-android-api26plus') {
+                $expectedEnvironment.XAMLMCP_ANDROID_DEVICE = $fullMatrixDevice
+                $expectedEnvironment.XAMLMCP_ANDROID_LIVE = '1'
+                $expectedEnvironment.XAMLMCP_ANDROID_EXPECT_SCREENSHOT = '1'
+            }
+            foreach ($environmentName in $relevantEnvironmentNames) {
+                if (
+                    -not $call.Environment.Contains($environmentName) -or
+                    $call.Environment[$environmentName] -cne
+                        $expectedEnvironment[$environmentName]
+                ) {
+                    throw "Environment isolation failed for $($call.Name): $environmentName."
+                }
+            }
+        }
+        $minimumAndroidCall = $matrixState.Calls.Where({
+            $_.Name -ceq 'maui-android-api24'
+        })[0]
+        $fullAndroidCall = $matrixState.Calls.Where({
+            $_.Name -ceq 'maui-android-api26plus'
+        })[0]
+        if ([object]::ReferenceEquals(
+            $minimumAndroidCall.EnvironmentReference,
+            $fullAndroidCall.EnvironmentReference
+        )) {
+            throw 'The two Android gates reused one environment dictionary.'
+        }
+        foreach ($androidCall in $minimumAndroidCall, $fullAndroidCall) {
+            $androidArguments = $androidCall.ArgumentList -join ' '
+            if (
+                $androidArguments.Contains('PackageConsumer', [StringComparison]::Ordinal) -or
+                $androidArguments.Contains('PhysicalTests', [StringComparison]::Ordinal)
+            ) {
+                throw 'An Android source-live gate included a deferred or optional class.'
+            }
+        }
+        $physicalResults = @(
+            $matrixContext.Results |
+                Where-Object { $_.name -ceq 'maui-android-physical' }
+        )
+        if (
+            $physicalResults.Count -ne 1 -or
+            $physicalResults[0].status -cne 'optional' -or
+            $physicalResults[0].disposition -cne 'out-of-scope' -or
+            @($matrixState.Calls |
+                Where-Object { $_.Name -like '*physical*' }).Count -ne 0
+        ) {
+            throw 'The physical Android lane was not recorded exactly once without invocation.'
+        }
+
+        $matrixState.Calls = [Collections.Generic.List[object]]::new()
+        $matrixState.FailureName = 'winui-cleanup-07'
+        $failureMatrixContext = & $newMatrixContext 'matrix-failure'
+        try {
+            Invoke-ReleaseTestMatrix -Context $failureMatrixContext `
+                -MinimumAndroidDevice $minimumMatrixDevice `
+                -FullAndroidDevice $fullMatrixDevice
+            throw 'The injected matrix failure was accepted.'
+        }
+        catch [InvalidOperationException] {
+            if (
+                -not $_.Exception.Message.Contains(
+                    'Injected matrix failure',
+                    [StringComparison]::Ordinal
+                )
+            ) {
+                throw
+            }
+        }
+        $expectedFailureGateNames = @(
+            $expectedGateNames |
+                Select-Object -First (
+                    [Array]::IndexOf($expectedGateNames, 'winui-cleanup-07') + 1
+                )
+        )
+        $actualFailureGateNames = @($matrixState.Calls | ForEach-Object Name)
+        if (
+            ($actualFailureGateNames -join "`0") -cne
+                ($expectedFailureGateNames -join "`0") -or
+            @($actualFailureGateNames |
+                Where-Object { $_ -ceq 'winui-cleanup-07' }).Count -ne 1 -or
+            @($actualFailureGateNames |
+                Where-Object {
+                    $_ -ceq 'winui-cleanup-08' -or $_ -like 'maui-android-*'
+                }).Count -ne 0
+        ) {
+            throw 'The executable matrix continued or retried after an injected failure.'
+        }
+    }
+    finally {
+        $script:ReleaseTestProcessInvoker = $null
     }
 
     $logCountBeforeProbe = @(Get-ChildItem -LiteralPath $context.Logs -File).Count
