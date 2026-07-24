@@ -4,12 +4,26 @@
     <TargetFramework>net10.0</TargetFramework>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>Stdio MCP server (dotnet tool 'xamlmcp') for XamlMcp agents. Avalonia ships today; WPF is supplied by XamlMcp.Wpf; WinUI and MAUI are planned investigations.</Description>
+    <Description>Stdio MCP server (dotnet tool 'xamlmcp') for the framework-neutral XamlMcp protocol. Inspect and drive Avalonia, WPF, WinUI, and .NET MAUI apps through MCP.</Description>
     <!-- Distribution channel (amendment A1): .NET global tool. Packaging-only until M8 builds
          the real server; the exe is still the M8 stub. -->
     <PackAsTool>true</PackAsTool>
+    <PackageType>McpServer</PackageType>
     <ToolCommandName>xamlmcp</ToolCommandName>
   </PropertyGroup>
+  <ItemGroup Condition="'$(BuildLocalPreview)' == 'true'">
+    <None Include="$(McpServerManifestPath)"
+          Pack="true"
+          PackagePath=".mcp/"
+          Link="server.json" />
+  </ItemGroup>
+  <Target Name="ValidateLocalPreviewManifest"
+          BeforeTargets="Pack"
+          Condition="'$(BuildLocalPreview)' == 'true'">
+    <Error Condition="'$(McpServerManifestPath)' == '' Or
+                      !Exists('$(McpServerManifestPath)')"
+           Text="BuildLocalPreview requires an existing McpServerManifestPath." />
+  </Target>
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol" Version="1.4.1" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.10" />

@@ -3,6 +3,6 @@
     <TargetFramework>net8.0</TargetFramework>
     <IsPackable>true</IsPackable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Description>Shared UI-framework-neutral contract for XamlMcp. Avalonia ships today; WPF is supplied by XamlMcp.Wpf; WinUI and MAUI are planned investigations. No UI-framework dependency.</Description>
+    <Description>Shared UI-framework-neutral contract for XamlMcp. Inspect and drive Avalonia, WPF, WinUI, and .NET MAUI apps through MCP, with no UI-framework dependency.</Description>
   </PropertyGroup>
 </Project>

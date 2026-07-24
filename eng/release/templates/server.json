@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.trrahul/xamlmcp",
+  "title": "XamlMcp",
+  "description": "Inspect and drive Avalonia, WPF, WinUI, and .NET MAUI apps through MCP.",
+  "version": "__VERSION__",
+  "repository": {
+    "url": "https://github.com/trrahul/AvaloniaAiInspector",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "nuget",
+      "registryBaseUrl": "https://api.nuget.org/v3/index.json",
+      "identifier": "XamlMcp.Server",
+      "version": "__VERSION__",
+      "runtimeHint": "dnx",
+      "transport": { "type": "stdio" }
+    }
+  ]
+}
