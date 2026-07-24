@@ -19,11 +19,6 @@ public sealed class AppTools
         _session = session ?? throw new ArgumentNullException(nameof(session));
     }
 
-    /// <summary>Lists the currently running apps; the discovery pipe name and token never leave this process.</summary>
-    /// <returns>InspectorJson-serialized list of running apps.</returns>
-    public string ListApps()
-        => ListAppsAsync(CancellationToken.None).GetAwaiter().GetResult();
-
     /// <summary>Lists sanitized info for every currently running app.</summary>
     [McpServerTool(Name = "list-apps")]
     [Description("Lists running apps with an attached XamlMcp agent. Call first; pass a result's instanceId (or desktop pid) to attach.")]

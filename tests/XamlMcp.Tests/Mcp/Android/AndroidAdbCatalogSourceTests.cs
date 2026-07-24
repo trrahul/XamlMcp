@@ -329,7 +329,6 @@ public sealed class AndroidAdbCatalogSourceTests
         public int Port { get; } = port;
         public bool Disposed { get; private set; }
         public int DisposeCount { get; private set; }
-        public string Kind => "test-adb";
         public bool IsLocalWindowsProcess => false;
         public ValueTask<Stream> ConnectAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
         public ValueTask DisposeAsync()

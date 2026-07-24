@@ -38,8 +38,6 @@ internal sealed class AndroidForwardConnector : IAgentConnector, IAsyncDisposabl
         _connectHost = connectHost ?? throw new ArgumentNullException(nameof(connectHost));
     }
 
-    public string Kind => "adb-forward";
-
     public bool IsLocalWindowsProcess => false;
 
     public async ValueTask<Stream> ConnectAsync(CancellationToken cancellationToken)

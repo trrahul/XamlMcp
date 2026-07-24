@@ -226,7 +226,6 @@ public sealed class CompositeAgentCatalogTests
 
     private sealed class NeverConnector(bool local) : IAgentConnector
     {
-        public string Kind => "test";
         public bool IsLocalWindowsProcess => local;
         public ValueTask<Stream> ConnectAsync(CancellationToken cancellationToken)
             => throw new InvalidOperationException("This connector should not be called.");
@@ -235,7 +234,6 @@ public sealed class CompositeAgentCatalogTests
     private sealed class LocalityOverrideConnector(IAgentConnector inner, bool isLocalWindowsProcess)
         : IAgentConnector
     {
-        public string Kind => inner.Kind;
         public bool IsLocalWindowsProcess => isLocalWindowsProcess;
         public ValueTask<Stream> ConnectAsync(CancellationToken cancellationToken)
             => inner.ConnectAsync(cancellationToken);

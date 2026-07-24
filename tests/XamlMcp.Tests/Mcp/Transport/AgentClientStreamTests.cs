@@ -76,8 +76,6 @@ public sealed class AgentClientStreamTests
     {
         private readonly Stream _stream = stream;
 
-        public string Kind => "memory";
-
         public bool IsLocalWindowsProcess => false;
 
         public ValueTask<Stream> ConnectAsync(CancellationToken cancellationToken)

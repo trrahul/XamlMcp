@@ -23,7 +23,6 @@ public sealed class AndroidForwardConnectorTests
 
         var stream = await connector.ConnectAsync(CancellationToken.None);
 
-        Assert.Equal("adb-forward", connector.Kind);
         Assert.False(connector.IsLocalWindowsProcess);
         Assert.Equal([45678], adb.CreatedDevicePorts);
         Assert.Equal([43123], connectedPorts);
