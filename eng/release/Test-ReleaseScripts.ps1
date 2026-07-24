@@ -2,6 +2,14 @@ $ErrorActionPreference = 'Stop'
 $module = Join-Path $PSScriptRoot 'Release.Common.psm1'
 Import-Module $module -Force
 . (Join-Path $PSScriptRoot 'Test-ReleasePreflight.ps1')
+$packScript = Join-Path $PSScriptRoot 'Invoke-ReleasePack.ps1'
+$packageTestScript = Join-Path $PSScriptRoot 'Test-ReleasePackages.ps1'
+if (Test-Path -LiteralPath $packScript -PathType Leaf) {
+    . $packScript
+}
+if (Test-Path -LiteralPath $packageTestScript -PathType Leaf) {
+    . $packageTestScript
+}
 
 Assert-ReleaseSdkVersion -Version '10.0.301'
 Assert-ReleaseSdkVersion -Version '10.0.399'
@@ -78,6 +86,20 @@ New-Item -ItemType Directory -Path $scratch | Out-Null
 try {
     $inventory = Read-ReleaseInventory (Join-Path $PSScriptRoot '..\release-packages.json')
     if ($inventory.packages.Count -ne 8) { throw 'Expected eight packages.' }
+    $assetFrameworkCases = [ordered]@{
+        'net8.0' = 'net8.0'
+        'net10.0' = 'net10.0'
+        'net8.0-windows' = 'net8.0-windows7.0'
+        'net8.0-windows10.0.19041.0' = 'net8.0-windows10.0.19041'
+        'net10.0-windows10.0.19041.0' = 'net10.0-windows10.0.19041'
+        'net10.0-android' = 'net10.0-android36.0'
+    }
+    foreach ($declaredFramework in $assetFrameworkCases.Keys) {
+        $assetFramework = ConvertTo-ReleasePackageAssetFramework -Framework $declaredFramework
+        if ($assetFramework -cne $assetFrameworkCases[$declaredFramework]) {
+            throw "Inventory framework '$declaredFramework' mapped to '$assetFramework'."
+        }
+    }
     $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).ProviderPath
     Assert-ReleaseInventoryMatchesPackableProjects `
         -Context @{ RepoRoot = $repositoryRoot } -Inventory $inventory
@@ -652,6 +674,101 @@ public struct ReleaseRedactionStruct
     try {
         Write-ReleaseChecksums -Context $context -PackagePaths @($packagePaths[0..6] + $outsidePackage)
         throw 'A package outside the run package directory was accepted.'
+    }
+    catch [System.ArgumentException] {}
+
+    $context.GitCommit = '0123456789012345678901234567890123456789'
+    $fixtureRoot = Join-Path $context.Staging 'archive-fixtures'
+    $wrongFixtureRoot = Join-Path $fixtureRoot 'wrong'
+    $validFixtureRoot = Join-Path $fixtureRoot 'valid'
+    foreach ($fixtureDirectory in $wrongFixtureRoot, $validFixtureRoot) {
+        New-Item -ItemType Directory -Path (Join-Path $fixtureDirectory 'lib/net8.0') -Force |
+            Out-Null
+    }
+
+    $wrongNuspec = @'
+<?xml version="1.0" encoding="utf-8"?>
+<package>
+  <metadata>
+    <id>Wrong.Package</id>
+    <version>9.9.9</version>
+  </metadata>
+</package>
+'@
+    [IO.File]::WriteAllText(
+        (Join-Path $wrongFixtureRoot 'Wrong.Package.nuspec'),
+        $wrongNuspec,
+        [Text.UTF8Encoding]::new($false)
+    )
+    $wrongPackageDirectory = Join-Path $context.Packages 'wrong'
+    New-Item -ItemType Directory -Path $wrongPackageDirectory -Force | Out-Null
+    $wrongPackagePath = Join-Path $wrongPackageDirectory 'XamlMcp.Protocol.1.0.0-preview.1.nupkg'
+    [IO.Compression.ZipFile]::CreateFromDirectory($wrongFixtureRoot, $wrongPackagePath)
+    try {
+        Test-ReleasePackageArchive -PackagePath $wrongPackagePath `
+            -Expected $inventory.packages[0] -Context $context
+        throw 'An archive with the wrong package ID and version was accepted.'
+    }
+    catch [System.IO.InvalidDataException] {}
+
+    $validNuspec = @'
+<?xml version="1.0" encoding="utf-8"?>
+<package>
+  <metadata>
+    <id>XamlMcp.Protocol</id>
+    <version>1.0.0-preview.1</version>
+    <authors>Rahul TR</authors>
+    <description>Synthetic archive used to verify release package shape.</description>
+    <license type="expression">Apache-2.0</license>
+    <readme>README.md</readme>
+    <repository type="git"
+                url="https://github.com/trrahul/AvaloniaAiInspector"
+                commit="0123456789012345678901234567890123456789" />
+  </metadata>
+</package>
+'@
+    [IO.File]::WriteAllText(
+        (Join-Path $validFixtureRoot 'XamlMcp.Protocol.nuspec'),
+        $validNuspec,
+        [Text.UTF8Encoding]::new($false)
+    )
+    [IO.File]::WriteAllText(
+        (Join-Path $validFixtureRoot 'README.md'),
+        'synthetic readme',
+        [Text.UTF8Encoding]::new($false)
+    )
+    [IO.File]::WriteAllBytes(
+        (Join-Path $validFixtureRoot 'lib/net8.0/XamlMcp.Protocol.dll'),
+        [byte[]]@(1, 2, 3, 4)
+    )
+    [IO.File]::WriteAllBytes(
+        (Join-Path $validFixtureRoot 'lib/net8.0/XamlMcp.Protocol.xml'),
+        [byte[]]@(5, 6, 7, 8)
+    )
+    $validPackageDirectory = Join-Path $context.Packages 'valid'
+    New-Item -ItemType Directory -Path $validPackageDirectory -Force | Out-Null
+    $validPackagePath = Join-Path $validPackageDirectory 'XamlMcp.Protocol.1.0.0-preview.1.nupkg'
+    [IO.Compression.ZipFile]::CreateFromDirectory($validFixtureRoot, $validPackagePath)
+    $validResults = @(
+        Test-ReleasePackageArchive -PackagePath $validPackagePath `
+            -Expected $inventory.packages[0] -Context $context
+    )
+    $expectedPackageHash = (
+        Get-FileHash -LiteralPath $validPackagePath -Algorithm SHA256
+    ).Hash.ToLowerInvariant()
+    if ($validResults.Count -ne 1 -or $validResults[0].sha256 -cne $expectedPackageHash) {
+        throw 'A structurally valid archive did not return its expected SHA-256.'
+    }
+
+    $nineUnreadablePackages = @(
+        1..9 | ForEach-Object {
+            Join-Path $context.Packages ('unreadable-{0}.nupkg' -f $_)
+        }
+    )
+    try {
+        Test-ReleasePackages -Context $context -Inventory $inventory `
+            -PackagePaths $nineUnreadablePackages
+        throw 'A nine-package archive set was accepted.'
     }
     catch [System.ArgumentException] {}
 }
