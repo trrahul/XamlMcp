@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using XamlMcp.Protocol;
 
 namespace XamlMcp.Maui.Platforms.Android;
 
@@ -34,10 +35,7 @@ internal sealed record AndroidAgentDescriptor(
         ArgumentException.ThrowIfNullOrEmpty(frameworkId);
         ArgumentException.ThrowIfNullOrEmpty(frameworkVersion);
 
-        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
-            .TrimEnd('=')
-            .Replace('+', '-')
-            .Replace('/', '_');
+        var token = Base64Url.Encode(RandomNumberGenerator.GetBytes(32));
         return new AndroidAgentDescriptor(
             CurrentSchemaVersion,
             devicePort,

@@ -47,8 +47,7 @@ public sealed class DesktopAgentServer : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         var pipeName = $"xamlmcp.{Environment.ProcessId}";
-        var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
-            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var token = Base64Url.Encode(RandomNumberGenerator.GetBytes(32));
 
         using var process = Process.GetCurrentProcess();
         var capabilities = endpoint.BuildCapabilities();
