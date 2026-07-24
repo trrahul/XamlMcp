@@ -31,6 +31,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M20 | MAUI iOS attach and logical backend | — | not started |
 | M21 | MAUI Mac Catalyst attach and logical backend | — | not started |
 | M22 | WinUI guarded raw input backend | inline | done (2026-07-20) |
+| M23 | SOLID/DRY/YAGNI consolidation ([findings r2](specs/2026-07-23-solid-dry-yagni-review-findings.md)) | mixed | in progress |
 
 Status values: `not started` → `plan written` → `in progress` → `gates` → `done (YYYY-MM-DD)`.
 

@@ -231,3 +231,38 @@ native-dialog wall (issue reports, MCP transcripts showing stuck flows after
 `outcome-indeterminate`), schedule the spike + driver next (M11 before or parallel to
 WPF's M10 is acceptable **only** because the driver touches no protocol); otherwise WPF
 first, driver M11. Either way the spike precedes the plan.
+
+## Amendment (adopted 2026-07-24, M23): slug vocabulary and typed host seam
+
+Ratified from the SOLID/DRY/YAGNI review findings 49 and 52
+(docs/specs/2026-07-23-solid-dry-yagni-review-findings.md); pre-release, so the renames are
+allowed contract changes. The m10 contract ledger rows are updated in the same commit.
+
+### D6 — domain-neutral error slugs
+
+The dialog-domain slugs were being reused for window operations, making the machine-readable
+code ambiguous. New vocabulary:
+
+| Old slug (site) | New slug | Meaning | Recovery |
+|---|---|---|---|
+| `stale-dialog` (vanished window, malformed window ref, generation mismatch) | `stale-ref` | The dialog or window ref no longer resolves (close, detach, generation change, malformed ref) | Re-list (`dialog-wait` / `window-list`) |
+| `stale-dialog` ("no app is attached") | `not-attached` | No attached app/driver | Re-attach |
+| `unsupported-dialog` (unknown action string, dialog or window) | `unsupported-action` | The action verb is not in the tool's vocabulary | Use an advertised action |
+| `unsupported-dialog` (window-act execution failure) | `act-failed` | The action was valid but the UIA operation failed | Inspect message; retry or re-list |
+
+`unsupported-dialog` keeps only its documented adapter meaning: a dialog whose structure no
+adapter handles (read-only structure still returned). `stale-dialog` disappears from the
+vocabulary. This lands before the WPF driver port so the ledgered slugs do not become a
+cross-framework contract in their misnamed form.
+
+### D7 — typed IDriverHost seam
+
+`IDriverHost` returns the typed Contracts records the assembly already defines —
+`DialogWaitResult`, `DialogActResult`, `IReadOnlyList<WindowInfo>`, `WindowActResult` — instead
+of pre-serialized JSON strings. Serialization happens exactly once, in `DriverTools.Call`, which
+already owns the `DriverException`-to-`McpException` mapping. `DriverJson` (camelCase, string
+enums) moves from `XamlMcp.Driver` to `XamlMcp.Driver.Contracts` so the wire profile is defined
+beside the records it serializes; Contracts stays zero-dependency (System.Text.Json is in-box
+for net10.0). Type identity across the seam is guaranteed by the existing load design (Contracts
+ships beside the server; both sides load in `AssemblyLoadContext.Default`). The tool JSON output
+must remain byte-identical — pinned by a golden-output test in M23.

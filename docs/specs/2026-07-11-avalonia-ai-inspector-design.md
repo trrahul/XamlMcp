@@ -694,3 +694,47 @@ must prove that the helper's computed screen point maps through `WindowFromPoint
 popup HWND, prove that the popup's bounded owner chain reaches the registered window, click the
 popup node, and retain the foreign-overlay rejection proof. It also exercises the foreground guard
 while the owned popup holds foreground.
+
+## Amendment A9 (adopted 2026-07-24): M23 consolidation decisions
+
+The SOLID/DRY/YAGNI review (docs/specs/2026-07-23-solid-dry-yagni-review-findings.md, r2) found
+that the four agents hand-copy framework-neutral infrastructure and that the copies have drifted
+in protocol-visible ways. This amendment ratifies the ownership boundary and the drift
+resolutions before the code moves (M23).
+
+### Ownership boundary
+
+Wire-visible rules live in **XamlMcp.Protocol** (net8.0, zero deps): the change-digest algorithm
+(`ChangeDigestBuilder`), settle-time default/clamp (`ProtocolObserveRules`), MIME table and
+response limits, wire method-name constants (`ProtocolMethods`), and JSON-RPC params
+deserialization (`JsonRpcParams`). Runtime infrastructure lives in **XamlMcp.Agent.Hosting**
+(net8.0, referenced by all four agents): the serialized dispatch gate, generic node registry,
+bounded tree-fingerprint walker, and versioned lifecycle journal. Framework projects keep only
+extraction and adapter code. Whether the endpoint routing skeleton also moves to Agent.Hosting
+remains an open design question (findings doc, finding 18) and is explicitly NOT decided here.
+
+### Drift resolutions (canonical behavior)
+
+- **D1 — digest path shifts are not reported.** MAUI's change digest silently gained a `path`
+  comparison the other three agents lack (finding 1). The three-framework consensus is canonical:
+  a node whose path changed but whose properties did not produces no digest entry. MAUI reverts.
+- **D2 — digest property comparison order is ordinal key sort.** Affects which entries survive
+  `ProtocolDigestRules.MaxEntriesPerCategory`. Avalonia's fixed-field comparison order migrates.
+- **D3 — dispatcher semantics.** The serialized UI-dispatch gate canonically: cancels the timeout
+  delay via the linked CTS when the operation wins the race (MAUI currently leaks the 5 s timer);
+  performs a late-completion recheck after a failed abandon-CAS so an operation that actually
+  finished returns its result rather than `outcome-indeterminate` (WinUI has this, MAUI lacks
+  it); and checks caller cancellation before timeout classification.
+- **D4 — params deserialization maps `JsonException`, `InvalidOperationException`, and
+  `NotSupportedException` to `invalid-query`.** This is WinUI's filter; Avalonia/WPF/MAUI
+  currently let `NotSupportedException` escape the mapping.
+- **D5 — a disabled capability uniformly yields `unsupported-capability` from the routing-level
+  `Enabled` check**, on every endpoint; disabled routing entries are handlerless (null handler),
+  with the single throw in the router. Avalonia today invokes handlers without consulting
+  `Enabled`; it adopts the check.
+
+Rationale and per-file evidence: findings 1, 2, 17, 18 in the findings doc. Digest bounds
+(`MaxEntriesPerCategory`), settle clamp (0..5000 ms, default 250 ms), and the fingerprint path
+grammar (`/{Type}#{Name}` else `/{Type}[{siblingIndex}]`) are protocol contracts, not
+per-framework choices, and their single definitions live in XamlMcp.Protocol or the shared
+walker accordingly.
