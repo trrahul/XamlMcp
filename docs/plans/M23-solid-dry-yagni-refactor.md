@@ -145,12 +145,12 @@ public static class ProtocolObserveRules
   `grep -n '"get\|"set\|"invoke\|"search\|"screenshot\|"pseudo\|"input\|"open'` across the five
   routing/call files — enumerate from the Avalonia `_methods` table, which is the complete set).
 
-- [ ] **Step 1:** Enumerate the union of method-name literals from the four routing tables and
+- [x] **Step 1:** Enumerate the union of method-name literals from the four routing tables and
   the server call sites; create `ProtocolMethods.cs` with one const per method. Values must be
   byte-identical to today's literals (wire compatibility — no renames).
-- [ ] **Step 2:** Replace the literals at all server call sites and all four agents' routing-table
+- [x] **Step 2:** Replace the literals at all server call sites and all four agents' routing-table
   keys. Do NOT touch capability-name strings ("tree", "props", …) — distinct vocabulary.
-- [ ] **Step 3:** `dotnet build && dotnet test` — green (behavior identical; existing loopback
+- [x] **Step 3:** `dotnet build && dotnet test` — green (behavior identical; existing loopback
   tests are the safety net). Commit:
   `refactor(protocol): add ProtocolMethods wire constants, replace bare literals (finding 51)`
 
@@ -171,15 +171,15 @@ public static class ProtocolObserveRules
   → `InspectorRpcException(InspectorErrorCode.InvalidQuery, $"Malformed params for '{request.Method}'...")`
   preserving the existing message text.
 
-- [ ] **Step 1 (failing test):** In `JsonRpcParamsTests.cs`, write tests: omitted params →
+- [x] **Step 1 (failing test):** In `JsonRpcParamsTests.cs`, write tests: omitted params →
   default instance; well-formed params → populated DTO; malformed JSON → `InspectorRpcException`
   with `InvalidQuery`; and a params payload that provokes `NotSupportedException` from STJ →
   `InvalidQuery`. Run — FAIL (type missing). Commit:
   `test(protocol): pin Params deserialization contract incl. NotSupportedException mapping`
-- [ ] **Step 2:** Add `JsonRpcParams` (WinUI body). Replace the four private `Params<T>` methods
+- [x] **Step 2:** Add `JsonRpcParams` (WinUI body). Replace the four private `Params<T>` methods
   with delegations/direct calls; delete the private copies. Run
   `dotnet test --filter "FullyQualifiedName~JsonRpcParamsTests"` then full `dotnet test` — green.
-- [ ] **Step 3:** Commit: `fix(protocol): single Params deserializer with canonical exception filter (finding 17)`
+- [x] **Step 3:** Commit: `fix(protocol): single Params deserializer with canonical exception filter (finding 17)`
 
 ### Task 4: Shared MimeTypes table + shared ResponseLimits `[subagent]`
 
@@ -198,13 +198,13 @@ public static class ProtocolObserveRules
 - Produces: `public static class ResponseLimits { public const int MaxBytes = 8 * 1024 * 1024; public const int MaxSidePixels = 8192; public const int MaxTotalPixels = 16_777_216; }`
   carrying the "client MaxBytes can only lower, never raise" comment.
 
-- [ ] **Step 1 (failing test):** `MimeTypesTests.cs`: assert the union table entries and the
+- [x] **Step 1 (failing test):** `MimeTypesTests.cs`: assert the union table entries and the
   octet-stream default. Run — FAIL.
-- [ ] **Step 2:** Add both types. Replace the three private `ContentTypeFor` switches and
+- [x] **Step 2:** Add both types. Replace the three private `ContentTypeFor` switches and
   `MauiMimeTypes` usages with `MimeTypes.ForExtension`; keep WPF's compiledBaml→octet-stream
   short-circuit at its call site. Delete the four per-project limits classes; redirect all their
   consumers to the Protocol type (grep `ResponseLimits.` / `MauiResponseLimits.` per project).
-- [ ] **Step 3:** `dotnet build && dotnet test` — green. Commit:
+- [x] **Step 3:** `dotnet build && dotnet test` — green. Commit:
   `refactor(protocol): shared MIME table and ResponseLimits, heal per-framework drift (finding 50)`
 
 ### Task 5: Base64Url helper `[subagent]`
@@ -219,10 +219,10 @@ public static class ProtocolObserveRules
 - Produces: `public static string Base64Url(ReadOnlySpan<byte> bytes)` =
   `Convert.ToBase64String(...).TrimEnd('=').Replace('+','-').Replace('/','_')`.
 
-- [ ] **Step 1:** Add the helper (public — Maui/Agent.Hosting consume cross-assembly). Replace
+- [x] **Step 1:** Add the helper (public — Maui/Agent.Hosting consume cross-assembly). Replace
   the four inline chains. Do NOT unify the id-material builders (explicitly rejected in the
   finding).
-- [ ] **Step 2:** `dotnet build && dotnet test` — green. Commit:
+- [x] **Step 2:** `dotnet build && dotnet test` — green. Commit:
   `refactor(protocol): single Base64Url helper for instance-id minting (finding 41)`
 
 ### Task 6: ChangeDigestBuilder — one canonical digest algorithm in Protocol `[inline]`
@@ -259,25 +259,25 @@ public static class ChangeDigestBuilder
   `Truncated` OR. **No path comparison** (D1). Callers pre-map their journal entry types to
   `DigestTopLevelChangeDto` (one `Select` per framework).
 
-- [ ] **Step 1 (failing tests):** Write `ChangeDigestBuilderTests.cs` against a fake node type:
+- [x] **Step 1 (failing tests):** Write `ChangeDigestBuilderTests.cs` against a fake node type:
   added/removed/changed nodes, text special-case, per-category cap + `Truncated`, journal
   passthrough, and **a path-shift produces no property change** (pins D1). Run — FAIL. Commit:
   `test(protocol): pin canonical change-digest contract`
-- [ ] **Step 2:** Implement `ChangeDigestBuilder` from the WPF copy. Tests PASS. Commit:
+- [x] **Step 2:** Implement `ChangeDigestBuilder` from the WPF copy. Tests PASS. Commit:
   `feat(protocol): canonical ChangeDigestBuilder (finding 1)`
-- [ ] **Step 3:** Migrate WPF and WinUI: their `*ChangeDiff` types shrink to a facts-mapping +
+- [x] **Step 3:** Migrate WPF and WinUI: their `*ChangeDiff` types shrink to a facts-mapping +
   one `Diff` call (or delete the type and call from the observation service). Run
   `dotnet test --filter "FullyQualifiedName~WpfChangeDiff|FullyQualifiedName~WinUiChangeDiff"`
   and the Wpf/WinUI test projects — green. Commit:
   `refactor(wpf,winui): adopt ChangeDigestBuilder (finding 1)`
-- [ ] **Step 4:** Migrate MAUI: drop the `path` comparison (D1) and the
+- [x] **Step 4:** Migrate MAUI: drop the `path` comparison (D1) and the
   `MaximumEntriesPerCategory` alias. Update any MAUI digest test asserting path reporting to
   assert the canonical behavior instead. Commit: `fix(maui): drop path-shift digest drift, adopt ChangeDigestBuilder (finding 1, D1)`
-- [ ] **Step 5:** Migrate Avalonia: convert `NodeFacts` fixed fields to the properties dictionary
+- [x] **Step 5:** Migrate Avalonia: convert `NodeFacts` fixed fields to the properties dictionary
   at fingerprint-capture time; comparison order becomes ordinal (D2). Run full `dotnet test` AND
   `dotnet test -p:AvaloniaTestVersion=12.1.0` — green. Commit:
   `refactor(avalonia): dictionary node facts, adopt ChangeDigestBuilder (finding 1, D2)`
-- [ ] **Step 6:** Verify zero framework-local digest copies remain
+- [x] **Step 6:** Verify zero framework-local digest copies remain
   (`grep -rn "MaxEntriesPerCategory" src/ | grep -v Protocol` returns nothing). Phase-1 boundary:
   full `dotnet test` on both Avalonia lines — green.
 
