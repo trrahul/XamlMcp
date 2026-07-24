@@ -67,7 +67,7 @@ public sealed class InteractionTools
             Value = BuildValue(value, valueKind, unset),
             Observe = ToolCall.BuildObserve(observe, settleMs, snapshot, pixelHash),
         };
-        return Forward("setProp", request, cancellationToken);
+        return Forward(ProtocolMethods.SetProp, request, cancellationToken);
     }
 
     /// <summary>Adds or removes a pseudo-class on a node.</summary>
@@ -95,7 +95,7 @@ public sealed class InteractionTools
             On = on,
             Observe = ToolCall.BuildObserve(observe, settleMs, snapshot, pixelHash),
         };
-        return Forward("pseudoClass", request, cancellationToken);
+        return Forward(ProtocolMethods.PseudoClass, request, cancellationToken);
     }
 
     /// <summary>Synthesizes one pointer/keyboard/text input.</summary>
@@ -145,7 +145,7 @@ public sealed class InteractionTools
             Mechanism = mechanism ?? DefaultInputMechanism(),
             Observe = ToolCall.BuildObserve(observe, settleMs, snapshot, pixelHash),
         };
-        return Forward("input", request, cancellationToken);
+        return Forward(ProtocolMethods.Input, request, cancellationToken);
     }
 
     /// <summary>Invokes an automation pattern (or a command slot) on a node.</summary>
@@ -182,7 +182,7 @@ public sealed class InteractionTools
             ScrollVertical = scrollVertical,
             Observe = ToolCall.BuildObserve(observe, settleMs, snapshot, pixelHash),
         };
-        return Forward("invokeAction", request, cancellationToken);
+        return Forward(ProtocolMethods.InvokeAction, request, cancellationToken);
     }
 
     // The one chokepoint every mutating tool forwards through: the driver baseline must be

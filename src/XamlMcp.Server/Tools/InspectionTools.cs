@@ -43,7 +43,7 @@ public sealed class InspectionTools
             Depth = depth,
             MaxNodes = maxNodes,
         };
-        return ToolCall.CallAsync(_session, "getTree", request, cancellationToken);
+        return ToolCall.CallAsync(_session, ProtocolMethods.GetTree, request, cancellationToken);
     }
 
     /// <summary>Searches the current tree by type/name/class/text, minting a new snapshot.</summary>
@@ -76,7 +76,7 @@ public sealed class InspectionTools
             MaxResults = maxResults,
             Offset = offset,
         };
-        return ToolCall.CallAsync(_session, "search", request, cancellationToken);
+        return ToolCall.CallAsync(_session, ProtocolMethods.Search, request, cancellationToken);
     }
 
     /// <summary>Returns the visual-parent chain of one node, nearest ancestor first.</summary>
@@ -90,7 +90,7 @@ public sealed class InspectionTools
         [Description("The node's snapshotId, from tree/search.")] long snapshotId,
         [Description("The node's id, from tree/search.")] int nodeId,
         CancellationToken cancellationToken = default)
-        => ToolCall.CallAsync(_session, "getAncestors", new NodeRef(snapshotId, nodeId), cancellationToken);
+        => ToolCall.CallAsync(_session, ProtocolMethods.GetAncestors, new NodeRef(snapshotId, nodeId), cancellationToken);
 
     /// <summary>Enumerates a node's properties, automation patterns, and command slots.</summary>
     /// <returns><c>InspectorJson</c>-serialized <see cref="PropsResult"/>.</returns>
@@ -107,7 +107,7 @@ public sealed class InspectionTools
         CancellationToken cancellationToken = default)
     {
         var request = new PropsRequest { Ref = new NodeRef(snapshotId, nodeId), Filter = filter };
-        return ToolCall.CallAsync(_session, "getProps", request, cancellationToken);
+        return ToolCall.CallAsync(_session, ProtocolMethods.GetProps, request, cancellationToken);
     }
 
     /// <summary>Returns the resolved style frames applied to a node.</summary>
@@ -121,7 +121,7 @@ public sealed class InspectionTools
         [Description("The node's snapshotId, from tree/search.")] long snapshotId,
         [Description("The node's id, from tree/search.")] int nodeId,
         CancellationToken cancellationToken = default)
-        => ToolCall.CallAsync(_session, "getStyles", new NodeRef(snapshotId, nodeId), cancellationToken);
+        => ToolCall.CallAsync(_session, ProtocolMethods.GetStyles, new NodeRef(snapshotId, nodeId), cancellationToken);
 
     /// <summary>Enumerates resources visible to a node (or the whole app if no node is given).</summary>
     /// <returns><c>InspectorJson</c>-serialized <see cref="ResourcesResult"/>.</returns>
@@ -141,7 +141,7 @@ public sealed class InspectionTools
             Ref = ToolCall.OptionalRef(snapshotId, nodeId),
             MaxResources = maxResources,
         };
-        return ToolCall.CallAsync(_session, "getResources", request, cancellationToken);
+        return ToolCall.CallAsync(_session, ProtocolMethods.GetResources, request, cancellationToken);
     }
 
     /// <summary>Lists the opaque asset identifiers discoverable through the attached agent.</summary>
@@ -150,7 +150,7 @@ public sealed class InspectionTools
     [McpServerTool(Name = "assets")]
     [Description("Lists opaque asset identifiers issued by the attached agent; pass one unchanged to open-asset.")]
     public Task<string> Assets(CancellationToken cancellationToken = default)
-        => ToolCall.CallAsync(_session, "getAssets", null, cancellationToken);
+        => ToolCall.CallAsync(_session, ProtocolMethods.GetAssets, null, cancellationToken);
 
     /// <summary>Renders a node (or the first app root) to PNG.</summary>
     /// <returns>An image content block (PNG) plus a text block with format, pixel size, and scaling.</returns>
@@ -175,7 +175,7 @@ public sealed class InspectionTools
             Background = background,
             MaxBytes = maxBytes,
         };
-        var element = await ToolCall.CallElementAsync(_session, "screenshot", request, cancellationToken)
+        var element = await ToolCall.CallElementAsync(_session, ProtocolMethods.Screenshot, request, cancellationToken)
             .ConfigureAwait(false);
         var result = ToolCall.DeserializeResult<ScreenshotResult>(
             element, nameof(ScreenshotResult), static r => r.Data is not null);
@@ -206,7 +206,7 @@ public sealed class InspectionTools
         CancellationToken cancellationToken = default)
     {
         var request = new OpenAssetRequest { Uri = uri, MaxBytes = maxBytes };
-        var element = await ToolCall.CallElementAsync(_session, "openAsset", request, cancellationToken)
+        var element = await ToolCall.CallElementAsync(_session, ProtocolMethods.OpenAsset, request, cancellationToken)
             .ConfigureAwait(false);
         // ContentType isn't required here despite being non-nullable in the DTO: a null means a
         // noncompliant agent, degraded to the base64 fallback instead of rejected (unlike Data below).

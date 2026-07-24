@@ -77,27 +77,27 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
 
         _methods = new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
         {
-            ["getTree"] = TreeMethod(
+            [ProtocolMethods.GetTree] = TreeMethod(
                 "tree",
                 (request, cancellationToken) => Dispatch(
                     () => _tree!.GetTree(Params<TreeRequest>(request)),
                     cancellationToken)),
-            ["search"] = TreeMethod(
+            [ProtocolMethods.Search] = TreeMethod(
                 "search",
                 (request, cancellationToken) => Dispatch(
                     () => _tree!.Search(Params<SearchRequest>(request)),
                     cancellationToken)),
-            ["getAncestors"] = TreeMethod(
+            [ProtocolMethods.GetAncestors] = TreeMethod(
                 "ancestors",
                 (request, cancellationToken) => Dispatch(
                     () => _tree!.GetAncestors(Params<NodeRef>(request)),
                     cancellationToken)),
-            ["getProps"] = ServiceMethod(
+            [ProtocolMethods.GetProps] = ServiceMethod(
                 "props",
                 _properties,
                 (request, cancellationToken) => Dispatch(
                     () => _properties!.GetProps(Params<PropsRequest>(request)), cancellationToken)),
-            ["setProp"] = ServiceMethod(
+            [ProtocolMethods.SetProp] = ServiceMethod(
                 "set-prop",
                 _properties,
                 (request, cancellationToken) =>
@@ -108,25 +108,25 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
                         parameters.Observe,
                         cancellationToken);
                 }),
-            ["getStyles"] = ServiceMethod(
+            [ProtocolMethods.GetStyles] = ServiceMethod(
                 "styles",
                 _styles,
                 (request, cancellationToken) => Dispatch(
                     () => _styles!.GetStyles(Params<NodeRef>(request)), cancellationToken)),
-            ["getResources"] = ServiceMethod(
+            [ProtocolMethods.GetResources] = ServiceMethod(
                 "resources",
                 _resources,
                 (request, cancellationToken) => Dispatch(
                     () => _resources!.GetResources(Params<ResourcesRequest>(request)), cancellationToken)),
-            ["screenshot"] = ServiceMethod(
+            [ProtocolMethods.Screenshot] = ServiceMethod(
                 "screenshot",
                 _screenshot,
                 (request, cancellationToken) => DispatchAsync(
                     async () => await _screenshot!.CaptureAsync(
                         Params<ScreenshotRequest>(request), cancellationToken),
                     cancellationToken)),
-            ["pseudoClass"] = Disabled("pseudo-class"),
-            ["input"] = ServiceMethod(
+            [ProtocolMethods.PseudoClass] = Disabled("pseudo-class"),
+            [ProtocolMethods.Input] = ServiceMethod(
                 "input",
                 _input,
                 (request, cancellationToken) =>
@@ -137,7 +137,7 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
                         parameters.Observe,
                         cancellationToken);
                 }),
-            ["invokeAction"] = ServiceMethod(
+            [ProtocolMethods.InvokeAction] = ServiceMethod(
                 "action",
                 _actions,
                 (request, cancellationToken) =>
@@ -148,11 +148,11 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
                         parameters.Observe,
                         cancellationToken);
                 }),
-            ["getAssets"] = ServiceMethod(
+            [ProtocolMethods.GetAssets] = ServiceMethod(
                 "assets",
                 _assets,
                 (request, cancellationToken) => Task.FromResult<object?>(_assets!.GetAssets())),
-            ["openAsset"] = ServiceMethod(
+            [ProtocolMethods.OpenAsset] = ServiceMethod(
                 "open-asset",
                 _assets,
                 (request, cancellationToken) => Task.FromResult<object?>(
@@ -261,7 +261,7 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
     public Task<object?> HandleAsync(JsonRpcRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.Method == "getCapabilities")
+        if (request.Method == ProtocolMethods.GetCapabilities)
         {
             return Task.FromResult<object?>(BuildCapabilities());
         }

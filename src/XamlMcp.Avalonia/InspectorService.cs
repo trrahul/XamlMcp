@@ -61,40 +61,40 @@ public sealed class InspectorService : IAgentEndpoint
         var compatCapabilities = _compat.Capabilities;
         _methods = new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
         {
-            ["getTree"] = new("tree", true, (request, ct) => RunOnUiThread<object?>(
+            [ProtocolMethods.GetTree] = new("tree", true, (request, ct) => RunOnUiThread<object?>(
                 () => _tree.GetTree(Params<TreeRequest>(request)), ct)),
-            ["search"] = new("search", true, (request, ct) => RunOnUiThread<object?>(
+            [ProtocolMethods.Search] = new("search", true, (request, ct) => RunOnUiThread<object?>(
                 () => _tree.Search(Params<SearchRequest>(request)), ct)),
-            ["getAncestors"] = new("ancestors", true, (request, ct) => RunOnUiThread<object?>(
+            [ProtocolMethods.GetAncestors] = new("ancestors", true, (request, ct) => RunOnUiThread<object?>(
                 () => _tree.GetAncestors(Params<NodeRef>(request)), ct)),
-            ["getProps"] = new("props", true, (request, ct) => RunOnUiThread<object?>(
+            [ProtocolMethods.GetProps] = new("props", true, (request, ct) => RunOnUiThread<object?>(
                 () => _properties.GetProps(Params<PropsRequest>(request)), ct)),
-            ["setProp"] = new("set-prop", true, (request, ct) =>
+            [ProtocolMethods.SetProp] = new("set-prop", true, (request, ct) =>
                 RunObserved<SetPropRequest, SetPropResult>(
                     request, r => r.Observe, r => r.Ref,
                     r => _properties.SetProp(r),
                     (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
                     ct)),
-            ["getStyles"] = new("styles", compatCapabilities.StyleDiagnostics,
+            [ProtocolMethods.GetStyles] = new("styles", compatCapabilities.StyleDiagnostics,
                 (request, ct) => RunOnUiThread<object?>(
                     () => _styles.GetStyles(Params<NodeRef>(request)), ct)),
-            ["getResources"] = new("resources", true, (request, ct) => RunOnUiThread<object?>(
+            [ProtocolMethods.GetResources] = new("resources", true, (request, ct) => RunOnUiThread<object?>(
                 () => _resources.GetResources(Params<ResourcesRequest>(request)), ct)),
-            ["screenshot"] = new("screenshot", true, (request, ct) => RunOnUiThread<object?>(
+            [ProtocolMethods.Screenshot] = new("screenshot", true, (request, ct) => RunOnUiThread<object?>(
                 () => _screenshots.Capture(Params<ScreenshotRequest>(request)), ct)),
-            ["pseudoClass"] = new("pseudo-class", true, (request, ct) =>
+            [ProtocolMethods.PseudoClass] = new("pseudo-class", true, (request, ct) =>
                 RunObserved<PseudoClassRequest, PseudoClassResult>(
                     request, r => r.Observe, r => r.Ref,
                     r => _pseudoClasses.Set(r),
                     (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
                     ct)),
-            ["input"] = new("input", true, (request, ct) =>
+            [ProtocolMethods.Input] = new("input", true, (request, ct) =>
                 RunObservedAsync<InputRequest, InputResult>(
                     request, r => r.Observe, r => r.Ref,
                     r => _input.InputAsync(r),
                     (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
                     ct)),
-            ["invokeAction"] = new("action", true, (request, ct) =>
+            [ProtocolMethods.InvokeAction] = new("action", true, (request, ct) =>
                 RunObserved<ActionRequest, ActionResult>(
                     request, r => r.Observe, r => r.Ref,
                     r => _actions.InvokeAction(r),
@@ -103,9 +103,9 @@ public sealed class InspectorService : IAgentEndpoint
             // UI-thread dispatched like everything else: AssetLoader's assembly-name cache is an
             // unsynchronized Dictionary shared with the app's own UI-thread asset loads - a
             // background-thread call would race it.
-            ["getAssets"] = new("assets", true, (request, ct) => RunOnUiThread<object?>(
+            [ProtocolMethods.GetAssets] = new("assets", true, (request, ct) => RunOnUiThread<object?>(
                 () => _assets.GetAssets(), ct)),
-            ["openAsset"] = new("open-asset", true, (request, ct) => RunOnUiThread<object?>(
+            [ProtocolMethods.OpenAsset] = new("open-asset", true, (request, ct) => RunOnUiThread<object?>(
                 () => _assets.OpenAsset(Params<OpenAssetRequest>(request)), ct)),
         };
     }
@@ -147,7 +147,7 @@ public sealed class InspectorService : IAgentEndpoint
     /// <summary>Dispatches every JSON-RPC method except authenticate.</summary>
     public Task<object?> HandleAsync(JsonRpcRequest request, CancellationToken cancellationToken)
     {
-        if (request.Method == "getCapabilities")
+        if (request.Method == ProtocolMethods.GetCapabilities)
         {
             return Task.FromResult<object?>(BuildCapabilities());
         }

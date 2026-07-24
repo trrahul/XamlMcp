@@ -61,28 +61,28 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
 
         _descriptors =
         [
-            Route("tree", "getTree", (request, cancellationToken) => Dispatch(
+            Route("tree", ProtocolMethods.GetTree, (request, cancellationToken) => Dispatch(
                 () => _tree.GetTree(Params<TreeRequest>(request)), cancellationToken)),
-            Route("search", "search", (request, cancellationToken) => Dispatch(
+            Route("search", ProtocolMethods.Search, (request, cancellationToken) => Dispatch(
                 () => _tree.Search(Params<SearchRequest>(request)), cancellationToken)),
-            Route("ancestors", "getAncestors", (request, cancellationToken) => Dispatch(
+            Route("ancestors", ProtocolMethods.GetAncestors, (request, cancellationToken) => Dispatch(
                 () => _tree.GetAncestors(Params<NodeRef>(request)), cancellationToken)),
-            Route("props", "getProps", (request, cancellationToken) => _dispatcher.RunAsync<object?>(
+            Route("props", ProtocolMethods.GetProps, (request, cancellationToken) => _dispatcher.RunAsync<object?>(
                 async token => await _properties.GetPropsAsync(
                     Params<PropsRequest>(request), token).ConfigureAwait(false),
                 cancellationToken: cancellationToken)),
-            Route("set-prop", "setProp", HandleSetProp),
-            Route("styles", "getStyles", (request, cancellationToken) => Dispatch(
+            Route("set-prop", ProtocolMethods.SetProp, HandleSetProp),
+            Route("styles", ProtocolMethods.GetStyles, (request, cancellationToken) => Dispatch(
                 () => _styles.GetStyles(Params<NodeRef>(request)), cancellationToken)),
-            Route("resources", "getResources", (request, cancellationToken) => Dispatch(
+            Route("resources", ProtocolMethods.GetResources, (request, cancellationToken) => Dispatch(
                 () => _resources.GetResources(Params<ResourcesRequest>(request)), cancellationToken)),
-            OptionalRoute("screenshot", "screenshot",
+            OptionalRoute("screenshot", ProtocolMethods.Screenshot,
                 _platform.ScreenshotAvailable ? HandleScreenshot : null),
-            DisabledRoute("pseudo-class", "pseudoClass"),
-            OptionalRoute("input", "input", _platform.InputAvailable ? HandleInput : null),
-            Route("action", "invokeAction", HandleAction),
-            OptionalRoute("assets", "getAssets", _assets is null ? null : HandleGetAssets),
-            OptionalRoute("open-asset", "openAsset", _assets is null ? null : HandleOpenAsset),
+            DisabledRoute("pseudo-class", ProtocolMethods.PseudoClass),
+            OptionalRoute("input", ProtocolMethods.Input, _platform.InputAvailable ? HandleInput : null),
+            Route("action", ProtocolMethods.InvokeAction, HandleAction),
+            OptionalRoute("assets", ProtocolMethods.GetAssets, _assets is null ? null : HandleGetAssets),
+            OptionalRoute("open-asset", ProtocolMethods.OpenAsset, _assets is null ? null : HandleOpenAsset),
             Flag("search.styleClass", enabled: true),
             Flag("search.pseudoClass", enabled: false),
             Flag("props.complete", enabled: false),
@@ -123,7 +123,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
     public Task<object?> HandleAsync(JsonRpcRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.Method == "getCapabilities")
+        if (request.Method == ProtocolMethods.GetCapabilities)
         {
             return Task.FromResult<object?>(BuildCapabilities());
         }
