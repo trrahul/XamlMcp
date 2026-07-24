@@ -236,17 +236,23 @@ function Assert-ReleaseServerPackage {
         [hashtable] $Context
     )
 
+    $packageTypes = Get-ReleaseNuspecChild -Parent $Metadata -Name 'packageTypes'
+    $packageTypeElements = @($packageTypes.Elements())
     $packageTypeNames = @(
-        $Metadata.Descendants() |
+        $packageTypeElements |
             Where-Object { $_.Name.LocalName -ceq 'packageType' } |
             ForEach-Object { Get-ReleaseXmlAttributeValue -Element $_ -Name 'name' }
     )
-    foreach ($requiredType in 'DotnetTool', 'McpServer') {
-        if ($packageTypeNames -cnotcontains $requiredType) {
-            throw [System.IO.InvalidDataException]::new(
-                "Server package is missing package type '$requiredType'."
-            )
-        }
+    if (
+        $packageTypeElements.Count -ne 2 -or
+        $packageTypeNames.Count -ne 2 -or
+        @($packageTypeNames | Sort-Object -Unique).Count -ne 2 -or
+        $packageTypeNames -cnotcontains 'DotnetTool' -or
+        $packageTypeNames -cnotcontains 'McpServer'
+    ) {
+        throw [System.IO.InvalidDataException]::new(
+            'Server package must declare exactly the direct package types DotnetTool and McpServer.'
+        )
     }
 
     foreach ($entryName in @(
@@ -273,6 +279,108 @@ function Assert-ReleaseServerPackage {
         throw [System.IO.InvalidDataException]::new(
             'Server manifest package and top-level versions must equal the candidate version.'
         )
+    }
+}
+
+function Assert-ReleasePackageResults {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable] $Context,
+
+        [Parameter(Mandatory)]
+        [object] $Inventory
+    )
+
+    $relevantResults = [Collections.Generic.List[object]]::new()
+    foreach ($result in @($Context.Results)) {
+        $nameProperty = $result.PSObject.Properties['name']
+        if (
+            $null -ne $nameProperty -and
+            ([string] $nameProperty.Value).StartsWith('pack ', [StringComparison]::Ordinal)
+        ) {
+            $relevantResults.Add($result)
+        }
+    }
+    if ($relevantResults.Count -ne 8) {
+        throw [System.IO.InvalidDataException]::new(
+            'Package validation requires exactly eight pack results.'
+        )
+    }
+
+    $usedLogPaths = [Collections.Generic.HashSet[string]]::new(
+        [StringComparer]::OrdinalIgnoreCase
+    )
+    foreach ($package in @($Inventory.packages)) {
+        $expectedName = "pack $($package.id)"
+        $matches = @(
+            $relevantResults | Where-Object {
+                [string] $_.PSObject.Properties['name'].Value -ceq $expectedName
+            }
+        )
+        if ($matches.Count -ne 1) {
+            throw [System.IO.InvalidDataException]::new(
+                "Package validation requires exactly one result named '$expectedName'."
+            )
+        }
+
+        $result = $matches[0]
+        $statusProperty = $result.PSObject.Properties['status']
+        $exitCodeProperty = $result.PSObject.Properties['exitCode']
+        $logPathProperty = $result.PSObject.Properties['logPath']
+        if (
+            $null -eq $statusProperty -or
+            [string] $statusProperty.Value -cne 'passed' -or
+            $null -eq $exitCodeProperty -or
+            $null -eq $exitCodeProperty.Value -or
+            [int] $exitCodeProperty.Value -ne 0 -or
+            $null -eq $logPathProperty -or
+            [string]::IsNullOrWhiteSpace([string] $logPathProperty.Value) -or
+            [IO.Path]::IsPathRooted([string] $logPathProperty.Value)
+        ) {
+            throw [System.IO.InvalidDataException]::new(
+                "Pack result '$expectedName' is not a successful result with a run-relative log."
+            )
+        }
+
+        $logPath = Join-Path $Context.RunRoot ([string] $logPathProperty.Value)
+        try {
+            Assert-ReleasePathBelow -Path $logPath -Root $Context.Logs
+            $resolvedLogPath = (
+                Resolve-Path -LiteralPath $logPath -ErrorAction Stop
+            ).ProviderPath
+            if (-not (Test-Path -LiteralPath $resolvedLogPath -PathType Leaf)) {
+                throw [System.IO.FileNotFoundException]::new(
+                    "Pack log is not a file: $logPath"
+                )
+            }
+            $safeResultName = ($expectedName -replace '[^A-Za-z0-9._-]+', '-').Trim('-')
+            $expectedLogPattern = '^[0-9]{3,}-' + [regex]::Escape($safeResultName) + '\.log$'
+            if (
+                -not $usedLogPaths.Add($resolvedLogPath) -or
+                -not [regex]::IsMatch(
+                    [IO.Path]::GetFileName($resolvedLogPath),
+                    $expectedLogPattern,
+                    [Text.RegularExpressions.RegexOptions]::CultureInvariant
+                )
+            ) {
+                throw [System.IO.InvalidDataException]::new(
+                    "Pack result '$expectedName' references a duplicate or mismatched log."
+                )
+            }
+            $logText = [IO.File]::ReadAllText($resolvedLogPath)
+        }
+        catch {
+            throw [System.IO.InvalidDataException]::new(
+                "Pack result '$expectedName' does not reference a readable contained log.",
+                $_.Exception
+            )
+        }
+        if ($logText -cmatch '(?im)^\s*(?:.+:\s*)?warning\b') {
+            throw [System.IO.InvalidDataException]::new(
+                "Pack result '$expectedName' contains a warning."
+            )
+        }
     }
 }
 
@@ -511,26 +619,7 @@ function Test-ReleasePackages {
         )
     }
 
-    foreach ($package in $packages) {
-        $packResultName = "pack $($package.id)"
-        foreach ($packResult in @($Context.Results | Where-Object { $_.name -ceq $packResultName })) {
-            if ([string]::IsNullOrWhiteSpace([string] $packResult.logPath)) {
-                throw [System.IO.InvalidDataException]::new(
-                    "Pack result '$packResultName' has no log."
-                )
-            }
-            $logPath = Join-Path $Context.RunRoot ([string] $packResult.logPath)
-            Assert-ReleasePathBelow -Path $logPath -Root $Context.Logs
-            $logText = [IO.File]::ReadAllText(
-                (Resolve-Path -LiteralPath $logPath -ErrorAction Stop).ProviderPath
-            )
-            if ($logText -cmatch '(?im)^\s*(?:.+:\s*)?warning\b') {
-                throw [System.IO.InvalidDataException]::new(
-                    "Pack result '$packResultName' contains a warning."
-                )
-            }
-        }
-    }
+    Assert-ReleasePackageResults -Context $Context -Inventory $Inventory
 
     $results = [Collections.Generic.List[object]]::new()
     foreach ($package in $packages) {

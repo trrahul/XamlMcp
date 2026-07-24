@@ -678,6 +678,72 @@ public struct ReleaseRedactionStruct
     catch [System.ArgumentException] {}
 
     $context.GitCommit = '0123456789012345678901234567890123456789'
+    $packResultFixtureDirectory = Join-Path $context.Logs 'package-result-fixtures'
+    New-Item -ItemType Directory -Path $packResultFixtureDirectory -Force | Out-Null
+    $packResultIndex = 0
+    $packResults = @(
+        foreach ($package in $inventory.packages) {
+            $packResultIndex++
+            $logPath = Join-Path $packResultFixtureDirectory (
+                '{0:D3}-pack-{1}.log' -f $packResultIndex, $package.id
+            )
+            [IO.File]::WriteAllText(
+                $logPath,
+                'pack completed without diagnostics',
+                [Text.UTF8Encoding]::new($false)
+            )
+            [pscustomobject]@{
+                name = "pack $($package.id)"
+                status = 'passed'
+                exitCode = 0
+                durationMs = 1
+                logPath = [IO.Path]::GetRelativePath($context.RunRoot, $logPath)
+            }
+        }
+    )
+    $packResultContext = @{
+        RunRoot = $context.RunRoot
+        Logs = $context.Logs
+        Results = @()
+    }
+    try {
+        Assert-ReleasePackageResults -Context $packResultContext -Inventory $inventory
+        throw 'An absent package-result set was accepted.'
+    }
+    catch [System.IO.InvalidDataException] {}
+
+    $packResultContext.Results = @($packResults + $packResults[0])
+    try {
+        Assert-ReleasePackageResults -Context $packResultContext -Inventory $inventory
+        throw 'A duplicate package result was accepted.'
+    }
+    catch [System.IO.InvalidDataException] {}
+
+    $missingLogResults = @($packResults | ForEach-Object { $_.PSObject.Copy() })
+    $missingLogResults[0].logPath = (
+        'logs/package-result-fixtures/999-pack-XamlMcp.Protocol.log'
+    )
+    $packResultContext.Results = $missingLogResults
+    try {
+        Assert-ReleasePackageResults -Context $packResultContext -Inventory $inventory
+        throw 'A package result with an absent log was accepted.'
+    }
+    catch [System.IO.InvalidDataException] {}
+
+    $mismatchedLogResults = @($packResults | ForEach-Object { $_.PSObject.Copy() })
+    $firstLogPath = $mismatchedLogResults[0].logPath
+    $mismatchedLogResults[0].logPath = $mismatchedLogResults[1].logPath
+    $mismatchedLogResults[1].logPath = $firstLogPath
+    $packResultContext.Results = $mismatchedLogResults
+    try {
+        Assert-ReleasePackageResults -Context $packResultContext -Inventory $inventory
+        throw 'Package results that referenced mismatched logs were accepted.'
+    }
+    catch [System.IO.InvalidDataException] {}
+
+    $packResultContext.Results = $packResults
+    Assert-ReleasePackageResults -Context $packResultContext -Inventory $inventory
+
     $fixtureRoot = Join-Path $context.Staging 'archive-fixtures'
     $wrongFixtureRoot = Join-Path $fixtureRoot 'wrong'
     $validFixtureRoot = Join-Path $fixtureRoot 'valid'
@@ -759,6 +825,139 @@ public struct ReleaseRedactionStruct
     if ($validResults.Count -ne 1 -or $validResults[0].sha256 -cne $expectedPackageHash) {
         throw 'A structurally valid archive did not return its expected SHA-256.'
     }
+
+    $serverPackage = @(
+        $inventory.packages | Where-Object { $_.id -ceq 'XamlMcp.Server' }
+    )[0]
+    $validServerFixtureRoot = Join-Path $fixtureRoot 'server-valid'
+    $spoofedServerFixtureRoot = Join-Path $fixtureRoot 'server-spoofed'
+    foreach ($serverDirectory in @(
+        $validServerFixtureRoot
+        (Join-Path $validServerFixtureRoot '.mcp')
+        (Join-Path $validServerFixtureRoot 'tools/net10.0/any')
+        (Join-Path $validServerFixtureRoot 'tools/net10.0/any/driver')
+    )) {
+        New-Item -ItemType Directory -Path $serverDirectory -Force | Out-Null
+    }
+    $validServerNuspec = @'
+<?xml version="1.0" encoding="utf-8"?>
+<package>
+  <metadata>
+    <id>XamlMcp.Server</id>
+    <version>1.0.0-preview.1</version>
+    <authors>Rahul TR</authors>
+    <description>Synthetic Server archive used to verify package types.</description>
+    <license type="expression">Apache-2.0</license>
+    <readme>README.md</readme>
+    <repository type="git"
+                url="https://github.com/trrahul/AvaloniaAiInspector"
+                commit="0123456789012345678901234567890123456789" />
+    <packageTypes>
+      <packageType name="DotnetTool" />
+      <packageType name="McpServer" />
+    </packageTypes>
+  </metadata>
+</package>
+'@
+    $spoofedServerNuspec = @'
+<?xml version="1.0" encoding="utf-8"?>
+<package>
+  <metadata>
+    <id>XamlMcp.Server</id>
+    <version>1.0.0-preview.1</version>
+    <authors>Rahul TR</authors>
+    <description>Synthetic Server archive with a nested package-type spoof.</description>
+    <license type="expression">Apache-2.0</license>
+    <readme>README.md</readme>
+    <repository type="git"
+                url="https://github.com/trrahul/AvaloniaAiInspector"
+                commit="0123456789012345678901234567890123456789" />
+    <packageTypes>
+      <packageType name="DotnetTool" />
+    </packageTypes>
+    <unrelated>
+      <packageType name="McpServer" />
+    </unrelated>
+  </metadata>
+</package>
+'@
+    [IO.File]::WriteAllText(
+        (Join-Path $validServerFixtureRoot 'XamlMcp.Server.nuspec'),
+        $validServerNuspec,
+        [Text.UTF8Encoding]::new($false)
+    )
+    [IO.File]::WriteAllText(
+        (Join-Path $validServerFixtureRoot 'README.md'),
+        'synthetic server readme',
+        [Text.UTF8Encoding]::new($false)
+    )
+    $serverManifest = @'
+{
+  "version": "1.0.0-preview.1",
+  "packages": [
+    {
+      "identifier": "XamlMcp.Server",
+      "version": "1.0.0-preview.1"
+    }
+  ]
+}
+'@
+    [IO.File]::WriteAllText(
+        (Join-Path $validServerFixtureRoot '.mcp/server.json'),
+        $serverManifest,
+        [Text.UTF8Encoding]::new($false)
+    )
+    foreach ($serverEntryName in @(
+        'tools/net10.0/any/XamlMcp.Server.dll'
+        'tools/net10.0/any/XamlMcp.Server.xml'
+        'tools/net10.0/any/driver/XamlMcp.Driver.dll'
+        'tools/net10.0/any/driver/FlaUI.Core.dll'
+        'tools/net10.0/any/driver/FlaUI.UIA3.dll'
+        'tools/net10.0/any/driver/Interop.UIAutomationClient.dll'
+        'tools/net10.0/any/driver/System.Management.dll'
+    )) {
+        [IO.File]::WriteAllBytes(
+            (Join-Path $validServerFixtureRoot $serverEntryName),
+            [byte[]]@(9, 10, 11, 12)
+        )
+    }
+    Copy-Item -LiteralPath $validServerFixtureRoot -Destination $spoofedServerFixtureRoot -Recurse
+    [IO.File]::WriteAllText(
+        (Join-Path $spoofedServerFixtureRoot 'XamlMcp.Server.nuspec'),
+        $spoofedServerNuspec,
+        [Text.UTF8Encoding]::new($false)
+    )
+
+    $validServerPackageDirectory = Join-Path $context.Packages 'server-valid'
+    $spoofedServerPackageDirectory = Join-Path $context.Packages 'server-spoofed'
+    foreach ($serverPackageDirectory in $validServerPackageDirectory, $spoofedServerPackageDirectory) {
+        New-Item -ItemType Directory -Path $serverPackageDirectory -Force | Out-Null
+    }
+    $validServerPackagePath = Join-Path $validServerPackageDirectory `
+        'XamlMcp.Server.1.0.0-preview.1.nupkg'
+    $spoofedServerPackagePath = Join-Path $spoofedServerPackageDirectory `
+        'XamlMcp.Server.1.0.0-preview.1.nupkg'
+    [IO.Compression.ZipFile]::CreateFromDirectory(
+        $validServerFixtureRoot,
+        $validServerPackagePath
+    )
+    [IO.Compression.ZipFile]::CreateFromDirectory(
+        $spoofedServerFixtureRoot,
+        $spoofedServerPackagePath
+    )
+    $validServerResults = @(
+        Test-ReleasePackageArchive -PackagePath $validServerPackagePath `
+            -Expected $serverPackage -Context $context
+    )
+    if ($validServerResults.Count -ne 1) {
+        throw 'A Server archive with direct package types was not accepted exactly once.'
+    }
+    try {
+        Test-ReleasePackageArchive -PackagePath $spoofedServerPackagePath `
+            -Expected $serverPackage -Context $context
+        throw 'An unrelated nested packageType spoof was accepted.'
+    }
+    catch [System.IO.InvalidDataException] {}
 
     $nineUnreadablePackages = @(
         1..9 | ForEach-Object {
