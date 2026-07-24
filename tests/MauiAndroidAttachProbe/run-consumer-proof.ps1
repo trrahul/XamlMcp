@@ -36,6 +36,8 @@ function Resolve-Adb {
     }
     $candidates += Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) `
         'Android\Sdk\platform-tools\adb.exe'
+    $candidates += 'C:\Program Files (x86)\Android\android-sdk\platform-tools\adb.exe'
+    $candidates += 'C:\Program Files\Android\android-sdk\platform-tools\adb.exe'
     $resolved = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     if (-not $resolved) { throw 'ADB was not found.' }
     return $resolved

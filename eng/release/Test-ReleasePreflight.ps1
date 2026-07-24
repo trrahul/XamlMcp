@@ -294,6 +294,8 @@ function Resolve-ReleaseAdb {
     if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
         $candidates.Add((Join-Path $env:LOCALAPPDATA 'Android\Sdk\platform-tools\adb.exe'))
     }
+    $candidates.Add('C:\Program Files (x86)\Android\android-sdk\platform-tools\adb.exe')
+    $candidates.Add('C:\Program Files\Android\android-sdk\platform-tools\adb.exe')
     $adbCommand = Get-Command adb.exe -CommandType Application -ErrorAction SilentlyContinue |
         Select-Object -First 1
     if ($null -ne $adbCommand) {
