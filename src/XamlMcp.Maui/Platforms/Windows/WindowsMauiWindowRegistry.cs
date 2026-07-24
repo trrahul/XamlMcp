@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using XamlMcp.Maui.Platform;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using Window = Microsoft.UI.Xaml.Window;
@@ -6,7 +7,7 @@ using Window = Microsoft.UI.Xaml.Window;
 namespace XamlMcp.Maui.Platforms.Windows;
 
 /// <summary>Tracks current MAUI WinUI windows without extending protocol node identity.</summary>
-internal sealed class WindowsMauiWindowRegistry(WindowsMauiPlatformJournal journal)
+internal sealed class WindowsMauiWindowRegistry(MauiPlatformJournal journal)
 {
     private readonly object _gate = new();
     private readonly List<Entry> _windows = [];
@@ -121,7 +122,7 @@ internal sealed class WindowsMauiWindowRegistry(WindowsMauiPlatformJournal journ
             foreach (var entry in _windows)
             {
                 if (entry.Window.TryGetTarget(out var window)
-                    && InputWindowHandle(window) == hwnd)
+                    && RequireHwnd(window, "the registered MAUI Windows window") == hwnd)
                 {
                     return true;
                 }
@@ -146,7 +147,7 @@ internal sealed class WindowsMauiWindowRegistry(WindowsMauiPlatformJournal journ
     private void Prune()
         => _windows.RemoveAll(entry => !entry.Window.TryGetTarget(out _));
 
-    private static nint InputWindowHandle(Window window)
+    internal static nint RequireHwnd(Window window, string subject)
     {
         nint hwnd;
         try
@@ -155,11 +156,11 @@ internal sealed class WindowsMauiWindowRegistry(WindowsMauiPlatformJournal journ
         }
         catch (Exception exception)
         {
-            throw Invalid($"the registered MAUI Windows window has no HWND ({exception.GetType().Name})");
+            throw Invalid($"{subject} has no HWND ({exception.GetType().Name})");
         }
         if (hwnd == 0)
         {
-            throw Invalid("the registered MAUI Windows window has no HWND");
+            throw Invalid($"{subject} has no HWND");
         }
 
         return hwnd;

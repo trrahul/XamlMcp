@@ -12,7 +12,7 @@ using Activity = Android.App.Activity;
 namespace XamlMcp.Maui.Platforms.Android;
 
 /// <summary>Routes synthetic touch, wheel, key, and committed text through the activity decor.</summary>
-internal sealed class AndroidMauiInputBackend(AndroidMauiPlatformJournal journal)
+internal sealed class AndroidMauiInputBackend(MauiPlatformJournal journal)
     : IMauiInputBackend
 {
     public bool SupportsRaw => false;

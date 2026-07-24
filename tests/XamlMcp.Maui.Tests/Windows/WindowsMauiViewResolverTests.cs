@@ -1,5 +1,6 @@
 using Microsoft.Maui;
 using Microsoft.UI.Xaml.Controls;
+using XamlMcp.Maui.Platform;
 using XamlMcp.Maui.Platforms.Windows;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
@@ -18,7 +19,7 @@ public sealed class WindowsMauiViewResolverTests
             var root = Assert.IsType<Grid>(window.Content);
             var platform = new Border { Width = 20, Height = 10 };
             root.Children.Add(platform);
-            var journal = new WindowsMauiPlatformJournal();
+            var journal = new MauiPlatformJournal();
             var windows = new WindowsMauiWindowRegistry(journal);
             windows.Register(window);
             var logical = new TestLogicalElement();
@@ -55,7 +56,7 @@ public sealed class WindowsMauiViewResolverTests
     {
         await WinUiDispatcherFixture.Shared.InvokeAsync(async window =>
         {
-            var journal = new WindowsMauiPlatformJournal();
+            var journal = new MauiPlatformJournal();
             var windows = new WindowsMauiWindowRegistry(journal);
             windows.Register(window);
             var resolver = new WindowsMauiViewResolver(windows);
@@ -79,7 +80,7 @@ public sealed class WindowsMauiViewResolverTests
     {
         await WinUiDispatcherFixture.Shared.InvokeAsync(window =>
         {
-            var journal = new WindowsMauiPlatformJournal();
+            var journal = new MauiPlatformJournal();
             var windows = new WindowsMauiWindowRegistry(journal);
             windows.Register(window);
             windows.Register(window);
@@ -104,7 +105,7 @@ public sealed class WindowsMauiViewResolverTests
                 Content = new Grid { Width = 80, Height = 80 },
             };
             secondary.Activate();
-            var registry = new WindowsMauiWindowRegistry(new WindowsMauiPlatformJournal());
+            var registry = new WindowsMauiWindowRegistry(new MauiPlatformJournal());
             registry.Register(window);
             registry.Register(secondary);
             try

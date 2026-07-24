@@ -62,12 +62,14 @@ internal sealed class MauiInspectorComposition
             dispatcher,
             nodes,
             tree,
-            new MauiPropertyService(nodes, platform.ViewResolver, platform.Action),
+            platform.Action is { } action
+                ? new MauiPropertyService(nodes, platform.ViewResolver, action)
+                : new MauiPropertyService(nodes),
             new MauiStyleService(nodes),
             new MauiResourceService(nodes, applicationResources),
             new MauiCommandService(nodes),
-            platform.PackagedFilesAvailable
-                ? new MauiAssetService(platform.PackagedFiles)
+            platform.PackagedFiles is { } packagedFiles
+                ? new MauiAssetService(packagedFiles)
                 : null,
             new MauiObservationService(
                 nodes,
@@ -81,15 +83,11 @@ internal sealed class MauiInspectorComposition
     }
 }
 
-/// <summary>Platform backends selected once by target composition.</summary>
+/// <summary>Platform backends selected once by target composition; null means unavailable.</summary>
 internal sealed record MauiPlatformServices(
     IMauiPlatformViewResolver ViewResolver,
-    IMauiScreenshotBackend Screenshot,
-    IMauiInputBackend Input,
-    IMauiActionBackend Action,
-    IMauiPackagedFileBackend PackagedFiles,
-    IMauiPlatformJournal Journal,
-    bool PackagedFilesAvailable,
-    bool ScreenshotAvailable = false,
-    bool InputAvailable = false,
-    bool PlatformActionsAvailable = false);
+    IMauiScreenshotBackend? Screenshot,
+    IMauiInputBackend? Input,
+    IMauiActionBackend? Action,
+    IMauiPackagedFileBackend? PackagedFiles,
+    IMauiPlatformJournal Journal);

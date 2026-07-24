@@ -49,8 +49,6 @@
              Link="Android\Policies\AndroidMauiKeyMap.cs" />
     <Compile Include="..\..\src\XamlMcp.Maui\Platforms\Android\AndroidActionPolicy.cs"
              Link="Android\Policies\AndroidActionPolicy.cs" />
-    <Compile Include="..\..\src\XamlMcp.Maui\Platforms\Android\AndroidMauiPlatformJournal.cs"
-             Link="Android\Policies\AndroidMauiPlatformJournal.cs" />
     <Compile Include="..\..\src\XamlMcp.Maui\Platforms\Android\AndroidAgentConnectionLoop.cs"
              Link="Android\Policies\AndroidAgentConnectionLoop.cs" />
     <Compile Include="..\..\src\XamlMcp.Maui\Platforms\Android\AndroidAgentServerCleanup.cs"

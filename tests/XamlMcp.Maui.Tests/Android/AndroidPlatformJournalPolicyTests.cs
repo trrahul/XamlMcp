@@ -1,4 +1,4 @@
-using XamlMcp.Maui.Platforms.Android;
+using XamlMcp.Maui.Platform;
 using Xunit;
 
 namespace XamlMcp.Maui.Tests.Android;
@@ -8,7 +8,7 @@ public sealed class AndroidPlatformJournalPolicyTests
     [Fact]
     public void Journal_Should_Bound_Entries_Paths_And_Slices()
     {
-        var journal = new AndroidMauiPlatformJournal(capacity: 2, maxPathLength: 8);
+        var journal = new MauiPlatformJournal(capacity: 2, maxPathLength: 8);
         journal.Record("activity", "/one");
         journal.Record("window", "/two");
         journal.Record("view", "/three-long");

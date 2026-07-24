@@ -17,7 +17,7 @@ internal sealed class MauiObservationService(
     MauiTreeService tree,
     IMauiPlatformJournal platformJournal,
     IMauiPlatformViewResolver viewResolver,
-    IMauiScreenshotBackend screenshot)
+    IMauiScreenshotBackend? screenshot)
 {
     public async Task<(T Result, ChangeDigestDto? Digest, ObservedSnapshotDto? Snapshot)>
         RunObservedAsync<T>(
@@ -129,6 +129,10 @@ internal sealed class MauiObservationService(
         CancellationToken cancellationToken)
     {
         var hashes = new Dictionary<IVisualTreeElement, string>(ReferenceEqualityComparer.Instance);
+        if (screenshot is null)
+        {
+            return hashes;
+        }
         foreach (var root in rootsToHash)
         {
             try

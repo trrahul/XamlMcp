@@ -1,10 +1,9 @@
 using Microsoft.Maui.Storage;
-using XamlMcp.Maui.Platform;
 
-namespace XamlMcp.Maui.Platforms.Windows;
+namespace XamlMcp.Maui.Platform;
 
-/// <summary>Opens manifest-approved files through MAUI's packaged-file abstraction.</summary>
-internal sealed class WindowsMauiPackagedFileBackend : IMauiPackagedFileBackend
+/// <summary>Opens manifest-approved files through MAUI's cross-platform packaged-file abstraction.</summary>
+internal sealed class MauiPackagedFileBackend : IMauiPackagedFileBackend
 {
     public async ValueTask<Stream> OpenAsync(
         string logicalName,

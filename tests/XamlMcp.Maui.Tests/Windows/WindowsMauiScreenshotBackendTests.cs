@@ -3,6 +3,7 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using XamlMcp.Maui.Platform;
 using XamlMcp.Maui.Platforms.Windows;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
@@ -26,7 +27,7 @@ public sealed class WindowsMauiScreenshotBackendTests
                 Background = new SolidColorBrush(Colors.Red) { Opacity = 0.5 },
             };
             root.Children.Add(platform);
-            var journal = new WindowsMauiPlatformJournal();
+            var journal = new MauiPlatformJournal();
             var windows = new WindowsMauiWindowRegistry(journal);
             windows.Register(window);
             var (_, _, lease) = WindowsMauiTestObjects.Lease(platform, window);
@@ -73,7 +74,7 @@ public sealed class WindowsMauiScreenshotBackendTests
             var root = Assert.IsType<Grid>(window.Content);
             var platform = new Border { Width = 10, Height = 10, Visibility = Visibility.Collapsed };
             root.Children.Add(platform);
-            var windows = new WindowsMauiWindowRegistry(new WindowsMauiPlatformJournal());
+            var windows = new WindowsMauiWindowRegistry(new MauiPlatformJournal());
             windows.Register(window);
             var (_, handler, lease) = WindowsMauiTestObjects.Lease(platform, window);
             using (lease)

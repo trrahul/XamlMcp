@@ -153,7 +153,6 @@ public sealed class MauiInspectorEndpointTests
         var platform = MauiUnavailablePlatform.Services with
         {
             PackagedFiles = backend,
-            PackagedFilesAvailable = true,
         };
         var composition = MauiInspectorComposition.Create(
             new MauiDispatcher(new InlineDispatcher()),
@@ -185,9 +184,6 @@ public sealed class MauiInspectorEndpointTests
             Screenshot = backend,
             Input = backend,
             Action = backend,
-            ScreenshotAvailable = true,
-            InputAvailable = true,
-            PlatformActionsAvailable = true,
         };
         var endpoint = new MauiInspectorEndpoint(MauiInspectorComposition.Create(
             new MauiDispatcher(new InlineDispatcher()),
@@ -287,8 +283,6 @@ public sealed class MauiInspectorEndpointTests
             ViewResolver = backend,
             Input = backend,
             Action = backend,
-            InputAvailable = true,
-            PlatformActionsAvailable = true,
         };
         var endpoint = new MauiInspectorEndpoint(MauiInspectorComposition.Create(
             dispatcher,

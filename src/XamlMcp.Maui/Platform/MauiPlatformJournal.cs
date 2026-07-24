@@ -1,9 +1,7 @@
-using XamlMcp.Maui.Platform;
+namespace XamlMcp.Maui.Platform;
 
-namespace XamlMcp.Maui.Platforms.Android;
-
-/// <summary>Process-local bounded journal for Android activity, window, and platform-view changes.</summary>
-internal sealed class AndroidMauiPlatformJournal : IMauiPlatformJournal
+/// <summary>Process-local bounded journal for transient platform window and view events.</summary>
+internal sealed class MauiPlatformJournal : IMauiPlatformJournal
 {
     private readonly object _gate = new();
     private readonly int _capacity;
@@ -11,7 +9,7 @@ internal sealed class AndroidMauiPlatformJournal : IMauiPlatformJournal
     private readonly Queue<MauiPlatformJournalEntry> _entries = new();
     private long _version;
 
-    public AndroidMauiPlatformJournal(int capacity = 512, int maxPathLength = 1024)
+    public MauiPlatformJournal(int capacity = 512, int maxPathLength = 1024)
     {
         if (capacity <= 0) { throw new ArgumentOutOfRangeException(nameof(capacity)); }
         if (maxPathLength <= 0) { throw new ArgumentOutOfRangeException(nameof(maxPathLength)); }
