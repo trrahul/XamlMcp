@@ -154,7 +154,7 @@ public class ObservationServiceTests
         });
 
         Assert.NotNull(digest);
-        Assert.Equal(ChangeDiff.MaxEntriesPerCategory, digest.NodesAdded.Count);
+        Assert.Equal(ProtocolDigestRules.MaxEntriesPerCategory, digest.NodesAdded.Count);
         Assert.Equal(30, digest.NodesAddedTotal);
     }
 
