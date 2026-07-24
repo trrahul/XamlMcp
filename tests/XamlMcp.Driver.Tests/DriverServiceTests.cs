@@ -264,4 +264,21 @@ public class DriverServiceTests
 
         Assert.Contains("target-exited", json);
     }
+
+    // finding 12: CloseWindow must enumerate using the pid captured when the ref was resolved,
+    // not the live _pid field, which a concurrent attach/detach can mutate mid-Act.
+    [Fact]
+    public void A_Close_Should_Enumerate_Using_The_Pid_Captured_At_Resolve_Time()
+    {
+        var (service, win, uia, _, _) = Build();
+        service.OnAttached(1234, DateTime.UtcNow);
+        win.Alive.Add(300);
+        var node = new FakeUiaNode { ControlType = "Window" };
+        node.OnClose = () => service.OnAttached(9999, DateTime.UtcNow); // races the attach mid-close
+        uia.Nodes[300] = node;
+
+        service.WindowAct("d1-300", "close", null, null, null, null, confirm: true);
+
+        Assert.All(win.EnumeratedPids, pid => Assert.Equal(1234, pid));
+    }
 }
