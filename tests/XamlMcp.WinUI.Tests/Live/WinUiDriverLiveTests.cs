@@ -9,7 +9,7 @@ namespace XamlMcp.WinUI.Tests.Live;
 [Collection(LiveWinUiCollection.Name)]
 public sealed class WinUiDriverLiveTests
 {
-    [WinUiDesktopFact]
+    [WinUiDesktopFact(requiresDebugSample: true)]
     public async Task Driver_Should_Control_The_WinUi_Window_And_Cancel_Its_Native_Dialog()
     {
         await using var host = await WinUiProcessFixture.StartSampleAsync(hidden: false);

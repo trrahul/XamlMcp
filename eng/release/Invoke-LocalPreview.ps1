@@ -106,6 +106,12 @@ try {
                         [IO.File]::Delete($path.FullName)
                     }
                 }
+                foreach ($path in @(
+                    Get-ChildItem -LiteralPath $objDirectory -Recurse -File `
+                        -Filter '*.AssemblyReference.cache' -ErrorAction Stop
+                )) {
+                    [IO.File]::Delete($path.FullName)
+                }
             }
         }
     }.GetNewClosure())

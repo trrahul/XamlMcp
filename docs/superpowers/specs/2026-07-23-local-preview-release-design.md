@@ -184,8 +184,8 @@ artifacts/releases/1.0.0-preview.1/<run-id>/
 The run ID is unique and an existing directory is never reused. Package restore uses new NuGet
 caches physically within the run directory. On Windows, build and consumer commands reach those
 caches through a per-run junction below the OS temporary directory so legacy XAML tooling never
-receives package paths beyond `MAX_PATH`. Cleanup removes generated restore metadata that points
-through the alias, then verifies and removes only the junction; the evidence and caches remain
+receives package paths beyond `MAX_PATH`. Cleanup removes generated restore and assembly-reference
+metadata that points through the alias, then verifies and removes only the junction; the evidence and caches remain
 owned by the run. Consumers reference only the local feed for XamlMcp packages and contain no
 project references back to the repository.
 
@@ -273,7 +273,8 @@ in Debug while referencing that Release-built package.
 Change the package target from `net8.0-windows10.0.26100.0` to the spike-verified
 `net8.0-windows10.0.19041.0` floor while retaining
 `SupportedOSPlatformVersion=10.0.17763.0`. Run the complete WinUI suite in Release with required
-interactive gates enabled. Add a package-only consumer targeting exactly
+interactive gates enabled. Tests that depend on the Debug-only public sample report an explicit
+Release skip; the fresh Release consumer supplies the packaged runtime proof. Add a package-only consumer targeting exactly
 `net8.0-windows10.0.19041.0`; restore must prove that the package does not force the consumer to
 retarget to Windows SDK `26100`.
 
