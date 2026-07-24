@@ -82,7 +82,7 @@ internal sealed class MauiObservationService(
                 ProtocolDigestRules.MaxEntriesPerCategory - logicalSlice.Entries.Count);
             var platformSlice = platformJournal.Since(platformBaseline, remaining);
             var journal = logicalSlice.Entries.Concat(platformSlice.Entries.Select(entry =>
-                new MauiLogicalJournalEntry(entry.Version, entry.Kind, "Platform", entry.Path)))
+                new MauiLogicalJournalEntry(entry.Kind, "Platform", entry.Path, DateTimeOffset.UtcNow)))
                 .Take(ProtocolDigestRules.MaxEntriesPerCategory)
                 .ToArray();
             var journalTotal = (int)Math.Min(

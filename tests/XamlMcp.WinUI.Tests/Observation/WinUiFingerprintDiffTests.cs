@@ -54,8 +54,8 @@ public sealed class WinUiFingerprintDiffTests
             }
             var journal = new[]
             {
-                new WinUiTopLevelJournalEntry(1, "popup-opened", "Popup", "menu", DateTimeOffset.UtcNow),
-                new WinUiTopLevelJournalEntry(2, "popup-closed", "Popup", "menu", DateTimeOffset.UtcNow),
+                new WinUiTopLevelJournalEntry("popup-opened", "Popup", "menu", DateTimeOffset.UtcNow),
+                new WinUiTopLevelJournalEntry("popup-closed", "Popup", "menu", DateTimeOffset.UtcNow),
             };
 
             var digest = WinUiChangeDiff.Diff(

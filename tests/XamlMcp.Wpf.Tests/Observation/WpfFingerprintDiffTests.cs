@@ -64,8 +64,8 @@ public sealed class WpfFingerprintDiffTests
             var after = WpfTreeFingerprint.Capture([panel]);
             var journal = new[]
             {
-                new WpfTopLevelJournalEntry(1, "popup-opened", "Popup", "menu", DateTimeOffset.UtcNow),
-                new WpfTopLevelJournalEntry(2, "popup-closed", "Popup", "menu", DateTimeOffset.UtcNow),
+                new WpfTopLevelJournalEntry("popup-opened", "Popup", "menu", DateTimeOffset.UtcNow),
+                new WpfTopLevelJournalEntry("popup-closed", "Popup", "menu", DateTimeOffset.UtcNow),
             };
 
             var digest = WpfChangeDiff.Diff(before, after, journal, 600, ["Window#main"], 0);

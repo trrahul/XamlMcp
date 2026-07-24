@@ -53,7 +53,7 @@ public sealed class MauiChangeDiffTests
             root.Children.Add(new Label { Text = index.ToString() });
         }
         var journal = Enumerable.Range(1, 300).Select(index =>
-            new MauiLogicalJournalEntry(index, "child-added", "Label", index.ToString())).ToArray();
+            new MauiLogicalJournalEntry("child-added", "Label", index.ToString(), DateTimeOffset.UtcNow)).ToArray();
 
         var digest = MauiChangeDiff.Diff(
             before,

@@ -1,30 +1,19 @@
 using Microsoft.Maui.Controls;
+using XamlMcp.Agent.Hosting;
 
 namespace XamlMcp.Maui.Observation;
 
-internal sealed record MauiLogicalJournalEntry(long Version, string Kind, string Type, string? Name);
+internal sealed record MauiLogicalJournalEntry(string Kind, string Type, string? Name, DateTimeOffset Timestamp);
 
 /// <summary>Retains brief logical changes that can disappear between two fingerprints.</summary>
 internal sealed class MauiLogicalJournal
 {
-    private const int RetainedEntries = 512;
-    private readonly object _gate = new();
-    private readonly Queue<MauiLogicalJournalEntry> _entries = new();
-    private long _version;
+    private readonly VersionedJournal<MauiLogicalJournalEntry> _journal = new();
 
-    public long Version { get { lock (_gate) { return _version; } } }
+    public long Version => _journal.Version;
 
     public void Record(string kind, string type, string? name)
-    {
-        lock (_gate)
-        {
-            _entries.Enqueue(new MauiLogicalJournalEntry(++_version, kind, type, name));
-            while (_entries.Count > RetainedEntries)
-            {
-                _entries.Dequeue();
-            }
-        }
-    }
+        => _journal.Record(new MauiLogicalJournalEntry(kind, type, name, DateTimeOffset.UtcNow));
 
     public IDisposable Watch(IEnumerable<Microsoft.Maui.IVisualTreeElement> nodes)
     {
@@ -50,34 +39,11 @@ internal sealed class MauiLogicalJournal
         return new Subscriptions(subscriptions);
     }
 
-    public (IReadOnlyList<MauiLogicalJournalEntry> Entries, int Total) Since(
-        long baseline,
-        int maximumEntries)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(maximumEntries);
-        lock (_gate)
-        {
-            var total = (int)Math.Min(int.MaxValue, Math.Max(0, _version - baseline));
-            return (
-                _entries.Where(entry => entry.Version > baseline).Take(maximumEntries).ToArray(),
-                total);
-        }
-    }
+    public (IReadOnlyList<MauiLogicalJournalEntry> Entries, int Total) Since(long baseline, int maximumEntries)
+        => _journal.Since(baseline, maximumEntries);
 
     private static string? Name(Element element)
         => string.IsNullOrEmpty(element.AutomationId) ? null : element.AutomationId;
-
-    private sealed class Subscription(Action unsubscribe) : IDisposable
-    {
-        private int _disposed;
-        public void Dispose()
-        {
-            if (Interlocked.Exchange(ref _disposed, 1) == 0)
-            {
-                unsubscribe();
-            }
-        }
-    }
 
     private sealed class Subscriptions(IReadOnlyList<IDisposable> subscriptions) : IDisposable
     {
