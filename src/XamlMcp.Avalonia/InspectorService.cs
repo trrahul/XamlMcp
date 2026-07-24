@@ -39,12 +39,12 @@ public sealed class InspectorService : IAgentEndpoint
     /// <summary>Creates the service.</summary>
     public InspectorService(
         AvaloniaCompat compat, NodeRegistry nodes, IRootsProvider roots,
-        PopupRegistry popups, UiDispatcher dispatcher)
+        TopLevelJournal journal, UiDispatcher dispatcher)
     {
         _compat = compat ?? throw new ArgumentNullException(nameof(compat));
         ArgumentNullException.ThrowIfNull(nodes);
         ArgumentNullException.ThrowIfNull(roots);
-        ArgumentNullException.ThrowIfNull(popups);
+        ArgumentNullException.ThrowIfNull(journal);
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
 
         _tree = new TreeService(nodes, roots);
@@ -56,7 +56,7 @@ public sealed class InspectorService : IAgentEndpoint
         _input = new InputService(nodes, roots, _compat);
         _actions = new ActionService(nodes);
         _assets = new AssetService();
-        _observation = new ObservationService(nodes, roots, popups, _tree);
+        _observation = new ObservationService(nodes, roots, journal, _tree);
 
         var compatCapabilities = _compat.Capabilities;
         _methods = new Dictionary<string, MethodEntry>(StringComparer.Ordinal)

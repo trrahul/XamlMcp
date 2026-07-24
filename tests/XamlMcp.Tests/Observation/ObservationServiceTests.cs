@@ -21,16 +21,16 @@ namespace XamlMcp.Tests.Observation;
 public class ObservationServiceTests
 {
     private sealed record Harness(
-        ObservationService Service, NodeRegistry Registry, PopupRegistry Popups);
+        ObservationService Service, NodeRegistry Registry, TopLevelJournal Journal);
 
     private static Harness CreateHarness(Window window)
     {
         var registry = new NodeRegistry();
-        var popups = new PopupRegistry();
+        var journal = new TopLevelJournal();
         var roots = new ListRootsProvider(window);
         return new Harness(
-            new ObservationService(registry, roots, popups, new TreeService(registry, roots)),
-            registry, popups);
+            new ObservationService(registry, roots, journal, new TreeService(registry, roots)),
+            registry, journal);
     }
 
     private static NodeRef Snapshot(NodeRegistry registry, global::Avalonia.AvaloniaObject node)
@@ -56,7 +56,7 @@ public class ObservationServiceTests
                 () => { panel.IsVisible = false; return 1; });
 
             window.Close();
-            harness.Popups.Dispose();
+            harness.Journal.Dispose();
             return (observed.Result, observed.Digest);
         });
 
@@ -86,7 +86,7 @@ public class ObservationServiceTests
                 () => { panel.IsVisible = false; return 1; });
 
             window.Close();
-            harness.Popups.Dispose();
+            harness.Journal.Dispose();
             return (observed.Digest, observed.Snapshot);
         });
 
@@ -117,7 +117,7 @@ public class ObservationServiceTests
                 });
 
             window.Close();
-            harness.Popups.Dispose();
+            harness.Journal.Dispose();
             return observed.Digest;
         });
 
@@ -149,7 +149,7 @@ public class ObservationServiceTests
                 });
 
             window.Close();
-            harness.Popups.Dispose();
+            harness.Journal.Dispose();
             return observed.Digest;
         });
 
@@ -181,7 +181,7 @@ public class ObservationServiceTests
             }
 
             window.Close();
-            harness.Popups.Dispose();
+            harness.Journal.Dispose();
             return (thrownCode, ran);
         });
 
@@ -205,7 +205,7 @@ public class ObservationServiceTests
                 () => 1);
 
             window.Close();
-            harness.Popups.Dispose();
+            harness.Journal.Dispose();
             return (scope.SnapshotId, observed.Snapshot);
         });
 
@@ -241,7 +241,7 @@ public class ObservationServiceTests
             }
 
             window.Close();
-            harness.Popups.Dispose();
+            harness.Journal.Dispose();
             return (thrownCode, ran);
         });
 
@@ -260,17 +260,17 @@ public class ObservationServiceTests
             secondWindow.Show();
 
             var registry = new NodeRegistry();
-            var popups = new PopupRegistry();
+            var journal = new TopLevelJournal();
             var roots = new ListRootsProvider(mainWindow, secondWindow);
             var service = new ObservationService(
-                registry, roots, popups, new TreeService(registry, roots));
+                registry, roots, journal, new TreeService(registry, roots));
 
             var observed = await service.RunObservedAsync(
                 new ObserveOptionsDto { SettleMs = 25, PixelHash = true }, null,
                 () => { secondWindow.Close(); return 1; });
 
             mainWindow.Close();
-            popups.Dispose();
+            journal.Dispose();
             return observed.Digest;
         });
 
@@ -288,10 +288,10 @@ public class ObservationServiceTests
             var window = new Window { Width = 200, Height = 100, Content = panel };
             window.Show();
 
-            var popups = new PopupRegistry();
+            var journal = new TopLevelJournal();
             var service = new InspectorService(
                 AvaloniaCompat.Create(), new NodeRegistry(), new ListRootsProvider(window),
-                popups, new UiDispatcher());
+                journal, new UiDispatcher());
 
             var tree = Assert.IsType<TreeResult>(await service.HandleAsync(
                 Request("getTree", new { }), CancellationToken.None));
@@ -309,7 +309,7 @@ public class ObservationServiceTests
                 CancellationToken.None));
 
             window.Close();
-            popups.Dispose();
+            journal.Dispose();
             return response;
         });
 
@@ -327,10 +327,10 @@ public class ObservationServiceTests
             var window = new Window { Width = 200, Height = 100, Content = checkBox };
             window.Show();
 
-            var popups = new PopupRegistry();
+            var journal = new TopLevelJournal();
             var service = new InspectorService(
                 AvaloniaCompat.Create(), new NodeRegistry(), new ListRootsProvider(window),
-                popups, new UiDispatcher());
+                journal, new UiDispatcher());
 
             var tree = Assert.IsType<TreeResult>(await service.HandleAsync(
                 Request("getTree", new { }), CancellationToken.None));
@@ -360,7 +360,7 @@ public class ObservationServiceTests
                 CancellationToken.None));
 
             window.Close();
-            popups.Dispose();
+            journal.Dispose();
             return (pseudo.Digest, action.Digest, disabled.Digest);
         });
 
@@ -387,7 +387,7 @@ public class ObservationServiceTests
                 () => { fill.Background = Brushes.Blue; return 1; });
 
             window.Close();
-            harness.Popups.Dispose();
+            harness.Journal.Dispose();
             return observed.Digest;
         });
 

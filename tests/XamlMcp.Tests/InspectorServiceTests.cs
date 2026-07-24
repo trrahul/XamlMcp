@@ -4,6 +4,7 @@ using XamlMcp.Avalonia;
 using XamlMcp.Avalonia.Compat;
 using XamlMcp.Avalonia.Dispatch;
 using XamlMcp.Avalonia.Nodes;
+using XamlMcp.Avalonia.Observation;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Tests.Compat;
@@ -29,7 +30,7 @@ public class InspectorServiceTests
             AvaloniaCompat.Create(),
             new NodeRegistry(),
             roots,
-            new PopupRegistry(),
+            new TopLevelJournal(),
             new UiDispatcher());
 
     [Fact]

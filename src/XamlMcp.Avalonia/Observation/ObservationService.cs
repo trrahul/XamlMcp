@@ -12,7 +12,7 @@ namespace XamlMcp.Avalonia.Observation;
 
 /// <summary>Diffs the UI tree around a mutation (the observe cycle).</summary>
 public sealed class ObservationService(
-    NodeRegistry nodes, IRootsProvider roots, PopupRegistry popups, TreeService tree)
+    NodeRegistry nodes, IRootsProvider roots, TopLevelJournal journal, TreeService tree)
 {
     // Same ceilings as the screenshot path so a pixel hash can't allocate an oversized bitmap.
     private const int MaxHashSidePixels = ResponseLimits.MaxSidePixels;
@@ -56,7 +56,7 @@ public sealed class ObservationService(
         var rootsBefore = roots.GetRoots();
         var before = TreeFingerprint.Capture(rootsBefore);
         var hashesBefore = options is { PixelHash: true } ? HashRoots(rootsBefore) : null;
-        var journalVersion = popups.JournalVersion;
+        var journalVersion = journal.JournalVersion;
 
         // An async mutation (input's pre-hit-test scene flush) can yield to the dispatcher, so
         // unrelated app jobs that run during that await land inside the before/after window and
@@ -70,10 +70,10 @@ public sealed class ObservationService(
 
         var rootsAfter = roots.GetRoots();
         var after = TreeFingerprint.Capture(rootsAfter);
-        var journal = popups.JournalSince(journalVersion);
-        // The retained list may be shorter than the real event count (the registry's ring
+        var journalEntries = journal.JournalSince(journalVersion);
+        // The retained list may be shorter than the real event count (the journal's ring
         // caps at 256) - the digest's *Total contract is the version delta.
-        var journalTotal = (int)Math.Min(popups.JournalVersion - journalVersion, int.MaxValue);
+        var journalTotal = (int)Math.Min(journal.JournalVersion - journalVersion, int.MaxValue);
 
         IReadOnlyList<string>? renderChanged = null;
         if (hashesBefore is not null)
@@ -102,7 +102,7 @@ public sealed class ObservationService(
             renderChanged = changed;
         }
 
-        var digest = ChangeDiff.Diff(before, after, journal, journalTotal, renderChanged, settleMs);
+        var digest = ChangeDiff.Diff(before, after, journalEntries, journalTotal, renderChanged, settleMs);
 
         ObservedSnapshotDto? snapshot = null;
         if (snapshotMode != "none")

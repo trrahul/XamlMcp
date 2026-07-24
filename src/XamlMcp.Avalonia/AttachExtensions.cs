@@ -6,6 +6,7 @@ using XamlMcp.Agent.Hosting;
 using XamlMcp.Avalonia.Compat;
 using XamlMcp.Avalonia.Dispatch;
 using XamlMcp.Avalonia.Nodes;
+using XamlMcp.Avalonia.Observation;
 
 namespace XamlMcp.Avalonia;
 
@@ -43,6 +44,7 @@ public static class AttachExtensions
             }
 
             var popups = new PopupRegistry();
+            var journal = new TopLevelJournal();
             var windows = (Application.Current?.ApplicationLifetime
                 as IClassicDesktopStyleApplicationLifetime)?.Windows;
             if (windows is not null)
@@ -54,7 +56,7 @@ public static class AttachExtensions
                 AvaloniaCompat.Create(),
                 new NodeRegistry(),
                 new DesktopRootsProvider(popups),
-                popups,
+                journal,
                 new UiDispatcher());
             s_server = DesktopAgentServer.Start(service);
 
