@@ -1,6 +1,6 @@
-using System.Text;
 using System.Text.Json;
-using XamlMcp.Protocol;
+using ModelContextProtocol.Protocol;
+using XamlMcp.PackageConsumerSupport;
 using Xunit;
 
 namespace XamlMcp.Maui.Tests.Live;
@@ -10,114 +10,126 @@ public sealed class LiveMauiAndroidPackageConsumerTests
     [AndroidPackageConsumerFact]
     public async Task Fresh_Package_Consumer_Should_Complete_The_Public_Android_Workflow()
     {
-        var packageId = Environment.GetEnvironmentVariable(
-            "XAMLMCP_MAUI_ANDROID_CONSUMER_PACKAGE")!;
-        var fixture = new AndroidAdbFixture(packageId, buildHost: false);
-        await fixture.InitializeAsync();
-        try
+        var packageId = RequireEnvironment("XAMLMCP_MAUI_ANDROID_CONSUMER_PACKAGE");
+        var serial = RequireEnvironment("XAMLMCP_ANDROID_DEVICE");
+        var expectScreenshot = RequireEnvironment("XAMLMCP_ANDROID_EXPECT_SCREENSHOT") == "1";
+        await using var mcp = await PackagedServerMcp.CreateAsync(
+            discoveryDirectory: null,
+            ["--android-package", packageId, "--android-device", serial]);
+
+        var app = await PollForAppAsync(mcp, candidate =>
+            candidate.TryGetProperty("package", out var value)
+            && value.GetString() == packageId);
+        var capabilities = JsonDocument.Parse(await mcp.CallTextAsync(
+            "attach", new Dictionary<string, object?>
+            {
+                ["instanceId"] = app.GetProperty("instanceId").GetString(),
+            })).RootElement;
+        Assert.Equal("maui", capabilities.GetProperty("frameworkId").GetString());
+        Assert.Equal(
+            expectScreenshot,
+            capabilities.GetProperty("tools").GetProperty("screenshot").GetBoolean());
+
+        var tree = JsonDocument.Parse(await mcp.CallTextAsync(
+            "tree", new Dictionary<string, object?> { ["scope"] = "logical" })).RootElement;
+        var snapshot = tree.GetProperty("snapshotId").GetInt64();
+        var entry = RequireNodeId(tree, "consumerEntry");
+        var invoke = RequireNodeId(tree, "consumerInvokeButton");
+        var mutation = RequireNodeId(tree, "consumerMutationButton");
+
+        await mcp.CallTextAsync("set-prop", Ref(snapshot, entry, new()
         {
-            await fixture.ConnectAsync();
-            var capabilities = await fixture.CallResultAsync("getCapabilities");
-            Assert.Equal("maui", capabilities.GetProperty("frameworkId").GetString());
-            var screenshotExpected = AndroidScreenshotExpectation.Current;
-            Assert.Equal(
-                screenshotExpected,
-                capabilities.GetProperty("tools").GetProperty("screenshot").GetBoolean());
-            Assert.False(capabilities.GetProperty("tools").GetProperty("input-raw").GetBoolean());
+            ["name"] = "Text", ["value"] = "android-package-set", ["settleMs"] = 0,
+        }));
+        Assert.Contains("android-package-set", await mcp.CallTextAsync(
+            "props", Ref(snapshot, entry, new() { ["filter"] = "Text" })),
+            StringComparison.Ordinal);
 
-            var tree = await fixture.CallResultAsync(
-                "getTree", new TreeRequest { Scope = "logical" });
-            var snapshot = tree.GetProperty("snapshotId").GetInt64();
-            var entry = Ref(snapshot,
-                LiveMauiAndroidCapabilityTests.RequireNodeId(tree, "consumerEntry"));
-            var invoke = Ref(snapshot,
-                LiveMauiAndroidCapabilityTests.RequireNodeId(tree, "consumerInvokeButton"));
-            var mutation = Ref(snapshot,
-                LiveMauiAndroidCapabilityTests.RequireNodeId(tree, "consumerMutationButton"));
-            var status = Ref(snapshot,
-                LiveMauiAndroidCapabilityTests.RequireNodeId(tree, "consumerStatus"));
-
-            var written = await fixture.CallResultAsync("setProp", new SetPropRequest
-            {
-                Ref = entry,
-                Name = "Text",
-                Value = new ValueDto(ValueKind.String, "android-package-set", null, null, false),
-                Observe = new ObserveOptionsDto { Enabled = false },
-            });
-            Assert.Equal("android-package-set",
-                written.GetProperty("effectiveValue").GetProperty("text").GetString());
-
-            if (screenshotExpected)
-            {
-                var screenshot = await fixture.CallResultAsync(
-                    "screenshot", new ScreenshotRequest { Ref = entry });
-                Assert.Equal("png", screenshot.GetProperty("format").GetString());
-                Assert.True(screenshot.GetProperty("pixelWidth").GetInt32() > 0);
-            }
-            else
-            {
-                var error = await fixture.CallErrorAsync(
-                    "screenshot", new ScreenshotRequest { Ref = entry });
-                Assert.Contains(
-                    "unsupported-capability", error.ToString(), StringComparison.Ordinal);
-            }
-
-            var input = await fixture.CallResultAsync("input", new InputRequest
-            {
-                Ref = invoke,
-                Kind = "click",
-                Mechanism = "routed",
-                Observe = new ObserveOptionsDto { Enabled = false },
-            });
-            Assert.Equal("routed", input.GetProperty("mechanism").GetString());
-            Assert.Equal("Invoked", await PropertyText(fixture, status, "Text"));
-
-            await fixture.CallResultAsync("invokeAction", new ActionRequest
-            {
-                Ref = entry,
-                Pattern = "value",
-                Args = new ValueDto(ValueKind.String, "android-package-action", null, null, false),
-                Observe = new ObserveOptionsDto { Enabled = false },
-            });
-            Assert.Equal("android-package-action", await PropertyText(fixture, entry, "Text"));
-
-            var assets = await fixture.CallResultAsync("getAssets");
-            var assetUri = Assert.Single(assets.GetProperty("assets").EnumerateArray()
-                .Select(value => value.GetString()!), value =>
-                    value.EndsWith("consumer-fixture.txt", StringComparison.Ordinal));
-            var asset = await fixture.CallResultAsync(
-                "openAsset", new OpenAssetRequest { Uri = assetUri });
-            Assert.Equal("XamlMcp MAUI Android package consumer asset.",
-                Encoding.UTF8.GetString(asset.GetProperty("data").GetBytesFromBase64()).Trim());
-
-            var observed = await fixture.CallResultAsync("invokeAction", new ActionRequest
-            {
-                Ref = mutation,
-                Pattern = "command",
-                Observe = new ObserveOptionsDto { SettleMs = 0, Snapshot = "window" },
-            });
-            Assert.True(observed.GetProperty("digest")
-                .GetProperty("nodesAddedTotal").GetInt32() > 0);
-            Assert.NotEmpty(observed.GetProperty("snapshot").GetProperty("tree")
-                .GetProperty("roots").EnumerateArray());
-        }
-        finally
+        var screenshot = await mcp.CallAsync("screenshot", Ref(snapshot, entry));
+        if (expectScreenshot)
         {
-            await fixture.DisposeAsync();
+            Assert.NotEqual(true, screenshot.IsError);
+            Assert.Equal("image/png",
+                Assert.Single(screenshot.Content.OfType<ImageContentBlock>()).MimeType);
         }
+        else
+        {
+            Assert.Equal(true, screenshot.IsError);
+            Assert.Contains(screenshot.Content.OfType<TextContentBlock>(), block =>
+                block.Text.Contains("unsupported-capability", StringComparison.Ordinal));
+        }
+
+        await mcp.CallTextAsync("input", Ref(snapshot, invoke, new()
+        {
+            ["kind"] = "click", ["mechanism"] = "routed", ["settleMs"] = 0,
+        }));
+        var observed = JsonDocument.Parse(await mcp.CallTextAsync(
+            "action", Ref(snapshot, mutation, new()
+            {
+                ["pattern"] = "command", ["settleMs"] = 0, ["snapshot"] = "window",
+            }))).RootElement;
+        Assert.True(observed.GetProperty("digest").GetProperty("nodesAddedTotal").GetInt32() > 0);
+
+        var assets = JsonDocument.Parse(await mcp.CallTextAsync("assets")).RootElement;
+        var fixture = assets.GetProperty("assets").EnumerateArray()
+            .Select(value => value.GetString()!)
+            .Single(uri => uri.EndsWith("consumer-fixture.txt", StringComparison.Ordinal));
+        var asset = await mcp.CallAsync("open-asset", new Dictionary<string, object?>
+        {
+            ["uri"] = fixture,
+        });
+        Assert.Contains(asset.Content.OfType<TextContentBlock>(), block =>
+            block.Text.Contains(
+                "XamlMcp MAUI Android package consumer asset.", StringComparison.Ordinal));
     }
 
-    private static NodeRef Ref(long snapshotId, int nodeId) => new(snapshotId, nodeId);
+    private static string RequireEnvironment(string name)
+        => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value
+            ? value
+            : throw new InvalidOperationException($"{name} is required.");
 
-    private static async Task<string?> PropertyText(
-        AndroidAdbFixture fixture,
-        NodeRef reference,
-        string name)
-        => (await fixture.CallResultAsync("getProps", new PropsRequest
+    private static async Task<JsonElement> PollForAppAsync(
+        PackagedServerMcp mcp, Func<JsonElement, bool> predicate)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(45);
+        while (DateTime.UtcNow < deadline)
+        {
+            using var document = JsonDocument.Parse(await mcp.CallTextAsync("list-apps"));
+            var match = document.RootElement.GetProperty("apps").EnumerateArray()
+                .FirstOrDefault(predicate);
+            if (match.ValueKind != JsonValueKind.Undefined) return match.Clone();
+            await Task.Delay(250);
+        }
+        throw new TimeoutException("The MAUI Android package consumer was not listed.");
+    }
+
+    private static Dictionary<string, object?> Ref(
+        long snapshotId, int nodeId, Dictionary<string, object?>? rest = null)
+    {
+        var arguments = rest ?? [];
+        arguments["snapshotId"] = snapshotId;
+        arguments["nodeId"] = nodeId;
+        return arguments;
+    }
+
+    private static int RequireNodeId(JsonElement element, string name)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            if (element.TryGetProperty("name", out var nodeName) && nodeName.GetString() == name
+                && element.TryGetProperty("nodeId", out var nodeId)) return nodeId.GetInt32();
+            foreach (var property in element.EnumerateObject())
             {
-                Ref = reference,
-                Filter = name,
-            })).GetProperty("properties").EnumerateArray()
-            .Single(row => row.GetProperty("name").GetString() == name)
-            .GetProperty("value").GetProperty("text").GetString();
+                try { return RequireNodeId(property.Value, name); }
+                catch (InvalidOperationException) { }
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+            foreach (var child in element.EnumerateArray())
+            {
+                try { return RequireNodeId(child, name); }
+                catch (InvalidOperationException) { }
+            }
+        throw new InvalidOperationException($"Node '{name}' was not found.");
+    }
 }

@@ -1,20 +1,26 @@
 [CmdletBinding()]
 param(
-    [switch]$SkipWindows
+    [Parameter(Mandatory)][string]$PackageFeed,
+    [Parameter(Mandatory)][ValidatePattern('^1\.0\.0-preview\.1$')][string]$PackageVersion,
+    [Parameter(Mandatory)][string]$RunDirectory,
+    [Parameter(Mandatory)][string]$DeviceSerial,
+    [Parameter(Mandatory)][ValidateRange(24, 99)][int]$ExpectedApiLevel,
+    [Parameter(Mandatory)][bool]$ExpectScreenshot
 )
 
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName System.IO.Compression.FileSystem
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$artifactRoot = Join-Path $repoRoot 'artifacts\m19-package'
-$workParent = Join-Path ([IO.Path]::GetTempPath()) 'xamlmcp-m19'
-$runRoot = Join-Path $workParent ([Guid]::NewGuid().ToString('N'))
-$feed = Join-Path $runRoot 'feed'
-$packages = Join-Path $runRoot 'packages'
-$windowsPublish = Join-Path $runRoot 'windows-publish'
-$version = '0.19.0-consumer.' + [DateTimeOffset]::UtcNow.ToString('yyyyMMddHHmmss')
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).ProviderPath
+$feed = (Resolve-Path -LiteralPath $PackageFeed -ErrorAction Stop).ProviderPath
+New-Item -ItemType Directory -Path $RunDirectory -Force | Out-Null
+$runRoot = (Resolve-Path -LiteralPath $RunDirectory).ProviderPath
+$name = if ($ExpectedApiLevel -eq 24) { 'maui-android-api24' } else { 'maui-android-api26plus' }
+$consumerRoot = Join-Path $runRoot $name
+$packages = Join-Path (Join-Path (Split-Path $runRoot -Parent) 'nuget-packages') $name
+$build = Join-Path $consumerRoot 'build'
+$results = Join-Path $consumerRoot 'test-results'
+$config = Join-Path $consumerRoot 'NuGet.Config'
 $packageId = 'dev.xamlmcp.mauiandroidattachprobe'
-$succeeded = $false
+Import-Module (Join-Path $repoRoot 'eng\release\Release.Common.psm1') -Force
 
 function Invoke-DotNet {
     & dotnet @args
@@ -25,20 +31,14 @@ function Invoke-DotNet {
 
 function Resolve-Adb {
     $candidates = @()
-    if ($env:ANDROID_SDK_ROOT) {
-        $candidates += Join-Path $env:ANDROID_SDK_ROOT 'platform-tools\adb.exe'
+    foreach ($root in $env:ANDROID_SDK_ROOT, $env:ANDROID_HOME) {
+        if ($root) { $candidates += Join-Path $root 'platform-tools\adb.exe' }
     }
-    if ($env:ANDROID_HOME) {
-        $candidates += Join-Path $env:ANDROID_HOME 'platform-tools\adb.exe'
-    }
-    $localAppData = [Environment]::GetFolderPath('LocalApplicationData')
-    if ($localAppData) {
-        $candidates += Join-Path $localAppData 'Android\Sdk\platform-tools\adb.exe'
-    }
-
-    $adb = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-    if (-not $adb) { throw 'ADB was not found.' }
-    return $adb
+    $candidates += Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) `
+        'Android\Sdk\platform-tools\adb.exe'
+    $resolved = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    if (-not $resolved) { throw 'ADB was not found.' }
+    return $resolved
 }
 
 function Invoke-Adb {
@@ -48,190 +48,136 @@ function Invoke-Adb {
     }
 }
 
-try {
-    New-Item -ItemType Directory -Path $artifactRoot, $feed, $packages, $windowsPublish -Force |
-        Out-Null
-
-    foreach ($project in @(
-        'XamlMcp.Protocol',
-        'XamlMcp.Agent.Hosting',
-        'XamlMcp.Windows.Input',
-        'XamlMcp.Maui')) {
-        Invoke-DotNet pack (Join-Path $repoRoot "src\$project\$project.csproj") `
-            -c Release -o $feed "-p:Version=$version"
+function Read-Adb {
+    $output = & $script:adb @args
+    if ($LASTEXITCODE -ne 0) {
+        throw "adb $($args -join ' ') failed with exit code $LASTEXITCODE"
     }
+    return ($output -join [Environment]::NewLine).Trim()
+}
 
-    $mauiPackage = Get-Item -LiteralPath (Join-Path $feed "XamlMcp.Maui.$version.nupkg")
-    Copy-Item -LiteralPath $mauiPackage.FullName -Destination $artifactRoot
-    $candidate = Get-Item -LiteralPath (Join-Path $artifactRoot $mauiPackage.Name)
-    $archive = [IO.Compression.ZipFile]::OpenRead($candidate.FullName)
-    try {
-        $entries = @($archive.Entries.FullName)
-        foreach ($required in @(
-            'README.md',
-            'lib/net10.0/XamlMcp.Maui.dll',
-            'buildTransitive/XamlMcp.Maui.targets')) {
-            if ($entries -notcontains $required) { throw "Package entry is missing: $required" }
-        }
-        foreach ($pattern in @(
-            'lib/net10.0-windows*/XamlMcp.Maui.dll',
-            'lib/net10.0-android*/XamlMcp.Maui.dll',
-            'lib/net10.0-android*/XamlMcp.Maui.aar')) {
-            if (-not ($entries | Where-Object { $_ -like $pattern })) {
-                throw "Package entry pattern is missing: $pattern"
-            }
-        }
-        $nuspecEntries = @($archive.Entries | Where-Object FullName -Like '*.nuspec')
-        if ($nuspecEntries.Count -ne 1) { throw 'Package must contain exactly one nuspec.' }
-        $nuspec = $nuspecEntries[0]
-        $reader = [IO.StreamReader]::new($nuspec.Open())
-        try { $nuspecText = $reader.ReadToEnd() } finally { $reader.Dispose() }
-        if ($nuspecText -notmatch [regex]::Escape($version)) {
-            throw 'Package metadata does not contain the unique candidate version.'
+function Assert-LocalPackageSources {
+    $metadataFiles = @(Get-ChildItem -LiteralPath $packages -Recurse -Filter '.nupkg.metadata' |
+        Where-Object { $_.FullName -match '[\\/]xamlmcp\.[^\\/]+[\\/]1\.0\.0-preview\.1[\\/]' })
+    if ($metadataFiles.Count -eq 0) { throw 'No restored XamlMcp package metadata was found.' }
+    foreach ($metadataFile in $metadataFiles) {
+        $source = [string](Get-Content -Raw $metadataFile.FullName | ConvertFrom-Json).source
+        if ([Uri]::IsWellFormedUriString($source, [UriKind]::Absolute) -and
+            ([Uri]$source).IsFile) { $source = ([Uri]$source).LocalPath }
+        if ([IO.Path]::GetFullPath($source).TrimEnd('\', '/') -cne $feed.TrimEnd('\', '/')) {
+            throw "Package metadata source is not the current local feed: $($metadataFile.FullName)"
         }
     }
-    finally {
-        $archive.Dispose()
-    }
+}
 
-    $consumerConfig = Join-Path $runRoot 'NuGet.config'
-    $escapedFeed = [Security.SecurityElement]::Escape($feed)
-    @"
+New-Item -ItemType Directory -Path $consumerRoot, $packages, $build, $results -Force |
+    Out-Null
+$escapedFeed = [Security.SecurityElement]::Escape($feed)
+@"
 <?xml version="1.0" encoding="utf-8"?>
 <configuration>
   <packageSources>
     <clear />
-    <add key="consumer-feed" value="$escapedFeed" />
-    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+    <add key="current-local-feed" value="$escapedFeed" />
+    <add key="nuget.org-third-party" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
   <packageSourceMapping>
-    <packageSource key="consumer-feed"><package pattern="XamlMcp.*" /></packageSource>
-    <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+    <packageSource key="current-local-feed"><package pattern="XamlMcp.*" /></packageSource>
+    <packageSource key="nuget.org-third-party"><package pattern="*" /></packageSource>
   </packageSourceMapping>
 </configuration>
-"@ | Set-Content -LiteralPath $consumerConfig -Encoding utf8
+"@ | Set-Content -LiteralPath $config -Encoding utf8
 
-    $windowsProject = Join-Path $repoRoot 'tests\MauiWindowsAttachProbe\MauiWindowsAttachProbe.csproj'
-    $androidProject = Join-Path $PSScriptRoot 'MauiAndroidAttachProbe.csproj'
-    foreach ($project in @($windowsProject, $androidProject)) {
-        [xml]$projectXml = Get-Content -LiteralPath $project
-        if ($projectXml.SelectNodes('//ProjectReference').Count -ne 0) {
-            throw "Fresh consumer contains a ProjectReference: $project"
-        }
-    }
+$probe = Join-Path $PSScriptRoot 'MauiAndroidAttachProbe.csproj'
+$tests = Join-Path $repoRoot 'tests\XamlMcp.Maui.Tests\XamlMcp.Maui.Tests.csproj'
+[xml]$probeXml = Get-Content -LiteralPath $probe
+if (@($probeXml.SelectNodes('//ProjectReference') | Where-Object {
+    $_.Include -match '[\\/]src[\\/]XamlMcp\.'
+}).Count -ne 0) { throw 'MAUI Android package consumer contains a XamlMcp ProjectReference.' }
+$properties = @(
+    "-p:XamlMcpPackageVersion=$PackageVersion"
+    "-p:RestorePackagesPath=$packages"
+)
+$script:adb = Resolve-Adb
+if ((Read-Adb -s $DeviceSerial get-state) -cne 'device') {
+    throw 'The selected Android device is not online.'
+}
+if ((Read-Adb -s $DeviceSerial shell getprop ro.kernel.qemu) -cne '1') {
+    throw 'The package-consumer Android device must be an emulator.'
+}
+$actualApi = [int](Read-Adb -s $DeviceSerial shell getprop ro.build.version.sdk)
+if (($ExpectedApiLevel -eq 24 -and $actualApi -ne 24) -or
+    ($ExpectedApiLevel -ge 26 -and $actualApi -lt 26)) {
+    throw "Android API $actualApi does not satisfy the $name lane."
+}
 
-    if (-not $SkipWindows) {
-        Invoke-DotNet restore $windowsProject -r win-x64 --configfile $consumerConfig `
-            --packages $packages "-p:XamlMcpPackageVersion=$version"
-        Invoke-DotNet publish $windowsProject -c Debug -f net10.0-windows10.0.19041.0 `
-            -r win-x64 --self-contained false --no-restore -o $windowsPublish `
-            "-p:RestorePackagesPath=$packages" "-p:XamlMcpPackageVersion=$version"
-        $windowsExe = Join-Path $windowsPublish 'MauiWindowsAttachProbe.exe'
-        if (-not (Test-Path -LiteralPath $windowsExe)) {
-            throw 'Windows consumer executable is missing.'
-        }
+$priorNuGetPackages = $env:NUGET_PACKAGES
+$prior = @{}
+foreach ($variable in @(
+    'XAMLMCP_ANDROID_LIVE', 'XAMLMCP_ANDROID_DEVICE',
+    'XAMLMCP_ANDROID_EXPECT_SCREENSHOT', 'XAMLMCP_MAUI_ANDROID_CONSUMER_PACKAGE',
+    'XAMLMCP_PACKAGE_FEED', 'XAMLMCP_PACKAGE_VERSION',
+    'XAMLMCP_PACKAGE_NUGET_CONFIG')) {
+    $prior[$variable] = [Environment]::GetEnvironmentVariable($variable)
+}
+$forwardsBefore = @((Read-Adb forward --list) -split '\r?\n' | Where-Object {
+    $_ -and $_.StartsWith("$DeviceSerial ", [StringComparison]::Ordinal)
+})
+try {
+    $env:NUGET_PACKAGES = $packages
+    Invoke-DotNet restore $probe --configfile $config --packages $packages @properties
+    Assert-LocalPackageSources
+    Invoke-DotNet build $probe -c Debug -f net10.0-android --no-restore `
+        -o $build @properties
+    Invoke-DotNet restore $tests -f net10.0 --configfile $config --packages $packages `
+        "-p:RestorePackagesPath=$packages"
+    $apk = @(Get-ChildItem -LiteralPath $build -Recurse -Filter "$packageId-Signed.apk")
+    if ($apk.Count -ne 1) { throw 'Exactly one API-24-minimum package consumer APK is required.' }
 
-        $priorWindowsExe = $env:XAMLMCP_MAUI_WINDOWS_CONSUMER_EXE
-        try {
-            $env:XAMLMCP_MAUI_WINDOWS_CONSUMER_EXE = $windowsExe
-            Invoke-DotNet test (
-                Join-Path $repoRoot 'tests\XamlMcp.Maui.Tests\XamlMcp.Maui.Tests.csproj') `
-                -f net10.0 -c Debug --no-restore `
-                --filter 'FullyQualifiedName~LiveMauiWindowsPackageConsumerTests'
-        }
-        finally {
-            $env:XAMLMCP_MAUI_WINDOWS_CONSUMER_EXE = $priorWindowsExe
-        }
-    }
+    Invoke-Adb -s $DeviceSerial install --no-incremental -r -t $apk[0].FullName
+    Invoke-Adb -s $DeviceSerial shell pm clear $packageId
+    $component = (Read-Adb -s $DeviceSerial shell cmd package resolve-activity --brief `
+        -c android.intent.category.LAUNCHER $packageId) -split '\r?\n' | Select-Object -Last 1
+    Invoke-Adb -s $DeviceSerial shell am start -W -n $component
 
-    Invoke-DotNet restore $androidProject --configfile $consumerConfig --packages $packages `
-        "-p:XamlMcpPackageVersion=$version"
-    $floorOutput = & dotnet build $androidProject -c Debug -f net10.0-android --no-restore `
-        "-p:RestorePackagesPath=$packages" "-p:XamlMcpPackageVersion=$version" `
-        '-p:SupportedOSPlatformVersion=25.0' 2>&1
-    if ($LASTEXITCODE -eq 0) { throw 'The API-25 package consumer unexpectedly built.' }
-    $floorText = $floorOutput -join [Environment]::NewLine
-    if ($floorText -notmatch 'requires SupportedOSPlatformVersion 26\.0 or later') {
-        throw "The API-25 failure did not contain the documented message.`n$floorText"
-    }
-
-    Invoke-DotNet build $androidProject -c Debug -f net10.0-android --no-restore `
-        "-p:RestorePackagesPath=$packages" "-p:XamlMcpPackageVersion=$version"
-    $apk = Join-Path $PSScriptRoot "bin\Debug\net10.0-android\$packageId-Signed.apk"
-    if (-not (Test-Path -LiteralPath $apk)) { throw "Android consumer APK is missing: $apk" }
-    $apkArchive = [IO.Compression.ZipFile]::OpenRead($apk)
-    try {
-        if (-not ($apkArchive.Entries.FullName -contains 'assets/xamlmcp/maui-assets.json')) {
-            throw 'The Android consumer APK is missing the generated MAUI asset manifest.'
-        }
-    }
-    finally {
-        $apkArchive.Dispose()
-    }
-
-    $script:adb = Resolve-Adb
-    $deviceOutput = & $script:adb devices
-    if ($LASTEXITCODE -ne 0) { throw 'ADB device enumeration failed.' }
-    $devices = @($deviceOutput | Select-Object -Skip 1 | ForEach-Object {
-        $fields = $_ -split '\s+'
-        if ($fields.Count -ge 2 -and $fields[1] -eq 'device') { $fields[0] }
-    } | Where-Object { $_ })
-    $selectedDevices = @(if ($env:XAMLMCP_ANDROID_DEVICE) {
-        $devices | Where-Object { $_ -eq $env:XAMLMCP_ANDROID_DEVICE }
-    }
-    else { $devices })
-    if ($selectedDevices.Count -ne 1) {
-        throw 'Exactly one matching online Android device is required.'
-    }
-    $serial = $selectedDevices[0]
-    Invoke-Adb -s $serial install --no-incremental -r -t $apk
-    Invoke-Adb -s $serial shell pm clear $packageId
-
-    $priorLive = $env:XAMLMCP_ANDROID_LIVE
-    $priorDevice = $env:XAMLMCP_ANDROID_DEVICE
-    $priorPackage = $env:XAMLMCP_MAUI_ANDROID_CONSUMER_PACKAGE
-    try {
-        $env:XAMLMCP_ANDROID_LIVE = '1'
-        $env:XAMLMCP_ANDROID_DEVICE = $serial
-        $env:XAMLMCP_MAUI_ANDROID_CONSUMER_PACKAGE = $packageId
-        Invoke-DotNet test (Join-Path $repoRoot 'tests\XamlMcp.Maui.Tests\XamlMcp.Maui.Tests.csproj') `
-            -f net10.0 -c Debug --no-restore `
-            --filter 'FullyQualifiedName~LiveMauiAndroidPackageConsumerTests'
-    }
-    finally {
-        $env:XAMLMCP_ANDROID_LIVE = $priorLive
-        $env:XAMLMCP_ANDROID_DEVICE = $priorDevice
-        $env:XAMLMCP_MAUI_ANDROID_CONSUMER_PACKAGE = $priorPackage
-    }
-
-    $hash = (Get-FileHash -LiteralPath $candidate.FullName -Algorithm SHA256).Hash
-    [ordered]@{
-        version = $version
-        package = $candidate.Name
-        sha256 = $hash
-        windowsConsumer = if ($SkipWindows) { 'not-run' } else { 'passed' }
-        androidConsumer = 'passed'
-        androidApi25 = 'rejected'
-        androidApi26 = 'passed'
-        device = $serial
-    } | ConvertTo-Json | Set-Content -LiteralPath (
-        Join-Path $artifactRoot "consumer-proof-$version.json") -Encoding utf8
-
-    $succeeded = $true
-    Write-Host "MAUI Windows/Android clean-package consumer proof passed with $version ($hash)."
+    $env:XAMLMCP_ANDROID_LIVE = '1'
+    $env:XAMLMCP_ANDROID_DEVICE = $DeviceSerial
+    $env:XAMLMCP_ANDROID_EXPECT_SCREENSHOT = $(if ($ExpectScreenshot) { '1' } else { '0' })
+    $env:XAMLMCP_MAUI_ANDROID_CONSUMER_PACKAGE = $packageId
+    $env:XAMLMCP_PACKAGE_FEED = $feed
+    $env:XAMLMCP_PACKAGE_VERSION = $PackageVersion
+    $env:XAMLMCP_PACKAGE_NUGET_CONFIG = $config
+    $trx = "$name.trx"
+    Invoke-DotNet test $tests -f net10.0 -c Debug --no-restore `
+        "-p:RestorePackagesPath=$packages" `
+        --filter 'FullyQualifiedName~LiveMauiAndroidPackageConsumerTests' `
+        --logger "trx;LogFileName=$trx" --results-directory $results
+    $gate = [pscustomobject]@{ status = 'passed' }
+    $null = Assert-ReleaseTrxGate -Context @{
+        RunRoot = $consumerRoot
+        ConsumerResults = $results
+    } `
+        -Result $gate -Path (Join-Path $results $trx)
 }
 finally {
-    if ($succeeded -and (Test-Path -LiteralPath $runRoot)) {
-        $resolvedRun = (Resolve-Path -LiteralPath $runRoot).Path
-        $resolvedParent = (Resolve-Path -LiteralPath $workParent).Path
-        if (-not $resolvedRun.StartsWith(
-                $resolvedParent + [IO.Path]::DirectorySeparatorChar,
-                [StringComparison]::OrdinalIgnoreCase)) {
-            throw "Refusing to clean unexpected consumer path: $resolvedRun"
-        }
-        Remove-Item -LiteralPath $resolvedRun -Recurse -Force
+    try { Invoke-Adb -s $DeviceSerial shell am force-stop $packageId } catch { }
+    try { Invoke-Adb -s $DeviceSerial shell pm clear $packageId } catch { }
+    foreach ($variable in $prior.Keys) {
+        [Environment]::SetEnvironmentVariable($variable, $prior[$variable])
     }
-    elseif (-not $succeeded) {
-        Write-Warning "Consumer artifacts retained for debugging: $runRoot"
+    $env:NUGET_PACKAGES = $priorNuGetPackages
+    $forwardsAfter = @((Read-Adb forward --list) -split '\r?\n' | Where-Object {
+        $_ -and $_.StartsWith("$DeviceSerial ", [StringComparison]::Ordinal)
+    })
+    $leakedForwards = @($forwardsAfter | Where-Object { $_ -notin $forwardsBefore })
+    if ($leakedForwards.Count -ne 0) {
+        throw "The Android package consumer left ADB forwards: $($leakedForwards -join ', ')"
+    }
+    $credential = & $script:adb -s $DeviceSerial exec-out run-as $packageId `
+        cat files/xamlmcp/android-agent.json 2>$null
+    if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace(($credential -join ''))) {
+        throw 'The Android package consumer left a private discovery credential.'
     }
 }
+
+Write-Host "$name package consumer proof passed with screenshot=$ExpectScreenshot."

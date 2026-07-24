@@ -1,5 +1,6 @@
-using System.Text;
 using System.Text.Json;
+using ModelContextProtocol.Protocol;
+using XamlMcp.PackageConsumerSupport;
 using Xunit;
 
 namespace XamlMcp.WinUI.Tests.Live;
@@ -10,31 +11,84 @@ public sealed class WinUiPackageConsumerLiveTests
     [WinUiConsumerFact]
     public async Task Published_Package_Consumer_Should_Attach_Act_And_Read_Assets()
     {
-        var executable = Environment.GetEnvironmentVariable("XAMLMCP_WINUI_CONSUMER_EXE")!;
-        Assert.True(Path.IsPathFullyQualified(executable));
-        Assert.True(File.Exists(executable));
+        var pid = int.Parse(RequireEnvironment("XAMLMCP_PACKAGE_CONSUMER_PID"));
+        var discovery = RequireEnvironment("XAMLMCP_PACKAGE_DISCOVERY_DIR");
+        await using var mcp = await PackagedServerMcp.CreateAsync(discovery);
+        var app = await PollForAppAsync(mcp, candidate =>
+            candidate.TryGetProperty("pid", out var value) && value.GetInt32() == pid);
+        var capabilities = JsonDocument.Parse(await mcp.CallTextAsync(
+            "attach", new Dictionary<string, object?>
+            {
+                ["instanceId"] = app.GetProperty("instanceId").GetString(),
+            })).RootElement;
+        Assert.Equal("winui", capabilities.GetProperty("frameworkId").GetString());
 
-        await using var host = await WinUiProcessFixture.StartAsync(hostPath: executable);
-        Assert.Equal("winui", (await host.CallResultAsync("getCapabilities"))
-            .GetProperty("frameworkId").GetString());
-
-        var tree = await host.CallResultAsync("getTree", new { scope = "visual" });
+        var tree = JsonDocument.Parse(await mcp.CallTextAsync(
+            "tree", new Dictionary<string, object?> { ["scope"] = "visual" })).RootElement;
         var snapshotId = tree.GetProperty("snapshotId").GetInt64();
         var button = RequireNodeId(tree, "consumerButton");
-        var action = await host.CallResultAsync("invokeAction", new
-        {
-            @ref = new { snapshotId, nodeId = button }, pattern = "invoke",
-            observe = new { settleMs = 0 },
-        });
-        Assert.Equal("invoke", action.GetProperty("pattern").GetString());
+        var count = RequireNodeId(tree, "consumerCount");
 
-        var assets = await host.CallResultAsync("getAssets");
-        var fixture = Assert.Single(
-            assets.GetProperty("assets").EnumerateArray().Select(value => value.GetString()!),
-            uri => uri.EndsWith("fixture.txt", StringComparison.Ordinal));
-        var asset = await host.CallResultAsync("openAsset", new { uri = fixture });
-        Assert.Equal("xamlmcp-winui-consumer-asset",
-            Encoding.UTF8.GetString(asset.GetProperty("data").GetBytesFromBase64()).TrimEnd('\r', '\n'));
+        await mcp.CallTextAsync("set-prop", Ref(snapshotId, count, new()
+        {
+            ["owner"] = "TextBlock", ["name"] = "Text", ["value"] = "41",
+            ["settleMs"] = 0,
+        }));
+        Assert.Contains("41", await mcp.CallTextAsync(
+            "props", Ref(snapshotId, count, new() { ["filter"] = "Text" })),
+            StringComparison.Ordinal);
+
+        var screenshot = await mcp.CallAsync("screenshot");
+        Assert.Equal("image/png",
+            Assert.Single(screenshot.Content.OfType<ImageContentBlock>()).MimeType);
+        await mcp.CallTextAsync("input", Ref(snapshotId, button, new()
+        {
+            ["kind"] = "click", ["settleMs"] = 0,
+        }));
+        await mcp.CallTextAsync("action", Ref(snapshotId, button, new()
+        {
+            ["pattern"] = "invoke", ["settleMs"] = 0,
+        }));
+
+        var assets = JsonDocument.Parse(await mcp.CallTextAsync("assets")).RootElement;
+        var fixture = assets.GetProperty("assets").EnumerateArray()
+            .Select(value => value.GetString()!)
+            .Single(uri => uri.EndsWith("fixture.txt", StringComparison.OrdinalIgnoreCase));
+        var asset = await mcp.CallAsync("open-asset", new Dictionary<string, object?>
+        {
+            ["uri"] = fixture,
+        });
+        Assert.Contains(asset.Content.OfType<TextContentBlock>(), block =>
+            block.Text.Contains("xamlmcp-winui-consumer-asset", StringComparison.Ordinal));
+    }
+
+    private static string RequireEnvironment(string name)
+        => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value
+            ? value
+            : throw new InvalidOperationException($"{name} is required.");
+
+    private static async Task<JsonElement> PollForAppAsync(
+        PackagedServerMcp mcp, Func<JsonElement, bool> predicate)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(20);
+        while (DateTime.UtcNow < deadline)
+        {
+            using var document = JsonDocument.Parse(await mcp.CallTextAsync("list-apps"));
+            var match = document.RootElement.GetProperty("apps").EnumerateArray()
+                .FirstOrDefault(predicate);
+            if (match.ValueKind != JsonValueKind.Undefined) return match.Clone();
+            await Task.Delay(100);
+        }
+        throw new TimeoutException("The WinUI package consumer was not listed.");
+    }
+
+    private static Dictionary<string, object?> Ref(
+        long snapshotId, int nodeId, Dictionary<string, object?>? rest = null)
+    {
+        var arguments = rest ?? [];
+        arguments["snapshotId"] = snapshotId;
+        arguments["nodeId"] = nodeId;
+        return arguments;
     }
 
     private static int RequireNodeId(JsonElement element, string name)
@@ -50,13 +104,11 @@ public sealed class WinUiPackageConsumerLiveTests
             }
         }
         else if (element.ValueKind == JsonValueKind.Array)
-        {
             foreach (var child in element.EnumerateArray())
             {
                 try { return RequireNodeId(child, name); }
                 catch (InvalidOperationException) { }
             }
-        }
         throw new InvalidOperationException($"Node '{name}' was not found.");
     }
 }

@@ -84,6 +84,133 @@ foreach ($forbiddenToken in @(
     }
 }
 
+$proofScriptCases = @(
+    @{
+        Name = 'Avalonia'
+        Path = Join-Path $PSScriptRoot '..\..\tests\AvaloniaAttachProbe\run-consumer-proof.ps1'
+        Android = $false
+    }
+    @{
+        Name = 'WPF'
+        Path = Join-Path $PSScriptRoot '..\..\tests\WpfAttachProbe\run-consumer-proof.ps1'
+        Android = $false
+    }
+    @{
+        Name = 'WinUI'
+        Path = Join-Path $PSScriptRoot '..\..\tests\WinUiAttachProbe\run-consumer-proof.ps1'
+        Android = $false
+    }
+    @{
+        Name = 'MAUI Windows'
+        Path = Join-Path $PSScriptRoot '..\..\tests\MauiWindowsAttachProbe\run-consumer-proof.ps1'
+        Android = $false
+    }
+    @{
+        Name = 'MAUI Android'
+        Path = Join-Path $PSScriptRoot '..\..\tests\MauiAndroidAttachProbe\run-consumer-proof.ps1'
+        Android = $true
+    }
+)
+foreach ($proofScriptCase in $proofScriptCases) {
+    $proofTokens = $null
+    $proofParseErrors = $null
+    $proofAst = [Management.Automation.Language.Parser]::ParseFile(
+        $proofScriptCase.Path,
+        [ref] $proofTokens,
+        [ref] $proofParseErrors
+    )
+    if (@($proofParseErrors).Count -ne 0) {
+        throw "$($proofScriptCase.Name) proof script has parse errors: $proofParseErrors"
+    }
+
+    $requiredProofParameters = @('PackageFeed', 'PackageVersion', 'RunDirectory')
+    if ($proofScriptCase.Android) {
+        $requiredProofParameters += @(
+            'DeviceSerial'
+            'ExpectedApiLevel'
+            'ExpectScreenshot'
+        )
+    }
+    foreach ($parameterName in $requiredProofParameters) {
+        $parameterAst = @($proofAst.ParamBlock.Parameters | Where-Object {
+            $_.Name.VariablePath.UserPath -ceq $parameterName
+        })
+        if ($parameterAst.Count -ne 1) {
+            throw "$($proofScriptCase.Name) proof script must declare $parameterName exactly once."
+        }
+        $mandatoryAttribute = @($parameterAst[0].Attributes | Where-Object {
+            $_.TypeName.FullName -ceq 'Parameter' -and
+            @($_.NamedArguments | Where-Object {
+                $_.ArgumentName -ceq 'Mandatory'
+            }).Count -eq 1
+        })
+        if ($mandatoryAttribute.Count -ne 1) {
+            throw "$($proofScriptCase.Name) proof script must require $parameterName."
+        }
+    }
+
+    $proofSource = [IO.File]::ReadAllText($proofScriptCase.Path)
+    foreach ($forbiddenProofToken in @(
+        'dotnet pack'
+        '0.1.0-dev'
+        'artifacts\m17'
+        'artifacts\m19'
+    )) {
+        if ($proofSource.Contains(
+                $forbiddenProofToken,
+                [StringComparison]::OrdinalIgnoreCase)) {
+            throw (
+                "$($proofScriptCase.Name) proof script contains forbidden token " +
+                "'$forbiddenProofToken'."
+            )
+        }
+    }
+}
+
+$releaseConsumersScript = Join-Path $PSScriptRoot 'Invoke-ReleaseConsumers.ps1'
+if (-not (Test-Path -LiteralPath $releaseConsumersScript -PathType Leaf)) {
+    throw 'The seven-row release-consumer orchestrator is missing.'
+}
+$releaseConsumerTokens = $null
+$releaseConsumerParseErrors = $null
+$releaseConsumerAst = [Management.Automation.Language.Parser]::ParseFile(
+    $releaseConsumersScript,
+    [ref] $releaseConsumerTokens,
+    [ref] $releaseConsumerParseErrors
+)
+if (@($releaseConsumerParseErrors).Count -ne 0) {
+    throw "The release-consumer orchestrator has parse errors: $releaseConsumerParseErrors"
+}
+. $releaseConsumersScript
+$releaseConsumersCommand = Get-Command Invoke-ReleaseConsumers -CommandType Function
+foreach ($parameterName in 'Context', 'MinimumAndroidDevice', 'FullAndroidDevice') {
+    $parameter = $releaseConsumersCommand.Parameters[$parameterName]
+    if (
+        $null -eq $parameter -or
+        -not @($parameter.Attributes).Where({
+            $_ -is [Management.Automation.ParameterAttribute] -and $_.Mandatory
+        })
+    ) {
+        throw "Invoke-ReleaseConsumers must require $parameterName."
+    }
+}
+$releaseConsumerSource = [IO.File]::ReadAllText($releaseConsumersScript)
+foreach ($requiredConsumerToken in @(
+    'avalonia-11.3.18'
+    'avalonia-12.1.0'
+    'wpf-debug-release-package'
+    'winui-19041'
+    'maui-windows'
+    'maui-android-api24'
+    'maui-android-api26plus'
+)) {
+    if (-not $releaseConsumerSource.Contains(
+            $requiredConsumerToken,
+            [StringComparison]::Ordinal)) {
+        throw "The release-consumer orchestrator is missing '$requiredConsumerToken'."
+    }
+}
+
 Assert-ReleaseSdkVersion -Version '10.0.301'
 Assert-ReleaseSdkVersion -Version '10.0.399'
 try { Assert-ReleaseSdkVersion -Version '10.0.400'; throw '10.0.400 accepted.' }
@@ -329,6 +456,149 @@ try {
         if ($rejectedTrxResult.status -cne 'failed') {
             throw 'A rejected TRX gate was not marked failed before throwing.'
         }
+    }
+
+    $consumerHook = Get-Variable -Name ReleaseConsumerProcessInvoker -Scope Script `
+        -ErrorAction SilentlyContinue
+    if ($null -eq $consumerHook) {
+        throw 'The release-consumer orchestrator does not expose its scoped child-run hook.'
+    }
+    $newConsumerContext = {
+        param([string]$Name)
+
+        $consumerRunRoot = Join-Path $scratch $Name
+        $consumerContext = @{
+            RepoRoot = $repositoryRoot
+            Version = '1.0.0-preview.1'
+            RunRoot = $consumerRunRoot
+            Packages = Join-Path $consumerRunRoot 'packages'
+            Logs = Join-Path $consumerRunRoot 'logs'
+            ConsumerResults = Join-Path $consumerRunRoot 'consumer-results'
+            NuGetPackages = Join-Path $consumerRunRoot 'nuget-packages'
+            SdkRoot = Join-Path $consumerRunRoot 'sdk'
+            Results = [Collections.Generic.List[object]]::new()
+        }
+        foreach ($directory in @(
+            $consumerContext.RunRoot
+            $consumerContext.Packages
+            $consumerContext.Logs
+            $consumerContext.ConsumerResults
+            $consumerContext.NuGetPackages
+            $consumerContext.SdkRoot
+        )) {
+            [IO.Directory]::CreateDirectory($directory) | Out-Null
+        }
+        return $consumerContext
+    }.GetNewClosure()
+    $consumerState = [pscustomobject]@{
+        Calls = [Collections.Generic.List[object]]::new()
+        FailureName = $null
+    }
+    $script:ReleaseConsumerProcessInvoker = {
+        param(
+            [hashtable]$Context,
+            [string]$Name,
+            [string]$FilePath,
+            [string[]]$ArgumentList,
+            [Collections.IDictionary]$Environment,
+            [string]$WorkingDirectory
+        )
+
+        $consumerState.Calls.Add([pscustomobject]@{
+            Name = $Name
+            FilePath = $FilePath
+            ArgumentList = @($ArgumentList)
+            Environment = $Environment
+            WorkingDirectory = $WorkingDirectory
+        })
+        $failed = $Name -ceq [string]$consumerState.FailureName
+        $result = [pscustomobject]@{
+            name = $Name
+            status = $(if ($failed) { 'failed' } else { 'passed' })
+            exitCode = $(if ($failed) { 1 } else { 0 })
+            durationMs = 1L
+            logPath = "logs/$Name.log"
+        }
+        $Context.Results.Add($result)
+        if ($failed) {
+            throw [InvalidOperationException]::new("Injected consumer failure at $Name.")
+        }
+        return $result
+    }.GetNewClosure()
+
+    try {
+        $minimumConsumerDevice = 'consumer-api24-device'
+        $fullConsumerDevice = 'consumer-api35-device'
+        $consumerContext = & $newConsumerContext 'consumer-orchestrator-success'
+        $consumerResults = @(
+            Invoke-ReleaseConsumers -Context $consumerContext `
+                -MinimumAndroidDevice $minimumConsumerDevice `
+                -FullAndroidDevice $fullConsumerDevice
+        )
+        $expectedConsumerNames = @(
+            'avalonia-11.3.18'
+            'avalonia-12.1.0'
+            'wpf-debug-release-package'
+            'winui-19041'
+            'maui-windows'
+            'maui-android-api24'
+            'maui-android-api26plus'
+        )
+        if (
+            $consumerResults.Count -ne 7 -or
+            ($consumerState.Calls.Name -join "`0") -cne ($expectedConsumerNames -join "`0") -or
+            @($consumerResults | Where-Object { $_.status -cne 'passed' }).Count -ne 0
+        ) {
+            throw 'The mocked release-consumer matrix did not return seven ordered passes.'
+        }
+        foreach ($call in $consumerState.Calls) {
+            if (
+                $call.FilePath -cne 'pwsh' -or
+                $call.ArgumentList[0] -cne '-NoProfile' -or
+                $call.ArgumentList[1] -cne '-File' -or
+                $call.WorkingDirectory -cne $consumerContext.SdkRoot -or
+                [Array]::IndexOf($call.ArgumentList, '-PackageFeed') -lt 0 -or
+                [Array]::IndexOf($call.ArgumentList, '-PackageVersion') -lt 0 -or
+                [Array]::IndexOf($call.ArgumentList, '-RunDirectory') -lt 0
+            ) {
+                throw "Consumer child-run contract changed for $($call.Name)."
+            }
+        }
+        $minimumCall = $consumerState.Calls[5]
+        $fullCall = $consumerState.Calls[6]
+        if (
+            ($minimumCall.ArgumentList -join "`0") -cnotmatch
+                'consumer-api24-device.*-ExpectedApiLevel.*24.*-ExpectScreenshot:\$false' -or
+            ($fullCall.ArgumentList -join "`0") -cnotmatch
+                'consumer-api35-device.*-ExpectedApiLevel.*26.*-ExpectScreenshot:\$true'
+        ) {
+            throw 'The two Android consumer rows changed serial/API/screenshot semantics.'
+        }
+
+        $consumerState.Calls = [Collections.Generic.List[object]]::new()
+        $consumerState.FailureName = 'winui-19041'
+        $failureConsumerContext = & $newConsumerContext 'consumer-orchestrator-failure'
+        try {
+            Invoke-ReleaseConsumers -Context $failureConsumerContext `
+                -MinimumAndroidDevice $minimumConsumerDevice `
+                -FullAndroidDevice $fullConsumerDevice
+            throw 'The injected consumer failure was accepted.'
+        }
+        catch [InvalidOperationException] {
+            if (-not $_.Exception.Message.Contains(
+                    'Injected consumer failure', [StringComparison]::Ordinal)) {
+                throw
+            }
+        }
+        if (
+            ($consumerState.Calls.Name -join "`0") -cne
+                (($expectedConsumerNames | Select-Object -First 4) -join "`0")
+        ) {
+            throw 'The consumer orchestrator continued or retried after child failure.'
+        }
+    }
+    finally {
+        $script:ReleaseConsumerProcessInvoker = $null
     }
 
     $matrixHook = Get-Variable -Name ReleaseTestProcessInvoker -Scope Script `

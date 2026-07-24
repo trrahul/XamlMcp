@@ -1,15 +1,23 @@
 [CmdletBinding()]
-param()
+param(
+    [Parameter(Mandatory)][string]$PackageFeed,
+    [Parameter(Mandatory)][ValidatePattern('^1\.0\.0-preview\.1$')][string]$PackageVersion,
+    [Parameter(Mandatory)][string]$RunDirectory
+)
 
 $ErrorActionPreference = 'Stop'
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$artifactParent = Join-Path $repoRoot 'artifacts\m19\windows-consumer'
-$runRoot = Join-Path $artifactParent ([Guid]::NewGuid().ToString('N'))
-$feed = Join-Path $runRoot 'feed'
-$packages = Join-Path $runRoot 'packages'
-$publish = Join-Path $runRoot 'publish'
-$version = '0.19.0-consumer.' + [DateTimeOffset]::UtcNow.ToString('yyyyMMddHHmmss')
-$succeeded = $false
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).ProviderPath
+$feed = (Resolve-Path -LiteralPath $PackageFeed -ErrorAction Stop).ProviderPath
+New-Item -ItemType Directory -Path $RunDirectory -Force | Out-Null
+$runRoot = (Resolve-Path -LiteralPath $RunDirectory).ProviderPath
+$name = 'maui-windows'
+$consumerRoot = Join-Path $runRoot $name
+$packages = Join-Path (Join-Path (Split-Path $runRoot -Parent) 'nuget-packages') $name
+$publish = Join-Path $consumerRoot 'publish'
+$discovery = Join-Path $consumerRoot 'discovery'
+$results = Join-Path $consumerRoot 'test-results'
+$config = Join-Path $consumerRoot 'NuGet.Config'
+Import-Module (Join-Path $repoRoot 'eng\release\Release.Common.psm1') -Force
 
 function Invoke-DotNet {
     & dotnet @args
@@ -18,104 +26,111 @@ function Invoke-DotNet {
     }
 }
 
-try {
-    New-Item -ItemType Directory -Path $feed, $packages, $publish -Force | Out-Null
-
-    foreach ($project in @('XamlMcp.Protocol', 'XamlMcp.Agent.Hosting', 'XamlMcp.Maui')) {
-        Invoke-DotNet pack (Join-Path $repoRoot "src\$project\$project.csproj") `
-            -c Release -o $feed "-p:Version=$version"
-    }
-
-    $probeProject = Join-Path $PSScriptRoot 'MauiWindowsAttachProbe.csproj'
-    [xml]$probeXml = Get-Content -LiteralPath $probeProject
-    if ($probeXml.SelectNodes('//ProjectReference').Count -ne 0) {
-        throw 'The clean MAUI consumer must not contain ProjectReference items.'
-    }
-
-    $mauiPackages = @(Get-ChildItem -LiteralPath $feed -Filter "XamlMcp.Maui.$version.nupkg")
-    if ($mauiPackages.Count -ne 1) { throw 'Exactly one MAUI package was not produced.' }
-    $mauiPackage = $mauiPackages[0]
-    $archive = [IO.Compression.ZipFile]::OpenRead($mauiPackage.FullName)
-    try {
-        $entries = @($archive.Entries.FullName)
-        foreach ($required in @(
-            'lib/net10.0/XamlMcp.Maui.dll',
-            'buildTransitive/XamlMcp.Maui.targets')) {
-            if ($entries -notcontains $required) { throw "Package entry is missing: $required" }
-        }
-        if (-not ($entries | Where-Object {
-                    $_ -like 'lib/net10.0-windows*/XamlMcp.Maui.dll' })) {
-            throw 'The package contains no Windows XamlMcp.Maui assembly.'
-        }
-        if (-not ($entries | Where-Object {
-                    $_ -like 'lib/net10.0-android*/XamlMcp.Maui.dll' })) {
-            throw 'The package contains no Android XamlMcp.Maui assembly.'
-        }
-        if (-not ($entries | Where-Object {
-                    $_ -like 'lib/net10.0-android*/XamlMcp.Maui.aar' })) {
-            throw 'The package contains no Android XamlMcp.Maui archive.'
+function Assert-LocalPackageSources {
+    $metadataFiles = @(Get-ChildItem -LiteralPath $packages -Recurse -Filter '.nupkg.metadata' |
+        Where-Object { $_.FullName -match '[\\/]xamlmcp\.[^\\/]+[\\/]1\.0\.0-preview\.1[\\/]' })
+    if ($metadataFiles.Count -eq 0) { throw 'No restored XamlMcp package metadata was found.' }
+    foreach ($metadataFile in $metadataFiles) {
+        $source = [string](Get-Content -Raw $metadataFile.FullName | ConvertFrom-Json).source
+        if ([Uri]::IsWellFormedUriString($source, [UriKind]::Absolute) -and
+            ([Uri]$source).IsFile) { $source = ([Uri]$source).LocalPath }
+        if ([IO.Path]::GetFullPath($source).TrimEnd('\', '/') -cne $feed.TrimEnd('\', '/')) {
+            throw "Package metadata source is not the current local feed: $($metadataFile.FullName)"
         }
     }
-    finally {
-        $archive.Dispose()
-    }
+}
 
-    $consumerConfig = Join-Path $runRoot 'NuGet.config'
-    $escapedFeed = [Security.SecurityElement]::Escape($feed)
-    @"
+New-Item -ItemType Directory -Path $consumerRoot, $packages, $publish, `
+    $discovery, $results -Force | Out-Null
+$escapedFeed = [Security.SecurityElement]::Escape($feed)
+@"
 <?xml version="1.0" encoding="utf-8"?>
 <configuration>
   <packageSources>
     <clear />
-    <add key="consumer-feed" value="$escapedFeed" />
-    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+    <add key="current-local-feed" value="$escapedFeed" />
+    <add key="nuget.org-third-party" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
   <packageSourceMapping>
-    <packageSource key="consumer-feed"><package pattern="XamlMcp.*" /></packageSource>
-    <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+    <packageSource key="current-local-feed"><package pattern="XamlMcp.*" /></packageSource>
+    <packageSource key="nuget.org-third-party"><package pattern="*" /></packageSource>
   </packageSourceMapping>
 </configuration>
-"@ | Set-Content -LiteralPath $consumerConfig -Encoding utf8
+"@ | Set-Content -LiteralPath $config -Encoding utf8
 
-    Invoke-DotNet restore $probeProject -r win-x64 --configfile $consumerConfig `
-        --packages $packages "-p:XamlMcpPackageVersion=$version"
-    Invoke-DotNet publish $probeProject -c Debug -f net10.0-windows10.0.19041.0 `
-        -r win-x64 --self-contained false --no-restore -o $publish `
-        "-p:RestorePackagesPath=$packages" "-p:XamlMcpPackageVersion=$version"
-
+$probe = Join-Path $PSScriptRoot 'MauiWindowsAttachProbe.csproj'
+$tests = Join-Path $repoRoot 'tests\XamlMcp.Maui.Tests\XamlMcp.Maui.Tests.csproj'
+[xml]$probeXml = Get-Content -LiteralPath $probe
+if (@($probeXml.SelectNodes('//ProjectReference') | Where-Object {
+    $_.Include -match '[\\/]src[\\/]XamlMcp\.'
+}).Count -ne 0) { throw 'MAUI Windows package consumer contains a XamlMcp ProjectReference.' }
+$properties = @(
+    "-p:XamlMcpPackageVersion=$PackageVersion"
+    "-p:RestorePackagesPath=$packages"
+)
+$priorNuGetPackages = $env:NUGET_PACKAGES
+$cleanupContext = @{ RunRoot = $consumerRoot; Cleanup = [Collections.Generic.Stack[object]]::new() }
+try {
+    $env:NUGET_PACKAGES = $packages
+    Invoke-DotNet restore $probe -r win-x64 --configfile $config --packages $packages @properties
+    Assert-LocalPackageSources
+    Invoke-DotNet publish $probe -c Debug -f net10.0-windows10.0.19041.0 `
+        -r win-x64 --self-contained false --no-restore -o $publish @properties
+    Invoke-DotNet restore $tests -f net10.0 --configfile $config --packages $packages `
+        "-p:RestorePackagesPath=$packages"
     $exe = Join-Path $publish 'MauiWindowsAttachProbe.exe'
-    if (-not (Test-Path -LiteralPath $exe)) { throw "Missing consumer executable: $exe" }
-    if (-not (Test-Path -LiteralPath (Join-Path $publish 'xamlmcp\maui-assets.json'))) {
-        throw 'The package build-transitive asset manifest was not published.'
+    if (-not (Test-Path -LiteralPath $exe -PathType Leaf) -or
+        -not (Test-Path -LiteralPath (Join-Path $publish 'xamlmcp\maui-assets.json'))) {
+        throw 'The MAUI Windows 19041 publish is incomplete.'
+    }
+    $start = [Diagnostics.ProcessStartInfo]::new($exe)
+    $start.UseShellExecute = $false
+    $start.Environment['XAML_MCP_DIR'] = $discovery
+    $process = [Diagnostics.Process]::Start($start)
+    if ($null -eq $process) { throw 'Failed to launch the MAUI Windows package consumer.' }
+    Register-ReleaseOwnership -RunDirectory $consumerRoot -Kind Process -Identity @{
+        processId = $process.Id
+        startTimeUtcTicks = $process.StartTime.ToUniversalTime().Ticks
     }
 
-    $priorConsumerExe = $env:XAMLMCP_MAUI_WINDOWS_CONSUMER_EXE
+    $prior = @{}
+    foreach ($variable in @(
+        'XAMLMCP_MAUI_WINDOWS_CONSUMER_EXE', 'XAMLMCP_PACKAGE_CONSUMER_PID',
+        'XAMLMCP_PACKAGE_DISCOVERY_DIR', 'XAMLMCP_PACKAGE_FEED',
+        'XAMLMCP_PACKAGE_VERSION', 'XAMLMCP_PACKAGE_NUGET_CONFIG')) {
+        $prior[$variable] = [Environment]::GetEnvironmentVariable($variable)
+    }
     try {
         $env:XAMLMCP_MAUI_WINDOWS_CONSUMER_EXE = $exe
-        Invoke-DotNet test (Join-Path $repoRoot 'tests\XamlMcp.Maui.Tests\XamlMcp.Maui.Tests.csproj') `
-            -f net10.0 -c Debug --filter 'FullyQualifiedName~LiveMauiWindowsPackageConsumerTests'
+        $env:XAMLMCP_PACKAGE_CONSUMER_PID = [string]$process.Id
+        $env:XAMLMCP_PACKAGE_DISCOVERY_DIR = $discovery
+        $env:XAMLMCP_PACKAGE_FEED = $feed
+        $env:XAMLMCP_PACKAGE_VERSION = $PackageVersion
+        $env:XAMLMCP_PACKAGE_NUGET_CONFIG = $config
+        $trx = "$name.trx"
+        Invoke-DotNet test $tests -f net10.0 -c Debug --no-restore `
+            "-p:RestorePackagesPath=$packages" `
+            --filter 'FullyQualifiedName~LiveMauiWindowsPackageConsumerTests' `
+            --logger "trx;LogFileName=$trx" --results-directory $results
+        $gate = [pscustomobject]@{ status = 'passed' }
+        $null = Assert-ReleaseTrxGate -Context @{
+            RunRoot = $consumerRoot
+            ConsumerResults = $results
+        } `
+            -Result $gate -Path (Join-Path $results $trx)
     }
     finally {
-        $env:XAMLMCP_MAUI_WINDOWS_CONSUMER_EXE = $priorConsumerExe
-    }
-
-    $succeeded = $true
-    Write-Host "MAUI Windows clean-package consumer proof passed with $version."
-}
-finally {
-    if ($succeeded -and (Test-Path -LiteralPath $artifactParent)) {
-        $resolvedParent = (Resolve-Path -LiteralPath $artifactParent).Path
-        foreach ($directory in Get-ChildItem -LiteralPath $resolvedParent -Directory) {
-            $resolvedRun = (Resolve-Path -LiteralPath $directory.FullName).Path
-            if (-not $resolvedRun.StartsWith(
-                    $resolvedParent + [IO.Path]::DirectorySeparatorChar,
-                    [StringComparison]::OrdinalIgnoreCase)) {
-                throw "Refusing to clean unexpected consumer path: $resolvedRun"
-            }
-            Remove-Item -LiteralPath $resolvedRun -Recurse -Force
+        foreach ($variable in $prior.Keys) {
+            [Environment]::SetEnvironmentVariable($variable, $prior[$variable])
         }
     }
-    elseif (-not $succeeded) {
-        Write-Warning "Consumer artifacts retained for debugging: $runRoot"
+}
+finally {
+    $null = Invoke-ReleaseCleanup -Context $cleanupContext
+    $env:NUGET_PACKAGES = $priorNuGetPackages
+    if (Get-ChildItem -LiteralPath $discovery -Filter '*.json' -ErrorAction SilentlyContinue) {
+        throw 'MAUI Windows package consumer left a discovery credential.'
     }
 }
+
+Write-Host 'MAUI Windows 19041 package consumer proof passed.'

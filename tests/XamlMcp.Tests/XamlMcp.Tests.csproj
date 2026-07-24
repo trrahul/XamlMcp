@@ -25,6 +25,8 @@
     <!-- A plain manifest resource (resm: addressable, NOT avares:) - proves openAsset rejects
          the legacy resm scheme instead of serving it. -->
     <EmbeddedResource Include="Assets/embedded.txt" LogicalName="XamlMcp.Tests.Assets.embedded.txt" />
+    <Compile Include="..\PackageConsumerSupport\PackagedServerMcp.cs"
+             Link="Live\PackagedServerMcp.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\XamlMcp.Protocol\XamlMcp.Protocol.csproj" />

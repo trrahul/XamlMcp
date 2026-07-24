@@ -22,5 +22,7 @@
   <ItemGroup>
     <Resource Include="Assets\fixture.txt" />
     <Resource Include="Assets\compiled-page.baml" />
+    <Compile Include="..\PackageConsumerSupport\PackagedServerMcp.cs"
+             Link="Live\PackagedServerMcp.cs" />
   </ItemGroup>
 </Project>

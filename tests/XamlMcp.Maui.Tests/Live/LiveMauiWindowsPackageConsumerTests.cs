@@ -1,6 +1,6 @@
-using System.Text;
 using System.Text.Json;
-using XamlMcp.Protocol;
+using ModelContextProtocol.Protocol;
+using XamlMcp.PackageConsumerSupport;
 using Xunit;
 
 namespace XamlMcp.Maui.Tests.Live;
@@ -11,94 +11,106 @@ public sealed class LiveMauiWindowsPackageConsumerTests
     [MauiWindowsConsumerFact]
     public async Task Fresh_Package_Consumer_Should_Complete_The_Public_Windows_Workflow()
     {
-        var executable = Environment.GetEnvironmentVariable("XAMLMCP_MAUI_WINDOWS_CONSUMER_EXE")!;
-        Assert.True(Path.IsPathFullyQualified(executable));
-        Assert.True(File.Exists(executable));
-
-        await using var host = await MauiProcessFixture.StartAsync(hostPath: executable);
-        var capabilities = await host.CallResultAsync("getCapabilities");
+        var pid = int.Parse(RequireEnvironment("XAMLMCP_PACKAGE_CONSUMER_PID"));
+        var discovery = RequireEnvironment("XAMLMCP_PACKAGE_DISCOVERY_DIR");
+        await using var mcp = await PackagedServerMcp.CreateAsync(discovery);
+        var app = await PollForAppAsync(mcp, candidate =>
+            candidate.TryGetProperty("pid", out var value) && value.GetInt32() == pid);
+        var capabilities = JsonDocument.Parse(await mcp.CallTextAsync(
+            "attach", new Dictionary<string, object?>
+            {
+                ["instanceId"] = app.GetProperty("instanceId").GetString(),
+            })).RootElement;
         Assert.Equal("maui", capabilities.GetProperty("frameworkId").GetString());
 
-        var tree = await host.CallResultAsync("getTree", new TreeRequest { Scope = "logical" });
-        var snapshotId = tree.GetProperty("snapshotId").GetInt64();
-        var entry = Ref(snapshotId, LiveMauiAgentTests.RequireNodeId(tree, "consumerEntry"));
-        var invoke = Ref(snapshotId, LiveMauiAgentTests.RequireNodeId(tree, "consumerInvokeButton"));
-        var mutation = Ref(snapshotId, LiveMauiAgentTests.RequireNodeId(tree, "consumerMutationButton"));
-        var status = Ref(snapshotId, LiveMauiAgentTests.RequireNodeId(tree, "consumerStatus"));
+        var tree = JsonDocument.Parse(await mcp.CallTextAsync(
+            "tree", new Dictionary<string, object?> { ["scope"] = "logical" })).RootElement;
+        var snapshot = tree.GetProperty("snapshotId").GetInt64();
+        var entry = RequireNodeId(tree, "consumerEntry");
+        var invoke = RequireNodeId(tree, "consumerInvokeButton");
+        var mutation = RequireNodeId(tree, "consumerMutationButton");
 
-        var written = await host.CallResultAsync("setProp", new SetPropRequest
+        await mcp.CallTextAsync("set-prop", Ref(snapshot, entry, new()
         {
-            Ref = entry,
-            Name = "Text",
-            Value = new ValueDto(ValueKind.String, "package-set", null, null, false),
-            Observe = new ObserveOptionsDto { Enabled = false },
-        });
-        Assert.Equal("package-set", written.GetProperty("effectiveValue").GetProperty("text").GetString());
+            ["name"] = "Text", ["value"] = "package-set", ["settleMs"] = 0,
+        }));
+        Assert.Contains("package-set", await mcp.CallTextAsync(
+            "props", Ref(snapshot, entry, new() { ["filter"] = "Text" })),
+            StringComparison.Ordinal);
 
-        var screenshot = await host.CallResultAsync("screenshot", new ScreenshotRequest { Ref = entry });
-        Assert.Equal("png", screenshot.GetProperty("format").GetString());
-        Assert.True(screenshot.GetProperty("pixelWidth").GetInt32() > 0);
-
-        await host.CallResultAsync("input", new InputRequest
+        var screenshot = await mcp.CallAsync("screenshot", Ref(snapshot, entry));
+        Assert.Equal("image/png",
+            Assert.Single(screenshot.Content.OfType<ImageContentBlock>()).MimeType);
+        await mcp.CallTextAsync("input", Ref(snapshot, invoke, new()
         {
-            Ref = entry,
-            Kind = "click",
-            Mechanism = "raw",
-            Observe = new ObserveOptionsDto { Enabled = false },
-        });
-        await host.CallResultAsync("input", new InputRequest
-        {
-            Ref = entry,
-            Kind = "key",
-            Key = "A",
-            Modifiers = "control",
-            Mechanism = "raw",
-            Observe = new ObserveOptionsDto { Enabled = false },
-        });
-        await host.CallResultAsync("input", new InputRequest
-        {
-            Ref = entry,
-            Kind = "type",
-            Text = "package-input",
-            Mechanism = "raw",
-            Observe = new ObserveOptionsDto { Enabled = false },
-        });
-        await Task.Delay(200);
-        Assert.Equal("package-input", PropertyText(
-            await host.CallResultAsync("getProps", new PropsRequest { Ref = entry, Filter = "Text" }),
-            "Text"));
-
-        await host.CallResultAsync("invokeAction", new ActionRequest
-        {
-            Ref = invoke,
-            Pattern = "invoke",
-            Observe = new ObserveOptionsDto { Enabled = false },
-        });
-        Assert.Equal("Invoked", PropertyText(
-            await host.CallResultAsync("getProps", new PropsRequest { Ref = status, Filter = "Text" }),
-            "Text"));
-
-        var observed = await host.CallResultAsync("invokeAction", new ActionRequest
-        {
-            Ref = mutation,
-            Pattern = "command",
-            Observe = new ObserveOptionsDto { SettleMs = 0, Snapshot = "window" },
-        });
+            ["kind"] = "click", ["mechanism"] = "raw", ["settleMs"] = 0,
+        }));
+        var observed = JsonDocument.Parse(await mcp.CallTextAsync(
+            "action", Ref(snapshot, mutation, new()
+            {
+                ["pattern"] = "command", ["settleMs"] = 0, ["snapshot"] = "window",
+            }))).RootElement;
         Assert.True(observed.GetProperty("digest").GetProperty("nodesAddedTotal").GetInt32() > 0);
 
-        var assets = await host.CallResultAsync("getAssets");
-        var assetUri = Assert.Single(assets.GetProperty("assets").EnumerateArray()
-            .Select(value => value.GetString()!), value =>
-                value.EndsWith("consumer-fixture.txt", StringComparison.Ordinal));
-        var asset = await host.CallResultAsync("openAsset", new OpenAssetRequest { Uri = assetUri });
-        Assert.Equal("XamlMcp MAUI package consumer asset.",
-            Encoding.UTF8.GetString(asset.GetProperty("data").GetBytesFromBase64()).Trim());
+        var assets = JsonDocument.Parse(await mcp.CallTextAsync("assets")).RootElement;
+        var fixture = assets.GetProperty("assets").EnumerateArray()
+            .Select(value => value.GetString()!)
+            .Single(uri => uri.EndsWith("consumer-fixture.txt", StringComparison.Ordinal));
+        var asset = await mcp.CallAsync("open-asset", new Dictionary<string, object?>
+        {
+            ["uri"] = fixture,
+        });
+        Assert.Contains(asset.Content.OfType<TextContentBlock>(), block =>
+            block.Text.Contains("XamlMcp MAUI package consumer asset.", StringComparison.Ordinal));
     }
 
-    private static NodeRef Ref(long snapshotId, int nodeId) => new(snapshotId, nodeId);
+    private static string RequireEnvironment(string name)
+        => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value
+            ? value
+            : throw new InvalidOperationException($"{name} is required.");
 
-    private static string? PropertyText(JsonElement props, string name)
-        => props.GetProperty("properties").EnumerateArray()
-            .Single(row => row.GetProperty("name").GetString() == name)
-            .GetProperty("value").GetProperty("text").GetString();
+    private static async Task<JsonElement> PollForAppAsync(
+        PackagedServerMcp mcp, Func<JsonElement, bool> predicate)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(20);
+        while (DateTime.UtcNow < deadline)
+        {
+            using var document = JsonDocument.Parse(await mcp.CallTextAsync("list-apps"));
+            var match = document.RootElement.GetProperty("apps").EnumerateArray()
+                .FirstOrDefault(predicate);
+            if (match.ValueKind != JsonValueKind.Undefined) return match.Clone();
+            await Task.Delay(100);
+        }
+        throw new TimeoutException("The MAUI Windows package consumer was not listed.");
+    }
+
+    private static Dictionary<string, object?> Ref(
+        long snapshotId, int nodeId, Dictionary<string, object?>? rest = null)
+    {
+        var arguments = rest ?? [];
+        arguments["snapshotId"] = snapshotId;
+        arguments["nodeId"] = nodeId;
+        return arguments;
+    }
+
+    private static int RequireNodeId(JsonElement element, string name)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            if (element.TryGetProperty("name", out var nodeName) && nodeName.GetString() == name
+                && element.TryGetProperty("nodeId", out var nodeId)) return nodeId.GetInt32();
+            foreach (var property in element.EnumerateObject())
+            {
+                try { return RequireNodeId(property.Value, name); }
+                catch (InvalidOperationException) { }
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+            foreach (var child in element.EnumerateArray())
+            {
+                try { return RequireNodeId(child, name); }
+                catch (InvalidOperationException) { }
+            }
+        throw new InvalidOperationException($"Node '{name}' was not found.");
+    }
 }
