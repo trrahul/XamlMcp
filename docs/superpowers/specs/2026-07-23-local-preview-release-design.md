@@ -185,7 +185,7 @@ The run ID is unique and an existing directory is never reused. Package restore 
 caches physically within the run directory. On Windows, build and consumer commands reach those
 caches through a per-run junction below the OS temporary directory so legacy XAML tooling never
 receives package paths beyond `MAX_PATH`. Cleanup removes generated restore and assembly-reference
-metadata that points through the alias, then verifies and removes only the junction; the evidence and caches remain
+metadata, then verifies and removes only the junction; the evidence and caches remain
 owned by the run. Consumers reference only the local feed for XamlMcp packages and contain no
 project references back to the repository.
 

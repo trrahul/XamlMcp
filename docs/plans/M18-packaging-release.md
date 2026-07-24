@@ -1216,8 +1216,8 @@ proof.
 Use a per-run short junction below the OS temporary directory for `NUGET_PACKAGES` and fresh
 consumer paths. The junction targets the current run directory, keeping every cache run-private
 while avoiding the legacy WinUI XAML compiler's `MAX_PATH` limit. Verify the target before use and
-remove generated restore metadata that references the alias plus generated assembly-reference
-caches before removing only the junction during cleanup.
+remove generated restore metadata plus generated assembly-reference caches before removing only
+the junction during cleanup.
 
 The package-consumer classes are filter-excluded here because Task 10 invokes them after the
 candidate packages exist. They remain mandatory gates there; they are not recorded as skips.

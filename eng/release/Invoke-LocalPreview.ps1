@@ -76,7 +76,6 @@ try {
     $context['ShortRunRoot'] = $shortRunRoot
 
     $cleanupRepoRoot = $context.RepoRoot
-    $cleanupRestoreAlias = $shortRunRoot
     Register-ReleaseCleanup -Context $context -Name 'short NuGet restore metadata' -Action ({
         foreach ($sourceRootName in 'src', 'tests', 'samples') {
             $sourceRoot = Join-Path $cleanupRepoRoot $sourceRootName
@@ -100,11 +99,7 @@ try {
                     ) {
                         continue
                     }
-                    if ([IO.File]::ReadAllText($path.FullName).Contains(
-                        $cleanupRestoreAlias,
-                        [StringComparison]::OrdinalIgnoreCase)) {
-                        [IO.File]::Delete($path.FullName)
-                    }
+                    [IO.File]::Delete($path.FullName)
                 }
                 foreach ($path in @(
                     Get-ChildItem -LiteralPath $objDirectory -Recurse -File `
