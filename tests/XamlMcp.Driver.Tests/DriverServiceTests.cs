@@ -133,10 +133,8 @@ public class DriverServiceTests
         Assert.Equal("act-failed", ex.Slug);
     }
 
-    // The driver must serialize on the project wire profile - enums as
-    // camelCase strings, not bare numbers.
     [Fact]
-    public void DialogWait_Should_Serialize_The_Dialog_Kind_As_A_String()
+    public void DialogWait_Should_Classify_A_Buttons_Only_Dialog_As_A_Message_Box()
     {
         var (service, win, uia, _, _) = Build();
         service.OnAttached(1234, DateTime.UtcNow);
@@ -148,9 +146,9 @@ public class DriverServiceTests
         uia.Nodes[200] = node;
         win.Windows.Add(Dialog(200, 100));
 
-        var json = service.DialogWait(50, CancellationToken.None);
+        var result = service.DialogWait(50, CancellationToken.None);
 
-        Assert.Contains("\"messageBox\"", json);
+        Assert.Equal(DialogKind.MessageBox, result.Description.Kind);
     }
 
     [Fact]
@@ -195,10 +193,10 @@ public class DriverServiceTests
     {
         var (service, _, node) = BuildWithWindow();
 
-        var json = service.WindowAct("d1-300", "activate", null, null, null, null, confirm: false);
+        var result = service.WindowAct("d1-300", "activate", null, null, null, null, confirm: false);
 
         Assert.Equal(1, node.FocusCount);
-        Assert.Contains("\"ok\"", json);
+        Assert.Equal("ok", result.State);
     }
 
     // Design §window-act: move/resize validate against the work area - a window must not be
@@ -246,10 +244,10 @@ public class DriverServiceTests
         win.Windows.Add(App(100));
         node.OnClose = () => win.Alive.Remove(300); // the close destroys the window
 
-        var json = service.WindowAct("d1-300", "close", null, null, null, null, confirm: true);
+        var result = service.WindowAct("d1-300", "close", null, null, null, null, confirm: true);
 
         Assert.Equal(1, node.CloseCount);
-        Assert.Contains("\"closed\"", json);
+        Assert.Equal("closed", result.State);
     }
 
     [Fact]
@@ -262,9 +260,9 @@ public class DriverServiceTests
         node.OnClose = () => mon.Alive = false; // the close takes the whole app down
         uia.Nodes[300] = node;
 
-        var json = service.WindowAct("d1-300", "close", null, null, null, null, confirm: true);
+        var result = service.WindowAct("d1-300", "close", null, null, null, null, confirm: true);
 
-        Assert.Contains("target-exited", json);
+        Assert.Equal("target-exited", result.State);
     }
 
     // finding 12: CloseWindow must enumerate using the pid captured when the ref was resolved,

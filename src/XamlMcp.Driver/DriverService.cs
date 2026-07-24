@@ -73,7 +73,7 @@ public sealed class DriverService : IDriverHost, IDisposable
         }
     }
 
-    public string DialogWait(int? timeoutMs, CancellationToken ct)
+    public DialogWaitResult DialogWait(int? timeoutMs, CancellationToken ct)
     {
         int pid, generation;
         IReadOnlyList<TopLevelWindow> baseline;
@@ -100,8 +100,7 @@ public sealed class DriverService : IDriverHost, IDisposable
             if (dialog.Hwnd != 0 && _uia.FromHwnd(dialog.Hwnd) is { } node)
             {
                 var description = DialogAdapters.Describe(node);
-                return DriverJson.Serialize(
-                    new DialogWaitResult(MakeRef(generation, dialog.Hwnd), description));
+                return new DialogWaitResult(MakeRef(generation, dialog.Hwnd), description);
             }
 
             if (_time.GetUtcNow() >= deadline)
@@ -113,7 +112,7 @@ public sealed class DriverService : IDriverHost, IDisposable
         }
     }
 
-    public string DialogAct(string dialogRef, string action, string? path, string? automationId)
+    public DialogActResult DialogAct(string dialogRef, string action, string? path, string? automationId)
     {
         var (hwnd, generation, _) = ResolveRef(dialogRef);
         using var _ = AcquireMutex();
@@ -143,10 +142,10 @@ public sealed class DriverService : IDriverHost, IDisposable
             }
         });
 
-        return DriverJson.Serialize(new DialogActResult(DialogState(hwnd)));
+        return new DialogActResult(DialogState(hwnd));
     }
 
-    public string WindowList()
+    public IReadOnlyList<WindowInfo> WindowList()
     {
         int pid, generation;
         lock (_gate)
@@ -176,13 +175,13 @@ public sealed class DriverService : IDriverHost, IDisposable
                 node?.CanMove ?? false, node?.CanResize ?? false));
         }
 
-        return DriverJson.Serialize(infos);
+        return infos;
     }
 
     // Move keeps at least this much of the window inside the work area.
     private const int MinVisibleEdge = 100;
 
-    public string WindowAct(
+    public WindowActResult WindowAct(
         string windowRef, string action, int? x, int? y, int? width, int? height, bool confirm)
     {
         var (hwnd, generation, pid) = ResolveRef(windowRef);
@@ -227,8 +226,8 @@ public sealed class DriverService : IDriverHost, IDisposable
         }, invalidOperationSlug: "act-failed");
 
         NativeMethods.GetWindowRect(hwnd, out var rect);
-        return DriverJson.Serialize(new WindowActResult(
-            "ok", rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top));
+        return new WindowActResult(
+            "ok", rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top);
     }
 
     public void Dispose()
@@ -237,7 +236,7 @@ public sealed class DriverService : IDriverHost, IDisposable
         _uia.Dispose();
     }
 
-    private string CloseWindow(nint hwnd, IUiaNode node, int pid)
+    private WindowActResult CloseWindow(nint hwnd, IUiaNode node, int pid)
     {
         var before = _windows.EnumerateTopLevel(pid);
         Act(node.CloseWindow, invalidOperationSlug: "act-failed");
@@ -245,17 +244,17 @@ public sealed class DriverService : IDriverHost, IDisposable
 
         if (!_monitor.IsAlive())
         {
-            return DriverJson.Serialize(new WindowActResult("target-exited", 0, 0, 0, 0));
+            return new WindowActResult("target-exited", 0, 0, 0, 0);
         }
 
         var after = _windows.EnumerateTopLevel(pid);
         if (DialogMatcher.FindNewOwnedNativeDialogs(before, after).Count > 0)
         {
-            return DriverJson.Serialize(new WindowActResult("confirmation-dialog-opened", 0, 0, 0, 0));
+            return new WindowActResult("confirmation-dialog-opened", 0, 0, 0, 0);
         }
 
         var state = _windows.IsWindowAlive(hwnd) ? "still-open" : "closed";
-        return DriverJson.Serialize(new WindowActResult(state, 0, 0, 0, 0));
+        return new WindowActResult(state, 0, 0, 0, 0);
     }
 
     private string DialogState(nint hwnd)

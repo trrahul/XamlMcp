@@ -72,15 +72,18 @@ public class DriverToolsGoldenOutputTests
         {
         }
 
-        public string DialogWait(int? timeoutMs, CancellationToken ct) => DialogWaitJson;
+        public DialogWaitResult DialogWait(int? timeoutMs, CancellationToken ct) => new(
+            "d1-200",
+            new DialogDescription(DialogKind.MessageBox, [new DialogButton("2", "Button")], false, 1, false));
 
-        public string DialogAct(string dialogRef, string action, string? path, string? automationId)
-            => DialogActJson;
+        public DialogActResult DialogAct(string dialogRef, string action, string? path, string? automationId)
+            => new("still-open");
 
-        public string WindowList() => WindowListJson;
+        public IReadOnlyList<WindowInfo> WindowList()
+            => [new WindowInfo("d1-300", "", "normal", 0, 0, 0, 0, false, false)];
 
-        public string WindowAct(
+        public WindowActResult WindowAct(
             string windowRef, string action, int? x, int? y, int? width, int? height, bool confirm)
-            => WindowActJson;
+            => new("ok", 0, 0, 0, 0);
     }
 }

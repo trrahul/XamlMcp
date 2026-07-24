@@ -33,17 +33,17 @@ public sealed class NullDriverHost : IDriverHost
     }
 
     /// <inheritdoc/>
-    public string DialogWait(int? timeoutMs, CancellationToken ct) => throw Unavailable();
+    public DialogWaitResult DialogWait(int? timeoutMs, CancellationToken ct) => throw Unavailable();
 
     /// <inheritdoc/>
-    public string DialogAct(string dialogRef, string action, string? path, string? automationId)
+    public DialogActResult DialogAct(string dialogRef, string action, string? path, string? automationId)
         => throw Unavailable();
 
     /// <inheritdoc/>
-    public string WindowList() => throw Unavailable();
+    public IReadOnlyList<WindowInfo> WindowList() => throw Unavailable();
 
     /// <inheritdoc/>
-    public string WindowAct(
+    public WindowActResult WindowAct(
         string windowRef, string action, int? x, int? y, int? width, int? height, bool confirm)
         => throw Unavailable();
 

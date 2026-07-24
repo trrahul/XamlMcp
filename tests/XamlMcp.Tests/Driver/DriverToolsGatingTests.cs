@@ -195,14 +195,17 @@ public class DriverToolsGatingTests
 
         public void NoteBaseline() => BaselineCalls++;
 
-        public string DialogWait(int? timeoutMs, CancellationToken ct) => "{}";
+        public DialogWaitResult DialogWait(int? timeoutMs, CancellationToken ct)
+            => new("d1-0", new DialogDescription(DialogKind.Unsupported, [], false, 0, false));
 
-        public string DialogAct(string dialogRef, string action, string? path, string? automationId) => "{}";
+        public DialogActResult DialogAct(string dialogRef, string action, string? path, string? automationId)
+            => new("closed");
 
-        public string WindowList() => "[]";
+        public IReadOnlyList<WindowInfo> WindowList() => [];
 
-        public string WindowAct(
-            string windowRef, string action, int? x, int? y, int? width, int? height, bool confirm) => "{}";
+        public WindowActResult WindowAct(
+            string windowRef, string action, int? x, int? y, int? width, int? height, bool confirm)
+            => new("ok", 0, 0, 0, 0);
     }
 
     private sealed class ThrowingDriverHost : IDriverHost
@@ -221,16 +224,16 @@ public class DriverToolsGatingTests
         {
         }
 
-        public string DialogWait(int? timeoutMs, CancellationToken ct)
+        public DialogWaitResult DialogWait(int? timeoutMs, CancellationToken ct)
             => throw new DriverException("no-dialog", "nothing appeared");
 
-        public string DialogAct(string dialogRef, string action, string? path, string? automationId)
+        public DialogActResult DialogAct(string dialogRef, string action, string? path, string? automationId)
             => throw new DriverException("no-dialog", "nothing appeared");
 
-        public string WindowList()
+        public IReadOnlyList<WindowInfo> WindowList()
             => throw new DriverException("no-dialog", "nothing appeared");
 
-        public string WindowAct(
+        public WindowActResult WindowAct(
             string windowRef, string action, int? x, int? y, int? width, int? height, bool confirm)
             => throw new DriverException("no-dialog", "nothing appeared");
     }

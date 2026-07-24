@@ -78,12 +78,13 @@ public sealed class DriverTools
         [Description("Must be true for close; ignored otherwise.")] bool confirm = false)
         => Call(() => _driver.WindowAct(windowRef, action, x, y, width, height, confirm));
 
-    /// <summary>Maps the driver's typed errors onto the MCP "slug: message" convention.</summary>
-    private static string Call(Func<string> action)
+    /// <summary>Maps the driver's typed errors onto the MCP "slug: message" convention and
+    /// serializes the typed result - the single place IDriverHost's output becomes wire JSON.</summary>
+    private static string Call<T>(Func<T> action)
     {
         try
         {
-            return action();
+            return DriverJson.Serialize(action());
         }
         catch (DriverException exception)
         {

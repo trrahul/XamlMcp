@@ -22,15 +22,15 @@ public interface IDriverHost
     /// <summary>Snapshots the target's top-level windows before a mutating agent call.</summary>
     void NoteBaseline();
 
-    /// <summary>Waits for a native dialog that appeared after the baseline; returns ref + structure JSON.</summary>
-    string DialogWait(int? timeoutMs, CancellationToken ct);
+    /// <summary>Waits for a native dialog that appeared after the baseline; returns ref + structure.</summary>
+    DialogWaitResult DialogWait(int? timeoutMs, CancellationToken ct);
 
     /// <summary>Acts on a dialog ref: set-file-name | accept | cancel | select-button.</summary>
-    string DialogAct(string dialogRef, string action, string? path, string? automationId);
+    DialogActResult DialogAct(string dialogRef, string action, string? path, string? automationId);
 
-    /// <summary>Lists the attached app's top-level windows as JSON.</summary>
-    string WindowList();
+    /// <summary>Lists the attached app's top-level windows.</summary>
+    IReadOnlyList<WindowInfo> WindowList();
 
     /// <summary>Acts on a window ref: activate | move | resize | close (close needs confirm).</summary>
-    string WindowAct(string windowRef, string action, int? x, int? y, int? width, int? height, bool confirm);
+    WindowActResult WindowAct(string windowRef, string action, int? x, int? y, int? width, int? height, bool confirm);
 }

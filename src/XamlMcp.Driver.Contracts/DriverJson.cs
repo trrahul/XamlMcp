@@ -1,10 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace XamlMcp.Driver;
+namespace XamlMcp.Driver.Contracts;
 
-/// <summary>Compact camelCase JSON for the string-returning IDriverHost surface.</summary>
-internal static class DriverJson
+/// <summary>Compact camelCase JSON for the typed IDriverHost results, serialized once at the MCP tool boundary.</summary>
+public static class DriverJson
 {
     // Mirrors XamlMcp.Protocol.InspectorJson.Options (the project wire profile) without a
     // Protocol reference: camelCase, string enums, nulls omitted.
