@@ -285,6 +285,7 @@ for ($i = 0; $i -lt 512; $i++) {
         $fakeAdbProjectDirectory = Join-Path $context.Staging 'fake-adb-project'
         New-Item -ItemType Directory -Path $fakeAdbProjectDirectory | Out-Null
         $fakeAdbProject = Join-Path $fakeAdbProjectDirectory 'FakeAdb.csproj'
+        $fakeAdbNuGetConfig = Join-Path $fakeAdbProjectDirectory 'NuGet.Config'
         [IO.File]::WriteAllText(
             $fakeAdbProject,
             @'
@@ -296,6 +297,21 @@ for ($i = 0; $i -lt 512; $i++) {
     <UseAppHost>true</UseAppHost>
   </PropertyGroup>
 </Project>
+'@,
+            [Text.UTF8Encoding]::new($false)
+        )
+        [IO.File]::WriteAllText(
+            $fakeAdbNuGetConfig,
+            @'
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+  </packageSources>
+  <auditSources>
+    <clear />
+  </auditSources>
+</configuration>
 '@,
             [Text.UTF8Encoding]::new($false)
         )
@@ -320,8 +336,13 @@ public static class FakeAdbProgram
             $fakeAdbSource,
             [Text.UTF8Encoding]::new($false)
         )
-        & dotnet build $fakeAdbProject -c Release -o $fakeAdbDirectory `
-            -p:RestoreIgnoreFailedSources=true --nologo --verbosity quiet
+        & dotnet restore $fakeAdbProject --configfile $fakeAdbNuGetConfig `
+            -p:NuGetAudit=false --nologo --verbosity quiet
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Unable to restore the local fake ADB project from cleared package sources.'
+        }
+        & dotnet build $fakeAdbProject -c Release -o $fakeAdbDirectory --no-restore `
+            --nologo --verbosity quiet
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $fakeAdbPath)) {
             throw 'Unable to build the local fake ADB executable.'
         }
@@ -362,6 +383,20 @@ public static class FakeAdbProgram
     Add-ReleaseFailure -Context $context -Exception ([InvalidOperationException]::new(
         'token=evidence-secret C:\private\evidence'
     ))
+    Add-Type -TypeDefinition @'
+public struct ReleaseRedactionStruct
+{
+    public string Token { get; set; }
+    public string Safe { get; set; }
+}
+'@
+    $customValue = [ReleaseRedactionStruct]::new()
+    $customValue.Token = 'custom-struct-secret'
+    $customValue.Safe = 'custom-struct-benign'
+    $boundaryValue = 'depth-boundary-leaf'
+    for ($depthIndex = 0; $depthIndex -lt 8; $depthIndex++) {
+        $boundaryValue = [pscustomobject][ordered]@{ child = $boundaryValue }
+    }
     $context.Results.Add([pscustomobject][ordered]@{
         name = 'structured-evidence'
         status = 'failed'
@@ -374,9 +409,17 @@ public static class FakeAdbProgram
             serial = @('array-evidence-secret', 'second-evidence-secret')
             safe = [pscustomobject]@{ nested = 'benign-evidence-value' }
             safeArray = @('first-benign-value', 'second-benign-value')
+            uri = [Uri] 'https://uri-user-secret:uri-password-secret@example.invalid/path?token=uri-query-secret&safe=retained'
+            customValue = $customValue
+            depthBoundary = $boundaryValue
         }
     })
-    $evidence = Write-ReleaseEvidence -Context $context -Status failed
+    $evidenceWarnings = @()
+    $evidence = Write-ReleaseEvidence -Context $context -Status failed `
+        -WarningVariable +evidenceWarnings
+    if ($evidenceWarnings.Count -ne 0) {
+        throw "Accepted evidence emitted a serialization warning: $($evidenceWarnings -join '; ')"
+    }
     if (-not (Test-Path -LiteralPath $evidence.ResultPath)) { throw 'Result evidence was not written.' }
     if (-not (Test-Path -LiteralPath $evidence.SummaryPath)) { throw 'Summary evidence was not written.' }
     $resultEvidence = Get-Content -LiteralPath $evidence.ResultPath -Raw
@@ -391,7 +434,11 @@ public static class FakeAdbProgram
             'escaped-evidence-secret',
             'object-evidence-secret',
             'array-evidence-secret',
-            'second-evidence-secret'
+            'second-evidence-secret',
+            'uri-user-secret',
+            'uri-password-secret',
+            'uri-query-secret',
+            'custom-struct-secret'
     ) {
         if ($resultEvidence.Contains($secret, [StringComparison]::Ordinal)) {
             throw "Result evidence leaked $secret"
@@ -415,9 +462,58 @@ public static class FakeAdbProgram
         $structuredEvidence.metadata.safe.nested -cne 'benign-evidence-value' -or
         ($structuredEvidence.metadata.safeArray -join ',') -cne
             'first-benign-value,second-benign-value' -or
+        $structuredEvidence.metadata.customValue.Token -cne '[REDACTED]' -or
+        $structuredEvidence.metadata.customValue.Safe -cne 'custom-struct-benign' -or
         -not $structuredEvidence.details.Contains('[REDACTED]', [StringComparison]::Ordinal)
     ) {
         throw 'Structure-aware evidence redaction changed schema or retained sensitive values.'
+    }
+    if (-not ([string] $structuredEvidence.metadata.uri).Contains('safe=retained')) {
+        throw 'URI sanitization discarded a benign query value.'
+    }
+    $boundaryCursor = $structuredEvidence.metadata.depthBoundary
+    for ($depthIndex = 0; $depthIndex -lt 8; $depthIndex++) {
+        $boundaryCursor = $boundaryCursor.child
+    }
+    if ($boundaryCursor -cne 'depth-boundary-leaf') {
+        throw 'Evidence at the supported depth boundary lost schema.'
+    }
+
+    $tooDeepValue = 'too-deep-leaf'
+    for ($depthIndex = 0; $depthIndex -lt 9; $depthIndex++) {
+        $tooDeepValue = [pscustomobject]@{ child = $tooDeepValue }
+    }
+    $context.Results.Add([pscustomobject]@{
+        name = 'too-deep'
+        metadata = [pscustomobject]@{ depthBoundary = $tooDeepValue }
+    })
+    try {
+        Write-ReleaseEvidence -Context $context -Status failed
+        throw 'Evidence beyond the shared depth bound was accepted.'
+    }
+    catch [System.IO.InvalidDataException] {
+        if (-not $_.Exception.Message.Contains('maximum depth 12', [StringComparison]::Ordinal)) {
+            throw 'Depth rejection did not report the shared maximum.'
+        }
+    }
+    finally {
+        $context.Results.RemoveAt($context.Results.Count - 1)
+    }
+
+    $cycle = [pscustomobject]@{}
+    Add-Member -InputObject $cycle -MemberType NoteProperty -Name self -Value $cycle
+    $context.Results.Add([pscustomobject]@{ name = 'cycle'; metadata = $cycle })
+    try {
+        Write-ReleaseEvidence -Context $context -Status failed
+        throw 'Cyclic evidence was accepted.'
+    }
+    catch [System.IO.InvalidDataException] {
+        if (-not $_.Exception.Message.Contains('cycle', [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Cycle rejection did not identify the cycle.'
+        }
+    }
+    finally {
+        $context.Results.RemoveAt($context.Results.Count - 1)
     }
 
     $packagePaths = @(

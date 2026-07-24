@@ -1,5 +1,7 @@
 Set-StrictMode -Version Latest
 
+$script:ReleaseEvidenceDepth = 12
+
 function Resolve-ReleaseCanonicalPath {
     param(
         [Parameter(Mandatory)]
@@ -178,7 +180,7 @@ function New-ReleaseSdkPin {
         $parsed.sdk.rollForward -ne $pin.sdk.rollForward -or
         [bool] $parsed.sdk.allowPrerelease -ne $pin.sdk.allowPrerelease
     ) {
-        throw [InvalidDataException]::new('The run-local SDK pin did not round-trip correctly.')
+        throw [System.IO.InvalidDataException]::new('The run-local SDK pin did not round-trip correctly.')
     }
 
     $Context.SdkVersion = $parsed.sdk.version
@@ -358,65 +360,207 @@ function Protect-ReleaseText {
     return $protected
 }
 
+function Test-ReleaseAtomicValue {
+    param(
+        [Parameter(Mandatory)]
+        [object] $Value
+    )
+
+    $type = $Value.GetType()
+    return (
+        $type.IsPrimitive -or
+        $type.IsEnum -or
+        $Value -is [decimal] -or
+        $Value -is [DateTime] -or
+        $Value -is [DateTimeOffset] -or
+        $Value -is [TimeSpan] -or
+        $Value -is [Guid] -or
+        $Value -is [DateOnly] -or
+        $Value -is [TimeOnly] -or
+        $Value -is [Half] -or
+        $Value -is [Int128] -or
+        $Value -is [UInt128] -or
+        $Value -is [System.Numerics.BigInteger]
+    )
+}
+
+function Protect-ReleaseUri {
+    param(
+        [Parameter(Mandatory)]
+        [Uri] $Uri
+    )
+
+    if (-not $Uri.IsAbsoluteUri) {
+        return Protect-ReleaseText -Text $Uri.OriginalString
+    }
+
+    $builder = [UriBuilder]::new($Uri)
+    if (-not [string]::IsNullOrEmpty($Uri.UserInfo)) {
+        $builder.UserName = ''
+        $builder.Password = ''
+    }
+
+    $query = $Uri.Query.TrimStart('?')
+    if (-not [string]::IsNullOrEmpty($query)) {
+        $protectedPairs = [Collections.Generic.List[string]]::new()
+        foreach ($pair in $query.Split('&', [StringSplitOptions]::None)) {
+            $separatorIndex = $pair.IndexOf('=')
+            $encodedName = if ($separatorIndex -ge 0) {
+                $pair.Substring(0, $separatorIndex)
+            }
+            else {
+                $pair
+            }
+            $encodedValue = if ($separatorIndex -ge 0) {
+                $pair.Substring($separatorIndex + 1)
+            }
+            else {
+                ''
+            }
+
+            try {
+                $decodedName = [Uri]::UnescapeDataString($encodedName.Replace('+', ' '))
+            }
+            catch {
+                $decodedName = $encodedName
+            }
+
+            if (Test-ReleaseSensitiveName -Name $decodedName) {
+                $protectedPairs.Add(
+                    $encodedName + '=' + [Uri]::EscapeDataString('[REDACTED]')
+                )
+                continue
+            }
+
+            $decodedValue = $encodedValue
+            try {
+                $decodedValue = [Uri]::UnescapeDataString($encodedValue.Replace('+', ' '))
+                $protectedValue = Protect-ReleaseText -Text $decodedValue
+            }
+            catch {
+                $protectedValue = Protect-ReleaseText -Text $encodedValue
+            }
+            if ($protectedValue -cne $decodedValue) {
+                $encodedValue = [Uri]::EscapeDataString($protectedValue)
+            }
+            $protectedPairs.Add(
+                $encodedName + $(if ($separatorIndex -ge 0) { '=' + $encodedValue } else { '' })
+            )
+        }
+        $builder.Query = $protectedPairs -join '&'
+    }
+
+    if (-not [string]::IsNullOrEmpty($Uri.Fragment)) {
+        $builder.Fragment = Protect-ReleaseText -Text $Uri.Fragment.TrimStart('#')
+    }
+    return $builder.Uri.AbsoluteUri
+}
+
 function ConvertTo-ReleaseProtectedValue {
     param(
         [AllowNull()]
         [object] $Value,
 
-        [int] $Depth = 0
+        [int] $Depth = 0,
+
+        [Collections.Generic.HashSet[object]] $Ancestors
     )
 
-    if ($Depth -gt 32) {
-        throw [InvalidDataException]::new('Release evidence exceeded the supported object depth.')
-    }
     if ($null -eq $Value) {
+        if ($Depth -gt $script:ReleaseEvidenceDepth) {
+            throw [System.IO.InvalidDataException]::new(
+                "Release evidence exceeds maximum depth $script:ReleaseEvidenceDepth."
+            )
+        }
         return $null
     }
-    if ($Value -is [string]) {
-        return Protect-ReleaseText -Text $Value
+
+    $isComplexReference = (
+        -not $Value.GetType().IsValueType -and
+        $Value -isnot [string] -and
+        $Value -isnot [Uri] -and
+        $Value -isnot [Version]
+    )
+    if ($null -eq $Ancestors) {
+        $Ancestors = [Collections.Generic.HashSet[object]]::new(
+            [System.Collections.Generic.ReferenceEqualityComparer]::Instance
+        )
     }
-    if (
-        $Value -is [ValueType] -or
-        $Value -is [Uri] -or
-        $Value -is [Version]
-    ) {
-        return $Value
+    $tracked = $false
+    if ($isComplexReference) {
+        if (-not $Ancestors.Add($Value)) {
+            throw [System.IO.InvalidDataException]::new(
+                'Release evidence contains a reference cycle.'
+            )
+        }
+        $tracked = $true
     }
-    if ($Value -is [Collections.IDictionary]) {
-        $protectedDictionary = [ordered]@{}
-        foreach ($key in $Value.Keys) {
-            $name = [string] $key
-            $protectedDictionary[$name] = if (Test-ReleaseSensitiveName -Name $name) {
+
+    try {
+        if ($Depth -gt $script:ReleaseEvidenceDepth) {
+            throw [System.IO.InvalidDataException]::new(
+                "Release evidence exceeds maximum depth $script:ReleaseEvidenceDepth."
+            )
+        }
+        if ($Value -is [string]) {
+            return Protect-ReleaseText -Text $Value
+        }
+        if ($Value -is [Uri]) {
+            return Protect-ReleaseUri -Uri $Value
+        }
+        if ($Value -is [Version] -or (Test-ReleaseAtomicValue -Value $Value)) {
+            return $Value
+        }
+        if ($Value -is [Collections.IDictionary]) {
+            $protectedDictionary = [ordered]@{}
+            foreach ($key in $Value.Keys) {
+                $name = [string] $key
+                $protectedDictionary[$name] = if (Test-ReleaseSensitiveName -Name $name) {
+                    '[REDACTED]'
+                }
+                else {
+                    ConvertTo-ReleaseProtectedValue -Value $Value[$key] -Depth ($Depth + 1) `
+                        -Ancestors $Ancestors
+                }
+            }
+            return $protectedDictionary
+        }
+        if ($Value -is [Collections.IEnumerable]) {
+            $protectedItems = [Collections.Generic.List[object]]::new()
+            foreach ($item in $Value) {
+                $protectedItems.Add((
+                    ConvertTo-ReleaseProtectedValue -Value $item -Depth ($Depth + 1) `
+                        -Ancestors $Ancestors
+                ))
+            }
+            return ,$protectedItems.ToArray()
+        }
+
+        $properties = @(
+            $Value.PSObject.Properties |
+                Where-Object { $_.MemberType -in 'NoteProperty', 'Property', 'AliasProperty' }
+        )
+        if ($properties.Count -eq 0) {
+            return Protect-ReleaseText -Text ([string] $Value)
+        }
+
+        $protectedObject = [ordered]@{}
+        foreach ($property in $properties) {
+            $protectedObject[$property.Name] = if (Test-ReleaseSensitiveName -Name $property.Name) {
                 '[REDACTED]'
             }
             else {
-                ConvertTo-ReleaseProtectedValue -Value $Value[$key] -Depth ($Depth + 1)
+                ConvertTo-ReleaseProtectedValue -Value $property.Value -Depth ($Depth + 1) `
+                    -Ancestors $Ancestors
             }
         }
-        return $protectedDictionary
+        return $protectedObject
     }
-    if ($Value -is [Collections.IEnumerable]) {
-        $protectedItems = [Collections.Generic.List[object]]::new()
-        foreach ($item in $Value) {
-            $protectedItems.Add((ConvertTo-ReleaseProtectedValue -Value $item -Depth ($Depth + 1)))
-        }
-        return ,$protectedItems.ToArray()
-    }
-
-    $protectedObject = [ordered]@{}
-    foreach (
-        $property in
-            $Value.PSObject.Properties |
-                Where-Object { $_.MemberType -in 'NoteProperty', 'Property', 'AliasProperty' }
-    ) {
-        $protectedObject[$property.Name] = if (Test-ReleaseSensitiveName -Name $property.Name) {
-            '[REDACTED]'
-        }
-        else {
-            ConvertTo-ReleaseProtectedValue -Value $property.Value -Depth ($Depth + 1)
+    finally {
+        if ($tracked) {
+            [void] $Ancestors.Remove($Value)
         }
     }
-    return $protectedObject
 }
 
 function Invoke-ReleaseProcess {
@@ -737,7 +881,7 @@ function Remove-ReleaseOwnedProcess {
     $processIdValue = Get-ReleaseIdentityValue -Identity $Identity -Name 'processId'
     $startTicksValue = Get-ReleaseIdentityValue -Identity $Identity -Name 'startTimeUtcTicks'
     if ($null -eq $processIdValue -or $null -eq $startTicksValue) {
-        throw [InvalidDataException]::new('Recorded process ownership identity is incomplete.')
+        throw [System.IO.InvalidDataException]::new('Recorded process ownership identity is incomplete.')
     }
     $processId = [int] $processIdValue
     $registeredTicks = [long] $startTicksValue
@@ -881,7 +1025,7 @@ function Invoke-ReleaseCleanup {
                 switch ($record.kind) {
                     'Process' { Remove-ReleaseOwnedProcess -Identity $record.identity }
                     'AdbForward' { Remove-ReleaseOwnedAdbForward -Identity $record.identity }
-                    default { throw [InvalidDataException]::new("Unknown release ownership kind '$($record.kind)'.") }
+                    default { throw [System.IO.InvalidDataException]::new("Unknown release ownership kind '$($record.kind)'.") }
                 }
                 $results.Add([pscustomobject]@{
                     name = "ownership:$($record.kind)"
@@ -949,7 +1093,8 @@ function Write-ReleaseEvidence {
         cleanup = @($cleanupResults)
     }
     $protectedResult = ConvertTo-ReleaseProtectedValue -Value $result
-    $json = $protectedResult | ConvertTo-Json -Depth 12
+    $json = $protectedResult |
+        ConvertTo-Json -Depth $script:ReleaseEvidenceDepth -WarningAction Stop
     [IO.File]::WriteAllText($resultPath, $json, [Text.UTF8Encoding]::new($false))
 
     $summary = @(
