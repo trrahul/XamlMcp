@@ -10,12 +10,20 @@ namespace XamlMcp.Wpf.Tests.Attach;
 public sealed class AttachExtensionsTests
 {
     [Fact]
+    [Trait("ReleaseContract", "true")]
     public void Attach_Should_Reject_A_Null_Application()
     {
-        Assert.Throws<ArgumentNullException>(() => AttachExtensions.AttachXamlMcp(null!));
+        var method = typeof(AttachExtensions).GetMethod(
+            nameof(AttachExtensions.AttachXamlMcp),
+            BindingFlags.Public | BindingFlags.Static,
+            [typeof(Application)]);
+        var error = Assert.Throws<TargetInvocationException>(
+            () => method!.Invoke(null, [null]));
+        Assert.IsType<ArgumentNullException>(error.InnerException);
     }
 
     [Fact]
+    [Trait("ReleaseContract", "true")]
     public void Attach_Should_Be_Conditional_On_Debug()
     {
         var method = typeof(AttachExtensions)
@@ -30,6 +38,7 @@ public sealed class AttachExtensionsTests
     }
 
     [Fact]
+    [Trait("ReleaseContract", "true")]
     public async Task Repeated_Attach_Should_Create_One_Process_Discovery_File_And_Clean_Up_On_Exit()
     {
         var directory = Path.Combine(

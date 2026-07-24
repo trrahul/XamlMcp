@@ -4,8 +4,16 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <IsPackable>false</IsPackable>
+    <XamlMcpUseProjectReference Condition="'$(XamlMcpUseProjectReference)' == ''">true</XamlMcpUseProjectReference>
+    <XamlMcpPackageVersion Condition="'$(XamlMcpPackageVersion)' == ''">0.1.0-dev</XamlMcpPackageVersion>
   </PropertyGroup>
-  <ItemGroup>
+  <ItemGroup Condition="'$(XamlMcpUseProjectReference)' == 'true'">
     <ProjectReference Include="..\..\src\XamlMcp.Wpf\XamlMcp.Wpf.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(XamlMcpUseProjectReference)' != 'true'">
+    <PackageReference Include="XamlMcp.Wpf" Version="$(XamlMcpPackageVersion)" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets\fixture.txt" />
   </ItemGroup>
 </Project>

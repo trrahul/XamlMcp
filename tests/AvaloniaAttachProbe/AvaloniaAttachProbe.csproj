@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AvaloniaVersion Condition="'$(AvaloniaVersion)' == ''">11.3.18</AvaloniaVersion>
+    <XamlMcpPackageVersion Condition="'$(XamlMcpPackageVersion)' == ''">0.1.0-dev</XamlMcpPackageVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Themes.Simple" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="XamlMcp.Avalonia" Version="$(XamlMcpPackageVersion)" />
+  </ItemGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\fixture.txt" />
+  </ItemGroup>
+</Project>
