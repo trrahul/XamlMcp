@@ -154,6 +154,13 @@ public sealed class InspectorService : IAgentEndpoint
 
         if (_methods.TryGetValue(request.Method, out var entry))
         {
+            if (!entry.Enabled)
+            {
+                throw new InspectorRpcException(
+                    InspectorErrorCode.UnsupportedCapability,
+                    $"Capability '{entry.CapabilityKey}' is unavailable.");
+            }
+
             return entry.Handler(request, cancellationToken);
         }
 
