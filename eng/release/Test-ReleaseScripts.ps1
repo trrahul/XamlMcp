@@ -34,6 +34,40 @@ try {
     if ((Protect-ReleaseText 'token remains benign') -cne 'token remains benign') {
         throw 'Redaction corrupted benign unstructured text.'
     }
+    $singleQuotedLog = Protect-ReleaseText "password='abc''def'"
+    if (
+        $singleQuotedLog.Contains('abc', [StringComparison]::Ordinal) -or
+        $singleQuotedLog.Contains('def', [StringComparison]::Ordinal) -or
+        $singleQuotedLog -cne "password='[REDACTED]'"
+    ) {
+        throw 'Doubled-single-quoted secret was not fully redacted.'
+    }
+    $backslashEscapedLog = Protect-ReleaseText '{"token":"abc\"def"}'
+    if (
+        $backslashEscapedLog.Contains('abc', [StringComparison]::Ordinal) -or
+        $backslashEscapedLog.Contains('def', [StringComparison]::Ordinal)
+    ) {
+        throw 'Backslash-escaped JSON secret was not fully redacted.'
+    }
+    $null = $backslashEscapedLog | ConvertFrom-Json
+    $structuredLog = Protect-ReleaseText (
+        '{"token":{"nested":"object-raw-secret"},' +
+        '"serial":["array-raw-secret","second-array-secret"],' +
+        '"safe":{"nested":"benign-value"}}'
+    )
+    foreach ($secret in 'object-raw-secret', 'array-raw-secret', 'second-array-secret') {
+        if ($structuredLog.Contains($secret, [StringComparison]::Ordinal)) {
+            throw "Structured raw redaction leaked $secret"
+        }
+    }
+    $parsedStructuredLog = $structuredLog | ConvertFrom-Json
+    if (
+        $parsedStructuredLog.token -cne '[REDACTED]' -or
+        $parsedStructuredLog.serial -cne '[REDACTED]' -or
+        $parsedStructuredLog.safe.nested -cne 'benign-value'
+    ) {
+        throw 'Structured raw redaction corrupted JSON shape or benign values.'
+    }
     Assert-ReleasePathBelow -Path (Join-Path $context.RunRoot 'logs') -Root $context.RunRoot
     try { Assert-ReleasePathBelow -Path $scratch -Root $context.RunRoot; throw 'Escape accepted.' }
     catch [System.ArgumentException] {}
@@ -328,6 +362,20 @@ public static class FakeAdbProgram
     Add-ReleaseFailure -Context $context -Exception ([InvalidOperationException]::new(
         'token=evidence-secret C:\private\evidence'
     ))
+    $context.Results.Add([pscustomobject][ordered]@{
+        name = 'structured-evidence'
+        status = 'failed'
+        exitCode = $null
+        durationMs = 0L
+        logPath = $null
+        details = '{"token":"escaped-evidence-secret"}'
+        metadata = [pscustomobject][ordered]@{
+            token = [pscustomobject]@{ nested = 'object-evidence-secret' }
+            serial = @('array-evidence-secret', 'second-evidence-secret')
+            safe = [pscustomobject]@{ nested = 'benign-evidence-value' }
+            safeArray = @('first-benign-value', 'second-benign-value')
+        }
+    })
     $evidence = Write-ReleaseEvidence -Context $context -Status failed
     if (-not (Test-Path -LiteralPath $evidence.ResultPath)) { throw 'Result evidence was not written.' }
     if (-not (Test-Path -LiteralPath $evidence.SummaryPath)) { throw 'Summary evidence was not written.' }
@@ -337,6 +385,17 @@ public static class FakeAdbProgram
     }
     if ($resultEvidence.Contains('C:\\private\\evidence', [StringComparison]::Ordinal)) {
         throw 'Result evidence leaked a private path.'
+    }
+    foreach (
+        $secret in
+            'escaped-evidence-secret',
+            'object-evidence-secret',
+            'array-evidence-secret',
+            'second-evidence-secret'
+    ) {
+        if ($resultEvidence.Contains($secret, [StringComparison]::Ordinal)) {
+            throw "Result evidence leaked $secret"
+        }
     }
     $parsedEvidence = $resultEvidence | ConvertFrom-Json
     if (
@@ -348,6 +407,17 @@ public static class FakeAdbProgram
         ($parsedEvidence.results.name -join ',') -cne ($context.Results.name -join ',')
     ) {
         throw 'Result evidence schema, status, cardinality, or order changed.'
+    }
+    $structuredEvidence = $parsedEvidence.results[-1]
+    if (
+        $structuredEvidence.metadata.token -cne '[REDACTED]' -or
+        $structuredEvidence.metadata.serial -cne '[REDACTED]' -or
+        $structuredEvidence.metadata.safe.nested -cne 'benign-evidence-value' -or
+        ($structuredEvidence.metadata.safeArray -join ',') -cne
+            'first-benign-value,second-benign-value' -or
+        -not $structuredEvidence.details.Contains('[REDACTED]', [StringComparison]::Ordinal)
+    ) {
+        throw 'Structure-aware evidence redaction changed schema or retained sensitive values.'
     }
 
     $packagePaths = @(

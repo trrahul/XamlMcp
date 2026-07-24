@@ -185,6 +185,155 @@ function New-ReleaseSdkPin {
     return $pinPath
 }
 
+function Test-ReleaseSensitiveName {
+    param(
+        [Parameter(Mandatory)]
+        [string] $Name
+    )
+
+    return $Name -match '^(?i:token|password|secret|api[-_]?key|credential|serial|deviceSerial|port)$'
+}
+
+function Find-ReleaseProtectedValueEnd {
+    param(
+        [Parameter(Mandatory)]
+        [string] $Text,
+
+        [Parameter(Mandatory)]
+        [int] $StartIndex
+    )
+
+    if ($StartIndex -ge $Text.Length) {
+        return $StartIndex
+    }
+
+    $opening = $Text[$StartIndex]
+    if ($opening -eq '"' -or $opening -eq "'") {
+        for ($index = $StartIndex + 1; $index -lt $Text.Length; $index++) {
+            if ($Text[$index] -eq '\' -and $index + 1 -lt $Text.Length) {
+                $index++
+                continue
+            }
+            if (
+                $opening -eq "'" -and
+                $Text[$index] -eq "'" -and
+                $index + 1 -lt $Text.Length -and
+                $Text[$index + 1] -eq "'"
+            ) {
+                $index++
+                continue
+            }
+            if ($Text[$index] -eq $opening) {
+                return $index + 1
+            }
+        }
+        return $Text.Length
+    }
+
+    if ($opening -eq '{' -or $opening -eq '[') {
+        $closing = [Collections.Generic.Stack[char]]::new()
+        $quote = [char] 0
+        for ($index = $StartIndex; $index -lt $Text.Length; $index++) {
+            $current = $Text[$index]
+            if ($quote -ne [char] 0) {
+                if ($current -eq '\' -and $index + 1 -lt $Text.Length) {
+                    $index++
+                    continue
+                }
+                if (
+                    $quote -eq "'" -and
+                    $current -eq "'" -and
+                    $index + 1 -lt $Text.Length -and
+                    $Text[$index + 1] -eq "'"
+                ) {
+                    $index++
+                    continue
+                }
+                if ($current -eq $quote) {
+                    $quote = [char] 0
+                }
+                continue
+            }
+
+            if ($current -eq '"' -or $current -eq "'") {
+                $quote = $current
+                continue
+            }
+            if ($current -eq '{') {
+                $closing.Push('}')
+                continue
+            }
+            if ($current -eq '[') {
+                $closing.Push(']')
+                continue
+            }
+            if ($closing.Count -gt 0 -and $current -eq $closing.Peek()) {
+                [void] $closing.Pop()
+                if ($closing.Count -eq 0) {
+                    return $index + 1
+                }
+            }
+        }
+        return $Text.Length
+    }
+
+    $endIndex = $StartIndex
+    while (
+        $endIndex -lt $Text.Length -and
+        -not [char]::IsWhiteSpace($Text[$endIndex]) -and
+        $Text[$endIndex] -notin ',', ';', '}', ']'
+    ) {
+        $endIndex++
+    }
+    return $endIndex
+}
+
+function Protect-ReleaseAssignments {
+    param(
+        [Parameter(Mandatory)]
+        [string] $Text
+    )
+
+    $prefixPattern = [regex]::new(
+        '(?i)(?<keyQuote>["'']?)(?<key>\b(?:token|password|secret|api[-_]?key|credential|serial|deviceSerial|port)\b)\k<keyQuote>(?<spacing>\s*)(?<separator>[:=])(?<after>\s*)'
+    )
+    $builder = [Text.StringBuilder]::new()
+    $searchIndex = 0
+
+    while ($searchIndex -lt $Text.Length) {
+        $match = $prefixPattern.Match($Text, $searchIndex)
+        if (-not $match.Success) {
+            [void] $builder.Append($Text, $searchIndex, $Text.Length - $searchIndex)
+            break
+        }
+
+        [void] $builder.Append($Text, $searchIndex, $match.Index - $searchIndex)
+        [void] $builder.Append($match.Value)
+        $valueStart = $match.Index + $match.Length
+        $valueEnd = Find-ReleaseProtectedValueEnd -Text $Text -StartIndex $valueStart
+        $valueQuote = ''
+        if ($valueStart -lt $Text.Length -and $Text[$valueStart] -in '"', "'") {
+            $valueQuote = [string] $Text[$valueStart]
+        }
+        elseif (
+            $match.Groups['keyQuote'].Value -eq '"' -and
+            $match.Groups['separator'].Value -eq ':'
+        ) {
+            $valueQuote = '"'
+        }
+
+        [void] $builder.Append($valueQuote)
+        [void] $builder.Append('[REDACTED]')
+        [void] $builder.Append($valueQuote)
+        $searchIndex = $valueEnd
+    }
+
+    if ($Text.Length -eq 0) {
+        return ''
+    }
+    return $builder.ToString()
+}
+
 function Protect-ReleaseText {
     [CmdletBinding()]
     param(
@@ -198,38 +347,7 @@ function Protect-ReleaseText {
         return [string] $Text
     }
 
-    $protected = $Text
-    $namedSecretPattern = '(?i)(?<keyQuote>["'']?)(?<key>\b(?:token|password|secret|api[-_]?key|credential|serial|deviceSerial|port)\b)\k<keyQuote>(?<spacing>\s*)(?<separator>[:=])(?<after>\s*)(?<value>"(?:\\.|[^"\\\r\n])*"|''(?:\\.|[^''\\\r\n])*''|[^\s,;}\]]+)'
-    $protected = [regex]::Replace(
-        $protected,
-        $namedSecretPattern,
-        {
-            param($match)
-            $value = $match.Groups['value'].Value
-            $valueQuote = if ($value.StartsWith('"', [StringComparison]::Ordinal)) {
-                '"'
-            }
-            elseif ($value.StartsWith("'", [StringComparison]::Ordinal)) {
-                "'"
-            }
-            elseif (
-                $match.Groups['keyQuote'].Value -eq '"' -and
-                $match.Groups['separator'].Value -eq ':'
-            ) {
-                '"'
-            }
-            else {
-                ''
-            }
-            '{0}{1}{0}{2}{3}{4}{5}[REDACTED]{5}' -f
-                $match.Groups['keyQuote'].Value,
-                $match.Groups['key'].Value,
-                $match.Groups['spacing'].Value,
-                $match.Groups['separator'].Value,
-                $match.Groups['after'].Value,
-                $valueQuote
-        }
-    )
+    $protected = Protect-ReleaseAssignments -Text $Text
     $protected = [regex]::Replace($protected, '(?i)\bBearer\s+\S+', 'Bearer [REDACTED]')
     $protected = [regex]::Replace(
         $protected,
@@ -238,6 +356,67 @@ function Protect-ReleaseText {
     )
 
     return $protected
+}
+
+function ConvertTo-ReleaseProtectedValue {
+    param(
+        [AllowNull()]
+        [object] $Value,
+
+        [int] $Depth = 0
+    )
+
+    if ($Depth -gt 32) {
+        throw [InvalidDataException]::new('Release evidence exceeded the supported object depth.')
+    }
+    if ($null -eq $Value) {
+        return $null
+    }
+    if ($Value -is [string]) {
+        return Protect-ReleaseText -Text $Value
+    }
+    if (
+        $Value -is [ValueType] -or
+        $Value -is [Uri] -or
+        $Value -is [Version]
+    ) {
+        return $Value
+    }
+    if ($Value -is [Collections.IDictionary]) {
+        $protectedDictionary = [ordered]@{}
+        foreach ($key in $Value.Keys) {
+            $name = [string] $key
+            $protectedDictionary[$name] = if (Test-ReleaseSensitiveName -Name $name) {
+                '[REDACTED]'
+            }
+            else {
+                ConvertTo-ReleaseProtectedValue -Value $Value[$key] -Depth ($Depth + 1)
+            }
+        }
+        return $protectedDictionary
+    }
+    if ($Value -is [Collections.IEnumerable]) {
+        $protectedItems = [Collections.Generic.List[object]]::new()
+        foreach ($item in $Value) {
+            $protectedItems.Add((ConvertTo-ReleaseProtectedValue -Value $item -Depth ($Depth + 1)))
+        }
+        return ,$protectedItems.ToArray()
+    }
+
+    $protectedObject = [ordered]@{}
+    foreach (
+        $property in
+            $Value.PSObject.Properties |
+                Where-Object { $_.MemberType -in 'NoteProperty', 'Property', 'AliasProperty' }
+    ) {
+        $protectedObject[$property.Name] = if (Test-ReleaseSensitiveName -Name $property.Name) {
+            '[REDACTED]'
+        }
+        else {
+            ConvertTo-ReleaseProtectedValue -Value $property.Value -Depth ($Depth + 1)
+        }
+    }
+    return $protectedObject
 }
 
 function Invoke-ReleaseProcess {
@@ -769,7 +948,8 @@ function Write-ReleaseEvidence {
         results = @($Context.Results)
         cleanup = @($cleanupResults)
     }
-    $json = Protect-ReleaseText -Text ($result | ConvertTo-Json -Depth 12)
+    $protectedResult = ConvertTo-ReleaseProtectedValue -Value $result
+    $json = $protectedResult | ConvertTo-Json -Depth 12
     [IO.File]::WriteAllText($resultPath, $json, [Text.UTF8Encoding]::new($false))
 
     $summary = @(
