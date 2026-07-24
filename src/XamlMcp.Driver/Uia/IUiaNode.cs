@@ -7,9 +7,6 @@ public interface IUiaNode
     string? AutomationId { get; }
     string? ClassName { get; }
     bool IsPassword { get; }
-    bool SupportsInvoke { get; }
-    bool SupportsValue { get; }
-    bool SupportsWindowPattern { get; }
 
     IReadOnlyList<IUiaNode> Children { get; }
 

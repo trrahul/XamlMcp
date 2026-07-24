@@ -10,7 +10,8 @@ public class DriverServiceTests
         [@"C:\Users\user"],
         DefaultWait: TimeSpan.FromMilliseconds(200),
         MaxWait: TimeSpan.FromMilliseconds(400),
-        PollInterval: TimeSpan.FromMilliseconds(10));
+        PollInterval: TimeSpan.FromMilliseconds(10),
+        CloseSettleDelay: TimeSpan.FromMilliseconds(10));
 
     private static TopLevelWindow App(nint hwnd) => new(hwnd, "Avalonia-x", true, 0);
     private static TopLevelWindow Dialog(nint hwnd, nint owner) => new(hwnd, "#32770", true, owner);
@@ -22,7 +23,8 @@ public class DriverServiceTests
         var uia = new FakeUiaSurface();
         var pre = new FakePreflight(preflight);
         var mon = new FakeProcessMonitor();
-        var service = new DriverService(win, uia, pre, mon, Options);
+        // No-op delay: tests never need to wait out the poll interval or close-settle delay.
+        var service = new DriverService(win, uia, pre, mon, Options, delay: static _ => { });
         return (service, win, uia, pre, mon);
     }
 

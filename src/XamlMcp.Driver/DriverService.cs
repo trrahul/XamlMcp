@@ -16,6 +16,7 @@ public sealed class DriverService : IDriverHost, IDisposable
     private readonly IProcessMonitor _monitor;
     private readonly DriverOptions _options;
     private readonly TimeProvider _time;
+    private readonly Action<TimeSpan> _delay;
     private readonly object _gate = new();
 
     private int _generation;
@@ -24,7 +25,8 @@ public sealed class DriverService : IDriverHost, IDisposable
 
     public DriverService(
         IWindowEnumerator windows, IUiaSurface uia, IDriverPreflight preflight,
-        IProcessMonitor monitor, DriverOptions options, TimeProvider? time = null)
+        IProcessMonitor monitor, DriverOptions options, TimeProvider? time = null,
+        Action<TimeSpan>? delay = null)
     {
         _windows = windows;
         _uia = uia;
@@ -32,6 +34,7 @@ public sealed class DriverService : IDriverHost, IDisposable
         _monitor = monitor;
         _options = options;
         _time = time ?? TimeProvider.System;
+        _delay = delay ?? Thread.Sleep;
     }
 
     public bool Enabled => true;
@@ -93,8 +96,7 @@ public sealed class DriverService : IDriverHost, IDisposable
         {
             ct.ThrowIfCancellationRequested();
             var current = _windows.EnumerateTopLevel(pid);
-            var dialogs = DialogMatcher.FindNewOwnedDialogs(baseline, current);
-            var dialog = dialogs.FirstOrDefault(w => w.ClassName == "#32770");
+            var dialog = DialogMatcher.FindNewOwnedNativeDialogs(baseline, current).FirstOrDefault();
             if (dialog.Hwnd != 0 && _uia.FromHwnd(dialog.Hwnd) is { } node)
             {
                 var description = DialogAdapters.Describe(node);
@@ -107,14 +109,13 @@ public sealed class DriverService : IDriverHost, IDisposable
                 throw new DriverException("no-dialog", "no owned native dialog appeared before the timeout");
             }
 
-            _time.GetUtcNow(); // touch clock (deterministic under fake time)
-            Thread.Sleep(_options.PollInterval);
+            _delay(_options.PollInterval);
         }
     }
 
     public string DialogAct(string dialogRef, string action, string? path, string? automationId)
     {
-        var (hwnd, generation) = ResolveRef(dialogRef);
+        var (hwnd, generation, _) = ResolveRef(dialogRef);
         using var _ = AcquireMutex();
         RequireGeneration(generation);
         var node = _uia.FromHwnd(hwnd)
@@ -184,7 +185,7 @@ public sealed class DriverService : IDriverHost, IDisposable
     public string WindowAct(
         string windowRef, string action, int? x, int? y, int? width, int? height, bool confirm)
     {
-        var (hwnd, generation) = ResolveRef(windowRef);
+        var (hwnd, generation, pid) = ResolveRef(windowRef);
         using var _ = AcquireMutex();
         RequireGeneration(generation);
         var node = _uia.FromHwnd(hwnd)
@@ -197,7 +198,7 @@ public sealed class DriverService : IDriverHost, IDisposable
                 throw new DriverException("confirmation-required", "close requires confirm: true");
             }
 
-            return CloseWindow(hwnd, node);
+            return CloseWindow(hwnd, node, pid);
         }
 
         Act(() =>
@@ -236,19 +237,19 @@ public sealed class DriverService : IDriverHost, IDisposable
         _uia.Dispose();
     }
 
-    private string CloseWindow(nint hwnd, IUiaNode node)
+    private string CloseWindow(nint hwnd, IUiaNode node, int pid)
     {
-        var before = _windows.EnumerateTopLevel(_pid);
+        var before = _windows.EnumerateTopLevel(pid);
         Act(node.CloseWindow);
-        Thread.Sleep(500);
+        _delay(_options.CloseSettleDelay);
 
         if (!_monitor.IsAlive())
         {
             return DriverJson.Serialize(new WindowActResult("target-exited", 0, 0, 0, 0));
         }
 
-        var after = _windows.EnumerateTopLevel(_pid);
-        if (DialogMatcher.FindNewOwnedDialogs(before, after).Any(w => w.ClassName == "#32770"))
+        var after = _windows.EnumerateTopLevel(pid);
+        if (DialogMatcher.FindNewOwnedNativeDialogs(before, after).Count > 0)
         {
             return DriverJson.Serialize(new WindowActResult("confirmation-dialog-opened", 0, 0, 0, 0));
         }
@@ -279,7 +280,7 @@ public sealed class DriverService : IDriverHost, IDisposable
     private string MakeRef(int generation, nint hwnd)
         => $"d{generation.ToString(CultureInfo.InvariantCulture)}-{hwnd.ToString(CultureInfo.InvariantCulture)}";
 
-    private (nint Hwnd, int Generation) ResolveRef(string reference)
+    private (nint Hwnd, int Generation, int Pid) ResolveRef(string reference)
     {
         int pid, generation;
         lock (_gate)
@@ -315,7 +316,7 @@ public sealed class DriverService : IDriverHost, IDisposable
         }
 
         RequirePreflight(pid);
-        return (hwnd, generation);
+        return (hwnd, generation, pid);
     }
 
     // Re-checked after AcquireMutex: a detach/re-attach may slip between ref validation and the

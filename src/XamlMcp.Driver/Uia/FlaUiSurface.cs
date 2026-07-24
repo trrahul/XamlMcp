@@ -37,12 +37,6 @@ public sealed class FlaUiSurface : IUiaSurface
 
         public bool IsPassword => element.Properties.IsPassword.ValueOrDefault;
 
-        public bool SupportsInvoke => element.Patterns.Invoke.IsSupported;
-
-        public bool SupportsValue => element.Patterns.Value.IsSupported;
-
-        public bool SupportsWindowPattern => element.Patterns.Window.IsSupported;
-
         public IReadOnlyList<IUiaNode> Children
         {
             get
