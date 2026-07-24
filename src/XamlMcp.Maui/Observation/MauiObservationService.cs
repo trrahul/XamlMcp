@@ -142,7 +142,7 @@ internal sealed class MauiObservationService(
                 target.EnsureCurrent();
                 var image = await screenshot.CaptureAsync(
                     target,
-                    new ScreenshotRequest { MaxBytes = MauiResponseLimits.MaxBytes },
+                    new ScreenshotRequest { MaxBytes = ResponseLimits.MaxBytes },
                     cancellationToken);
                 hashes[root] = Convert.ToHexString(SHA256.HashData(image.Data));
             }

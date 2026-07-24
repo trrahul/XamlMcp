@@ -109,6 +109,21 @@ public static class ProtocolDigestRules
     }
 }
 
+/// <summary>Framework-neutral ceilings shared by every agent's screenshot, render-hash, and
+/// asset RPCs (finding 50).</summary>
+public static class ResponseLimits
+{
+    // A client's MaxBytes can only lower this cap, never raise it.
+    /// <summary>Server-side ceiling on bytes read per call, regardless of the caller's requested MaxBytes.</summary>
+    public const int MaxBytes = 8 * 1024 * 1024;
+
+    /// <summary>Maximum pixels along either dimension of a captured or hashed bitmap.</summary>
+    public const int MaxSidePixels = 8192;
+
+    /// <summary>Maximum total pixels (width * height) of a captured or hashed bitmap.</summary>
+    public const int MaxTotalPixels = 16_777_216;
+}
+
 /// <summary>Framework-neutral rules for bounded wire values.</summary>
 public static class ProtocolValueRules
 {

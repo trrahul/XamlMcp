@@ -89,7 +89,7 @@ internal sealed class WindowsMauiScreenshotBackend(WindowsMauiWindowRegistry win
             Composite(pixels, ParseColor(background));
         }
         var png = await EncodeAsync(pixels, width, height, scaling, cancellationToken);
-        var cap = Math.Min(request.MaxBytes, MauiResponseLimits.MaxBytes);
+        var cap = Math.Min(request.MaxBytes, ResponseLimits.MaxBytes);
         if (png.Length > cap)
         {
             throw new InspectorRpcException(
@@ -155,15 +155,15 @@ internal sealed class WindowsMauiScreenshotBackend(WindowsMauiWindowRegistry win
     private static void GuardPixelSize(double width, double height)
     {
         if (!double.IsFinite(width) || !double.IsFinite(height)
-            || width > MauiResponseLimits.MaxSidePixels || height > MauiResponseLimits.MaxSidePixels)
+            || width > ResponseLimits.MaxSidePixels || height > ResponseLimits.MaxSidePixels)
         {
             throw new InspectorRpcException(InspectorErrorCode.TooLarge,
-                $"MAUI screenshot dimensions exceed the {MauiResponseLimits.MaxSidePixels}px per-side cap");
+                $"MAUI screenshot dimensions exceed the {ResponseLimits.MaxSidePixels}px per-side cap");
         }
-        if (width * height > MauiResponseLimits.MaxTotalPixels)
+        if (width * height > ResponseLimits.MaxTotalPixels)
         {
             throw new InspectorRpcException(InspectorErrorCode.TooLarge,
-                $"MAUI screenshot exceeds the {MauiResponseLimits.MaxTotalPixels} pixel cap");
+                $"MAUI screenshot exceeds the {ResponseLimits.MaxTotalPixels} pixel cap");
         }
     }
 

@@ -12,8 +12,8 @@ public sealed class AndroidBackendSourceTests
         Assert.Contains("PixelCopy.Request(window, rect, bitmap", source, StringComparison.Ordinal);
         Assert.Contains("view.Draw(canvas)", source, StringComparison.Ordinal);
         Assert.Contains("IsSurfaceBacked", source, StringComparison.Ordinal);
-        Assert.Contains("MauiResponseLimits.MaxSidePixels", source, StringComparison.Ordinal);
-        Assert.Contains("MauiResponseLimits.MaxTotalPixels", source, StringComparison.Ordinal);
+        Assert.Contains("ResponseLimits.MaxSidePixels", source, StringComparison.Ordinal);
+        Assert.Contains("ResponseLimits.MaxTotalPixels", source, StringComparison.Ordinal);
         Assert.Contains("InspectorErrorCode.UnsupportedCapability", source, StringComparison.Ordinal);
     }
 

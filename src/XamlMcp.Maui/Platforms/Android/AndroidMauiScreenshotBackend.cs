@@ -70,7 +70,7 @@ internal sealed class AndroidMauiScreenshotBackend : IMauiScreenshotBackend
             ? Composite(bitmap, ParseColor(background))
             : null;
         var encoded = Encode(finalBitmap ?? bitmap);
-        var cap = Math.Min(request.MaxBytes, MauiResponseLimits.MaxBytes);
+        var cap = Math.Min(request.MaxBytes, ResponseLimits.MaxBytes);
         if (encoded.Length > cap)
         {
             throw new InspectorRpcException(
@@ -192,7 +192,7 @@ internal sealed class AndroidMauiScreenshotBackend : IMauiScreenshotBackend
     private static void EnsureSize(int width, int height)
     {
         var outcome = AndroidScreenshotPolicy.ValidateSize(
-            width, height, MauiResponseLimits.MaxSidePixels, MauiResponseLimits.MaxTotalPixels);
+            width, height, ResponseLimits.MaxSidePixels, ResponseLimits.MaxTotalPixels);
         if (outcome == AndroidScreenshotSizeOutcome.Valid) { return; }
         if (outcome == AndroidScreenshotSizeOutcome.Empty)
         {

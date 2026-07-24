@@ -49,7 +49,7 @@ internal sealed class MauiAssetService(IMauiPackagedFileBackend backend)
 
         await using var stream = await OpenBackendAsync(logicalName, cancellationToken)
             .ConfigureAwait(false);
-        var cap = Math.Min(request.MaxBytes, MauiResponseLimits.MaxBytes);
+        var cap = Math.Min(request.MaxBytes, ResponseLimits.MaxBytes);
         long? expectedLength = null;
         if (stream.CanSeek)
         {
@@ -90,7 +90,7 @@ internal sealed class MauiAssetService(IMauiPackagedFileBackend backend)
         var data = output.ToArray();
         return new OpenAssetResult(
             request.Uri,
-            MauiMimeTypes.ForLogicalName(logicalName),
+            MimeTypes.ForExtension(logicalName),
             data.LongLength,
             data);
     }

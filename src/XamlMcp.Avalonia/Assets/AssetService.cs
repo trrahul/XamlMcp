@@ -103,21 +103,6 @@ public sealed class AssetService
         }
 
         var data = probe[..totalRead];
-        return new OpenAssetResult(request.Uri, ContentTypeFor(uri), data.Length, data);
+        return new OpenAssetResult(request.Uri, MimeTypes.ForExtension(uri.AbsolutePath), data.Length, data);
     }
-
-    // Extension table, case-insensitive, else application/octet-stream.
-    private static string ContentTypeFor(Uri uri)
-        => Path.GetExtension(uri.AbsolutePath).ToLowerInvariant() switch
-        {
-            ".png" => "image/png",
-            ".jpg" or ".jpeg" => "image/jpeg",
-            ".gif" => "image/gif",
-            ".bmp" => "image/bmp",
-            ".ico" => "image/x-icon",
-            ".svg" => "image/svg+xml",
-            ".axaml" or ".xaml" => "application/xaml+xml",
-            ".txt" => "text/plain",
-            _ => "application/octet-stream",
-        };
 }
