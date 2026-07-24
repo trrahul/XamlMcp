@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using XamlMcp.Protocol;
 using XamlMcp.Wpf.Nodes;
 using XamlMcp.Wpf.Observation;
 using Xunit;
@@ -33,7 +34,7 @@ public sealed class WpfFingerprintDiffTests
                 change => change.Node.Name == "label" && change.Property == "isEnabled"
                     && change.NewValue == "false");
             Assert.Equal(12, digest.SettleMs);
-            Assert.Equal(WpfChangeDiff.AttributionNote, digest.Attribution);
+            Assert.Equal(ProtocolDigestRules.AttributionNote, digest.Attribution);
 
             panel.Children.Remove(label);
             var removed = WpfChangeDiff.Diff(
@@ -69,7 +70,7 @@ public sealed class WpfFingerprintDiffTests
 
             var digest = WpfChangeDiff.Diff(before, after, journal, 600, ["Window#main"], 0);
 
-            Assert.Equal(WpfChangeDiff.MaxEntriesPerCategory, digest.NodesAdded.Count);
+            Assert.Equal(ProtocolDigestRules.MaxEntriesPerCategory, digest.NodesAdded.Count);
             Assert.Equal(30, digest.NodesAddedTotal);
             Assert.Equal(2, digest.TopLevelChanges.Count);
             Assert.Equal(600, digest.TopLevelChangesTotal);

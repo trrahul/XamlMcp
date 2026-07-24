@@ -2,15 +2,10 @@ using XamlMcp.Protocol;
 
 namespace XamlMcp.WinUI.Observation;
 
-/// <summary>Pure bounded diff for two WinUI fingerprints and a top-level journal slice.</summary>
+/// <summary>Thin adapter: maps two WinUI fingerprints and a top-level journal slice onto the
+/// canonical <see cref="ChangeDigestBuilder"/>.</summary>
 public static class WinUiChangeDiff
 {
-    /// <summary>Maximum retained entries in each digest category.</summary>
-    public const int MaxEntriesPerCategory = ProtocolDigestRules.MaxEntriesPerCategory;
-
-    /// <summary>Correlation warning carried by every digest.</summary>
-    public const string AttributionNote = ProtocolDigestRules.AttributionNote;
-
     /// <summary>Builds one digest while preserving uncapped totals.</summary>
     public static ChangeDigestDto Diff(
         WinUiTreeFingerprint before,
@@ -20,70 +15,16 @@ public static class WinUiChangeDiff
         IReadOnlyList<string>? renderChanged,
         int settleMs)
     {
-        var added = new List<DigestNodeDto>();
-        var addedTotal = 0;
-        foreach (var (node, facts) in after.Nodes)
-        {
-            if (before.Nodes.ContainsKey(node)) { continue; }
-            addedTotal++;
-            AddBounded(added, Node(facts));
-        }
-
-        var removed = new List<DigestNodeDto>();
-        var removedTotal = 0;
-        var changes = new List<DigestPropertyChangeDto>();
-        var changesTotal = 0;
-        foreach (var (node, beforeFacts) in before.Nodes)
-        {
-            if (!after.Nodes.TryGetValue(node, out var afterFacts))
-            {
-                removedTotal++;
-                AddBounded(removed, Node(beforeFacts));
-                continue;
-            }
-            Compare(beforeFacts, afterFacts, changes, ref changesTotal);
-        }
-
-        var topLevels = journal.Take(MaxEntriesPerCategory)
+        var journalSlice = journal
             .Select(entry => new DigestTopLevelChangeDto(entry.Kind, entry.Type, entry.Name))
             .ToArray();
-        return new ChangeDigestDto(
-            added, addedTotal, removed, removedTotal, changes, changesTotal,
-            topLevels, journalTotal, renderChanged, settleMs, AttributionNote,
+        return ChangeDigestBuilder.Diff(
+            before.Nodes,
+            after.Nodes,
+            journalSlice,
+            journalTotal,
+            renderChanged,
+            settleMs,
             before.Truncated || after.Truncated);
-    }
-
-    private static void Compare(
-        WinUiNodeFacts before,
-        WinUiNodeFacts after,
-        List<DigestPropertyChangeDto> changes,
-        ref int total)
-    {
-        var names = before.Properties.Keys.Concat(after.Properties.Keys)
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(name => name, StringComparer.Ordinal);
-        foreach (var name in names)
-        {
-            before.Properties.TryGetValue(name, out var oldValue);
-            after.Properties.TryGetValue(name, out var newValue);
-            if (string.Equals(oldValue, newValue, StringComparison.Ordinal)) { continue; }
-            if (name == "text")
-            {
-                (oldValue, newValue) = ProtocolDigestRules.DivergentDisplayPair(oldValue, newValue);
-            }
-            total++;
-            if (changes.Count < MaxEntriesPerCategory)
-            {
-                changes.Add(new DigestPropertyChangeDto(Node(before), name, oldValue, newValue));
-            }
-        }
-    }
-
-    private static DigestNodeDto Node(WinUiNodeFacts facts)
-        => new(facts.Path, facts.Type, facts.Name);
-
-    private static void AddBounded<T>(List<T> rows, T row)
-    {
-        if (rows.Count < MaxEntriesPerCategory) { rows.Add(row); }
     }
 }

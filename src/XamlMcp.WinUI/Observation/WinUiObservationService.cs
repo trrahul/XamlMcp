@@ -75,7 +75,7 @@ public sealed class WinUiObservationService(
 
             var rootsAfter = roots.GetRoots().Cast<DependencyObject>().ToArray();
             var after = WinUiTreeFingerprint.Capture(rootsAfter);
-            var journalSlice = journal.Since(journalBaseline, WinUiChangeDiff.MaxEntriesPerCategory);
+            var journalSlice = journal.Since(journalBaseline, ProtocolDigestRules.MaxEntriesPerCategory);
             IReadOnlyList<string>? renderChanged = null;
             if (hashesBefore is not null)
             {

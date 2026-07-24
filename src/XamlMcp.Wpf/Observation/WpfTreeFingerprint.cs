@@ -4,16 +4,10 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
+using XamlMcp.Protocol;
 using XamlMcp.Wpf.Nodes;
 
 namespace XamlMcp.Wpf.Observation;
-
-/// <summary>Structural identity and selected public WPF state for one visual node.</summary>
-public sealed record WpfNodeFacts(
-    string Path,
-    string Type,
-    string? Name,
-    IReadOnlyDictionary<string, string?> Properties);
 
 /// <summary>Bounded reference-keyed WPF visual-tree fingerprint.</summary>
 public sealed class WpfTreeFingerprint
@@ -22,7 +16,7 @@ public sealed class WpfTreeFingerprint
     public const int MaxNodes = 10_000;
 
     private WpfTreeFingerprint(
-        IReadOnlyDictionary<DependencyObject, WpfNodeFacts> nodes,
+        IReadOnlyDictionary<DependencyObject, DigestNodeFacts> nodes,
         bool truncated)
     {
         Nodes = nodes;
@@ -30,7 +24,7 @@ public sealed class WpfTreeFingerprint
     }
 
     /// <summary>Captured facts keyed by object reference, never snapshot node id.</summary>
-    public IReadOnlyDictionary<DependencyObject, WpfNodeFacts> Nodes { get; }
+    public IReadOnlyDictionary<DependencyObject, DigestNodeFacts> Nodes { get; }
 
     /// <summary>Whether capture stopped at <see cref="MaxNodes"/>.</summary>
     public bool Truncated { get; }
@@ -39,7 +33,7 @@ public sealed class WpfTreeFingerprint
     public static WpfTreeFingerprint Capture(IReadOnlyList<DependencyObject> roots)
     {
         ArgumentNullException.ThrowIfNull(roots);
-        var nodes = new Dictionary<DependencyObject, WpfNodeFacts>(
+        var nodes = new Dictionary<DependencyObject, DigestNodeFacts>(
             ReferenceEqualityComparer.Instance);
         var truncated = false;
         for (var index = 0; index < roots.Count; index++)
@@ -53,7 +47,7 @@ public sealed class WpfTreeFingerprint
         DependencyObject node,
         string parentPath,
         int siblingIndex,
-        Dictionary<DependencyObject, WpfNodeFacts> nodes,
+        Dictionary<DependencyObject, DigestNodeFacts> nodes,
         ref bool truncated)
     {
         if (nodes.Count >= MaxNodes)
@@ -71,7 +65,7 @@ public sealed class WpfTreeFingerprint
         var path = parentPath + (string.IsNullOrEmpty(name)
             ? $"/{type}[{siblingIndex}]"
             : $"/{type}#{name}");
-        nodes[node] = new WpfNodeFacts(path, type, name, Properties(node));
+        nodes[node] = new DigestNodeFacts(path, type, name, Properties(node));
 
         var children = Children(node);
         for (var index = 0; index < children.Count; index++)

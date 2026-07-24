@@ -61,7 +61,7 @@ public sealed class WpfObservationService(
 
         var rootsAfter = roots.GetRoots();
         var after = WpfTreeFingerprint.Capture(rootsAfter);
-        var journalSlice = journal.Since(journalBaseline, WpfChangeDiff.MaxEntriesPerCategory);
+        var journalSlice = journal.Since(journalBaseline, ProtocolDigestRules.MaxEntriesPerCategory);
         IReadOnlyList<string>? renderChanged = null;
         if (hashesBefore is not null)
         {
