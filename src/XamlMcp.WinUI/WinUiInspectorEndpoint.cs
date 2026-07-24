@@ -34,48 +34,36 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
 
     /// <summary>Creates an endpoint with every capability disabled.</summary>
     public WinUiInspectorEndpoint()
-        : this(dispatcher: null, windows: null, compose: false)
     {
+        _methods = BuildMethods();
     }
 
     internal WinUiInspectorEndpoint(WinUiDispatcher dispatcher, WinUiWindowRegistry windows)
-        : this(
-            dispatcher ?? throw new ArgumentNullException(nameof(dispatcher)),
-            windows ?? throw new ArgumentNullException(nameof(windows)),
-            compose: true)
     {
+        _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+        ArgumentNullException.ThrowIfNull(windows);
+
+        var nodes = new WinUiNodeRegistry(dispatcher.Queue);
+        var roots = new WinUiPopupRegistry(windows);
+        _tree = new WinUiTreeService(nodes, roots);
+        _properties = new WinUiPropertyService(nodes);
+        _styles = new WinUiStyleService(nodes);
+        _resources = new WinUiResourceService(nodes);
+        _screenshot = new WinUiScreenshotService(nodes, roots);
+        _actions = new WinUiActionService(nodes);
+        _input = new WinUiInputService(nodes, windows);
+        _assets = new WinUiAssetService();
+        _observation = new WinUiObservationService(
+            nodes,
+            roots,
+            windows,
+            new WinUiTopLevelJournal(),
+            _tree);
+        _methods = BuildMethods();
     }
 
-    private WinUiInspectorEndpoint(
-        WinUiDispatcher? dispatcher,
-        WinUiWindowRegistry? windows,
-        bool compose)
-    {
-        _ = compose;
-        _dispatcher = dispatcher;
-        if (dispatcher is not null && windows is not null)
-        {
-            var nodes = new WinUiNodeRegistry(dispatcher.Queue);
-            var roots = new WinUiPopupRegistry(windows);
-            _tree = new WinUiTreeService(
-                nodes,
-                roots);
-            _properties = new WinUiPropertyService(nodes);
-            _styles = new WinUiStyleService(nodes);
-            _resources = new WinUiResourceService(nodes);
-            _screenshot = new WinUiScreenshotService(nodes, roots);
-            _actions = new WinUiActionService(nodes);
-            _input = new WinUiInputService(nodes, windows);
-            _assets = new WinUiAssetService();
-            _observation = new WinUiObservationService(
-                nodes,
-                roots,
-                windows,
-                new WinUiTopLevelJournal(),
-                _tree);
-        }
-
-        _methods = new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
+    private FrozenDictionary<string, MethodEntry> BuildMethods()
+        => new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
         {
             [ProtocolMethods.GetTree] = TreeMethod(
                 "tree",
@@ -97,17 +85,8 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
                 _properties,
                 (request, cancellationToken) => Dispatch(
                     () => _properties!.GetProps(JsonRpcParams.Deserialize<PropsRequest>(request)), cancellationToken)),
-            [ProtocolMethods.SetProp] = ServiceMethod(
-                "set-prop",
-                _properties,
-                (request, cancellationToken) =>
-                {
-                    var parameters = JsonRpcParams.Deserialize<SetPropRequest>(request);
-                    return DispatchObserved(
-                        () => ObservedSetProp(parameters, cancellationToken),
-                        parameters.Observe,
-                        cancellationToken);
-                }),
+            [ProtocolMethods.SetProp] = ObservedMethod<SetPropRequest>(
+                "set-prop", _properties, request => request.Observe, ObservedSetProp),
             [ProtocolMethods.GetStyles] = ServiceMethod(
                 "styles",
                 _styles,
@@ -126,28 +105,10 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
                         JsonRpcParams.Deserialize<ScreenshotRequest>(request), cancellationToken),
                     cancellationToken)),
             [ProtocolMethods.PseudoClass] = Disabled("pseudo-class"),
-            [ProtocolMethods.Input] = ServiceMethod(
-                "input",
-                _input,
-                (request, cancellationToken) =>
-                {
-                    var parameters = JsonRpcParams.Deserialize<InputRequest>(request);
-                    return DispatchObserved(
-                        () => ObservedInput(parameters, cancellationToken),
-                        parameters.Observe,
-                        cancellationToken);
-                }),
-            [ProtocolMethods.InvokeAction] = ServiceMethod(
-                "action",
-                _actions,
-                (request, cancellationToken) =>
-                {
-                    var parameters = JsonRpcParams.Deserialize<ActionRequest>(request);
-                    return DispatchObserved(
-                        () => ObservedAction(parameters, cancellationToken),
-                        parameters.Observe,
-                        cancellationToken);
-                }),
+            [ProtocolMethods.Input] = ObservedMethod<InputRequest>(
+                "input", _input, request => request.Observe, ObservedInput),
+            [ProtocolMethods.InvokeAction] = ObservedMethod<ActionRequest>(
+                "action", _actions, request => request.Observe, ObservedAction),
             [ProtocolMethods.GetAssets] = ServiceMethod(
                 "assets",
                 _assets,
@@ -158,7 +119,6 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
                 (request, cancellationToken) => Task.FromResult<object?>(
                     _assets!.OpenAsset(JsonRpcParams.Deserialize<OpenAssetRequest>(request)))),
         }.ToFrozenDictionary(StringComparer.Ordinal);
-    }
 
     private Task<object?> Dispatch(Func<object?> operation, CancellationToken cancellationToken)
         => _dispatcher!.RunAsync(operation, cancellationToken: cancellationToken);
@@ -179,40 +139,39 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
                 + TimeSpan.FromMilliseconds(ProtocolObserveRules.EffectiveSettleMs(options)),
             cancellationToken: cancellationToken);
 
-    private async Task<object?> ObservedSetProp(
-        SetPropRequest request,
-        CancellationToken cancellationToken)
-    {
-        var observed = await _observation!.RunObservedAsync(
+    private Task<object?> ObservedSetProp(SetPropRequest request, CancellationToken cancellationToken)
+        => RunObserved(
             request.Observe,
             request.Ref,
-            () => _properties!.SetProp(request),
+            () => Task.FromResult(_properties!.SetProp(request)),
+            (r, d, s) => r with { Digest = d, Snapshot = s },
             cancellationToken);
-        return observed.Result with { Digest = observed.Digest, Snapshot = observed.Snapshot };
-    }
 
-    private async Task<object?> ObservedAction(
-        ActionRequest request,
-        CancellationToken cancellationToken)
-    {
-        var observed = await _observation!.RunObservedAsync(
+    private Task<object?> ObservedAction(ActionRequest request, CancellationToken cancellationToken)
+        => RunObserved(
             request.Observe,
             request.Ref,
             () => _actions!.InvokeActionAsync(request, cancellationToken),
+            (r, d, s) => r with { Digest = d, Snapshot = s },
             cancellationToken);
-        return observed.Result with { Digest = observed.Digest, Snapshot = observed.Snapshot };
-    }
 
-    private async Task<object?> ObservedInput(
-        InputRequest request,
-        CancellationToken cancellationToken)
-    {
-        var observed = await _observation!.RunObservedAsync(
+    private Task<object?> ObservedInput(InputRequest request, CancellationToken cancellationToken)
+        => RunObserved(
             request.Observe,
             request.Ref,
-            () => _input!.Input(request, cancellationToken),
+            () => Task.FromResult(_input!.Input(request, cancellationToken)),
+            (r, d, s) => r with { Digest = d, Snapshot = s },
             cancellationToken);
-        return observed.Result with { Digest = observed.Digest, Snapshot = observed.Snapshot };
+
+    private async Task<object?> RunObserved<TResult>(
+        ObserveOptionsDto? options,
+        NodeRef? scope,
+        Func<Task<TResult>> mutate,
+        Func<TResult, ChangeDigestDto?, ObservedSnapshotDto?, TResult> attach,
+        CancellationToken cancellationToken)
+    {
+        var observed = await _observation!.RunObservedAsync(options, scope, mutate, cancellationToken);
+        return attach(observed.Result, observed.Digest, observed.Snapshot);
     }
 
     private MethodEntry TreeMethod(
@@ -229,6 +188,21 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
         => service is null
             ? Disabled(capabilityKey)
             : new MethodEntry(capabilityKey, Enabled: true, handler);
+
+    private MethodEntry ObservedMethod<TRequest>(
+        string capabilityKey,
+        object? service,
+        Func<TRequest, ObserveOptionsDto?> getObserve,
+        Func<TRequest, CancellationToken, Task<object?>> observe)
+        where TRequest : new()
+        => ServiceMethod(capabilityKey, service, (request, cancellationToken) =>
+        {
+            var parameters = JsonRpcParams.Deserialize<TRequest>(request);
+            return DispatchObserved(
+                () => observe(parameters, cancellationToken),
+                getObserve(parameters),
+                cancellationToken);
+        });
 
     /// <inheritdoc />
     public CapabilitiesDto BuildCapabilities()

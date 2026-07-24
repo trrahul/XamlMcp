@@ -1,3 +1,4 @@
+using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using XamlMcp.Protocol;
@@ -127,14 +128,7 @@ public sealed class WinUiTreeService
     public AncestorsResult GetAncestors(NodeRef nodeRef)
     {
         var node = _nodes.Resolve(nodeRef);
-        var ancestors = new List<TreeNodeDto>();
-        var visited = new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance) { node };
-        for (var parent = VisualTreeHelper.GetParent(node);
-             parent is not null && visited.Add(parent);
-             parent = VisualTreeHelper.GetParent(parent))
-        {
-            ancestors.Add(BuildFlat(parent));
-        }
+        var ancestors = WinUiVisualTree.EnumerateAncestors(node).Select(BuildFlat).ToList();
         return new AncestorsResult(_nodes.CurrentSnapshotId, ancestors);
     }
 
@@ -255,20 +249,7 @@ public sealed class WinUiTreeService
             Children: null);
 
     private static IReadOnlyList<DependencyObject> GetChildren(DependencyObject node)
-    {
-        var count = VisualTreeHelper.GetChildrenCount(node);
-        var result = new List<DependencyObject>(count);
-        var seen = new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance);
-        for (var index = 0; index < count; index++)
-        {
-            var child = VisualTreeHelper.GetChild(node, index);
-            if (seen.Add(child))
-            {
-                result.Add(child);
-            }
-        }
-        return result;
-    }
+        => WinUiVisualTree.GetChildren(node);
 
     private static IReadOnlyDictionary<string, string>? KeyProps(DependencyObject node)
     {

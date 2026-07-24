@@ -108,16 +108,7 @@ public sealed class WinUiObservationService(
     }
 
     private static DependencyObject? TopVisualRoot(DependencyObject? scope)
-    {
-        if (scope is null) { return null; }
-        var current = scope;
-        var visited = new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance) { current };
-        while (VisualTreeHelper.GetParent(current) is { } parent && visited.Add(parent))
-        {
-            current = parent;
-        }
-        return current;
-    }
+        => scope is null ? null : WinUiVisualTree.GetTopRoot(scope);
 
     private static async Task<Dictionary<DependencyObject, string>> HashRootsAsync(
         IReadOnlyList<DependencyObject> rootsToHash,
@@ -132,16 +123,11 @@ public sealed class WinUiObservationService(
                 var target = new RenderTargetBitmap();
                 await target.RenderAsync(root).AsTask(cancellationToken);
                 if (target.PixelWidth <= 0 || target.PixelHeight <= 0
-                    || target.PixelWidth > ResponseLimits.MaxSidePixels
-                    || target.PixelHeight > ResponseLimits.MaxSidePixels
-                    || (long)target.PixelWidth * target.PixelHeight > ResponseLimits.MaxTotalPixels)
+                    || WinUiRender.ExceedsPixelCaps(target.PixelWidth, target.PixelHeight))
                 {
                     continue;
                 }
-                var buffer = await target.GetPixelsAsync().AsTask(cancellationToken);
-                var pixels = new byte[checked((int)buffer.Length)];
-                using var reader = DataReader.FromBuffer(buffer);
-                reader.ReadBytes(pixels);
+                var pixels = await WinUiRender.ReadBgra8Async(target, cancellationToken);
                 hashes[root] = Convert.ToHexString(SHA256.HashData(pixels));
             }
             catch (OperationCanceledException) { throw; }

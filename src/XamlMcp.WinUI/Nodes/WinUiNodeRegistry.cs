@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 
@@ -111,27 +110,15 @@ public sealed class WinUiNodeRegistry
 
     private static XamlRoot? FindXamlRoot(DependencyObject node)
     {
-        var visited = new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance);
-        for (var current = node; current is not null && visited.Add(current); current = VisualTreeHelper.GetParent(current))
+        if (node is UIElement { XamlRoot: { } selfRoot }) { return selfRoot; }
+        foreach (var ancestor in WinUiVisualTree.EnumerateAncestors(node))
         {
-            if (current is UIElement { XamlRoot: { } xamlRoot })
-            {
-                return xamlRoot;
-            }
+            if (ancestor is UIElement { XamlRoot: { } xamlRoot }) { return xamlRoot; }
         }
         return null;
     }
 
-    private static DependencyObject FindTopRoot(DependencyObject node)
-    {
-        var current = node;
-        var visited = new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance) { current };
-        while (VisualTreeHelper.GetParent(current) is { } parent && visited.Add(parent))
-        {
-            current = parent;
-        }
-        return current;
-    }
+    private static DependencyObject FindTopRoot(DependencyObject node) => WinUiVisualTree.GetTopRoot(node);
 
     private static InspectorRpcException Stale(string message)
         => new(InspectorErrorCode.StaleNode, message);

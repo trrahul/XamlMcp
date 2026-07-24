@@ -62,12 +62,7 @@ public sealed class WinUiScreenshotService(WinUiNodeRegistry nodes, WinUiPopupRe
         }
         GuardPixelSize(width, height);
 
-        var buffer = await target.GetPixelsAsync().AsTask(cancellationToken);
-        var pixels = new byte[checked((int)buffer.Length)];
-        using (var reader = DataReader.FromBuffer(buffer))
-        {
-            reader.ReadBytes(pixels);
-        }
+        var pixels = await WinUiRender.ReadBgra8Async(target, cancellationToken);
         if (pixels.Length != checked(width * height * 4))
         {
             throw Invalid("WinUI returned an unexpected BGRA8 pixel buffer length");
@@ -162,18 +157,11 @@ public sealed class WinUiScreenshotService(WinUiNodeRegistry nodes, WinUiPopupRe
 
     private static void GuardPixelSize(double width, double height)
     {
-        if (!double.IsFinite(width) || !double.IsFinite(height)
-            || width > ResponseLimits.MaxSidePixels || height > ResponseLimits.MaxSidePixels)
+        if (!double.IsFinite(width) || !double.IsFinite(height) || WinUiRender.ExceedsPixelCaps(width, height))
         {
             throw new InspectorRpcException(
                 InspectorErrorCode.TooLarge,
-                $"screenshot dimensions exceed the {ResponseLimits.MaxSidePixels}px per-side cap");
-        }
-        if (width * height > ResponseLimits.MaxTotalPixels)
-        {
-            throw new InspectorRpcException(
-                InspectorErrorCode.TooLarge,
-                $"screenshot exceeds the {ResponseLimits.MaxTotalPixels} pixel cap");
+                $"screenshot exceeds the {ResponseLimits.MaxSidePixels}px per-side or {ResponseLimits.MaxTotalPixels} total pixel cap");
         }
     }
 
