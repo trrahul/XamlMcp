@@ -44,6 +44,30 @@ function New-ReleaseDotnetEnvironment {
     }
 }
 
+function Protect-ReleaseAndroidFact {
+    [CmdletBinding()]
+    param(
+        [AllowEmptyString()]
+        [Parameter(Mandatory)]
+        [string] $Value,
+
+        [Parameter(Mandatory)]
+        [string[]] $SensitiveSerials
+    )
+
+    $protectedValue = $Value
+    foreach ($serial in $SensitiveSerials) {
+        if (-not [string]::IsNullOrEmpty($serial)) {
+            $protectedValue = $protectedValue.Replace(
+                $serial,
+                '[REDACTED]',
+                [StringComparison]::Ordinal
+            )
+        }
+    }
+    return Protect-ReleaseText -Text $protectedValue
+}
+
 function Get-ReleaseAndroidFactValue {
     param(
         [Parameter(Mandatory)]
@@ -420,7 +444,11 @@ function Test-ReleasePreflight {
     )
 
     $releaseRoot = Join-Path $Context.RepoRoot 'artifacts\releases'
-    [IO.Directory]::CreateDirectory($releaseRoot) | Out-Null
+    if (-not (Test-Path -LiteralPath $releaseRoot -PathType Container)) {
+        throw [InvalidOperationException]::new(
+            'The release lock parent must already exist in the run context.'
+        )
+    }
     $lockPath = Join-Path $releaseRoot '.local-preview.lock'
     Assert-ReleasePathBelow -Path $lockPath -Root $Context.RepoRoot
     try {
@@ -545,6 +573,7 @@ function Test-ReleasePreflight {
     Assert-ReleaseAndroidPair -Minimum $minimumFacts -Full $fullFacts
     Assert-ReleaseInventoryMatchesPackableProjects -Context $Context -Inventory $Inventory
 
+    $sensitiveSerials = @($MinimumAndroidDevice, $FullAndroidDevice)
     return [pscustomobject][ordered]@{
         sdkVersion = $sdkVersion
         workloads = [pscustomobject] $workloads
@@ -552,14 +581,18 @@ function Test-ReleasePreflight {
         android = [pscustomobject][ordered]@{
             minimum = [pscustomobject][ordered]@{
                 api = $minimumFacts.Api
-                abi = Protect-ReleaseText -Text ([string] $minimumFacts.Abi)
-                model = Protect-ReleaseText -Text ([string] $minimumFacts.Model)
+                abi = Protect-ReleaseAndroidFact -Value ([string] $minimumFacts.Abi) `
+                    -SensitiveSerials $sensitiveSerials
+                model = Protect-ReleaseAndroidFact -Value ([string] $minimumFacts.Model) `
+                    -SensitiveSerials $sensitiveSerials
                 isEmulator = $true
             }
             full = [pscustomobject][ordered]@{
                 api = $fullFacts.Api
-                abi = Protect-ReleaseText -Text ([string] $fullFacts.Abi)
-                model = Protect-ReleaseText -Text ([string] $fullFacts.Model)
+                abi = Protect-ReleaseAndroidFact -Value ([string] $fullFacts.Abi) `
+                    -SensitiveSerials $sensitiveSerials
+                model = Protect-ReleaseAndroidFact -Value ([string] $fullFacts.Model) `
+                    -SensitiveSerials $sensitiveSerials
                 isEmulator = $true
             }
         }

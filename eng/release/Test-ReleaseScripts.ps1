@@ -24,6 +24,17 @@ foreach ($name in $expectedDotnetEnvironment.Keys) {
     }
 }
 
+$minimumSerial = 'minimum-sensitive-serial'
+$fullSerial = 'full-sensitive-serial'
+$protectedAndroidFact = Protect-ReleaseAndroidFact `
+    -Value "abi-$minimumSerial-model-$fullSerial" `
+    -SensitiveSerials @($minimumSerial, $fullSerial)
+foreach ($serial in $minimumSerial, $fullSerial) {
+    if ($protectedAndroidFact.Contains($serial, [StringComparison]::Ordinal)) {
+        throw "Returned Android facts leaked $serial."
+    }
+}
+
 $api24 = @{ Serial = 'legacy'; State = 'device'; IsEmulator = $true; Api = 24 }
 $api26 = @{ Serial = 'full'; State = 'device'; IsEmulator = $true; Api = 35 }
 Assert-ReleaseAndroidPair -Minimum $api24 -Full $api26
@@ -72,6 +83,32 @@ try {
         -Context @{ RepoRoot = $repositoryRoot } -Inventory $inventory
     if (Test-Path (Join-Path (Split-Path $PSScriptRoot -Parent) '..\global.json')) {
         throw 'A tracked global.json is forbidden.'
+    }
+    $missingLockRepo = Join-Path $scratch 'missing-lock-parent'
+    $missingLockRun = Join-Path $missingLockRepo 'run'
+    $missingLockLogs = Join-Path $missingLockRun 'logs'
+    $missingLockSdk = Join-Path $missingLockRun 'sdk'
+    New-Item -ItemType Directory -Path $missingLockLogs -Force | Out-Null
+    New-Item -ItemType Directory -Path $missingLockSdk -Force | Out-Null
+    $missingLockContext = @{
+        RepoRoot = $missingLockRepo
+        RunRoot = $missingLockRun
+        Logs = $missingLockLogs
+        SdkRoot = $missingLockSdk
+        Results = [Collections.Generic.List[object]]::new()
+        Cleanup = [Collections.Generic.Stack[object]]::new()
+    }
+    try {
+        Test-ReleasePreflight -Context $missingLockContext -Inventory ([pscustomobject]@{}) `
+            -MinimumAndroidDevice 'minimum' -FullAndroidDevice 'full'
+        throw 'A missing release lock parent was accepted.'
+    }
+    catch [System.InvalidOperationException] {}
+    finally {
+        $null = Invoke-ReleaseCleanup -Context $missingLockContext
+    }
+    if (Test-Path -LiteralPath (Join-Path $missingLockRepo 'artifacts\releases')) {
+        throw 'Preflight created a missing release lock parent.'
     }
     $context = New-ReleaseRunContext -RepoRoot $scratch -Version '1.0.0-preview.1'
     if (-not $context.RunRoot.StartsWith($scratch, [StringComparison]::OrdinalIgnoreCase)) {
