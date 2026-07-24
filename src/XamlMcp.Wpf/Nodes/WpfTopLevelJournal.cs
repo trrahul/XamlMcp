@@ -24,7 +24,7 @@ public sealed class WpfTopLevelJournal
     {
         ArgumentNullException.ThrowIfNull(element);
         var type = element.GetType().Name;
-        var name = (element as FrameworkElement)?.Name;
+        var name = element is DependencyObject dependencyObject ? WpfNodeText.Name(dependencyObject) : null;
         var opened = element is Window ? "window-shown" : "popup-opened";
         var closed = element is Window ? "window-hidden" : "popup-closed";
         SourceChangedEventHandler handler = (_, args) =>

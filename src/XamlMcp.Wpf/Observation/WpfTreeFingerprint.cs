@@ -36,7 +36,7 @@ public sealed class WpfTreeFingerprint
         ArgumentNullException.ThrowIfNull(roots);
         var (facts, truncated) = TreeFingerprint.Capture(
             roots,
-            Name,
+            WpfNodeText.Name,
             Children,
             static (node, path, type, name) => new DigestNodeFacts(path, type, name, Properties(node)));
         return new WpfTreeFingerprint(facts, truncated);
@@ -106,14 +106,6 @@ public sealed class WpfTreeFingerprint
         }
         return children;
     }
-
-    private static string? Name(DependencyObject node)
-        => node switch
-        {
-            FrameworkElement element => element.Name,
-            FrameworkContentElement content => content.Name,
-            _ => null,
-        };
 
     private static string Bool(bool value) => value ? "true" : "false";
 }

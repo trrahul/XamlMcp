@@ -21,11 +21,7 @@ public sealed class WpfScreenshotService(WpfNodeRegistry nodes, IWpfRootsProvide
     {
         ArgumentNullException.ThrowIfNull(request);
         var visual = Resolve(request);
-        var size = visual switch
-        {
-            FrameworkElement element => element.RenderSize,
-            _ => VisualTreeHelper.GetContentBounds(visual).Size,
-        };
+        var (size, scaling, pixelWidth, pixelHeight) = WpfRenderMetrics.Measure(visual);
         if (!IsFinitePositive(size.Width) || !IsFinitePositive(size.Height))
         {
             throw new InspectorRpcException(
@@ -33,18 +29,13 @@ public sealed class WpfScreenshotService(WpfNodeRegistry nodes, IWpfRootsProvide
                 "node has no finite rendered bounds - is it visible and laid out?");
         }
 
-        var scaling = VisualTreeHelper.GetDpi(visual).DpiScaleX;
         if (!IsFinitePositive(scaling))
         {
             throw new InspectorRpcException(
                 InspectorErrorCode.InvalidQuery,
                 "node has no valid DPI scaling");
         }
-        var scaledWidth = Math.Ceiling(size.Width * scaling);
-        var scaledHeight = Math.Ceiling(size.Height * scaling);
-        GuardPixelSize(scaledWidth, scaledHeight);
-        var pixelWidth = checked((int)scaledWidth);
-        var pixelHeight = checked((int)scaledHeight);
+        GuardPixelSize(pixelWidth, pixelHeight);
         var dpi = 96d * scaling;
 
         var background = ParseBackground(request.Background);
@@ -149,16 +140,15 @@ public sealed class WpfScreenshotService(WpfNodeRegistry nodes, IWpfRootsProvide
         }
     }
 
-    private static void GuardPixelSize(double width, double height)
+    private static void GuardPixelSize(int width, int height)
     {
-        if (!double.IsFinite(width) || !double.IsFinite(height)
-            || width > ResponseLimits.MaxSidePixels || height > ResponseLimits.MaxSidePixels)
+        if (width > ResponseLimits.MaxSidePixels || height > ResponseLimits.MaxSidePixels)
         {
             throw new InspectorRpcException(
                 InspectorErrorCode.TooLarge,
                 $"screenshot dimensions exceed the {ResponseLimits.MaxSidePixels}px per-side cap");
         }
-        var total = width * height;
+        var total = (long)width * height;
         if (total > ResponseLimits.MaxTotalPixels)
         {
             throw new InspectorRpcException(

@@ -31,7 +31,7 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
     private sealed record MethodEntry(
         string CapabilityKey,
         bool Enabled,
-        Func<JsonRpcRequest, CancellationToken, Task<object?>> Handler);
+        Func<JsonRpcRequest, CancellationToken, Task<object?>>? Handler);
 
     /// <summary>Creates the capability-gated WPF endpoint for one attachment dispatcher.</summary>
     public WpfInspectorEndpoint(
@@ -172,18 +172,11 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
                 $"WPF capability '{entry.CapabilityKey}' is unavailable.");
         }
 
-        return entry.Handler(request, cancellationToken);
+        return entry.Handler!(request, cancellationToken);
     }
 
-    private MethodEntry Disabled(string capabilityKey)
-        => new(
-            capabilityKey,
-            Enabled: false,
-            (request, cancellationToken) => _dispatcher.RunAsync<object?>(
-                () => throw new InspectorRpcException(
-                    InspectorErrorCode.UnsupportedCapability,
-                    $"WPF capability '{capabilityKey}' is unavailable."),
-                cancellationToken: cancellationToken));
+    private static MethodEntry Disabled(string capabilityKey)
+        => new(capabilityKey, Enabled: false, Handler: null);
 
     private static MethodEntry Enabled(
         string capabilityKey,

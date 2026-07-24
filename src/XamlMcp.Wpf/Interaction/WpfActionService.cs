@@ -25,17 +25,7 @@ public sealed class WpfActionService(WpfNodeRegistry nodes)
         {
             return ExecuteCommand(element, request);
         }
-        if (request.Pattern is not (
-            WpfActionPatterns.Invoke
-            or WpfActionPatterns.Toggle
-            or WpfActionPatterns.Value
-            or WpfActionPatterns.RangeValue
-            or WpfActionPatterns.Expand
-            or WpfActionPatterns.Collapse
-            or WpfActionPatterns.Select
-            or WpfActionPatterns.AddToSelection
-            or WpfActionPatterns.RemoveFromSelection
-            or WpfActionPatterns.Scroll))
+        if (!WpfActionPatterns.DispatchableVerbs.Contains(request.Pattern))
         {
             throw Invalid($"Unknown action pattern '{request.Pattern}'.");
         }

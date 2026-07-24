@@ -15,17 +15,12 @@ public sealed class WpfTreeService
     private const int MaxSearchTraversal = 10_000;
     private readonly WpfNodeRegistry _nodes;
     private readonly IWpfRootsProvider _roots;
-    private readonly WpfSearchCapabilities _searchCapabilities;
 
     /// <summary>Creates the tree service over one registry and roots source.</summary>
-    public WpfTreeService(
-        WpfNodeRegistry nodes,
-        IWpfRootsProvider roots,
-        WpfSearchCapabilities? searchCapabilities = null)
+    public WpfTreeService(WpfNodeRegistry nodes, IWpfRootsProvider roots)
     {
         _nodes = nodes ?? throw new ArgumentNullException(nameof(nodes));
         _roots = roots ?? throw new ArgumentNullException(nameof(roots));
-        _searchCapabilities = searchCapabilities ?? new WpfSearchCapabilities();
     }
 
     /// <summary>Walks a visual or logical tree and mints a new snapshot.</summary>
@@ -85,11 +80,11 @@ public sealed class WpfTreeService
         {
             throw Invalid("MaxResults and Offset must not be negative.");
         }
-        if (request.StyleClass is not null && !_searchCapabilities.StyleClass)
+        if (request.StyleClass is not null)
         {
             throw Unsupported("search.styleClass");
         }
-        if (request.PseudoClass is not null && !_searchCapabilities.PseudoClass)
+        if (request.PseudoClass is not null)
         {
             throw Unsupported("search.pseudoClass");
         }
@@ -331,13 +326,7 @@ public sealed class WpfTreeService
 
     private static string TypeName(DependencyObject node) => node.GetType().Name;
 
-    private static string? Name(DependencyObject node)
-        => node switch
-        {
-            FrameworkElement frameworkElement => frameworkElement.Name,
-            FrameworkContentElement contentElement => contentElement.Name,
-            _ => null,
-        };
+    private static string? Name(DependencyObject node) => WpfNodeText.Name(node);
 
     private static IReadOnlyDictionary<string, string>? KeyProps(DependencyObject node)
     {

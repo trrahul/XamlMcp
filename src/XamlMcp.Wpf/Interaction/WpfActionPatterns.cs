@@ -1,3 +1,5 @@
+using System.Collections.Frozen;
+using System.Linq;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
@@ -31,6 +33,9 @@ internal static class WpfActionPatterns
         (PatternInterface.SelectionItem, [Select, AddToSelection, RemoveFromSelection]),
         (PatternInterface.Scroll, [Scroll]),
     ];
+
+    internal static readonly FrozenSet<string> DispatchableVerbs =
+        s_providerVerbs.SelectMany(entry => entry.Verbs).ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>Returns the public peer patterns that dispatch can execute.</summary>
     public static IReadOnlyList<string> Discover(DependencyObject element, bool hasCommandSlot)

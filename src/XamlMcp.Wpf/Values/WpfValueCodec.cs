@@ -6,6 +6,7 @@ using System.Windows.Data;
 using System.Windows.Media;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
+using XamlMcp.Wpf.Nodes;
 
 namespace XamlMcp.Wpf.Values;
 
@@ -46,9 +47,7 @@ public static class WpfValueCodec
                 ValueKind.ControlRef,
                 null,
                 element.GetType().Name,
-                string.IsNullOrEmpty(element.Name)
-                    ? element.GetType().Name
-                    : $"{element.GetType().Name}#{element.Name}",
+                WpfNodeText.Describe(element),
                 false),
             IEnumerable enumerable => EncodeCollection(enumerable),
             _ => ProtocolValueRules.Bounded(

@@ -110,16 +110,8 @@ public sealed class WpfObservationService(
             }
             try
             {
-                var size = visual is FrameworkElement element
-                    ? element.RenderSize
-                    : VisualTreeHelper.GetContentBounds(visual).Size;
-                var scaling = VisualTreeHelper.GetDpi(visual).DpiScaleX;
-                var width = (int)Math.Ceiling(size.Width * scaling);
-                var height = (int)Math.Ceiling(size.Height * scaling);
-                if (width <= 0 || height <= 0
-                    || width > ResponseLimits.MaxSidePixels
-                    || height > ResponseLimits.MaxSidePixels
-                    || (long)width * height > ResponseLimits.MaxTotalPixels)
+                var (_, scaling, width, height) = WpfRenderMetrics.Measure(visual);
+                if (width <= 0 || height <= 0 || WpfRenderMetrics.ExceedsPixelCaps(width, height))
                 {
                     continue;
                 }
@@ -195,18 +187,7 @@ public sealed class WpfObservationService(
         return changed.Distinct(StringComparer.Ordinal).ToArray();
     }
 
-    private static string Describe(DependencyObject root)
-    {
-        var name = root switch
-        {
-            FrameworkElement element => element.Name,
-            FrameworkContentElement content => content.Name,
-            _ => null,
-        };
-        return string.IsNullOrEmpty(name)
-            ? root.GetType().Name
-            : $"{root.GetType().Name}#{name}";
-    }
+    private static string Describe(DependencyObject root) => WpfNodeText.Describe(root);
 
     private sealed class Subscriptions(IReadOnlyList<IDisposable> items) : IDisposable
     {

@@ -95,7 +95,7 @@ public sealed class WpfSearchTests
         {
             var roots = new CountingRoots(new Border());
             var registry = new WpfNodeRegistry();
-            var service = new WpfTreeService(registry, roots, new WpfSearchCapabilities(false, false));
+            var service = new WpfTreeService(registry, roots);
 
             foreach (var request in new[]
                      {
