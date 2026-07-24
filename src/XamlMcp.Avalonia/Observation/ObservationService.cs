@@ -14,9 +14,6 @@ namespace XamlMcp.Avalonia.Observation;
 public sealed class ObservationService(
     NodeRegistry nodes, IRootsProvider roots, PopupRegistry popups, TreeService tree)
 {
-    /// <summary>Ceiling on the per-call settle window.</summary>
-    public const int MaxSettleMs = 5000;
-
     // Same ceilings as the screenshot path so a pixel hash can't allocate an oversized bitmap.
     private const int MaxHashSidePixels = ResponseLimits.MaxSidePixels;
     private const int MaxHashTotalPixels = ResponseLimits.MaxTotalPixels;
@@ -54,7 +51,7 @@ public sealed class ObservationService(
             scopeObject = nodes.Resolve(scopeRef);
         }
 
-        var settleMs = Math.Clamp(options?.SettleMs ?? 250, 0, MaxSettleMs);
+        var settleMs = ProtocolObserveRules.EffectiveSettleMs(options);
 
         var rootsBefore = roots.GetRoots();
         var before = TreeFingerprint.Capture(rootsBefore);

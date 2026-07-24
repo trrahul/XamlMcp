@@ -128,9 +128,9 @@ public sealed class WinUiObservationServiceTests
                     () => { probe.Background = new SolidColorBrush(Colors.Blue); return 1; });
                 Assert.Equal(0, hashed.Digest!.SettleMs);
                 Assert.NotEmpty(hashed.Digest.RenderChanged!);
-                Assert.Equal(5000, WinUiObservationService.EffectiveSettleMs(
+                Assert.Equal(5000, ProtocolObserveRules.EffectiveSettleMs(
                     new ObserveOptionsDto { SettleMs = 6000 }));
-                Assert.Equal(250, WinUiObservationService.EffectiveSettleMs(null));
+                Assert.Equal(250, ProtocolObserveRules.EffectiveSettleMs(null));
 
                 var cancelledMutations = 0;
                 using var cancellation = new CancellationTokenSource();

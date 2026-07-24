@@ -19,8 +19,6 @@ internal sealed class MauiObservationService(
     IMauiPlatformViewResolver viewResolver,
     IMauiScreenshotBackend screenshot)
 {
-    public const int MaximumSettleMs = 5000;
-
     public async Task<(T Result, ChangeDigestDto? Digest, ObservedSnapshotDto? Snapshot)>
         RunObservedAsync<T>(
             ObserveOptionsDto? options,
@@ -52,7 +50,7 @@ internal sealed class MauiObservationService(
         }
 
         IVisualTreeElement? scopeObject = scope is { } reference ? nodes.Resolve(reference) : null;
-        var settleMs = EffectiveSettleMs(options);
+        var settleMs = ProtocolObserveRules.EffectiveSettleMs(options);
         var rootsBefore = roots.GetRoots();
         var before = MauiTreeFingerprint.Capture(rootsBefore);
         var hashesBefore = options is { PixelHash: true }
@@ -125,11 +123,6 @@ internal sealed class MauiObservationService(
                 "The MAUI mutation started before observation was cancelled; its outcome is indeterminate.");
         }
     }
-
-    public static int EffectiveSettleMs(ObserveOptionsDto? options)
-        => options is { Enabled: false }
-            ? 0
-            : Math.Clamp(options?.SettleMs ?? 250, 0, MaximumSettleMs);
 
     private async Task<Dictionary<IVisualTreeElement, string>> HashRootsAsync(
         IReadOnlyList<IVisualTreeElement> rootsToHash,

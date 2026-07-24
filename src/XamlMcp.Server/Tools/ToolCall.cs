@@ -59,7 +59,8 @@ internal static class ToolCall
     /// <summary>Builds the observe quartet into an ObserveOptionsDto, or null when every value is default.</summary>
     public static ObserveOptionsDto? BuildObserve(bool observe, int settleMs, string snapshot, bool pixelHash)
     {
-        if (observe && settleMs == 250 && snapshot == "none" && !pixelHash)
+        if (observe && settleMs == ProtocolObserveRules.DefaultSettleMs
+            && snapshot == ProtocolObserveRules.DefaultSnapshot && !pixelHash)
         {
             return null;
         }

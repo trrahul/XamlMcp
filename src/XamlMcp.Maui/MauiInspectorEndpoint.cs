@@ -274,7 +274,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
 
     private static TimeSpan ObservationTimeout(ObserveOptionsDto? options)
         => MauiDispatcher.DefaultTimeout +
-            TimeSpan.FromMilliseconds(MauiObservationService.EffectiveSettleMs(options));
+            TimeSpan.FromMilliseconds(ProtocolObserveRules.EffectiveSettleMs(options));
 
     private static MauiCapabilityDescriptor Route(
         string capabilityKey,

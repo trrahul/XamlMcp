@@ -187,10 +187,8 @@ public sealed class InspectorService : IAgentEndpoint
     {
         var typed = Params<TRequest>(request);
         var options = observe(typed);
-        var enabled = options?.Enabled ?? true;
-        var settle = TimeSpan.FromMilliseconds(
-            Math.Clamp(options?.SettleMs ?? 250, 0, ObservationService.MaxSettleMs));
-        var timeout = UiDispatcher.DefaultTimeout + (enabled ? settle : TimeSpan.Zero);
+        var timeout = UiDispatcher.DefaultTimeout
+            + TimeSpan.FromMilliseconds(ProtocolObserveRules.EffectiveSettleMs(options));
 
         return _dispatcher.RunAsync<object?>(async () =>
         {

@@ -176,7 +176,7 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
             operation,
             timeout: WinUiDispatcher.DefaultTimeout
                 + ObservationProcessingBudget
-                + TimeSpan.FromMilliseconds(WinUiObservationService.EffectiveSettleMs(options)),
+                + TimeSpan.FromMilliseconds(ProtocolObserveRules.EffectiveSettleMs(options)),
             cancellationToken: cancellationToken);
 
     private async Task<object?> ObservedSetProp(

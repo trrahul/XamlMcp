@@ -7,10 +7,10 @@ public sealed record ObserveOptionsDto
     public bool Enabled { get; init; } = true;
 
     /// <summary>Quiet period before the second fingerprint; clamped server-side to 0..5000 ms.</summary>
-    public int SettleMs { get; init; } = 250;
+    public int SettleMs { get; init; } = ProtocolObserveRules.DefaultSettleMs;
 
     /// <summary>none | targetSubtree | window; opt-in snapshot with a NEW snapshotId invalidating prior refs.</summary>
-    public string Snapshot { get; init; } = "none";
+    public string Snapshot { get; init; } = ProtocolObserveRules.DefaultSnapshot;
 
     /// <summary>Per-window pixel hash via the render path; differences show up in RenderChanged.</summary>
     public bool PixelHash { get; init; }

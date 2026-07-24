@@ -18,9 +18,6 @@ public sealed class WpfObservationService(
     WpfTopLevelJournal journal,
     WpfTreeService tree)
 {
-    /// <summary>Maximum accepted settle period.</summary>
-    public const int MaxSettleMs = 5000;
-
     /// <summary>Runs a synchronous mutation under observation.</summary>
     public Task<(T Result, ChangeDigestDto? Digest, ObservedSnapshotDto? Snapshot)>
         RunObservedAsync<T>(ObserveOptionsDto? options, NodeRef? scope, Func<T> mutate)
@@ -48,7 +45,7 @@ public sealed class WpfObservationService(
         {
             scopeObject = nodes.Resolve(scopeRef);
         }
-        var settleMs = EffectiveSettleMs(options);
+        var settleMs = ProtocolObserveRules.EffectiveSettleMs(options);
         var rootsBefore = roots.GetRoots();
         var before = WpfTreeFingerprint.Capture(rootsBefore);
         var hashesBefore = options is { PixelHash: true } ? HashRoots(rootsBefore) : null;
@@ -91,12 +88,6 @@ public sealed class WpfObservationService(
         }
         return (result, digest, snapshot);
     }
-
-    /// <summary>Returns the clamped settle period used by observation and dispatcher timeout extension.</summary>
-    public static int EffectiveSettleMs(ObserveOptionsDto? options)
-        => options is { Enabled: false }
-            ? 0
-            : Math.Clamp(options?.SettleMs ?? 250, 0, MaxSettleMs);
 
     private static DependencyObject? WindowRoot(DependencyObject? scope)
     {

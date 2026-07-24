@@ -32,6 +32,26 @@ public static class ProtocolText
     }
 }
 
+/// <summary>Framework-neutral bounds and defaults for the observe cycle (settle window, snapshot mode).</summary>
+public static class ProtocolObserveRules
+{
+    /// <summary>Ceiling on the per-call settle window, in ms.</summary>
+    public const int MaxSettleMs = 5000;
+
+    /// <summary>Default settle window when the caller omits it, in ms.</summary>
+    public const int DefaultSettleMs = 250;
+
+    /// <summary>Default snapshot mode when the caller omits it.</summary>
+    public const string DefaultSnapshot = "none";
+
+    /// <summary>Returns the settle duration to actually wait: 0 when observation is disabled, else the
+    /// requested value clamped to 0..<see cref="MaxSettleMs"/> (defaulting to <see cref="DefaultSettleMs"/>
+    /// when unset).</summary>
+    public static int EffectiveSettleMs(ObserveOptionsDto? options)
+        => options is { Enabled: false } ? 0
+         : Math.Clamp(options?.SettleMs ?? DefaultSettleMs, 0, MaxSettleMs);
+}
+
 /// <summary>Framework-neutral limits and text rules for change digests.</summary>
 public static class ProtocolDigestRules
 {

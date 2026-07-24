@@ -69,12 +69,13 @@ public sealed class MauiObservationServiceTests
     [InlineData(-10, 0)]
     [InlineData(6000, 5000)]
     public void Effective_Settle_Should_Clamp_To_The_Public_Range(int requested, int expected)
-        => Assert.Equal(expected, MauiObservationService.EffectiveSettleMs(
+        => Assert.Equal(expected, ProtocolObserveRules.EffectiveSettleMs(
             new ObserveOptionsDto { SettleMs = requested }));
 
     [Fact]
     public void Effective_Settle_Should_Use_The_Protocol_Default()
-        => Assert.Equal(250, MauiObservationService.EffectiveSettleMs(null));
+        => Assert.Equal(
+            ProtocolObserveRules.DefaultSettleMs, ProtocolObserveRules.EffectiveSettleMs(null));
 
     [Fact]
     public async Task Pixel_Hash_Failure_Should_Be_Omitted_Without_Failing_Observation()

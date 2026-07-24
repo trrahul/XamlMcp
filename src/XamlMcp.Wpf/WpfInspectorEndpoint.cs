@@ -223,7 +223,7 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
 
     private static TimeSpan ObservedTimeout(ObserveOptionsDto? options)
         => WpfDispatcher.DefaultTimeout
-            + TimeSpan.FromMilliseconds(WpfObservationService.EffectiveSettleMs(options));
+            + TimeSpan.FromMilliseconds(ProtocolObserveRules.EffectiveSettleMs(options));
 
     private static T Params<T>(JsonRpcRequest request) where T : new()
     {

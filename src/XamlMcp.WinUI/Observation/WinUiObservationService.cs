@@ -20,9 +20,6 @@ public sealed class WinUiObservationService(
     WinUiTopLevelJournal journal,
     WinUiTreeService tree)
 {
-    /// <summary>Maximum accepted settle period.</summary>
-    public const int MaxSettleMs = 5000;
-
     /// <summary>Runs a synchronous mutation under observation.</summary>
     public Task<(T Result, ChangeDigestDto? Digest, ObservedSnapshotDto? Snapshot)> RunObservedAsync<T>(
         ObserveOptionsDto? options,
@@ -57,7 +54,7 @@ public sealed class WinUiObservationService(
         {
             scopeObject = nodes.Resolve(scopeRef);
         }
-        var settleMs = EffectiveSettleMs(options);
+        var settleMs = ProtocolObserveRules.EffectiveSettleMs(options);
         var rootsBefore = roots.GetRoots().Cast<DependencyObject>().ToArray();
         var before = WinUiTreeFingerprint.Capture(rootsBefore);
         var hashesBefore = options is { PixelHash: true }
@@ -109,12 +106,6 @@ public sealed class WinUiObservationService(
                 "The WinUI mutation completed before observation was cancelled; its outcome is indeterminate.");
         }
     }
-
-    /// <summary>Returns the effective settle duration, clamped to 0-<see cref="MaxSettleMs"/> ms (default 250 ms).</summary>
-    public static int EffectiveSettleMs(ObserveOptionsDto? options)
-        => options is { Enabled: false }
-            ? 0
-            : Math.Clamp(options?.SettleMs ?? 250, 0, MaxSettleMs);
 
     private static DependencyObject? TopVisualRoot(DependencyObject? scope)
     {

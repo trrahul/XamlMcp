@@ -69,15 +69,15 @@ task spec; the implementer must read them before starting.
 
 **Interfaces:** none (docs only).
 
-- [ ] **Step 1:** Append an amendment (dated 2026-07-24, labeled "M23 consolidation decisions")
+- [x] **Step 1:** Append an amendment (dated 2026-07-24, labeled "M23 consolidation decisions")
   to the main design doc recording D1–D5 verbatim from the table above, each with a one-line
   rationale and a pointer to the findings doc section. State the new ownership boundary:
   wire-visible rules → XamlMcp.Protocol; runtime infrastructure → XamlMcp.Agent.Hosting.
-- [ ] **Step 2:** Amend the driver design doc with D6 (slug table: old → new, meaning, recovery
+- [x] **Step 2:** Amend the driver design doc with D6 (slug table: old → new, meaning, recovery
   path) and D7 (typed seam, `DriverJson` relocation, byte-identical wire output requirement).
   Update the m10 contract ledger rows for the slugs and the `IDriverHost` member signatures.
-- [ ] **Step 3:** Add roadmap status row: `| M23 | SOLID/DRY/YAGNI consolidation (findings r2) | mixed | in progress |`.
-- [ ] **Step 4:** Commit: `docs(m23): ratify consolidation decisions D1-D7 and open milestone`
+- [x] **Step 3:** Add roadmap status row: `| M23 | SOLID/DRY/YAGNI consolidation (findings r2) | mixed | in progress |`.
+- [x] **Step 4:** Commit: `docs(m23): ratify consolidation decisions D1-D7 and open milestone`
 
 ---
 
@@ -111,19 +111,19 @@ public static class ProtocolObserveRules
 }
 ```
 
-- [ ] **Step 1:** Write failing tests in `ProtocolObserveRulesTests.cs`: disabled → 0; null →
+- [x] **Step 1:** Write failing tests in `ProtocolObserveRulesTests.cs`: disabled → 0; null →
   250; negative → 0; 9999 → 5000; in-range passthrough. Run
   `dotnet test --filter "FullyQualifiedName~ProtocolObserveRulesTests"` — expect FAIL (type missing).
-- [ ] **Step 2:** Add the class to `ProtocolRules.cs`; change `ObserveOptionsDto.SettleMs` init
+- [x] **Step 2:** Add the class to `ProtocolRules.cs`; change `ObserveOptionsDto.SettleMs` init
   to `= ProtocolObserveRules.DefaultSettleMs;`. Run the test — PASS.
-- [ ] **Step 3:** Delete the four per-agent `MaxSettleMs` consts and the three per-agent
+- [x] **Step 3:** Delete the four per-agent `MaxSettleMs` consts and the three per-agent
   `EffectiveSettleMs` helpers; redirect all callers (incl. endpoint timeout extensions at
   `WpfInspectorEndpoint.cs:226`, `WinUiInspectorEndpoint.cs:179`, `MauiInspectorEndpoint.cs:277`).
   In Avalonia: replace the inline clamp at `ObservationService.cs:57` with the helper, and
   simplify `InspectorService.cs:190-193` to
   `var timeout = UiDispatcher.DefaultTimeout + TimeSpan.FromMilliseconds(ProtocolObserveRules.EffectiveSettleMs(options));`
   (delete the local `enabled`/`settle` computation — see finding 19's per-site notes).
-- [ ] **Step 4:** Server: in `ToolCall.cs:62` replace `250`/`"none"` literals with the consts;
+- [x] **Step 4:** Server: in `ToolCall.cs:62` replace `250`/`"none"` literals with the consts;
   in the four `InteractionTools` signatures use the consts as parameter defaults.
 - [ ] **Step 5:** `dotnet build && dotnet test` — green. Commit:
   `refactor(protocol): centralize observe settle rules as ProtocolObserveRules (findings 19,6,46)`

@@ -298,7 +298,7 @@ public sealed class MauiInspectorEndpointTests
         var tree = Assert.IsType<TreeResult>(await endpoint.HandleAsync(
             Request("getTree", new TreeRequest { Scope = "logical" }), default));
         var reference = new NodeRef(tree.SnapshotId, Assert.Single(tree.Roots).NodeId);
-        var observe = new ObserveOptionsDto { SettleMs = MauiObservationService.MaximumSettleMs };
+        var observe = new ObserveOptionsDto { SettleMs = ProtocolObserveRules.MaxSettleMs };
         object parameters = method switch
         {
             "setProp" => new SetPropRequest
@@ -324,7 +324,7 @@ public sealed class MauiInspectorEndpointTests
 
         Assert.Equal(
             MauiDispatcher.DefaultTimeout +
-                TimeSpan.FromMilliseconds(MauiObservationService.MaximumSettleMs),
+                TimeSpan.FromMilliseconds(ProtocolObserveRules.MaxSettleMs),
             dispatcher.LastTimeout);
     }
 
