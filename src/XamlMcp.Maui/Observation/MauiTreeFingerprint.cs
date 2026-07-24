@@ -2,15 +2,9 @@ using System.Globalization;
 using Microsoft.Maui;
 using Microsoft.Maui.Controls;
 using XamlMcp.Maui.Nodes;
+using XamlMcp.Protocol;
 
 namespace XamlMcp.Maui.Observation;
-
-/// <summary>Structural identity and selected public MAUI state for one logical node.</summary>
-internal sealed record MauiNodeFacts(
-    string Path,
-    string Type,
-    string? Name,
-    IReadOnlyDictionary<string, string?> Properties);
 
 /// <summary>Bounded reference-keyed MAUI logical-tree fingerprint.</summary>
 internal sealed class MauiTreeFingerprint
@@ -18,20 +12,20 @@ internal sealed class MauiTreeFingerprint
     public const int MaximumNodes = 10_000;
 
     private MauiTreeFingerprint(
-        IReadOnlyDictionary<IVisualTreeElement, MauiNodeFacts> nodes,
+        IReadOnlyDictionary<IVisualTreeElement, DigestNodeFacts> nodes,
         bool truncated)
     {
         Nodes = nodes;
         Truncated = truncated;
     }
 
-    public IReadOnlyDictionary<IVisualTreeElement, MauiNodeFacts> Nodes { get; }
+    public IReadOnlyDictionary<IVisualTreeElement, DigestNodeFacts> Nodes { get; }
     public bool Truncated { get; }
 
     public static MauiTreeFingerprint Capture(IReadOnlyList<IVisualTreeElement> roots)
     {
         ArgumentNullException.ThrowIfNull(roots);
-        var nodes = new Dictionary<IVisualTreeElement, MauiNodeFacts>(
+        var nodes = new Dictionary<IVisualTreeElement, DigestNodeFacts>(
             ReferenceEqualityComparer.Instance);
         var truncated = false;
         for (var index = 0; index < roots.Count; index++)
@@ -45,7 +39,7 @@ internal sealed class MauiTreeFingerprint
         IVisualTreeElement node,
         string parentPath,
         int siblingIndex,
-        Dictionary<IVisualTreeElement, MauiNodeFacts> nodes,
+        Dictionary<IVisualTreeElement, DigestNodeFacts> nodes,
         ref bool truncated)
     {
         if (nodes.Count >= MaximumNodes)
@@ -62,7 +56,7 @@ internal sealed class MauiTreeFingerprint
             ? element.AutomationId
             : null;
         var path = parentPath + (name is null ? $"/{type}[{siblingIndex}]" : $"/{type}#{name}");
-        nodes[node] = new MauiNodeFacts(path, type, name, Properties(node));
+        nodes[node] = new DigestNodeFacts(path, type, name, Properties(node));
         var children = node.GetVisualChildren();
         for (var index = 0; index < children.Count; index++)
         {

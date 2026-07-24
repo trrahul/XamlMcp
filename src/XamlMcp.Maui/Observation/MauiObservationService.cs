@@ -76,14 +76,14 @@ internal sealed class MauiObservationService(
             var after = MauiTreeFingerprint.Capture(rootsAfter);
             var logicalSlice = logicalJournal.Since(
                 logicalBaseline,
-                MauiChangeDiff.MaximumEntriesPerCategory);
+                ProtocolDigestRules.MaxEntriesPerCategory);
             var remaining = Math.Max(
                 0,
-                MauiChangeDiff.MaximumEntriesPerCategory - logicalSlice.Entries.Count);
+                ProtocolDigestRules.MaxEntriesPerCategory - logicalSlice.Entries.Count);
             var platformSlice = platformJournal.Since(platformBaseline, remaining);
             var journal = logicalSlice.Entries.Concat(platformSlice.Entries.Select(entry =>
                 new MauiLogicalJournalEntry(entry.Version, entry.Kind, "Platform", entry.Path)))
-                .Take(MauiChangeDiff.MaximumEntriesPerCategory)
+                .Take(ProtocolDigestRules.MaxEntriesPerCategory)
                 .ToArray();
             var journalTotal = (int)Math.Min(
                 int.MaxValue,
