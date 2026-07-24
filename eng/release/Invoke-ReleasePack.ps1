@@ -145,6 +145,8 @@ function Invoke-ReleasePack {
     $renderedManifestPath = Write-ReleaseServerManifest -Context $Context
     $dotnetCliHome = Join-Path $Context.SdkRoot 'dotnet-cli-home'
     $dotnetEnvironment = New-ReleaseDotnetEnvironment -CliHome $dotnetCliHome
+    $dotnetEnvironment['NUGET_PACKAGES'] = Join-Path $Context.ShortRunRoot `
+        'nuget-packages\build-tests'
     $packagePaths = [Collections.Generic.List[string]]::new()
 
     foreach ($package in @($Inventory.packages)) {

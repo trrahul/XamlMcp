@@ -24,7 +24,7 @@ function Invoke-ReleaseConsumers {
     }
     foreach ($requiredDirectory in @(
         'RepoRoot', 'RunRoot', 'Packages', 'Logs', 'ConsumerResults',
-        'NuGetPackages', 'SdkRoot')) {
+        'NuGetPackages', 'SdkRoot', 'ShortRunRoot')) {
         $path = [string]$Context[$requiredDirectory]
         if ([string]::IsNullOrWhiteSpace($path) -or
             -not (Test-Path -LiteralPath $path -PathType Container)) {
@@ -69,7 +69,7 @@ function Invoke-ReleaseConsumers {
         '-PackageVersion'
         $script:ReleaseConsumerVersion
         '-RunDirectory'
-        [string]$Context.ConsumerResults
+        (Join-Path $Context.ShortRunRoot 'consumer-results')
     )
     $rowArguments = [ordered]@{
         'avalonia-11.3.18' = @('-AvaloniaVersion', '11.3.18')

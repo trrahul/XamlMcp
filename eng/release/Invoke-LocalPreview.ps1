@@ -29,6 +29,52 @@ $status = 'failed'
 $failure = $null
 
 try {
+    $temporaryRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
+    $shortRootParent = Join-Path $temporaryRoot 'xamlmcp-release'
+    New-Item -ItemType Directory -Path $shortRootParent -Force -ErrorAction Stop | Out-Null
+    Assert-ReleasePathBelow -Path $shortRootParent -Root $temporaryRoot
+
+    $shortRunRoot = Join-Path $shortRootParent $context.RunId
+    if (Test-Path -LiteralPath $shortRunRoot) {
+        throw [InvalidOperationException]::new(
+            'The short release-run path already exists.'
+        )
+    }
+    $shortRunItem = New-Item -ItemType Junction -Path $shortRunRoot `
+        -Target $context.RunRoot -ErrorAction Stop
+    $cleanupShortRunRoot = $shortRunRoot
+    $cleanupRunRoot = $context.RunRoot
+    Register-ReleaseCleanup -Context $context -Name 'short release-run junction' -Action ({
+        $item = Get-Item -LiteralPath $cleanupShortRunRoot -Force -ErrorAction SilentlyContinue
+        if ($null -eq $item) {
+            return
+        }
+        if (-not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw [InvalidOperationException]::new(
+                'Refusing to remove a short release-run path that is not a junction.'
+            )
+        }
+        $target = $item.ResolveLinkTarget($true)
+        if ($null -eq $target -or
+            -not $target.FullName.Equals($cleanupRunRoot, [StringComparison]::OrdinalIgnoreCase)) {
+            throw [InvalidOperationException]::new(
+                'Refusing to remove a short release-run junction whose target changed.'
+            )
+        }
+        [IO.Directory]::Delete($item.FullName, $false)
+    }.GetNewClosure())
+
+    $resolvedShortTarget = $shortRunItem.ResolveLinkTarget($true)
+    if ($null -eq $resolvedShortTarget -or
+        -not $resolvedShortTarget.FullName.Equals(
+            $context.RunRoot,
+            [StringComparison]::OrdinalIgnoreCase)) {
+        throw [InvalidOperationException]::new(
+            'The short release-run junction does not target the current run.'
+        )
+    }
+    $context['ShortRunRoot'] = $shortRunRoot
+
     $inventory = Read-ReleaseInventory -Path (
         Join-Path $repoRoot 'eng\release-packages.json')
     $context.Preflight = Test-ReleasePreflight -Context $context -Inventory $inventory `

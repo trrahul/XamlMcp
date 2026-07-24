@@ -45,7 +45,9 @@ artifacts/releases/1.0.0-preview.1/<run-id>/
 ```
 
 An accepted run contains exactly eight packages, `result.json`, `summary.md`, and an eight-line
-`checksums.sha256`, plus run-local logs, TRX files, NuGet caches, and consumer results.
+`checksums.sha256`, plus run-local logs, TRX files, NuGet caches, and consumer results. Commands
+access the run-private caches through a short temporary junction for compatibility with legacy
+Windows XAML tooling; cleanup removes only that junction.
 
 A failed run writes failure evidence and no checksum file. Cleanup removes only resources
 registered as owned by that run. Inspect `result.json` and the named gate log, correct the cause,

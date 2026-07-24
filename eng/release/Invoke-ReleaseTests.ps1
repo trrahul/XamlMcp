@@ -91,7 +91,8 @@ function Invoke-ReleaseTestMatrix {
             'The API-24 and API-26+ Android device serials must be distinct and explicit.'
         )
     }
-    foreach ($requiredDirectory in 'RepoRoot', 'RunRoot', 'SdkRoot', 'Logs', 'ConsumerResults') {
+    foreach ($requiredDirectory in @(
+        'RepoRoot', 'RunRoot', 'ShortRunRoot', 'SdkRoot', 'Logs', 'ConsumerResults')) {
         $path = [string] $Context[$requiredDirectory]
         if (
             [string]::IsNullOrWhiteSpace($path) -or
@@ -118,6 +119,8 @@ function Invoke-ReleaseTestMatrix {
 
     $dotnetCliHome = Join-Path $Context.SdkRoot 'dotnet-cli-home'
     $baseEnvironment = New-ReleaseDotnetEnvironment -CliHome $dotnetCliHome
+    $baseEnvironment['NUGET_PACKAGES'] = Join-Path $Context.ShortRunRoot `
+        'nuget-packages\build-tests'
     foreach ($name in @(
         'XAMLMCP_DESKTOP_TESTS'
         'XAMLMCP_MAUI_DESKTOP_TESTS'
