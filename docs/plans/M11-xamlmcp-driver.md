@@ -8,6 +8,13 @@
 
 **Tech Stack:** net10.0-windows, FlaUI.UIA3 5.0.0 (MIT), Win32 P/Invoke (user32/kernel32/advapi32), ModelContextProtocol SDK (existing).
 
+**As-built note (M23):** the `stale-dialog`/`unsupported-dialog` slug vocabulary below (and the
+string-returning `IDriverHost` shape further down) is what M11 shipped. M23 (findings 49/52, D6/D7
+in the driver design doc's amendment) renamed `stale-dialog` to `stale-ref`/`not-attached`,
+renamed the non-adapter uses of `unsupported-dialog` to `unsupported-action`/`act-failed`, and
+switched `IDriverHost` to typed Contracts records serialized once in `DriverTools.Call`. This
+document is left as a historical record of the original implementation steps.
+
 ## Global Constraints
 
 - Zero pipe-protocol changes: no new agent RPCs, no capability flags on the agent, no DTO changes in `XamlMcp.Protocol` (design §Zero protocol changes).

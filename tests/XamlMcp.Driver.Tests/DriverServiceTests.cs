@@ -72,12 +72,12 @@ public class DriverServiceTests
         win.Windows.Remove(dialog);
         win.Windows.Add(dialog); // present again so a fresh baseline delta is not required for matching
 
-        // Detach bumps the generation; the ref minted under the old generation must go stale.
+        // Detach zeroes the pid, so the not-attached check fires before any generation check.
         var reference = "d1-200";
         service.OnDetached();
         var ex = Assert.Throws<DriverException>(
             () => service.DialogAct(reference, "cancel", null, null));
-        Assert.Equal("stale-ref", ex.Slug);
+        Assert.Equal("not-attached", ex.Slug);
     }
 
     [Fact]

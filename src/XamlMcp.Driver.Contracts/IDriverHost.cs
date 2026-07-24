@@ -4,8 +4,9 @@ namespace XamlMcp.Driver.Contracts;
 
 /// Seam between the MCP server and the Windows-only driver.
 /// Implementations throw DriverException with one of these slugs: "driver-unavailable",
-/// "non-interactive-session", "different-session", "integrity-level-blocked", "stale-dialog",
-/// "unsupported-dialog", "path-not-allowed", "ambiguous-target", "no-dialog", "driver-busy",
+/// "non-interactive-session", "different-session", "integrity-level-blocked", "not-attached",
+/// "stale-ref", "unsupported-action", "unsupported-dialog" (a dialog whose structure no adapter
+/// handles), "path-not-allowed", "ambiguous-target", "no-dialog", "driver-busy",
 /// "confirmation-required", "act-failed".
 public interface IDriverHost
 {
