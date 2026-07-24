@@ -1,0 +1,733 @@
+Set-StrictMode -Version Latest
+
+function Resolve-ReleaseCanonicalPath {
+    param(
+        [Parameter(Mandatory)]
+        [string] $Path
+    )
+
+    $fullPath = [IO.Path]::GetFullPath($Path)
+    $missingSegments = [Collections.Generic.List[string]]::new()
+    $existingPath = $fullPath
+
+    while (-not (Test-Path -LiteralPath $existingPath)) {
+        $leaf = [IO.Path]::GetFileName($existingPath)
+        if ([string]::IsNullOrEmpty($leaf)) {
+            break
+        }
+
+        $missingSegments.Insert(0, $leaf)
+        $parent = [IO.Path]::GetDirectoryName($existingPath)
+        if ([string]::IsNullOrEmpty($parent) -or $parent -eq $existingPath) {
+            break
+        }
+
+        $existingPath = $parent
+    }
+
+    if (Test-Path -LiteralPath $existingPath) {
+        $item = Get-Item -LiteralPath $existingPath -Force
+        if ($null -ne $item.LinkType) {
+            $item = $item.ResolveLinkTarget($true)
+        }
+        $fullPath = $item.FullName
+        foreach ($segment in $missingSegments) {
+            $fullPath = [IO.Path]::Combine($fullPath, $segment)
+        }
+    }
+
+    return [IO.Path]::GetFullPath($fullPath)
+}
+
+function Read-ReleaseInventory {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory, Position = 0)]
+        [string] $Path
+    )
+
+    $resolvedPath = (Resolve-Path -LiteralPath $Path -ErrorAction Stop).ProviderPath
+    return Get-Content -LiteralPath $resolvedPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+}
+
+function Assert-ReleasePathBelow {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string] $Path,
+
+        [Parameter(Mandatory)]
+        [string] $Root
+    )
+
+    $resolvedPath = Resolve-ReleaseCanonicalPath -Path $Path
+    $resolvedRoot = Resolve-ReleaseCanonicalPath -Path $Root
+    $relativePath = [IO.Path]::GetRelativePath($resolvedRoot, $resolvedPath)
+    $parentPrefix = '..' + [IO.Path]::DirectorySeparatorChar
+    $alternateParentPrefix = '..' + [IO.Path]::AltDirectorySeparatorChar
+
+    if (
+        $relativePath -eq '.' -or
+        $relativePath -eq '..' -or
+        $relativePath.StartsWith($parentPrefix, [StringComparison]::Ordinal) -or
+        $relativePath.StartsWith($alternateParentPrefix, [StringComparison]::Ordinal) -or
+        [IO.Path]::IsPathRooted($relativePath)
+    ) {
+        throw [ArgumentException]::new("Path must be strictly below the supplied root.", 'Path')
+    }
+}
+
+function New-ReleaseRunContext {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string] $RepoRoot,
+
+        [Parameter(Mandatory)]
+        [string] $Version
+    )
+
+    if (
+        [string]::IsNullOrWhiteSpace($Version) -or
+        $Version -in '.', '..' -or
+        $Version.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0 -or
+        $Version.Contains([IO.Path]::DirectorySeparatorChar) -or
+        $Version.Contains([IO.Path]::AltDirectorySeparatorChar)
+    ) {
+        throw [ArgumentException]::new('Version must be a single valid path segment.', 'Version')
+    }
+
+    $resolvedRepo = (Resolve-Path -LiteralPath $RepoRoot -ErrorAction Stop).ProviderPath
+    if (-not (Test-Path -LiteralPath $resolvedRepo -PathType Container)) {
+        throw [ArgumentException]::new('Repository root must be an existing directory.', 'RepoRoot')
+    }
+
+    $runId = '{0}-{1}' -f (Get-Date -Format 'yyyyMMdd-HHmmss'), ([guid]::NewGuid().ToString('N').Substring(0, 8))
+    $releaseRoot = Join-Path $resolvedRepo 'artifacts/releases'
+    $versionRoot = Join-Path $releaseRoot $Version
+    $runRoot = Join-Path $versionRoot $runId
+    Assert-ReleasePathBelow -Path $runRoot -Root $resolvedRepo
+
+    $paths = @{
+        Staging = Join-Path $runRoot 'staging'
+        Packages = Join-Path $runRoot 'packages'
+        Logs = Join-Path $runRoot 'logs'
+        ConsumerResults = Join-Path $runRoot 'consumer-results'
+        NuGetPackages = Join-Path $runRoot 'nuget-packages'
+        SdkRoot = Join-Path $runRoot 'sdk'
+    }
+
+    New-Item -ItemType Directory -Path $runRoot -ErrorAction Stop | Out-Null
+    foreach ($path in $paths.Values) {
+        Assert-ReleasePathBelow -Path $path -Root $runRoot
+        New-Item -ItemType Directory -Path $path -ErrorAction Stop | Out-Null
+    }
+
+    return @{
+        RepoRoot = $resolvedRepo
+        Version = $Version
+        RunId = $runId
+        RunRoot = $runRoot
+        Staging = $paths.Staging
+        Packages = $paths.Packages
+        Logs = $paths.Logs
+        ConsumerResults = $paths.ConsumerResults
+        NuGetPackages = $paths.NuGetPackages
+        SdkRoot = $paths.SdkRoot
+        GitCommit = $null
+        SdkVersion = $null
+        Results = [Collections.Generic.List[object]]::new()
+        Cleanup = [Collections.Generic.Stack[object]]::new()
+    }
+}
+
+function New-ReleaseSdkPin {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable] $Context,
+
+        [Parameter(Mandatory)]
+        [object] $Inventory
+    )
+
+    $repositoryPin = Join-Path $Context.RepoRoot 'global.json'
+    if (Test-Path -LiteralPath $repositoryPin) {
+        throw [InvalidOperationException]::new('A repository-root global.json is forbidden for the release harness.')
+    }
+
+    Assert-ReleasePathBelow -Path $Context.SdkRoot -Root $Context.RunRoot
+    $pinPath = Join-Path $Context.SdkRoot 'global.json'
+    $pin = [ordered]@{
+        sdk = [ordered]@{
+            version = [string] $Inventory.sdk.version
+            rollForward = [string] $Inventory.sdk.rollForward
+            allowPrerelease = [bool] $Inventory.sdk.allowPrerelease
+        }
+    }
+
+    $json = $pin | ConvertTo-Json -Depth 3
+    [IO.File]::WriteAllText($pinPath, $json, [Text.UTF8Encoding]::new($false))
+
+    $parsed = Get-Content -LiteralPath $pinPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+    if (
+        $parsed.sdk.version -ne $pin.sdk.version -or
+        $parsed.sdk.rollForward -ne $pin.sdk.rollForward -or
+        [bool] $parsed.sdk.allowPrerelease -ne $pin.sdk.allowPrerelease
+    ) {
+        throw [InvalidDataException]::new('The run-local SDK pin did not round-trip correctly.')
+    }
+
+    $Context.SdkVersion = $parsed.sdk.version
+    return $pinPath
+}
+
+function Protect-ReleaseText {
+    [CmdletBinding()]
+    param(
+        [AllowEmptyString()]
+        [AllowNull()]
+        [Parameter(Mandatory)]
+        [string] $Text
+    )
+
+    if ($null -eq $Text -or $Text.Length -eq 0) {
+        return [string] $Text
+    }
+
+    $protected = $Text
+    $namedSecretPattern = '(?i)\b(token|password|secret|api[-_]?key|credential|serial|deviceSerial|port)\s*([:=])\s*(?:"[^"\r\n]*"|''[^''\r\n]*''|[^\s;,]+)'
+    $protected = [regex]::Replace(
+        $protected,
+        $namedSecretPattern,
+        { param($match) '{0}{1}[REDACTED]' -f $match.Groups[1].Value, $match.Groups[2].Value }
+    )
+    $protected = [regex]::Replace($protected, '(?i)\bBearer\s+\S+', 'Bearer [REDACTED]')
+    $protected = [regex]::Replace(
+        $protected,
+        '(?<![\w])(?:[A-Za-z]:(?:\\{1,2})(?:[^\\/:*?"<>|\r\n\s]+(?:\\{1,2}))*[^\\/:*?"<>|\r\n\s]*|(?:/[^/\s]+){2,})',
+        '[REDACTED-PATH]'
+    )
+
+    return $protected
+}
+
+function Invoke-ReleaseProcess {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable] $Context,
+
+        [Parameter(Mandatory)]
+        [string] $Name,
+
+        [Parameter(Mandatory)]
+        [string] $FilePath,
+
+        [Parameter(Mandatory)]
+        [AllowEmptyCollection()]
+        [string[]] $ArgumentList,
+
+        [Collections.IDictionary] $Environment,
+
+        [string] $WorkingDirectory
+    )
+
+    Assert-ReleasePathBelow -Path $Context.Logs -Root $Context.RunRoot
+    $ordinal = $Context.Results.Count + 1
+    $safeName = ($Name -replace '[^A-Za-z0-9._-]+', '-').Trim('-')
+    if ([string]::IsNullOrWhiteSpace($safeName)) {
+        $safeName = 'gate'
+    }
+
+    $logPath = Join-Path $Context.Logs ('{0:D3}-{1}.log' -f $ordinal, $safeName)
+    Assert-ReleasePathBelow -Path $logPath -Root $Context.RunRoot
+    $relativeLogPath = [IO.Path]::GetRelativePath($Context.RunRoot, $logPath)
+
+    $startInfo = [Diagnostics.ProcessStartInfo]::new()
+    $startInfo.FileName = $FilePath
+    $startInfo.UseShellExecute = $false
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $startInfo.CreateNoWindow = $true
+    foreach ($argument in $ArgumentList) {
+        [void] $startInfo.ArgumentList.Add([string] $argument)
+    }
+
+    if ([string]::IsNullOrWhiteSpace($WorkingDirectory)) {
+        $WorkingDirectory = $Context.RepoRoot
+    }
+    $resolvedWorkingDirectory = (Resolve-Path -LiteralPath $WorkingDirectory -ErrorAction Stop).ProviderPath
+    if (-not (Test-Path -LiteralPath $resolvedWorkingDirectory -PathType Container)) {
+        throw [ArgumentException]::new('Working directory must be an existing directory.', 'WorkingDirectory')
+    }
+    $startInfo.WorkingDirectory = $resolvedWorkingDirectory
+
+    if ($null -ne $Environment) {
+        foreach ($key in $Environment.Keys) {
+            if ($null -eq $Environment[$key]) {
+                [void] $startInfo.Environment.Remove([string] $key)
+            }
+            else {
+                $startInfo.Environment[[string] $key] = [string] $Environment[$key]
+            }
+        }
+    }
+
+    $process = [Diagnostics.Process]::new()
+    $process.StartInfo = $startInfo
+    $stopwatch = [Diagnostics.Stopwatch]::StartNew()
+    $standardOutput = ''
+    $standardError = ''
+    $exitCode = $null
+    $failure = $null
+
+    try {
+        if (-not $process.Start()) {
+            throw [InvalidOperationException]::new("Release gate '$Name' did not start.")
+        }
+        $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+        $stderrTask = $process.StandardError.ReadToEndAsync()
+        $process.WaitForExit()
+        $exitCode = $process.ExitCode
+        $standardOutput = $stdoutTask.GetAwaiter().GetResult()
+        $standardError = $stderrTask.GetAwaiter().GetResult()
+    }
+    catch {
+        $failure = $_.Exception
+        $standardError = $failure.ToString()
+    }
+    finally {
+        $stopwatch.Stop()
+        $process.Dispose()
+    }
+
+    $logText = @(
+        '--- stdout ---'
+        $standardOutput
+        '--- stderr ---'
+        $standardError
+    ) -join [Environment]::NewLine
+    $protectedLog = Protect-ReleaseText -Text $logText
+    [IO.File]::WriteAllText($logPath, $protectedLog, [Text.UTF8Encoding]::new($false))
+
+    $status = if ($null -eq $failure -and $exitCode -eq 0) { 'passed' } else { 'failed' }
+    $result = [pscustomobject][ordered]@{
+        name = $Name
+        status = $status
+        exitCode = $exitCode
+        durationMs = [long] $stopwatch.ElapsedMilliseconds
+        logPath = $relativeLogPath
+    }
+    $Context.Results.Add($result)
+
+    if ($null -ne $failure) {
+        throw $failure
+    }
+    if ($exitCode -ne 0) {
+        throw [InvalidOperationException]::new(
+            "Release gate '$Name' exited with code $exitCode. See $relativeLogPath."
+        )
+    }
+
+    return $result
+}
+
+function Register-ReleaseCleanup {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable] $Context,
+
+        [Parameter(Mandatory)]
+        [string] $Name,
+
+        [Parameter(Mandatory)]
+        [scriptblock] $Action
+    )
+
+    $Context.Cleanup.Push([pscustomobject]@{
+        Name = $Name
+        Action = $Action
+    })
+}
+
+function Get-ReleaseOwnershipPath {
+    param(
+        [Parameter(Mandatory)]
+        [string] $RunDirectory
+    )
+
+    $resolvedRunDirectory = (Resolve-Path -LiteralPath $RunDirectory -ErrorAction Stop).ProviderPath
+    if (-not (Test-Path -LiteralPath $resolvedRunDirectory -PathType Container)) {
+        throw [ArgumentException]::new('Run directory must be an existing directory.', 'RunDirectory')
+    }
+
+    return Join-Path $resolvedRunDirectory 'ownership.jsonl'
+}
+
+function Register-ReleaseOwnership {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string] $RunDirectory,
+
+        [Parameter(Mandatory)]
+        [ValidateSet('Process', 'AdbForward')]
+        [string] $Kind,
+
+        [Parameter(Mandatory)]
+        [object] $Identity
+    )
+
+    $ownershipPath = Get-ReleaseOwnershipPath -RunDirectory $RunDirectory
+    Assert-ReleasePathBelow -Path $ownershipPath -Root $RunDirectory
+
+    $normalizedIdentity = $Identity
+    if ($Kind -eq 'Process' -and $Identity -is [ValueType]) {
+        $processId = [int] $Identity
+        $process = Get-Process -Id $processId -ErrorAction Stop
+        $normalizedIdentity = [ordered]@{
+            processId = $processId
+            startTimeUtcTicks = $process.StartTime.ToUniversalTime().Ticks
+        }
+    }
+
+    $record = [ordered]@{
+        kind = $Kind
+        identity = $normalizedIdentity
+    }
+    $line = $record | ConvertTo-Json -Depth 8 -Compress
+    Add-Content -LiteralPath $ownershipPath -Value $line -Encoding utf8 -ErrorAction Stop
+}
+
+function Add-ReleaseFailure {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable] $Context,
+
+        [Parameter(Mandatory)]
+        [Exception] $Exception
+    )
+
+    $Context.Results.Add([pscustomobject][ordered]@{
+        name = 'release'
+        status = 'failed'
+        exitCode = $null
+        durationMs = 0L
+        logPath = $null
+        error = Protect-ReleaseText -Text $Exception.Message
+    })
+}
+
+function Remove-ReleaseOwnedProcess {
+    param(
+        [Parameter(Mandatory)]
+        [object] $Identity
+    )
+
+    $processId = if ($Identity -is [ValueType] -or $Identity -is [string]) {
+        [int] $Identity
+    }
+    else {
+        [int] $Identity.processId
+    }
+
+    $process = Get-Process -Id $processId -ErrorAction SilentlyContinue
+    if ($null -eq $process) {
+        return
+    }
+
+    if ($Identity -isnot [ValueType] -and $Identity -isnot [string]) {
+        $ticksProperty = $Identity.PSObject.Properties['startTimeUtcTicks']
+        $dateProperty = $Identity.PSObject.Properties['startTimeUtc']
+        $registeredTicks = if ($null -ne $ticksProperty) {
+            [long] $ticksProperty.Value
+        }
+        elseif ($null -ne $dateProperty) {
+            [DateTimeOffset]::Parse(
+                [string] $dateProperty.Value,
+                [Globalization.CultureInfo]::InvariantCulture
+            ).UtcDateTime.Ticks
+        }
+        else {
+            $null
+        }
+
+        if ($null -ne $registeredTicks -and $process.StartTime.ToUniversalTime().Ticks -ne $registeredTicks) {
+            throw [InvalidOperationException]::new("Process $processId no longer has its registered identity.")
+        }
+    }
+
+    Stop-Process -Id $processId -Force -ErrorAction Stop
+}
+
+function Remove-ReleaseOwnedAdbForward {
+    param(
+        [Parameter(Mandatory)]
+        [object] $Identity
+    )
+
+    if ($Identity -is [string]) {
+        throw [ArgumentException]::new(
+            'ADB forward ownership must include deviceSerial and local endpoint.',
+            'Identity'
+        )
+    }
+
+    $deviceSerialProperty = $Identity.PSObject.Properties['deviceSerial']
+    $serialProperty = $Identity.PSObject.Properties['serial']
+    $localProperty = $Identity.PSObject.Properties['local']
+    $portProperty = $Identity.PSObject.Properties['port']
+    $deviceSerial = if ($null -ne $deviceSerialProperty) {
+        [string] $deviceSerialProperty.Value
+    }
+    elseif ($null -ne $serialProperty) {
+        [string] $serialProperty.Value
+    }
+    else {
+        $null
+    }
+    $localEndpoint = if ($null -ne $localProperty) {
+        [string] $localProperty.Value
+    }
+    elseif ($null -ne $portProperty) {
+        'tcp:{0}' -f $portProperty.Value
+    }
+    else {
+        $null
+    }
+
+    if ([string]::IsNullOrWhiteSpace($deviceSerial) -or [string]::IsNullOrWhiteSpace($localEndpoint)) {
+        throw [ArgumentException]::new(
+            'ADB forward ownership must include deviceSerial and local endpoint.',
+            'Identity'
+        )
+    }
+
+    $startInfo = [Diagnostics.ProcessStartInfo]::new()
+    $startInfo.FileName = 'adb'
+    $startInfo.UseShellExecute = $false
+    $startInfo.RedirectStandardOutput = $true
+    $startInfo.RedirectStandardError = $true
+    $startInfo.CreateNoWindow = $true
+    foreach ($argument in @('-s', $deviceSerial, 'forward', '--remove', $localEndpoint)) {
+        [void] $startInfo.ArgumentList.Add($argument)
+    }
+
+    $process = [Diagnostics.Process]::Start($startInfo)
+    try {
+        $standardError = $process.StandardError.ReadToEndAsync()
+        $standardOutput = $process.StandardOutput.ReadToEndAsync()
+        $process.WaitForExit()
+        $exitCode = $process.ExitCode
+        [void] $standardOutput.GetAwaiter().GetResult()
+        $errorText = $standardError.GetAwaiter().GetResult()
+    }
+    finally {
+        $process.Dispose()
+    }
+
+    if ($exitCode -ne 0) {
+        throw [InvalidOperationException]::new(
+            "ADB forward cleanup failed with exit code $exitCode`: $(Protect-ReleaseText -Text $errorText)"
+        )
+    }
+}
+
+function Invoke-ReleaseCleanup {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable] $Context
+    )
+
+    $results = [Collections.Generic.List[object]]::new()
+
+    while ($Context.Cleanup.Count -gt 0) {
+        $registration = $Context.Cleanup.Pop()
+        try {
+            $null = & $registration.Action
+            $results.Add([pscustomobject]@{
+                name = $registration.Name
+                status = 'passed'
+                error = $null
+            })
+        }
+        catch {
+            $results.Add([pscustomobject]@{
+                name = $registration.Name
+                status = 'failed'
+                error = Protect-ReleaseText -Text $_.Exception.Message
+            })
+        }
+    }
+
+    $ownershipPath = Get-ReleaseOwnershipPath -RunDirectory $Context.RunRoot
+    if (Test-Path -LiteralPath $ownershipPath) {
+        $ownership = @(
+            Get-Content -LiteralPath $ownershipPath -ErrorAction Stop |
+                Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+                ForEach-Object { $_ | ConvertFrom-Json -Depth 8 -ErrorAction Stop }
+        )
+        $remaining = [Collections.Generic.List[object]]::new()
+
+        for ($index = $ownership.Count - 1; $index -ge 0; $index--) {
+            $record = $ownership[$index]
+            try {
+                switch ($record.kind) {
+                    'Process' { Remove-ReleaseOwnedProcess -Identity $record.identity }
+                    'AdbForward' { Remove-ReleaseOwnedAdbForward -Identity $record.identity }
+                    default { throw [InvalidDataException]::new("Unknown release ownership kind '$($record.kind)'.") }
+                }
+                $results.Add([pscustomobject]@{
+                    name = "ownership:$($record.kind)"
+                    status = 'passed'
+                    error = $null
+                })
+            }
+            catch {
+                $remaining.Insert(0, $record)
+                $results.Add([pscustomobject]@{
+                    name = "ownership:$($record.kind)"
+                    status = 'failed'
+                    error = Protect-ReleaseText -Text $_.Exception.Message
+                })
+            }
+        }
+
+        if ($remaining.Count -eq 0) {
+            Remove-Item -LiteralPath $ownershipPath -Force
+        }
+        else {
+            $lines = @($remaining | ForEach-Object { $_ | ConvertTo-Json -Depth 8 -Compress })
+            [IO.File]::WriteAllLines($ownershipPath, $lines, [Text.UTF8Encoding]::new($false))
+        }
+    }
+
+    $Context.CleanupResults = $results.ToArray()
+    $Context.CleanupFailed = $results.Where({ $_.status -eq 'failed' }).Count -gt 0
+    return $Context.CleanupResults
+}
+
+function Write-ReleaseEvidence {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable] $Context,
+
+        [Parameter(Mandatory)]
+        [ValidateSet('accepted', 'failed')]
+        [string] $Status
+    )
+
+    $resultPath = Join-Path $Context.RunRoot 'result.json'
+    $summaryPath = Join-Path $Context.RunRoot 'summary.md'
+    Assert-ReleasePathBelow -Path $resultPath -Root $Context.RunRoot
+    Assert-ReleasePathBelow -Path $summaryPath -Root $Context.RunRoot
+
+    $cleanupResults = if ($Context.ContainsKey('CleanupResults')) { $Context.CleanupResults } else { @() }
+    $result = [ordered]@{
+        version = $Context.Version
+        gitCommit = $Context.GitCommit
+        sdkVersion = $Context.SdkVersion
+        status = $Status
+        results = @($Context.Results)
+        cleanup = @($cleanupResults)
+    }
+    $json = Protect-ReleaseText -Text ($result | ConvertTo-Json -Depth 12)
+    [IO.File]::WriteAllText($resultPath, $json, [Text.UTF8Encoding]::new($false))
+
+    $summary = @(
+        '# Local preview release'
+        ''
+        "- Version: $($Context.Version)"
+        "- Commit: $($Context.GitCommit)"
+        "- SDK: $($Context.SdkVersion)"
+        "- Status: $Status"
+        "- Gates: $($Context.Results.Count)"
+        "- Cleanup actions: $(@($cleanupResults).Count)"
+        ''
+    ) -join [Environment]::NewLine
+    [IO.File]::WriteAllText(
+        $summaryPath,
+        (Protect-ReleaseText -Text $summary),
+        [Text.UTF8Encoding]::new($false)
+    )
+
+    return [pscustomobject]@{
+        ResultPath = $resultPath
+        SummaryPath = $summaryPath
+    }
+}
+
+function Write-ReleaseChecksums {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable] $Context,
+
+        [Parameter(Mandatory)]
+        [string[]] $PackagePaths
+    )
+
+    if ($PackagePaths.Count -ne 8) {
+        throw [ArgumentException]::new('Exactly eight package paths are required.', 'PackagePaths')
+    }
+
+    $packages = @(
+        $PackagePaths |
+            ForEach-Object {
+                $resolvedPath = (Resolve-Path -LiteralPath $_ -ErrorAction Stop).ProviderPath
+                if (-not (Test-Path -LiteralPath $resolvedPath -PathType Leaf)) {
+                    throw [ArgumentException]::new("Package path is not a file: $_", 'PackagePaths')
+                }
+                try {
+                    Assert-ReleasePathBelow -Path $resolvedPath -Root $Context.Packages
+                }
+                catch [ArgumentException] {
+                    throw [ArgumentException]::new(
+                        'Every package must be strictly below the run package directory.',
+                        'PackagePaths',
+                        $_.Exception
+                    )
+                }
+                [pscustomobject]@{
+                    Name = [IO.Path]::GetFileName($resolvedPath)
+                    Path = $resolvedPath
+                }
+            } |
+            Sort-Object -Property Name
+    )
+
+    if (@($packages.Name | Sort-Object -Unique).Count -ne 8) {
+        throw [ArgumentException]::new('Package filenames must be unique.', 'PackagePaths')
+    }
+
+    $lines = @(
+        $packages | ForEach-Object {
+            $hash = (Get-FileHash -LiteralPath $_.Path -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+            '{0}  {1}' -f $hash, $_.Name
+        }
+    )
+    $checksumPath = Join-Path $Context.RunRoot 'checksums.sha256'
+    Assert-ReleasePathBelow -Path $checksumPath -Root $Context.RunRoot
+    [IO.File]::WriteAllLines($checksumPath, $lines, [Text.UTF8Encoding]::new($false))
+    return $checksumPath
+}
+
+Export-ModuleMember -Function @(
+    'Read-ReleaseInventory',
+    'New-ReleaseRunContext',
+    'New-ReleaseSdkPin',
+    'Protect-ReleaseText',
+    'Assert-ReleasePathBelow',
+    'Invoke-ReleaseProcess',
+    'Register-ReleaseCleanup',
+    'Register-ReleaseOwnership',
+    'Add-ReleaseFailure',
+    'Invoke-ReleaseCleanup',
+    'Write-ReleaseEvidence',
+    'Write-ReleaseChecksums'
+)
