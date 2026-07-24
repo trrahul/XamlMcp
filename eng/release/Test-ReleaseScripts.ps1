@@ -1,18 +1,92 @@
 $ErrorActionPreference = 'Stop'
 $module = Join-Path $PSScriptRoot 'Release.Common.psm1'
 Import-Module $module -Force
+. (Join-Path $PSScriptRoot 'Test-ReleasePreflight.ps1')
+
+Assert-ReleaseSdkVersion -Version '10.0.301'
+Assert-ReleaseSdkVersion -Version '10.0.399'
+try { Assert-ReleaseSdkVersion -Version '10.0.400'; throw '10.0.400 accepted.' }
+catch [System.InvalidOperationException] {}
+try { Assert-ReleaseSdkVersion -Version '11.0.100-preview.4'; throw 'preview accepted.' }
+catch [System.InvalidOperationException] {}
+
+$dotnetEnvironment = New-ReleaseDotnetEnvironment -CliHome 'isolated-cli-home'
+$expectedDotnetEnvironment = [ordered]@{
+    DOTNET_CLI_HOME = 'isolated-cli-home'
+    DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE = 'true'
+    DOTNET_CLI_TELEMETRY_OPTOUT = 'true'
+    DOTNET_NOLOGO = 'true'
+    DOTNET_ADD_GLOBAL_TOOLS_TO_PATH = 'false'
+}
+foreach ($name in $expectedDotnetEnvironment.Keys) {
+    if ($dotnetEnvironment[$name] -cne $expectedDotnetEnvironment[$name]) {
+        throw "The isolated dotnet environment did not set $name."
+    }
+}
+
+$api24 = @{ Serial = 'legacy'; State = 'device'; IsEmulator = $true; Api = 24 }
+$api26 = @{ Serial = 'full'; State = 'device'; IsEmulator = $true; Api = 35 }
+Assert-ReleaseAndroidPair -Minimum $api24 -Full $api26
+try { Assert-ReleaseAndroidPair -Minimum $api26 -Full $api24; throw 'Swapped devices accepted.' }
+catch [System.InvalidOperationException] {}
+try {
+    Assert-ReleaseAndroidPair -Minimum $api24 `
+        -Full @{ Serial = 'physical'; State = 'device'; IsEmulator = $false; Api = 35 }
+    throw 'Physical device accepted.'
+}
+catch [System.InvalidOperationException] {}
+try {
+    Assert-ReleaseAndroidPair -Minimum $api24 `
+        -Full @{ Serial = 'legacy'; State = 'device'; IsEmulator = $true; Api = 35 }
+    throw 'Identical devices accepted.'
+}
+catch [System.InvalidOperationException] {}
+try {
+    Assert-ReleaseAndroidPair `
+        -Minimum @{ Serial = 'legacy'; State = 'offline'; IsEmulator = $true; Api = 24 } `
+        -Full $api26
+    throw 'Offline device accepted.'
+}
+catch [System.InvalidOperationException] {}
+try {
+    Assert-ReleaseAndroidPair `
+        -Minimum @{ Serial = 'legacy'; State = 'device'; IsEmulator = $true; Api = 23 } `
+        -Full $api26
+    throw 'API-23 minimum device accepted.'
+}
+catch [System.InvalidOperationException] {}
+try {
+    Assert-ReleaseAndroidPair -Minimum $api24 `
+        -Full @{ Serial = 'full'; State = 'device'; IsEmulator = $true; Api = 25 }
+    throw 'API-25 full device accepted.'
+}
+catch [System.InvalidOperationException] {}
 
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ("xamlmcp-release-test-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $scratch | Out-Null
 try {
     $inventory = Read-ReleaseInventory (Join-Path $PSScriptRoot '..\release-packages.json')
     if ($inventory.packages.Count -ne 8) { throw 'Expected eight packages.' }
+    $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).ProviderPath
+    Assert-ReleaseInventoryMatchesPackableProjects `
+        -Context @{ RepoRoot = $repositoryRoot } -Inventory $inventory
     if (Test-Path (Join-Path (Split-Path $PSScriptRoot -Parent) '..\global.json')) {
         throw 'A tracked global.json is forbidden.'
     }
     $context = New-ReleaseRunContext -RepoRoot $scratch -Version '1.0.0-preview.1'
     if (-not $context.RunRoot.StartsWith($scratch, [StringComparison]::OrdinalIgnoreCase)) {
         throw 'Run root escaped the supplied root.'
+    }
+    $logCountBeforeProbe = @(Get-ChildItem -LiteralPath $context.Logs -File).Count
+    $probeOutput = Invoke-ReleasePreflightCommand -Context $context -Name 'no-log probe' `
+        -FilePath 'pwsh' -ArgumentList @('-NoProfile', '-Command', '[Console]::Write("clean")') `
+        -WorkingDirectory $context.SdkRoot -WriteLog $false
+    if (
+        $probeOutput -cne 'clean' -or
+        $context.Results[-1].logPath -ne $null -or
+        @(Get-ChildItem -LiteralPath $context.Logs -File).Count -ne $logCountBeforeProbe
+    ) {
+        throw 'The no-log preflight probe wrote run-local output.'
     }
     $log = Protect-ReleaseText "token=secret serial=emulator-5554 port=43123 C:\private\dir"
     foreach ($secret in 'secret','emulator-5554','43123','C:\private\dir') {
