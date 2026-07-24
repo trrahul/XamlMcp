@@ -10,7 +10,7 @@ namespace XamlMcp.Agent.Hosting;
 public sealed class DesktopAgentServer : IAsyncDisposable
 {
     private readonly IAgentEndpoint _endpoint;
-    private readonly Func<JsonRpcRequest, CancellationToken, Task<object?>> _handler;
+    private readonly StreamAgentServerOptions _connectionOptions;
     private readonly DiscoveryFile _discovery;
     private readonly CancellationTokenSource _stopping = new();
     private readonly Task _acceptLoop;
@@ -19,14 +19,14 @@ public sealed class DesktopAgentServer : IAsyncDisposable
 
     private DesktopAgentServer(
         IAgentEndpoint endpoint,
-        Func<JsonRpcRequest, CancellationToken, Task<object?>> handler,
+        Func<JsonRpcRequest, CancellationToken, Task<object?>>? handler,
         DiscoveryFile discovery,
         DiscoveryInstanceDto instance,
         string pipeName,
         string token)
     {
         _endpoint = endpoint;
-        _handler = handler;
+        _connectionOptions = new StreamAgentServerOptions { Token = token, Handler = handler };
         _discovery = discovery;
         _instance = instance;
         PipeName = pipeName;
@@ -66,7 +66,7 @@ public sealed class DesktopAgentServer : IAsyncDisposable
 
         return new DesktopAgentServer(
             endpoint,
-            options?.Handler ?? endpoint.HandleAsync,
+            options?.Handler,
             discovery,
             instance,
             pipeName,
@@ -139,7 +139,7 @@ public sealed class DesktopAgentServer : IAsyncDisposable
             await StreamAgentServer.RunConnectionAsync(
                 pipe,
                 _endpoint,
-                new StreamAgentServerOptions { Token = Token, Handler = _handler },
+                _connectionOptions,
                 stopping).ConfigureAwait(false);
         }
     }
