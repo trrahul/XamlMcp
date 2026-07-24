@@ -1,23 +1,6 @@
 Set-StrictMode -Version Latest
 
 $script:ReleaseConsumerVersion = '1.0.0-preview.1'
-$script:ReleaseConsumerProcessInvoker = $null
-
-function Invoke-ReleaseConsumerProcess {
-    param(
-        [Parameter(Mandatory)][hashtable]$Context,
-        [Parameter(Mandatory)][string]$Name,
-        [Parameter(Mandatory)][string]$FilePath,
-        [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$ArgumentList,
-        [Collections.IDictionary]$Environment,
-        [string]$WorkingDirectory
-    )
-
-    if ($null -eq $script:ReleaseConsumerProcessInvoker) {
-        return Invoke-ReleaseProcess @PSBoundParameters
-    }
-    return & $script:ReleaseConsumerProcessInvoker @PSBoundParameters
-}
 
 function Invoke-ReleaseConsumers {
     [CmdletBinding()]
@@ -113,7 +96,7 @@ function Invoke-ReleaseConsumers {
         $arguments = @($baseArguments)
         $arguments[2] = $proofScripts[$name]
         $arguments += $rowArguments[$name]
-        $null = Invoke-ReleaseConsumerProcess -Context $Context -Name $name `
+        $null = Invoke-ReleaseProcess -Context $Context -Name $name `
             -FilePath 'pwsh' -ArgumentList $arguments -Environment $environment `
             -WorkingDirectory $Context.SdkRoot
     }

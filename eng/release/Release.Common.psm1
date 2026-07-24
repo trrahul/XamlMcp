@@ -1248,6 +1248,14 @@ function Write-ReleaseEvidence {
         gitCommit = $Context.GitCommit
         sdkVersion = $Context.SdkVersion
         status = $Status
+        preflight = if ($Context.ContainsKey('Preflight')) { $Context.Preflight } else { $null }
+        packages = if ($Context.ContainsKey('PackageValidation')) {
+            @($Context.PackageValidation)
+        }
+        else {
+            @()
+        }
+        consumers = if ($Context.ContainsKey('Consumers')) { @($Context.Consumers) } else { @() }
         results = @($Context.Results)
         cleanup = @($cleanupResults)
     }
@@ -1264,6 +1272,8 @@ function Write-ReleaseEvidence {
         "- SDK: $($Context.SdkVersion)"
         "- Status: $Status"
         "- Gates: $($Context.Results.Count)"
+        "- Packages: $(if ($Context.ContainsKey('PackageValidation')) { @($Context.PackageValidation).Count } else { 0 })"
+        "- Consumers: $(if ($Context.ContainsKey('Consumers')) { @($Context.Consumers).Count } else { 0 })"
         "- Cleanup actions: $(@($cleanupResults).Count)"
         ''
     ) -join [Environment]::NewLine

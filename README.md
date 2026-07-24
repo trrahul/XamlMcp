@@ -5,14 +5,16 @@ drive a running app you build: walk the visual/logical tree, read and write prop
 styles and resources, take screenshots, synthesize input, invoke commands and automation
 patterns, and observe what changed — over an authenticated local transport.
 
-**Status: early preview.** Avalonia, modern .NET WPF, self-contained unpackaged WinUI 3, and a
+**Status: early preview.** The current `1.0.0-preview.1` candidate is local and unpublished.
+Avalonia, modern .NET WPF, self-contained unpackaged WinUI 3, and a
 logical .NET MAUI agent for Windows and Android are implemented. Protocol version 1 remains
 stable. MAUI Android has emulator and fresh-package evidence. Its physical-device suite is an
 optional validation lane and is currently unrun. Native MAUI nodes and Apple targets are not
 supported.
 
 See the [framework feature and tool matrix](docs/framework-feature-matrix.md) for per-tool support,
-capability limits, and milestone evidence.
+capability limits, and milestone evidence. Maintainers can build the unpublished candidate with
+the [local preview release guide](docs/local-preview-release.md).
 
 ## Packages
 
@@ -21,7 +23,7 @@ capability limits, and milestone evidence.
 | `XamlMcp.Avalonia` | In-process agent for Avalonia apps (net8.0, Avalonia 11.3.18+ and 12.x) |
 | `XamlMcp.Wpf` | In-process agent for modern .NET WPF apps (net8.0-windows) |
 | `XamlMcp.WinUI` | In-process agent for unpackaged WinUI 3 apps (Windows App SDK 2.3.1) |
-| `XamlMcp.Maui` | Logical agent for .NET MAUI 10.0.80 (`net10.0`, Windows, and Android; Android API 26+) |
+| `XamlMcp.Maui` | Logical agent for .NET MAUI 10.0.80 (`net10.0`, Windows, and Android API 24+; screenshots require API 26+) |
 | `XamlMcp.Windows.Input` | Shared guarded Win32 raw-input core used by Windows framework agents |
 | `XamlMcp.Agent.Hosting` | Framework-neutral desktop discovery, authentication, and named-pipe host |
 | `XamlMcp.Protocol` | Shared JSON-RPC contract — DTOs and framing; no UI-framework dependency |
@@ -32,30 +34,28 @@ capability limits, and milestone evidence.
 Prerequisite: the app you inspect can target .NET 8 or later, but the `xamlmcp` tool (and
 building this repo or the sample from source) needs the **.NET 10 SDK/runtime**.
 
-Add the agent for the framework you want to inspect (all packages are previews for now — the
-`--prerelease` flag is required until a stable version ships):
+These packages are not currently published to NuGet. After producing an accepted local preview,
+add the agent from that run's `packages` directory:
 
 ```
-dotnet add package XamlMcp.Avalonia --prerelease
-dotnet add package XamlMcp.Wpf --prerelease
-dotnet add package XamlMcp.WinUI --prerelease
-dotnet add package XamlMcp.Maui --prerelease
+dotnet add package XamlMcp.Avalonia --version 1.0.0-preview.1 --source <local-feed>
+dotnet add package XamlMcp.Wpf --version 1.0.0-preview.1 --source <local-feed>
+dotnet add package XamlMcp.WinUI --version 1.0.0-preview.1 --source <local-feed>
+dotnet add package XamlMcp.Maui --version 1.0.0-preview.1 --source <local-feed>
 ```
 
 The agent's floor is **Avalonia 11.3.18**. If your project pins older references (the
 current `avalonia.app` template pins 11.3.0) restore fails with a NU1605 package-downgrade
 error — bump your `Avalonia.*` package references to at least 11.3.18.
 
-Install the MCP server as a global tool:
+Install the MCP server from the same local feed:
 
 ```
-dotnet tool install --global XamlMcp.Server --prerelease
+dotnet tool install --global XamlMcp.Server --version 1.0.0-preview.1 --add-source <local-feed>
 ```
 
-(Installing from a local preview feed instead: `dotnet add package` takes
-`--source <path-to-feed>`, `dotnet tool install` takes `--add-source <path-to-feed>`. If
-your NuGet configuration uses package source mapping, source flags are rejected — map
-`XamlMcp.*` to the feed in a `nuget.config` instead.)
+If your NuGet configuration uses package source mapping, map `XamlMcp.*` to the local feed in a
+run-specific `NuGet.Config` instead of relying on source flags.
 
 ## Attach the Avalonia agent
 

@@ -17,6 +17,16 @@ than inheriting the release host's newest SDK targets.
 The result is a candidate that is ready for a later publication decision. This design does not
 publish it.
 
+## Lean execution amendment (2026-07-24)
+
+The final harness keeps only scripts that perform the release transaction. The large
+`Test-ReleaseScripts.ps1` meta-test and its process-injection hooks are removed. Product contract
+tests, direct package validation, TRX validation, and package-consumer workflows remain.
+
+The separate packaged-Server smoke originally planned after the consumer matrix is also removed.
+All seven package consumers already restore and launch the packaged `XamlMcp.Server` through
+`dnx`, so a second smoke repeated the same proof without increasing release confidence.
+
 ## Non-goals
 
 - No GitHub Actions or other CI workflow.

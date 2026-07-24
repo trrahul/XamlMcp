@@ -8,6 +8,12 @@
 inspects, consumes, and exercises all eight XamlMcp packages without publishing, tagging, pushing,
 or adding CI.
 
+> **Lean execution amendment (2026-07-24):** The approved implementation removes
+> `eng/release/Test-ReleaseScripts.ps1`, its test-only process hooks, and Task 11's duplicate
+> standalone packaged-Server smoke. Product tests and the seven real package-consumer proofs
+> remain. The top-level runner invokes preflight, tests, pack, archive validation, and consumers
+> directly.
+
 **Architecture:** A Windows PowerShell harness under `eng/release/` creates a unique run directory,
 uses one dependency-ordered package inventory, invokes focused build/test/package/consumer gates,
 and writes redacted evidence. Product compatibility changes are implemented and tested before the

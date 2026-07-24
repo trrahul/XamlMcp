@@ -1,33 +1,6 @@
 Set-StrictMode -Version Latest
 
 $script:ReleaseTestVersion = '1.0.0-preview.1'
-$script:ReleaseTestProcessInvoker = $null
-
-function Invoke-ReleaseTestProcess {
-    param(
-        [Parameter(Mandatory)]
-        [hashtable] $Context,
-
-        [Parameter(Mandatory)]
-        [string] $Name,
-
-        [Parameter(Mandatory)]
-        [string] $FilePath,
-
-        [Parameter(Mandatory)]
-        [AllowEmptyCollection()]
-        [string[]] $ArgumentList,
-
-        [Collections.IDictionary] $Environment,
-
-        [string] $WorkingDirectory
-    )
-
-    if ($null -eq $script:ReleaseTestProcessInvoker) {
-        return Invoke-ReleaseProcess @PSBoundParameters
-    }
-    return & $script:ReleaseTestProcessInvoker @PSBoundParameters
-}
 
 function Copy-ReleaseTestEnvironment {
     param(
@@ -84,7 +57,7 @@ function Invoke-ReleaseDotnetTestGate {
         '--results-directory'
         $TrxDirectory
     )
-    $result = Invoke-ReleaseTestProcess -Context $Context -Name $Name -FilePath 'dotnet' `
+    $result = Invoke-ReleaseProcess -Context $Context -Name $Name -FilePath 'dotnet' `
         -ArgumentList $arguments -Environment $Environment `
         -WorkingDirectory $Context.SdkRoot
     $null = Assert-ReleaseTrxGate -Context $Context -Result $result -Path $trxPath
@@ -175,7 +148,7 @@ function Invoke-ReleaseTestMatrix {
         Assert-ReleasePathBelow -Path $resolvedSourcePath -Root $Context.RepoRoot
     }
 
-    $buildResult = Invoke-ReleaseTestProcess -Context $Context -Name 'build-release' `
+    $buildResult = Invoke-ReleaseProcess -Context $Context -Name 'build-release' `
         -FilePath 'dotnet' -ArgumentList @(
             'build'
             $solution
