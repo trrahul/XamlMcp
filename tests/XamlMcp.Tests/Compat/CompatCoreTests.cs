@@ -12,7 +12,10 @@ public class CompatCoreTests
 
         Assert.False(member.IsResolved);
         Assert.Contains("gone in 13.0", member.FailureReason);
-        Assert.Null(member.OrNull());
+
+        var ex = Assert.Throws<InvalidOperationException>(() => member.Require());
+        Assert.Contains("broken", ex.Message);
+        Assert.Contains(member.FailureReason!, ex.Message);
     }
 
     [Fact]

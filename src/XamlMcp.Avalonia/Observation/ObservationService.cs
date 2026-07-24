@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using XamlMcp.Avalonia.Nodes;
 using XamlMcp.Protocol;
@@ -14,10 +13,6 @@ namespace XamlMcp.Avalonia.Observation;
 public sealed class ObservationService(
     NodeRegistry nodes, IRootsProvider roots, TopLevelJournal journal, TreeService tree)
 {
-    // Same ceilings as the screenshot path so a pixel hash can't allocate an oversized bitmap.
-    private const int MaxHashSidePixels = ResponseLimits.MaxSidePixels;
-    private const int MaxHashTotalPixels = ResponseLimits.MaxTotalPixels;
-
     /// <summary>Sync-mutation overload of the observe cycle.</summary>
     public Task<(T Result, ChangeDigestDto? Digest, ObservedSnapshotDto? Snapshot)>
         RunObservedAsync<T>(ObserveOptionsDto? options, NodeRef? scope, Func<T> mutate)
@@ -130,21 +125,14 @@ public sealed class ObservationService(
             try
             {
                 var scaling = topLevel.RenderScaling;
-                var pixelSize = PixelSize.FromSize(topLevel.Bounds.Size, scaling);
-                if (pixelSize.Width <= 0 || pixelSize.Height <= 0
-                    || pixelSize.Width > MaxHashSidePixels || pixelSize.Height > MaxHashSidePixels
-                    || (long)pixelSize.Width * pixelSize.Height > MaxHashTotalPixels)
+                if (!PngRender.TryGetRenderPixelSize(topLevel.Bounds.Size, scaling, out _))
                 {
                     continue;
                 }
 
-                using var rendered = new RenderTargetBitmap(
-                    pixelSize, new Vector(96 * scaling, 96 * scaling));
-                rendered.Render(topLevel);
+                using var rendered = PngRender.RenderToPngBitmap(topLevel, scaling);
                 using var stream = new MemoryStream();
-                // Bitmap.Save(Stream) is [Obsolete] on the 12.x line only; the Agent compiles
-                // against 11.3.18 where it is not (same note as ScreenshotService).
-                rendered.Save(stream);
+                PngRender.SavePng(rendered, stream);
                 // GetBuffer, not ToArray: hash the stream's own buffer instead of duplicating
                 // the (potentially multi-MB) encoded PNG.
                 hashes[topLevel] = Convert.ToHexString(

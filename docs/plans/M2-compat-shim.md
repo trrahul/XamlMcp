@@ -97,7 +97,6 @@ public sealed class CompatMember<T> where T : class   // T is a delegate type
     public bool IsResolved { get; }
     public string? FailureReason { get; }
     public T Require();           // the delegate, or InvalidOperationException naming FailureReason
-    public T? OrNull();
     public static CompatMember<T> Resolved(string name, T value);
     public static CompatMember<T> Failed(string name, string reason);
     public static CompatMember<T> Probe(string name, Func<T> factory); // catches, captures reason
@@ -190,7 +189,7 @@ Reflection chain (all `[PrivateApi]`-hidden, public in lib): static `Avalonia.Di
 
 - *Dispose the synthetic MouseDevice* (codex MEDIUM): refuted by adversarial verification — `Dispose` only releases a managed capture reference, and a disposed device silently swallows every later `ProcessRawEvent`; per-root devices are collected with their windows.
 - *Click-count accumulation when callers pass constant timestamps* (verified real, intra-window): timestamp semantics are the caller's — real devices behave identically under equal timestamps. Documented on `InputCompat`; M6's input tools must pass monotonic timestamps.
-- *`OrNull()` has no production caller*: it is part of the planned `CompatMember` surface (Task 2 interface) and the intended consumer is M4's styles degradation path.
+- *`OrNull()` has no production caller*: it is part of the planned `CompatMember` surface (Task 2 interface) and the intended consumer is M4's styles degradation path. **Closing note (M23 finding 25):** the anticipated consumer never materialized — M4 shipped `StyleService`/`InputService` on `IsResolved` + `Require()` throughout, and `OrNull()`'s only reference was a test assertion restating `IsResolved == false`. Deleted in M23 (`CompatMember.cs`); the interface sketch above no longer lists it. Reintroduce a try-style accessor only when an actual call site needs non-throwing access.
 - *`CompatCapabilities.Failures` is a flat string list*: the wire shape belongs to the design/M3 `GetCapabilities` DTO work; revisit when M3 serializes it.
 - *Shared `HeadlessUnitTestSession` never disposed*: process-lifetime by design for the shared fixture; the OS reclaims it at test-process exit.
 - *Roadmap/CLAUDE.md/tag not updated* (finder B): observed the mid-closeout working tree; completed in the closing commit per governance.

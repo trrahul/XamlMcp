@@ -42,9 +42,9 @@ public sealed class ResourceService(NodeRegistry nodes)
         }
 
         // Value resolution vantage is the application itself, so its lookup variant must be its own
-        // ActualThemeVariant - reuse GetHostThemeVariant rather than a hardcoded null.
+        // ActualThemeVariant - reuse HostSurfaces.ThemeVariantOf rather than a hardcoded null.
         return Collect(
-            new object[] { application }, application, GetHostThemeVariant(application), request.MaxResources);
+            new object[] { application }, application, HostSurfaces.ThemeVariantOf(application), request.MaxResources);
     }
 
     // Hosts are yielded nearest-first.
@@ -75,7 +75,7 @@ public sealed class ResourceService(NodeRegistry nodes)
             }
 
             var definedIn = host is Application ? "Application" : host.GetType().Name;
-            var hostVariant = GetHostThemeVariant(host);
+            var hostVariant = HostSurfaces.ThemeVariantOf(host);
 
             foreach (var key in EnumerateHostKeys(host, hostVariant))
             {
@@ -99,39 +99,11 @@ public sealed class ResourceService(NodeRegistry nodes)
         return new ResourcesResult(rows, truncated);
     }
 
-    // Only StyledElement and Application host a Resources dictionary - neither IResourceHost nor
-    // IResourceNode declares that property; it's concrete surface on each type individually.
-    private static IResourceDictionary? GetHostResources(object host)
-        => host switch
-        {
-            StyledElement styled => styled.Resources,
-            Application application => application.Resources,
-            _ => null,
-        };
-
-    // Only StyledElement and Application expose a Styles collection - it's concrete surface on each
-    // type, not declared on IResourceHost/IResourceNode.
-    private static Styles? GetHostStyles(object host)
-        => host switch
-        {
-            StyledElement styled => styled.Styles,
-            Application application => application.Styles,
-            _ => null,
-        };
-
-    private static ThemeVariant? GetHostThemeVariant(object host)
-        => host switch
-        {
-            StyledElement styled => styled.ActualThemeVariant,
-            Application application => application.ActualThemeVariant,
-            _ => null,
-        };
-
     // Per host: own Resources dictionary first (see EnumerateKeys), then the host's Styles
     // collection resources and each individual Style's own resources - same MergedDictionaries depth discipline, but no ThemeDictionaries walk for Styles/Style resources.
     private static IEnumerable<object> EnumerateHostKeys(object host, ThemeVariant? hostVariant)
     {
-        if (GetHostResources(host) is { } resources)
+        if (HostSurfaces.ResourcesOf(host) is { } resources)
         {
             foreach (var key in EnumerateKeys(resources, hostVariant))
             {
@@ -139,7 +111,7 @@ public sealed class ResourceService(NodeRegistry nodes)
             }
         }
 
-        if (GetHostStyles(host) is { } styles)
+        if (HostSurfaces.StylesOf(host) is { } styles)
         {
             foreach (var key in EnumerateOwnAndMergedKeys(styles.Resources))
             {
