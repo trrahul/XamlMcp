@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using Avalonia.Controls;
 using XamlMcp.Avalonia;
@@ -26,12 +27,28 @@ public class InspectorServiceTests
         };
 
     private static InspectorService CreateService(IRootsProvider roots)
+        => CreateService(roots, AvaloniaCompat.Create());
+
+    private static InspectorService CreateService(IRootsProvider roots, AvaloniaCompat compat)
         => new(
-            AvaloniaCompat.Create(),
+            compat,
             new NodeRegistry(),
             roots,
             new TopLevelJournal(),
             new UiDispatcher());
+
+    // No shim is unresolved on either supported Avalonia line today, so no capability is
+    // naturally disabled; this forces the one compat-gated entry (styles) off via reflection
+    // on the read-only Capabilities snapshot to exercise the disabled-routing path for real.
+    private static AvaloniaCompat CreateCompatWithStylesDisabled()
+    {
+        var compat = AvaloniaCompat.Create();
+        var backingField = typeof(AvaloniaCompat)
+            .GetField("<Capabilities>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new InvalidOperationException("AvaloniaCompat.Capabilities backing field not found.");
+        backingField.SetValue(compat, compat.Capabilities with { StyleDiagnostics = false });
+        return compat;
+    }
 
     [Fact]
     public async Task Every_Routed_Method_Should_Have_A_Capability_Entry()
@@ -276,6 +293,26 @@ public class InspectorServiceTests
         });
 
         Assert.Equal(InspectorErrorCode.InvalidQuery, code);
+    }
+
+    [Fact]
+    public async Task Calling_A_Disabled_Capability_Should_Return_Unsupported_Capability()
+    {
+        var code = await HeadlessFixture.Dispatch(async () =>
+        {
+            var service = CreateService(new ListRootsProvider(), CreateCompatWithStylesDisabled());
+            try
+            {
+                await service.HandleAsync(Request("getStyles"), CancellationToken.None);
+                return (InspectorErrorCode?)null;
+            }
+            catch (InspectorRpcException ex)
+            {
+                return ex.Code;
+            }
+        });
+
+        Assert.Equal(InspectorErrorCode.UnsupportedCapability, code);
     }
 
     [Fact]
