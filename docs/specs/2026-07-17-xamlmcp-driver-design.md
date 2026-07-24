@@ -33,7 +33,9 @@ interactive-runner certification matrix — see the review findings for the full
 
 Everything the driver does works through **UIA patterns** (`InvokePattern`,
 `ValuePattern`, window patterns), which target specific automation elements and need no
-synthesized input.
+synthesized input. After `ValuePattern.SetValue` on a native file-name edit, the Windows
+adapter sends that exact edit's parent a targeted `EN_CHANGE` notification; current common
+dialogs otherwise update the visible text without committing the absolute path.
 
 ## Zero protocol changes
 
@@ -112,7 +114,8 @@ Semantic actions only — no free-form clicking or typing:
 - `accept` / `cancel` — invoke the dialog's affirmative/negative button via
   `InvokePattern`, located by adapter knowledge (AutomationId/control type), never by
   localized title text.
-- `set-file-name <path>` — `ValuePattern` on the file-name edit. The path is validated
+- `set-file-name <path>` — `ValuePattern` plus the targeted native edit-change notification on
+  the file-name edit. The path is validated
   against **configured filesystem roots** (server option `--driver-file-roots`, default:
   the user profile directory); outside → typed `path-not-allowed` error.
 - `select-button <automationId>` — for message boxes with several choices.

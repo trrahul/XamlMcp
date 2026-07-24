@@ -75,6 +75,41 @@ try {
     }
     $context['ShortRunRoot'] = $shortRunRoot
 
+    $cleanupRepoRoot = $context.RepoRoot
+    $cleanupRestoreAlias = $shortRunRoot
+    Register-ReleaseCleanup -Context $context -Name 'short NuGet restore metadata' -Action ({
+        foreach ($sourceRootName in 'src', 'tests', 'samples') {
+            $sourceRoot = Join-Path $cleanupRepoRoot $sourceRootName
+            if (-not (Test-Path -LiteralPath $sourceRoot -PathType Container)) {
+                continue
+            }
+            foreach ($project in @(
+                Get-ChildItem -LiteralPath $sourceRoot -Recurse -File `
+                    -Filter '*.csproj' -ErrorAction Stop
+            )) {
+                $objDirectory = Join-Path $project.DirectoryName 'obj'
+                if (-not (Test-Path -LiteralPath $objDirectory -PathType Container)) {
+                    continue
+                }
+                foreach ($path in @(Get-ChildItem -LiteralPath $objDirectory -File)) {
+                    if (
+                        $path.Name -notin 'project.assets.json', 'project.nuget.cache' -and
+                        $path.Name -notlike '*.nuget.g.props' -and
+                        $path.Name -notlike '*.nuget.g.targets' -and
+                        $path.Name -notlike '*.nuget.dgspec.json'
+                    ) {
+                        continue
+                    }
+                    if ([IO.File]::ReadAllText($path.FullName).Contains(
+                        $cleanupRestoreAlias,
+                        [StringComparison]::OrdinalIgnoreCase)) {
+                        [IO.File]::Delete($path.FullName)
+                    }
+                }
+            }
+        }
+    }.GetNewClosure())
+
     $inventory = Read-ReleaseInventory -Path (
         Join-Path $repoRoot 'eng\release-packages.json')
     $context.Preflight = Test-ReleasePreflight -Context $context -Inventory $inventory `

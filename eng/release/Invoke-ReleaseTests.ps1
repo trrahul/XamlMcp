@@ -157,6 +157,7 @@ function Invoke-ReleaseTestMatrix {
             $solution
             '-c'
             'Release'
+            '--force'
             "-p:Version=$script:ReleaseTestVersion"
         ) -Environment $baseEnvironment -WorkingDirectory $Context.SdkRoot
     $buildLogPath = Join-Path $Context.RunRoot $buildResult.logPath

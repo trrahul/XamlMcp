@@ -6,6 +6,8 @@ namespace XamlMcp.Driver.Win32;
 internal static partial class NativeMethods
 {
     internal const uint GW_OWNER = 4;
+    private const uint WM_COMMAND = 0x0111;
+    private const uint EN_CHANGE = 0x0300;
 
     internal delegate bool EnumWindowsProc(nint hwnd, nint lParam);
 
@@ -38,6 +40,28 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool IsWindow(nint hWnd);
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetParent(nint hWnd);
+
+    [LibraryImport("user32.dll")]
+    private static partial int GetDlgCtrlID(nint hWnd);
+
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static partial nint SendMessageW(nint hWnd, uint msg, nuint wParam, nint lParam);
+
+    internal static void NotifyEditChanged(nint editHwnd)
+    {
+        var parent = GetParent(editHwnd);
+        var controlId = GetDlgCtrlID(editHwnd);
+        if (parent == 0 || controlId < 0)
+        {
+            return;
+        }
+
+        var command = unchecked((nuint)(uint)controlId) | ((nuint)EN_CHANGE << 16);
+        _ = SendMessageW(parent, WM_COMMAND, command, editHwnd);
+    }
 
     [LibraryImport("user32.dll", EntryPoint = "GetClassNameW", SetLastError = true)]
     private static partial int GetClassNameWNative(nint hWnd, nint lpClassName, int nMaxCount);

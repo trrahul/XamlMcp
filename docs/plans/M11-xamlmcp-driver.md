@@ -11,7 +11,9 @@
 ## Global Constraints
 
 - Zero pipe-protocol changes: no new agent RPCs, no capability flags on the agent, no DTO changes in `XamlMcp.Protocol` (design §Zero protocol changes).
-- No synthesized OS input of any form — UIA patterns only (design §Explicitly rejected).
+- No synthesized keyboard or pointer input. UIA patterns remain primary; native file-name edits
+  receive one targeted `EN_CHANGE` notification after `ValuePattern.SetValue` so the common dialog
+  commits the absolute path.
 - Driver tools exist only with `--enable-driver` AND on Windows; default state is off, and tests assert the tools' absence in the default state (design §Tool surface, §Testing).
 - Driver never touches windows outside the attached process; every act revalidates HWND → pid → process start time (design §dialog-wait).
 - `dialog-wait` results carry structure only — never control values, never password controls, never file-list item names (design §dialog-wait; spike F9).

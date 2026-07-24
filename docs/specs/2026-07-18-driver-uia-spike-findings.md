@@ -91,6 +91,12 @@ Evidence: `rec/11/save-t0.txt`, `rec/11/open-t0.txt`, `rec/12/` same; act runs
 `rec/11/open-act.txt`, `rec/12/open-act.txt`
 (`act setname: aid='1148' set='spike-open.txt' readBack='spike-open.txt'`).
 
+**Release-gate correction (2026-07-24):** read-back alone did not prove that the native common
+dialog committed an absolute path. The live save gate showed the displayed path while Save still
+used the original directory and leaf name. `ValuePattern.SetValue` must therefore be followed by a
+targeted `EN_CHANGE` notification to the exact edit's parent. This is a scoped Win32 control
+notification, not synthesized keyboard input.
+
 **Selector-scoping caveat:** `aid='1001'` is *not unique* inside the save dialog (the
 breadcrumb address `ToolBar` is also `aid='1001'`), and `aid='1'`/`aid='2'` also occur
 on file-list `ListItem`s. Selectors must combine ControlType (+ ClassName for the edit,

@@ -1,6 +1,7 @@
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Definitions;
 using FlaUI.UIA3;
+using XamlMcp.Driver.Win32;
 
 namespace XamlMcp.Driver.Uia;
 
@@ -93,7 +94,15 @@ public sealed class FlaUiSurface : IUiaSurface
 
         public void Invoke() => element.Patterns.Invoke.Pattern.Invoke();
 
-        public void SetValue(string value) => element.Patterns.Value.Pattern.SetValue(value);
+        public void SetValue(string value)
+        {
+            element.Patterns.Value.Pattern.SetValue(value);
+            var hwnd = (nint)element.Properties.NativeWindowHandle.ValueOrDefault;
+            if (hwnd != 0)
+            {
+                NativeMethods.NotifyEditChanged(hwnd);
+            }
+        }
 
         public string WindowState
         {
