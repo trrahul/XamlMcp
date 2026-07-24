@@ -33,7 +33,7 @@ public class DriverServiceTests
     {
         var (service, _, _, _, _) = Build();
         var ex = Assert.Throws<DriverException>(() => service.DialogWait(null, CancellationToken.None));
-        Assert.Equal("stale-dialog", ex.Slug);
+        Assert.Equal("not-attached", ex.Slug);
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public class DriverServiceTests
         service.OnDetached();
         var ex = Assert.Throws<DriverException>(
             () => service.DialogAct(reference, "cancel", null, null));
-        Assert.Equal("stale-dialog", ex.Slug);
+        Assert.Equal("stale-ref", ex.Slug);
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public class DriverServiceTests
         // hwnd 200 was never added to Alive, so IsWindowAlive is false.
         var ex = Assert.Throws<DriverException>(
             () => service.DialogAct("d1-200", "cancel", null, null));
-        Assert.Equal("stale-dialog", ex.Slug);
+        Assert.Equal("stale-ref", ex.Slug);
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public class DriverServiceTests
         mon.Alive = false;
         var ex = Assert.Throws<DriverException>(
             () => service.DialogAct("d1-200", "cancel", null, null));
-        Assert.Equal("stale-dialog", ex.Slug);
+        Assert.Equal("stale-ref", ex.Slug);
     }
 
     // A failed process open must leave the driver detached, not
@@ -114,7 +114,7 @@ public class DriverServiceTests
         service.OnAttached(1234, DateTime.UtcNow);
 
         var ex = Assert.Throws<DriverException>(() => service.DialogWait(null, CancellationToken.None));
-        Assert.Equal("stale-dialog", ex.Slug);
+        Assert.Equal("not-attached", ex.Slug);
         Assert.Equal("no app is attached", ex.Message);
     }
 
@@ -130,7 +130,7 @@ public class DriverServiceTests
 
         var ex = Assert.Throws<DriverException>(
             () => service.WindowAct("d1-300", "move", 10, 10, null, null, confirm: false));
-        Assert.Equal("unsupported-dialog", ex.Slug);
+        Assert.Equal("act-failed", ex.Slug);
     }
 
     // The driver must serialize on the project wire profile - enums as
@@ -176,7 +176,7 @@ public class DriverServiceTests
 
         var ex = Assert.Throws<DriverException>(
             () => service.WindowAct("d1-300", "close", null, null, null, null, confirm: true));
-        Assert.Equal("stale-dialog", ex.Slug);
+        Assert.Equal("stale-ref", ex.Slug);
         Assert.Equal(0, ((FakeUiaNode)uia.Nodes[300]).CloseCount);
     }
 

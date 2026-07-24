@@ -111,7 +111,7 @@ public sealed class WinUiDriverLiveTests
         while (DateTime.UtcNow < staleDeadline)
         {
             var probe = await client.CallToolAsync("dialog-act", cancelArguments);
-            if (probe.IsError == true && Text(probe).Contains("stale-dialog", StringComparison.Ordinal))
+            if (probe.IsError == true && Text(probe).Contains("stale-ref", StringComparison.Ordinal))
             {
                 staleObserved = true;
                 break;
@@ -122,7 +122,7 @@ public sealed class WinUiDriverLiveTests
         {
             var stale = await client.CallToolAsync("dialog-act", cancelArguments);
             Assert.True(stale.IsError == true);
-            Assert.Contains("stale-dialog", Text(stale), StringComparison.Ordinal);
+            Assert.Contains("stale-ref", Text(stale), StringComparison.Ordinal);
         }
 
         var closed = JsonDocument.Parse(await CallText(client, "window-act", new()
