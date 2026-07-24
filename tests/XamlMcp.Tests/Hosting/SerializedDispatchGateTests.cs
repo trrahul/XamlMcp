@@ -186,12 +186,14 @@ public sealed class SerializedDispatchGateTests
     {
         var delay = new FakeDelay();
         var gate = new SerializedDispatchGate("Test", delay.Create);
-        var operationBody = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        // Entry runs inline (state -> Entered); the operation body awaits our signal.
-        var operation = gate.RunAsync(
-            async () => await operationBody.Task.ConfigureAwait(false),
-            RunInline);
+        // A plain completion source (inline continuations) so setting it resumes the gate's
+        // ExecuteAsync synchronously - the gate's own completion source (async continuations) is
+        // what keeps WhenAny from observing the result before the timeout is fired.
+        var operationBody = new TaskCompletionSource<int>();
+
+        // Entry runs inline (state -> Entered); the operation body is our signal task.
+        var operation = gate.RunAsync(() => operationBody.Task, RunInline);
 
         // Complete the operation FIRST. Because the gate's internal completion source runs its
         // continuations asynchronously, WhenAny has not yet observed it; the operation's result is
