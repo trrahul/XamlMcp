@@ -62,20 +62,20 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         _descriptors =
         [
             Route("tree", ProtocolMethods.GetTree, (request, cancellationToken) => Dispatch(
-                () => _tree.GetTree(Params<TreeRequest>(request)), cancellationToken)),
+                () => _tree.GetTree(JsonRpcParams.Deserialize<TreeRequest>(request)), cancellationToken)),
             Route("search", ProtocolMethods.Search, (request, cancellationToken) => Dispatch(
-                () => _tree.Search(Params<SearchRequest>(request)), cancellationToken)),
+                () => _tree.Search(JsonRpcParams.Deserialize<SearchRequest>(request)), cancellationToken)),
             Route("ancestors", ProtocolMethods.GetAncestors, (request, cancellationToken) => Dispatch(
-                () => _tree.GetAncestors(Params<NodeRef>(request)), cancellationToken)),
+                () => _tree.GetAncestors(JsonRpcParams.Deserialize<NodeRef>(request)), cancellationToken)),
             Route("props", ProtocolMethods.GetProps, (request, cancellationToken) => _dispatcher.RunAsync<object?>(
                 async token => await _properties.GetPropsAsync(
-                    Params<PropsRequest>(request), token).ConfigureAwait(false),
+                    JsonRpcParams.Deserialize<PropsRequest>(request), token).ConfigureAwait(false),
                 cancellationToken: cancellationToken)),
             Route("set-prop", ProtocolMethods.SetProp, HandleSetProp),
             Route("styles", ProtocolMethods.GetStyles, (request, cancellationToken) => Dispatch(
-                () => _styles.GetStyles(Params<NodeRef>(request)), cancellationToken)),
+                () => _styles.GetStyles(JsonRpcParams.Deserialize<NodeRef>(request)), cancellationToken)),
             Route("resources", ProtocolMethods.GetResources, (request, cancellationToken) => Dispatch(
-                () => _resources.GetResources(Params<ResourcesRequest>(request)), cancellationToken)),
+                () => _resources.GetResources(JsonRpcParams.Deserialize<ResourcesRequest>(request)), cancellationToken)),
             OptionalRoute("screenshot", ProtocolMethods.Screenshot,
                 _platform.ScreenshotAvailable ? HandleScreenshot : null),
             DisabledRoute("pseudo-class", ProtocolMethods.PseudoClass),
@@ -151,7 +151,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         JsonRpcRequest request,
         CancellationToken cancellationToken)
     {
-        var parameters = Params<SetPropRequest>(request);
+        var parameters = JsonRpcParams.Deserialize<SetPropRequest>(request);
         return _dispatcher.RunAsync<object?>(async token =>
         {
             var observed = await _observation.RunObservedAsync(
@@ -171,7 +171,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         JsonRpcRequest request,
         CancellationToken cancellationToken)
     {
-        var parameters = Params<ActionRequest>(request);
+        var parameters = JsonRpcParams.Deserialize<ActionRequest>(request);
         return _dispatcher.RunAsync<object?>(async token =>
         {
             var observed = await _observation.RunObservedAsync(
@@ -209,7 +209,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         JsonRpcRequest request,
         CancellationToken cancellationToken)
     {
-        var parameters = Params<ScreenshotRequest>(request);
+        var parameters = JsonRpcParams.Deserialize<ScreenshotRequest>(request);
         return _dispatcher.RunAsync<object?>(async token =>
         {
             MauiPlatformViewLease? lease = null;
@@ -230,7 +230,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         JsonRpcRequest request,
         CancellationToken cancellationToken)
     {
-        var parameters = Params<InputRequest>(request);
+        var parameters = JsonRpcParams.Deserialize<InputRequest>(request);
         return _dispatcher.RunAsync<object?>(async token =>
         {
             var observed = await _observation.RunObservedAsync(
@@ -269,7 +269,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         JsonRpcRequest request,
         CancellationToken cancellationToken)
         => await _assets!.OpenAssetAsync(
-            Params<OpenAssetRequest>(request),
+            JsonRpcParams.Deserialize<OpenAssetRequest>(request),
             cancellationToken).ConfigureAwait(false);
 
     private static TimeSpan ObservationTimeout(ObserveOptionsDto? options)
@@ -294,21 +294,4 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
     private static MauiCapabilityDescriptor Flag(string capabilityKey, bool enabled)
         => new(capabilityKey, null, enabled, null);
 
-    private static T Params<T>(JsonRpcRequest request) where T : new()
-    {
-        if (request.Params is not { } element)
-        {
-            return new T();
-        }
-        try
-        {
-            return element.Deserialize<T>(InspectorJson.Options) ?? new T();
-        }
-        catch (JsonException exception)
-        {
-            throw new InspectorRpcException(
-                InspectorErrorCode.InvalidQuery,
-                $"Malformed params for '{request.Method}': {exception.Message}");
-        }
-    }
 }

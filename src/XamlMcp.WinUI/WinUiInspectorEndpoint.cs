@@ -80,29 +80,29 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
             [ProtocolMethods.GetTree] = TreeMethod(
                 "tree",
                 (request, cancellationToken) => Dispatch(
-                    () => _tree!.GetTree(Params<TreeRequest>(request)),
+                    () => _tree!.GetTree(JsonRpcParams.Deserialize<TreeRequest>(request)),
                     cancellationToken)),
             [ProtocolMethods.Search] = TreeMethod(
                 "search",
                 (request, cancellationToken) => Dispatch(
-                    () => _tree!.Search(Params<SearchRequest>(request)),
+                    () => _tree!.Search(JsonRpcParams.Deserialize<SearchRequest>(request)),
                     cancellationToken)),
             [ProtocolMethods.GetAncestors] = TreeMethod(
                 "ancestors",
                 (request, cancellationToken) => Dispatch(
-                    () => _tree!.GetAncestors(Params<NodeRef>(request)),
+                    () => _tree!.GetAncestors(JsonRpcParams.Deserialize<NodeRef>(request)),
                     cancellationToken)),
             [ProtocolMethods.GetProps] = ServiceMethod(
                 "props",
                 _properties,
                 (request, cancellationToken) => Dispatch(
-                    () => _properties!.GetProps(Params<PropsRequest>(request)), cancellationToken)),
+                    () => _properties!.GetProps(JsonRpcParams.Deserialize<PropsRequest>(request)), cancellationToken)),
             [ProtocolMethods.SetProp] = ServiceMethod(
                 "set-prop",
                 _properties,
                 (request, cancellationToken) =>
                 {
-                    var parameters = Params<SetPropRequest>(request);
+                    var parameters = JsonRpcParams.Deserialize<SetPropRequest>(request);
                     return DispatchObserved(
                         () => ObservedSetProp(parameters, cancellationToken),
                         parameters.Observe,
@@ -112,18 +112,18 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
                 "styles",
                 _styles,
                 (request, cancellationToken) => Dispatch(
-                    () => _styles!.GetStyles(Params<NodeRef>(request)), cancellationToken)),
+                    () => _styles!.GetStyles(JsonRpcParams.Deserialize<NodeRef>(request)), cancellationToken)),
             [ProtocolMethods.GetResources] = ServiceMethod(
                 "resources",
                 _resources,
                 (request, cancellationToken) => Dispatch(
-                    () => _resources!.GetResources(Params<ResourcesRequest>(request)), cancellationToken)),
+                    () => _resources!.GetResources(JsonRpcParams.Deserialize<ResourcesRequest>(request)), cancellationToken)),
             [ProtocolMethods.Screenshot] = ServiceMethod(
                 "screenshot",
                 _screenshot,
                 (request, cancellationToken) => DispatchAsync(
                     async () => await _screenshot!.CaptureAsync(
-                        Params<ScreenshotRequest>(request), cancellationToken),
+                        JsonRpcParams.Deserialize<ScreenshotRequest>(request), cancellationToken),
                     cancellationToken)),
             [ProtocolMethods.PseudoClass] = Disabled("pseudo-class"),
             [ProtocolMethods.Input] = ServiceMethod(
@@ -131,7 +131,7 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
                 _input,
                 (request, cancellationToken) =>
                 {
-                    var parameters = Params<InputRequest>(request);
+                    var parameters = JsonRpcParams.Deserialize<InputRequest>(request);
                     return DispatchObserved(
                         () => ObservedInput(parameters, cancellationToken),
                         parameters.Observe,
@@ -142,7 +142,7 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
                 _actions,
                 (request, cancellationToken) =>
                 {
-                    var parameters = Params<ActionRequest>(request);
+                    var parameters = JsonRpcParams.Deserialize<ActionRequest>(request);
                     return DispatchObserved(
                         () => ObservedAction(parameters, cancellationToken),
                         parameters.Observe,
@@ -156,7 +156,7 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
                 "open-asset",
                 _assets,
                 (request, cancellationToken) => Task.FromResult<object?>(
-                    _assets!.OpenAsset(Params<OpenAssetRequest>(request)))),
+                    _assets!.OpenAsset(JsonRpcParams.Deserialize<OpenAssetRequest>(request)))),
         }.ToFrozenDictionary(StringComparer.Ordinal);
     }
 
@@ -285,25 +285,6 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
 
     private static MethodEntry Disabled(string capabilityKey)
         => new(capabilityKey, Enabled: false, Handler: null);
-
-    private static T Params<T>(JsonRpcRequest request) where T : new()
-    {
-        if (request.Params is not { } element)
-        {
-            return new T();
-        }
-        try
-        {
-            return element.Deserialize<T>(InspectorJson.Options) ?? new T();
-        }
-        catch (Exception exception) when (exception is JsonException
-            or InvalidOperationException or NotSupportedException)
-        {
-            throw new InspectorRpcException(
-                InspectorErrorCode.InvalidQuery,
-                $"Malformed params for '{request.Method}': {exception.Message}");
-        }
-    }
 
     private sealed record MethodEntry(
         string CapabilityKey,

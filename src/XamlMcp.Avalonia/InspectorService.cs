@@ -62,13 +62,13 @@ public sealed class InspectorService : IAgentEndpoint
         _methods = new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
         {
             [ProtocolMethods.GetTree] = new("tree", true, (request, ct) => RunOnUiThread<object?>(
-                () => _tree.GetTree(Params<TreeRequest>(request)), ct)),
+                () => _tree.GetTree(JsonRpcParams.Deserialize<TreeRequest>(request)), ct)),
             [ProtocolMethods.Search] = new("search", true, (request, ct) => RunOnUiThread<object?>(
-                () => _tree.Search(Params<SearchRequest>(request)), ct)),
+                () => _tree.Search(JsonRpcParams.Deserialize<SearchRequest>(request)), ct)),
             [ProtocolMethods.GetAncestors] = new("ancestors", true, (request, ct) => RunOnUiThread<object?>(
-                () => _tree.GetAncestors(Params<NodeRef>(request)), ct)),
+                () => _tree.GetAncestors(JsonRpcParams.Deserialize<NodeRef>(request)), ct)),
             [ProtocolMethods.GetProps] = new("props", true, (request, ct) => RunOnUiThread<object?>(
-                () => _properties.GetProps(Params<PropsRequest>(request)), ct)),
+                () => _properties.GetProps(JsonRpcParams.Deserialize<PropsRequest>(request)), ct)),
             [ProtocolMethods.SetProp] = new("set-prop", true, (request, ct) =>
                 RunObserved<SetPropRequest, SetPropResult>(
                     request, r => r.Observe, r => r.Ref,
@@ -77,11 +77,11 @@ public sealed class InspectorService : IAgentEndpoint
                     ct)),
             [ProtocolMethods.GetStyles] = new("styles", compatCapabilities.StyleDiagnostics,
                 (request, ct) => RunOnUiThread<object?>(
-                    () => _styles.GetStyles(Params<NodeRef>(request)), ct)),
+                    () => _styles.GetStyles(JsonRpcParams.Deserialize<NodeRef>(request)), ct)),
             [ProtocolMethods.GetResources] = new("resources", true, (request, ct) => RunOnUiThread<object?>(
-                () => _resources.GetResources(Params<ResourcesRequest>(request)), ct)),
+                () => _resources.GetResources(JsonRpcParams.Deserialize<ResourcesRequest>(request)), ct)),
             [ProtocolMethods.Screenshot] = new("screenshot", true, (request, ct) => RunOnUiThread<object?>(
-                () => _screenshots.Capture(Params<ScreenshotRequest>(request)), ct)),
+                () => _screenshots.Capture(JsonRpcParams.Deserialize<ScreenshotRequest>(request)), ct)),
             [ProtocolMethods.PseudoClass] = new("pseudo-class", true, (request, ct) =>
                 RunObserved<PseudoClassRequest, PseudoClassResult>(
                     request, r => r.Observe, r => r.Ref,
@@ -106,7 +106,7 @@ public sealed class InspectorService : IAgentEndpoint
             [ProtocolMethods.GetAssets] = new("assets", true, (request, ct) => RunOnUiThread<object?>(
                 () => _assets.GetAssets(), ct)),
             [ProtocolMethods.OpenAsset] = new("open-asset", true, (request, ct) => RunOnUiThread<object?>(
-                () => _assets.OpenAsset(Params<OpenAssetRequest>(request)), ct)),
+                () => _assets.OpenAsset(JsonRpcParams.Deserialize<OpenAssetRequest>(request)), ct)),
         };
     }
 
@@ -185,7 +185,7 @@ public sealed class InspectorService : IAgentEndpoint
         Func<TResult, ChangeDigestDto?, ObservedSnapshotDto?, TResult> attach,
         CancellationToken cancellationToken) where TRequest : new()
     {
-        var typed = Params<TRequest>(request);
+        var typed = JsonRpcParams.Deserialize<TRequest>(request);
         var options = observe(typed);
         var timeout = UiDispatcher.DefaultTimeout
             + TimeSpan.FromMilliseconds(ProtocolObserveRules.EffectiveSettleMs(options));
@@ -196,25 +196,5 @@ public sealed class InspectorService : IAgentEndpoint
                 await _observation.RunObservedAsync(options, scope(typed), () => mutate(typed));
             return attach(result, digest, snapshot);
         }, timeout, cancellationToken);
-    }
-
-    /// <summary>Deserializes params into T, or returns a default instance when omitted.</summary>
-    /// <exception cref="InspectorRpcException">Params does not deserialize as T.</exception>
-    private static T Params<T>(JsonRpcRequest request) where T : new()
-    {
-        if (request.Params is not { } element)
-        {
-            return new T();
-        }
-
-        try
-        {
-            return element.Deserialize<T>(InspectorJson.Options) ?? new T();
-        }
-        catch (JsonException ex)
-        {
-            throw new InspectorRpcException(
-                InspectorErrorCode.InvalidQuery, $"Malformed params for '{request.Method}': {ex.Message}");
-        }
     }
 }
