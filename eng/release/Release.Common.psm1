@@ -7,36 +7,39 @@ function Resolve-ReleaseCanonicalPath {
     )
 
     $fullPath = [IO.Path]::GetFullPath($Path)
-    $missingSegments = [Collections.Generic.List[string]]::new()
-    $existingPath = $fullPath
+    $pathRoot = [IO.Path]::GetPathRoot($fullPath)
+    if ([string]::IsNullOrEmpty($pathRoot)) {
+        throw [ArgumentException]::new('Path must have a filesystem root.', 'Path')
+    }
 
-    while (-not (Test-Path -LiteralPath $existingPath)) {
-        $leaf = [IO.Path]::GetFileName($existingPath)
-        if ([string]::IsNullOrEmpty($leaf)) {
+    $tail = $fullPath.Substring($pathRoot.Length)
+    $separators = [char[]]@([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+    $segments = @($tail.Split($separators, [StringSplitOptions]::RemoveEmptyEntries))
+    $resolvedPath = [IO.Path]::GetFullPath($pathRoot)
+
+    for ($index = 0; $index -lt $segments.Count; $index++) {
+        $candidate = [IO.Path]::Combine($resolvedPath, $segments[$index])
+        if (-not (Test-Path -LiteralPath $candidate)) {
+            for ($tailIndex = $index; $tailIndex -lt $segments.Count; $tailIndex++) {
+                $resolvedPath = [IO.Path]::Combine($resolvedPath, $segments[$tailIndex])
+            }
             break
         }
 
-        $missingSegments.Insert(0, $leaf)
-        $parent = [IO.Path]::GetDirectoryName($existingPath)
-        if ([string]::IsNullOrEmpty($parent) -or $parent -eq $existingPath) {
-            break
+        $item = Get-Item -LiteralPath $candidate -Force -ErrorAction Stop
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            $target = $item.ResolveLinkTarget($true)
+            if ($null -eq $target) {
+                throw [IOException]::new("Unable to resolve reparse point '$candidate'.")
+            }
+            $resolvedPath = [IO.Path]::GetFullPath($target.FullName)
         }
-
-        $existingPath = $parent
-    }
-
-    if (Test-Path -LiteralPath $existingPath) {
-        $item = Get-Item -LiteralPath $existingPath -Force
-        if ($null -ne $item.LinkType) {
-            $item = $item.ResolveLinkTarget($true)
-        }
-        $fullPath = $item.FullName
-        foreach ($segment in $missingSegments) {
-            $fullPath = [IO.Path]::Combine($fullPath, $segment)
+        else {
+            $resolvedPath = [IO.Path]::GetFullPath($candidate)
         }
     }
 
-    return [IO.Path]::GetFullPath($fullPath)
+    return $resolvedPath
 }
 
 function Read-ReleaseInventory {
@@ -196,11 +199,36 @@ function Protect-ReleaseText {
     }
 
     $protected = $Text
-    $namedSecretPattern = '(?i)\b(token|password|secret|api[-_]?key|credential|serial|deviceSerial|port)\s*([:=])\s*(?:"[^"\r\n]*"|''[^''\r\n]*''|[^\s;,]+)'
+    $namedSecretPattern = '(?i)(?<keyQuote>["'']?)(?<key>\b(?:token|password|secret|api[-_]?key|credential|serial|deviceSerial|port)\b)\k<keyQuote>(?<spacing>\s*)(?<separator>[:=])(?<after>\s*)(?<value>"(?:\\.|[^"\\\r\n])*"|''(?:\\.|[^''\\\r\n])*''|[^\s,;}\]]+)'
     $protected = [regex]::Replace(
         $protected,
         $namedSecretPattern,
-        { param($match) '{0}{1}[REDACTED]' -f $match.Groups[1].Value, $match.Groups[2].Value }
+        {
+            param($match)
+            $value = $match.Groups['value'].Value
+            $valueQuote = if ($value.StartsWith('"', [StringComparison]::Ordinal)) {
+                '"'
+            }
+            elseif ($value.StartsWith("'", [StringComparison]::Ordinal)) {
+                "'"
+            }
+            elseif (
+                $match.Groups['keyQuote'].Value -eq '"' -and
+                $match.Groups['separator'].Value -eq ':'
+            ) {
+                '"'
+            }
+            else {
+                ''
+            }
+            '{0}{1}{0}{2}{3}{4}{5}[REDACTED]{5}' -f
+                $match.Groups['keyQuote'].Value,
+                $match.Groups['key'].Value,
+                $match.Groups['spacing'].Value,
+                $match.Groups['separator'].Value,
+                $match.Groups['after'].Value,
+                $valueQuote
+        }
     )
     $protected = [regex]::Replace($protected, '(?i)\bBearer\s+\S+', 'Bearer [REDACTED]')
     $protected = [regex]::Replace(
@@ -366,6 +394,29 @@ function Get-ReleaseOwnershipPath {
     return Join-Path $resolvedRunDirectory 'ownership.jsonl'
 }
 
+function Get-ReleaseIdentityValue {
+    param(
+        [Parameter(Mandatory)]
+        [object] $Identity,
+
+        [Parameter(Mandatory)]
+        [string] $Name
+    )
+
+    if ($Identity -is [Collections.IDictionary]) {
+        if ($Identity.Contains($Name)) {
+            return $Identity[$Name]
+        }
+        return $null
+    }
+
+    $property = $Identity.PSObject.Properties[$Name]
+    if ($null -eq $property) {
+        return $null
+    }
+    return $property.Value
+}
+
 function Register-ReleaseOwnership {
     [CmdletBinding()]
     param(
@@ -384,12 +435,89 @@ function Register-ReleaseOwnership {
     Assert-ReleasePathBelow -Path $ownershipPath -Root $RunDirectory
 
     $normalizedIdentity = $Identity
-    if ($Kind -eq 'Process' -and $Identity -is [ValueType]) {
-        $processId = [int] $Identity
-        $process = Get-Process -Id $processId -ErrorAction Stop
+    if ($Kind -eq 'Process') {
+        $processId = 0
+        $suppliedTicks = $null
+        if ($Identity -is [ValueType] -or $Identity -is [string]) {
+            if (
+                -not [int]::TryParse(
+                    [string] $Identity,
+                    [Globalization.NumberStyles]::None,
+                    [Globalization.CultureInfo]::InvariantCulture,
+                    [ref] $processId
+                ) -or
+                $processId -le 0
+            ) {
+                throw [ArgumentException]::new(
+                    'Process identity must contain a positive integer PID.',
+                    'Identity'
+                )
+            }
+        }
+        else {
+            $processIdValue = Get-ReleaseIdentityValue -Identity $Identity -Name 'processId'
+            $startTicksValue = Get-ReleaseIdentityValue -Identity $Identity -Name 'startTimeUtcTicks'
+            if (
+                $null -eq $processIdValue -or
+                -not [int]::TryParse(
+                    [string] $processIdValue,
+                    [Globalization.NumberStyles]::None,
+                    [Globalization.CultureInfo]::InvariantCulture,
+                    [ref] $processId
+                ) -or
+                $processId -le 0
+            ) {
+                throw [ArgumentException]::new(
+                    'Process identity object must contain a positive integer processId.',
+                    'Identity'
+                )
+            }
+
+            $parsedTicks = 0L
+            if (
+                $null -eq $startTicksValue -or
+                -not [long]::TryParse(
+                    [string] $startTicksValue,
+                    [Globalization.NumberStyles]::None,
+                    [Globalization.CultureInfo]::InvariantCulture,
+                    [ref] $parsedTicks
+                ) -or
+                $parsedTicks -le 0
+            ) {
+                throw [ArgumentException]::new(
+                    'Process identity object must contain positive startTimeUtcTicks.',
+                    'Identity'
+                )
+            }
+            $suppliedTicks = $parsedTicks
+        }
+
+        try {
+            $process = Get-Process -Id $processId -ErrorAction Stop
+            try {
+                $actualTicks = $process.StartTime.ToUniversalTime().Ticks
+            }
+            finally {
+                $process.Dispose()
+            }
+        }
+        catch {
+            throw [ArgumentException]::new(
+                "Process $processId does not have a readable live identity.",
+                'Identity',
+                $_.Exception
+            )
+        }
+        if ($null -ne $suppliedTicks -and $suppliedTicks -ne $actualTicks) {
+            throw [ArgumentException]::new(
+                "Process $processId does not match the supplied start identity.",
+                'Identity'
+            )
+        }
+
         $normalizedIdentity = [ordered]@{
             processId = $processId
-            startTimeUtcTicks = $process.StartTime.ToUniversalTime().Ticks
+            startTimeUtcTicks = $actualTicks
         }
     }
 
@@ -427,40 +555,29 @@ function Remove-ReleaseOwnedProcess {
         [object] $Identity
     )
 
-    $processId = if ($Identity -is [ValueType] -or $Identity -is [string]) {
-        [int] $Identity
+    $processIdValue = Get-ReleaseIdentityValue -Identity $Identity -Name 'processId'
+    $startTicksValue = Get-ReleaseIdentityValue -Identity $Identity -Name 'startTimeUtcTicks'
+    if ($null -eq $processIdValue -or $null -eq $startTicksValue) {
+        throw [InvalidDataException]::new('Recorded process ownership identity is incomplete.')
     }
-    else {
-        [int] $Identity.processId
-    }
+    $processId = [int] $processIdValue
+    $registeredTicks = [long] $startTicksValue
 
     $process = Get-Process -Id $processId -ErrorAction SilentlyContinue
     if ($null -eq $process) {
         return
     }
 
-    if ($Identity -isnot [ValueType] -and $Identity -isnot [string]) {
-        $ticksProperty = $Identity.PSObject.Properties['startTimeUtcTicks']
-        $dateProperty = $Identity.PSObject.Properties['startTimeUtc']
-        $registeredTicks = if ($null -ne $ticksProperty) {
-            [long] $ticksProperty.Value
-        }
-        elseif ($null -ne $dateProperty) {
-            [DateTimeOffset]::Parse(
-                [string] $dateProperty.Value,
-                [Globalization.CultureInfo]::InvariantCulture
-            ).UtcDateTime.Ticks
-        }
-        else {
-            $null
-        }
-
-        if ($null -ne $registeredTicks -and $process.StartTime.ToUniversalTime().Ticks -ne $registeredTicks) {
+    try {
+        if ($process.StartTime.ToUniversalTime().Ticks -ne $registeredTicks) {
             throw [InvalidOperationException]::new("Process $processId no longer has its registered identity.")
         }
-    }
 
-    Stop-Process -Id $processId -Force -ErrorAction Stop
+        $process.Kill($true)
+    }
+    finally {
+        $process.Dispose()
+    }
 }
 
 function Remove-ReleaseOwnedAdbForward {
@@ -544,8 +661,10 @@ function Invoke-ReleaseCleanup {
     )
 
     $results = [Collections.Generic.List[object]]::new()
+    $failedRegistrations = [Collections.Generic.List[object]]::new()
+    $registrationCount = $Context.Cleanup.Count
 
-    while ($Context.Cleanup.Count -gt 0) {
+    for ($registrationIndex = 0; $registrationIndex -lt $registrationCount; $registrationIndex++) {
         $registration = $Context.Cleanup.Pop()
         try {
             $null = & $registration.Action
@@ -556,12 +675,16 @@ function Invoke-ReleaseCleanup {
             })
         }
         catch {
+            $failedRegistrations.Add($registration)
             $results.Add([pscustomobject]@{
                 name = $registration.Name
                 status = 'failed'
                 error = Protect-ReleaseText -Text $_.Exception.Message
             })
         }
+    }
+    for ($failedIndex = $failedRegistrations.Count - 1; $failedIndex -ge 0; $failedIndex--) {
+        $Context.Cleanup.Push($failedRegistrations[$failedIndex])
     }
 
     $ownershipPath = Get-ReleaseOwnershipPath -RunDirectory $Context.RunRoot
@@ -606,9 +729,19 @@ function Invoke-ReleaseCleanup {
         }
     }
 
-    $Context.CleanupResults = $results.ToArray()
-    $Context.CleanupFailed = $results.Where({ $_.status -eq 'failed' }).Count -gt 0
-    return $Context.CleanupResults
+    $priorResults = if ($Context.ContainsKey('CleanupResults')) {
+        @($Context.CleanupResults)
+    }
+    else {
+        @()
+    }
+    $Context.CleanupResults = @($priorResults + $results.ToArray())
+    $attemptFailed = $results.Where({ $_.status -eq 'failed' }).Count -gt 0
+    $Context.CleanupFailed = (
+        ($Context.ContainsKey('CleanupFailed') -and $Context.CleanupFailed -eq $true) -or
+        $attemptFailed
+    )
+    return $results.ToArray()
 }
 
 function Write-ReleaseEvidence {

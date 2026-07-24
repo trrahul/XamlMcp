@@ -18,9 +18,43 @@ try {
     foreach ($secret in 'secret','emulator-5554','43123','C:\private\dir') {
         if ($log.Contains($secret, [StringComparison]::Ordinal)) { throw "Redaction leaked $secret" }
     }
+    $jsonLog = Protect-ReleaseText (
+        '{"token":"quoted-secret","serial": "emulator-5556","port":43124,' +
+        '"message":"token remains benign"}'
+    )
+    foreach ($secret in 'quoted-secret', 'emulator-5556', '43124') {
+        if ($jsonLog.Contains($secret, [StringComparison]::Ordinal)) {
+            throw "JSON redaction leaked $secret"
+        }
+    }
+    $parsedLog = $jsonLog | ConvertFrom-Json
+    if ($parsedLog.message -cne 'token remains benign') {
+        throw 'Redaction corrupted benign JSON text.'
+    }
+    if ((Protect-ReleaseText 'token remains benign') -cne 'token remains benign') {
+        throw 'Redaction corrupted benign unstructured text.'
+    }
     Assert-ReleasePathBelow -Path (Join-Path $context.RunRoot 'logs') -Root $context.RunRoot
     try { Assert-ReleasePathBelow -Path $scratch -Root $context.RunRoot; throw 'Escape accepted.' }
     catch [System.ArgumentException] {}
+    if ($IsWindows) {
+        $outsideTarget = Join-Path $scratch 'junction-target'
+        $nestedTarget = Join-Path $outsideTarget 'nested'
+        New-Item -ItemType Directory -Path $nestedTarget | Out-Null
+        $escapedFile = Join-Path $nestedTarget 'escaped.nupkg'
+        Set-Content -LiteralPath $escapedFile -Value 'outside'
+        $junctionPath = Join-Path $context.Packages 'nested-junction'
+        New-Item -ItemType Junction -Path $junctionPath -Target $outsideTarget | Out-Null
+        try {
+            Assert-ReleasePathBelow -Path (Join-Path $junctionPath 'nested/escaped.nupkg') `
+                -Root $context.Packages
+            throw 'An existing child routed through a junction escaped containment.'
+        }
+        catch [System.ArgumentException] {}
+    }
+    else {
+        Write-Host 'Skipping junction containment test: Windows reparse points are unavailable.'
+    }
 
     $sdkPin = New-ReleaseSdkPin -Context $context -Inventory $inventory
     $pinnedSdk = Get-Content -LiteralPath $sdkPin -Raw | ConvertFrom-Json
@@ -34,6 +68,9 @@ try {
         -ArgumentList @('-NoProfile', '-Command', '[Console]::Write("token=secret arg with spaces")')
     if ($processResult.status -ne 'passed' -or $processResult.exitCode -ne 0) {
         throw 'Successful process result was not recorded.'
+    }
+    if (($processResult.PSObject.Properties.Name -join ',') -cne 'name,status,exitCode,durationMs,logPath') {
+        throw 'Process result schema or property order changed.'
     }
     $processLog = Get-Content -LiteralPath (Join-Path $context.RunRoot $processResult.logPath) -Raw
     if ($processLog.Contains('secret', [StringComparison]::Ordinal)) {
@@ -50,6 +87,41 @@ try {
         throw 'Nonzero process exit was not recorded before throwing.'
     }
 
+    $beforeStartFailure = $context.Results.Count
+    try {
+        Invoke-ReleaseProcess -Context $context -Name 'start failure' `
+            -FilePath ('missing-release-executable-' + [guid]::NewGuid().ToString('N')) `
+            -ArgumentList @()
+        throw 'A process start failure was accepted.'
+    }
+    catch [System.ComponentModel.Win32Exception] {}
+    if ($context.Results.Count -ne ($beforeStartFailure + 1)) {
+        throw 'Process start failure was not recorded.'
+    }
+    $startFailure = $context.Results[-1]
+    if ($startFailure.status -ne 'failed' -or $null -ne $startFailure.exitCode) {
+        throw 'Process start failure result was invalid.'
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $context.RunRoot $startFailure.logPath))) {
+        throw 'Process start failure log was not written.'
+    }
+
+    $volumeCommand = @'
+for ($i = 0; $i -lt 512; $i++) {
+    [Console]::Out.WriteLine(('out-{0:D4} ' -f $i) + ('o' * 2048))
+    [Console]::Error.WriteLine(('err-{0:D4} ' -f $i) + ('e' * 2048))
+}
+'@
+    $volumeResult = Invoke-ReleaseProcess -Context $context -Name 'dual stream volume' -FilePath 'pwsh' `
+        -ArgumentList @('-NoProfile', '-Command', $volumeCommand)
+    $volumeLog = Get-Content -LiteralPath (Join-Path $context.RunRoot $volumeResult.logPath) -Raw
+    if (
+        -not $volumeLog.Contains('out-0511', [StringComparison]::Ordinal) -or
+        -not $volumeLog.Contains('err-0511', [StringComparison]::Ordinal)
+    ) {
+        throw 'High-volume stdout/stderr capture was incomplete.'
+    }
+
     $cleanupOrder = [Collections.Generic.List[string]]::new()
     Register-ReleaseCleanup -Context $context -Name 'first' -Action {
         [void] $cleanupOrder.Add('first')
@@ -62,6 +134,38 @@ try {
     if (($cleanupOrder -join ',') -ne 'second,first') { throw 'Cleanup was not LIFO.' }
     if ($cleanupResults.Count -ne 2) { throw 'Cleanup results did not match registrations.' }
     if (@(Invoke-ReleaseCleanup -Context $context).Count -ne 0) { throw 'Cleanup was not idempotent.' }
+    if ($context.CleanupResults.Count -ne 2 -or $context.CleanupFailed) {
+        throw 'An empty cleanup call erased prior cleanup state.'
+    }
+
+    $cleanupAttempts = [Collections.Generic.List[int]]::new()
+    Register-ReleaseCleanup -Context $context -Name 'retry-once' -Action {
+        $cleanupAttempts.Add($cleanupAttempts.Count + 1)
+        if ($cleanupAttempts.Count -eq 1) { throw 'first cleanup attempt fails' }
+    }
+    $failedCleanup = @(Invoke-ReleaseCleanup -Context $context)
+    if (
+        $failedCleanup.Count -ne 1 -or
+        $failedCleanup[0].status -ne 'failed' -or
+        $context.Cleanup.Count -ne 1 -or
+        -not $context.CleanupFailed
+    ) {
+        throw 'Failed cleanup registration was not retained.'
+    }
+    $retriedCleanup = @(Invoke-ReleaseCleanup -Context $context)
+    if (
+        $retriedCleanup.Count -ne 1 -or
+        $retriedCleanup[0].status -ne 'passed' -or
+        $context.Cleanup.Count -ne 0
+    ) {
+        throw 'Retained cleanup registration did not retry exactly once.'
+    }
+    if (@(Invoke-ReleaseCleanup -Context $context).Count -ne 0) {
+        throw 'Successful cleanup retry was run again.'
+    }
+    if (-not $context.CleanupFailed -or $context.CleanupResults.Count -ne 4) {
+        throw 'Cleanup retry erased cumulative failure evidence.'
+    }
 
     $ownedStartInfo = [Diagnostics.ProcessStartInfo]::new()
     $ownedStartInfo.FileName = 'pwsh'
@@ -73,7 +177,58 @@ try {
     $ownedProcess.StartInfo = $ownedStartInfo
     try {
         if (-not $ownedProcess.Start()) { throw 'Owned test process did not start.' }
-        Register-ReleaseOwnership -RunDirectory $context.RunRoot -Kind Process -Identity $ownedProcess.Id
+        try {
+            Register-ReleaseOwnership -RunDirectory $context.RunRoot -Kind Process `
+                -Identity ([pscustomobject]@{ processId = $ownedProcess.Id })
+            throw 'A process object without start identity was accepted.'
+        }
+        catch [System.ArgumentException] {}
+        try {
+            Register-ReleaseOwnership -RunDirectory $context.RunRoot -Kind Process `
+                -Identity ([pscustomobject]@{
+                    processId = $ownedProcess.Id
+                    startTimeUtcTicks = 0
+                })
+            throw 'A mismatched process start identity was accepted.'
+        }
+        catch [System.ArgumentException] {}
+        try {
+            Register-ReleaseOwnership -RunDirectory $context.RunRoot -Kind Process -Identity 'not-a-pid'
+            throw 'An invalid string process identity was accepted.'
+        }
+        catch [System.ArgumentException] {}
+
+        $ownershipPath = Join-Path $context.RunRoot 'ownership.jsonl'
+        $mismatchedRecord = [ordered]@{
+            kind = 'Process'
+            identity = [ordered]@{
+                processId = $ownedProcess.Id
+                startTimeUtcTicks = 1
+            }
+        } | ConvertTo-Json -Compress
+        [IO.File]::WriteAllText($ownershipPath, $mismatchedRecord, [Text.UTF8Encoding]::new($false))
+        $mismatchedCleanup = @(Invoke-ReleaseCleanup -Context $context)
+        if (
+            $mismatchedCleanup.Count -ne 1 -or
+            $mismatchedCleanup[0].status -ne 'failed' -or
+            $ownedProcess.HasExited
+        ) {
+            throw 'Mismatched process ownership was not refused safely.'
+        }
+        if (-not (Test-Path -LiteralPath $ownershipPath)) {
+            throw 'Failed mismatched ownership record was discarded.'
+        }
+        Remove-Item -LiteralPath $ownershipPath -Force
+
+        Register-ReleaseOwnership -RunDirectory $context.RunRoot -Kind Process `
+            -Identity $ownedProcess.Id.ToString([Globalization.CultureInfo]::InvariantCulture)
+        $ownershipRecord = Get-Content -LiteralPath $ownershipPath -Raw | ConvertFrom-Json
+        if (
+            $ownershipRecord.identity.processId -ne $ownedProcess.Id -or
+            $ownershipRecord.identity.startTimeUtcTicks -ne $ownedProcess.StartTime.ToUniversalTime().Ticks
+        ) {
+            throw 'String PID was not normalized to PID plus exact start identity.'
+        }
         $ownershipCleanup = @(Invoke-ReleaseCleanup -Context $context)
         if ($ownershipCleanup.Count -ne 1 -or $ownershipCleanup[0].status -ne 'passed') {
             throw "Owned process cleanup was not recorded: $($ownershipCleanup | ConvertTo-Json -Compress)"
@@ -86,6 +241,88 @@ try {
     finally {
         if (-not $ownedProcess.HasExited) { $ownedProcess.Kill($true) }
         $ownedProcess.Dispose()
+    }
+
+    if ($IsWindows) {
+        $fakeAdbDirectory = Join-Path $context.Staging 'fake-adb'
+        New-Item -ItemType Directory -Path $fakeAdbDirectory | Out-Null
+        $fakeAdbPath = Join-Path $fakeAdbDirectory 'adb.exe'
+        $fakeAdbArguments = Join-Path $context.Staging 'fake-adb-arguments.txt'
+        $fakeAdbProjectDirectory = Join-Path $context.Staging 'fake-adb-project'
+        New-Item -ItemType Directory -Path $fakeAdbProjectDirectory | Out-Null
+        $fakeAdbProject = Join-Path $fakeAdbProjectDirectory 'FakeAdb.csproj'
+        [IO.File]::WriteAllText(
+            $fakeAdbProject,
+            @'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>adb</AssemblyName>
+    <UseAppHost>true</UseAppHost>
+  </PropertyGroup>
+</Project>
+'@,
+            [Text.UTF8Encoding]::new($false)
+        )
+        $fakeAdbSource = @'
+using System;
+using System.IO;
+
+public static class FakeAdbProgram
+{
+    public static int Main(string[] args)
+    {
+        File.WriteAllLines(
+            Environment.GetEnvironmentVariable("XAMLMCP_FAKE_ADB_ARGUMENTS")
+                ?? throw new InvalidOperationException("Missing argument capture path."),
+            args);
+        return 0;
+    }
+}
+'@
+        [IO.File]::WriteAllText(
+            (Join-Path $fakeAdbProjectDirectory 'Program.cs'),
+            $fakeAdbSource,
+            [Text.UTF8Encoding]::new($false)
+        )
+        & dotnet build $fakeAdbProject -c Release -o $fakeAdbDirectory `
+            -p:RestoreIgnoreFailedSources=true --nologo --verbosity quiet
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $fakeAdbPath)) {
+            throw 'Unable to build the local fake ADB executable.'
+        }
+        $priorPath = $env:PATH
+        $priorCapturePath = $env:XAMLMCP_FAKE_ADB_ARGUMENTS
+        try {
+            $env:PATH = $fakeAdbDirectory + [IO.Path]::PathSeparator + $priorPath
+            $env:XAMLMCP_FAKE_ADB_ARGUMENTS = $fakeAdbArguments
+            Register-ReleaseOwnership -RunDirectory $context.RunRoot -Kind AdbForward `
+                -Identity ([ordered]@{
+                    deviceSerial = 'emulator-5560'
+                    local = 'tcp:43126'
+                })
+            $adbCleanup = @(Invoke-ReleaseCleanup -Context $context)
+            if ($adbCleanup.Count -ne 1 -or $adbCleanup[0].status -ne 'passed') {
+                throw "Fake ADB cleanup failed: $($adbCleanup | ConvertTo-Json -Compress)"
+            }
+            $actualAdbArguments = @(Get-Content -LiteralPath $fakeAdbArguments)
+            $expectedAdbArguments = @('-s', 'emulator-5560', 'forward', '--remove', 'tcp:43126')
+            if (($actualAdbArguments -join ',') -cne ($expectedAdbArguments -join ',')) {
+                throw "ADB cleanup arguments were not exactly scoped: $($actualAdbArguments -join ',')"
+            }
+        }
+        finally {
+            $env:PATH = $priorPath
+            if ($null -eq $priorCapturePath) {
+                Remove-Item Env:XAMLMCP_FAKE_ADB_ARGUMENTS -ErrorAction SilentlyContinue
+            }
+            else {
+                $env:XAMLMCP_FAKE_ADB_ARGUMENTS = $priorCapturePath
+            }
+        }
+    }
+    else {
+        Write-Host 'Skipping fake ADB executable test: Windows executable output is unavailable.'
     }
 
     Add-ReleaseFailure -Context $context -Exception ([InvalidOperationException]::new(
@@ -101,7 +338,17 @@ try {
     if ($resultEvidence.Contains('C:\\private\\evidence', [StringComparison]::Ordinal)) {
         throw 'Result evidence leaked a private path.'
     }
-    $null = $resultEvidence | ConvertFrom-Json
+    $parsedEvidence = $resultEvidence | ConvertFrom-Json
+    if (
+        ($parsedEvidence.PSObject.Properties.Name -join ',') -cne
+            'version,gitCommit,sdkVersion,status,results,cleanup' -or
+        $parsedEvidence.status -cne 'failed' -or
+        $parsedEvidence.results.Count -ne $context.Results.Count -or
+        $parsedEvidence.cleanup.Count -ne $context.CleanupResults.Count -or
+        ($parsedEvidence.results.name -join ',') -cne ($context.Results.name -join ',')
+    ) {
+        throw 'Result evidence schema, status, cardinality, or order changed.'
+    }
 
     $packagePaths = @(
         1..8 | ForEach-Object {
