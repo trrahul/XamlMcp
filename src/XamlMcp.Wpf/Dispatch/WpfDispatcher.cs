@@ -1,6 +1,7 @@
 using System.Windows.Threading;
 using XamlMcp.Agent.Hosting;
 using XamlMcp.Protocol;
+using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Wpf.Dispatch;
 

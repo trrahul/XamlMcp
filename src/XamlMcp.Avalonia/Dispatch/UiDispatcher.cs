@@ -1,6 +1,7 @@
 using Avalonia.Threading;
 using XamlMcp.Agent.Hosting;
 using XamlMcp.Protocol;
+using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Avalonia.Dispatch;
 
