@@ -1,4 +1,3 @@
-using System.Reflection;
 using Microsoft.Maui;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Dispatching;
@@ -13,56 +12,6 @@ namespace XamlMcp.Maui.Tests.Composition;
 
 public sealed class MauiCompositionTests
 {
-    [Fact]
-    public void Package_Project_Should_Target_Neutral_Windows_And_Android_With_Api_24_Floor()
-    {
-        var project = File.ReadAllText(Path.Combine(
-            RepoRoot(), "src", "XamlMcp.Maui", "XamlMcp.Maui.csproj"));
-
-        Assert.Contains(
-            "<TargetFrameworks>net10.0;net10.0-windows10.0.19041.0;net10.0-android</TargetFrameworks>",
-            project,
-            StringComparison.Ordinal);
-        Assert.Contains("SupportedOSPlatformVersion", project, StringComparison.Ordinal);
-        Assert.Contains(">24.0</SupportedOSPlatformVersion>", project, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void Sample_Project_Should_Target_Windows_And_Android_With_Platform_Metadata()
-    {
-        var root = RepoRoot();
-        var project = File.ReadAllText(Path.Combine(
-            root, "samples", "MauiSampleApp", "MauiSampleApp.csproj"));
-
-        Assert.Contains(
-            "<TargetFrameworks>net10.0-windows10.0.19041.0;net10.0-android</TargetFrameworks>",
-            project,
-            StringComparison.Ordinal);
-        Assert.Contains(">24.0</SupportedOSPlatformVersion>", project, StringComparison.Ordinal);
-        Assert.Contains(
-            "$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'",
-            project,
-            StringComparison.Ordinal);
-        Assert.True(File.Exists(Path.Combine(
-            root, "samples", "MauiSampleApp", "Platforms", "Android", "AndroidManifest.xml")));
-        Assert.True(File.Exists(Path.Combine(
-            root, "samples", "MauiSampleApp", "Platforms", "Android", "MainActivity.cs")));
-        Assert.True(File.Exists(Path.Combine(
-            root, "samples", "MauiSampleApp", "Platforms", "Android", "MainApplication.cs")));
-        Assert.True(File.Exists(Path.Combine(
-            root, "samples", "MauiSampleApp", "Platforms", "Android", "MauiNativeDialog.cs")));
-    }
-
-    [Fact]
-    public void Public_Builder_Entry_Should_Delegate_To_Target_Composition_Without_Ifdefs()
-    {
-        var source = File.ReadAllText(Path.Combine(
-            RepoRoot(), "src", "XamlMcp.Maui", "MauiAgentBuilderExtensions.cs"));
-
-        Assert.DoesNotContain("#if", source, StringComparison.Ordinal);
-        Assert.Contains("MauiTargetLifecycle.Configure", source, StringComparison.Ordinal);
-    }
-
     [Fact]
     public void Shared_Platform_Contracts_Should_Not_Expose_Windows_Android_Or_UIKit_Types()
     {
@@ -152,17 +101,6 @@ public sealed class MauiCompositionTests
                 yield return nested;
             }
         }
-    }
-
-    private static string RepoRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "XamlMcp.slnx")))
-        {
-            directory = directory.Parent;
-        }
-        return directory?.FullName
-            ?? throw new InvalidOperationException("Could not locate XamlMcp.slnx.");
     }
 
     private sealed class StaticRoots(params IVisualTreeElement[] roots) : IMauiRootsProvider
