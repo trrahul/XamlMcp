@@ -8,6 +8,8 @@ internal static partial class NativeMethods
     internal const uint GW_OWNER = 4;
     private const uint WM_COMMAND = 0x0111;
     private const uint EN_CHANGE = 0x0300;
+    private const uint SMTO_ABORTIFHUNG = 0x0002;
+    private const uint NotifyTimeoutMs = 2000;
 
     internal delegate bool EnumWindowsProc(nint hwnd, nint lParam);
 
@@ -47,8 +49,9 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll")]
     private static partial int GetDlgCtrlID(nint hWnd);
 
-    [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
-    private static partial nint SendMessageW(nint hWnd, uint msg, nuint wParam, nint lParam);
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
+    private static partial nint SendMessageTimeoutW(
+        nint hWnd, uint msg, nuint wParam, nint lParam, uint flags, uint timeoutMs, out nuint result);
 
     internal static void NotifyEditChanged(nint editHwnd)
     {
@@ -60,7 +63,10 @@ internal static partial class NativeMethods
         }
 
         var command = unchecked((nuint)(uint)controlId) | ((nuint)EN_CHANGE << 16);
-        _ = SendMessageW(parent, WM_COMMAND, command, editHwnd);
+        // A plain SendMessage blocks forever on a dialog that stopped pumping, hanging the server.
+        // The notification is advisory, so a timeout is dropped rather than reported.
+        _ = SendMessageTimeoutW(
+            parent, WM_COMMAND, command, editHwnd, SMTO_ABORTIFHUNG, NotifyTimeoutMs, out _);
     }
 
     [LibraryImport("user32.dll", EntryPoint = "GetClassNameW", SetLastError = true)]
