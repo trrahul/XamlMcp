@@ -15,6 +15,9 @@
         <Button AutomationId="consumerMutationButton"
                 Text="Mutate"
                 Command="{Binding MutationCommand}" />
+        <Button AutomationId="consumerCloseButton"
+                Text="Close"
+                Clicked="OnCloseClicked" />
         <VerticalStackLayout x:Name="dynamicHost"
                              AutomationId="consumerDynamicHost" />
     </VerticalStackLayout>

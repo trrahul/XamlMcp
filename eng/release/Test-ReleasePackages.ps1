@@ -112,6 +112,74 @@ function Read-ReleaseArchiveXml {
     }
 }
 
+function Assert-ReleaseManagedAssemblyEntry {
+    param(
+        [Parameter(Mandatory)]
+        [System.IO.Compression.ZipArchiveEntry] $Entry
+    )
+
+    # Entry presence says nothing about entry content: a truncated, corrupt, or stale assembly
+    # passes a name check and only fails when a user first invokes the tool it belongs to.
+    $buffer = [byte[]]::new($Entry.Length)
+    $stream = $Entry.Open()
+    try {
+        $offset = 0
+        while ($offset -lt $buffer.Length) {
+            $read = $stream.Read($buffer, $offset, $buffer.Length - $offset)
+            if ($read -le 0) {
+                break
+            }
+            $offset += $read
+        }
+    }
+    catch [System.IO.InvalidDataException] {
+        throw [System.IO.InvalidDataException]::new(
+            "Packaged assembly '$($Entry.FullName)' failed its archive checksum.",
+            $_.Exception
+        )
+    }
+    finally {
+        $stream.Dispose()
+    }
+    if ($offset -ne $buffer.Length) {
+        throw [System.IO.InvalidDataException]::new(
+            "Packaged assembly '$($Entry.FullName)' is truncated."
+        )
+    }
+
+    $expectedName = [IO.Path]::GetFileNameWithoutExtension($Entry.Name)
+    $memory = [IO.MemoryStream]::new($buffer, $false)
+    try {
+        $peReader = [Reflection.PortableExecutable.PEReader]::new($memory)
+        try {
+            if (-not $peReader.HasMetadata) {
+                throw [System.IO.InvalidDataException]::new(
+                    "Packaged assembly '$($Entry.FullName)' has no managed metadata."
+                )
+            }
+            $metadata = [Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($peReader)
+            $assemblyName = $metadata.GetString($metadata.GetAssemblyDefinition().Name)
+            if ($assemblyName -cne $expectedName) {
+                throw [System.IO.InvalidDataException]::new(
+                    "Packaged assembly '$($Entry.FullName)' declares assembly name '$assemblyName'."
+                )
+            }
+        }
+        finally {
+            $peReader.Dispose()
+        }
+    }
+    catch [BadImageFormatException] {
+        throw [System.IO.InvalidDataException]::new(
+            "Packaged assembly '$($Entry.FullName)' is not a valid managed assembly.",
+            $_.Exception
+        )
+    }
+    finally {
+        $memory.Dispose()
+    }
+}
+
 function Read-ReleaseArchiveJson {
     param(
         [Parameter(Mandatory)]
@@ -210,12 +278,14 @@ function Assert-ReleaseNuspecMetadata {
     $dependencies = @(
         $Metadata.Descendants() | Where-Object { $_.Name.LocalName -ceq 'dependency' }
     )
+    # A bare version is a minimum in NuGet range syntax; only the bracketed form is exact.
+    $exactCandidateRange = "[$script:ReleasePackageCandidateVersion]"
     foreach ($dependency in $dependencies) {
         $dependencyId = Get-ReleaseXmlAttributeValue -Element $dependency -Name 'id'
         if (
             $dependencyId.StartsWith('XamlMcp.', [StringComparison]::Ordinal) -and
             (Get-ReleaseXmlAttributeValue -Element $dependency -Name 'version') -cne
-                $script:ReleasePackageCandidateVersion
+                $exactCandidateRange
         ) {
             throw [System.IO.InvalidDataException]::new(
                 "Internal dependency '$dependencyId' in '$packageId' is not pinned exactly."
@@ -264,7 +334,10 @@ function Assert-ReleaseServerPackage {
         'tools/net10.0/any/driver/Interop.UIAutomationClient.dll'
         'tools/net10.0/any/driver/System.Management.dll'
     )) {
-        $null = Get-ReleaseArchiveEntry -Entries $Entries -Name $entryName
+        $entry = Get-ReleaseArchiveEntry -Entries $Entries -Name $entryName
+        if ($entryName.EndsWith('.dll', [StringComparison]::Ordinal)) {
+            Assert-ReleaseManagedAssemblyEntry -Entry $entry
+        }
     }
 
     $manifestEntry = Get-ReleaseArchiveEntry -Entries $Entries -Name '.mcp/server.json'

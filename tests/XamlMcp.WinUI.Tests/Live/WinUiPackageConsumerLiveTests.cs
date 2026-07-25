@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.IO;
 using System.Text.Json;
 using ModelContextProtocol.Protocol;
 using XamlMcp.PackageConsumerSupport;
@@ -28,27 +30,30 @@ public sealed class WinUiPackageConsumerLiveTests
         var snapshotId = tree.GetProperty("snapshotId").GetInt64();
         var button = RequireNodeId(tree, "consumerButton");
         var count = RequireNodeId(tree, "consumerCount");
+        var close = RequireNodeId(tree, "consumerCloseButton");
 
         await mcp.CallTextAsync("set-prop", Ref(snapshotId, count, new()
         {
             ["owner"] = "TextBlock", ["name"] = "Text", ["value"] = "41",
             ["settleMs"] = 0,
         }));
-        Assert.Contains("41", await mcp.CallTextAsync(
-            "props", Ref(snapshotId, count, new() { ["filter"] = "Text" })),
-            StringComparison.Ordinal);
+        Assert.Equal("41", await ReadTextAsync(mcp, snapshotId, count));
 
         var screenshot = await mcp.CallAsync("screenshot");
         Assert.Equal("image/png",
             Assert.Single(screenshot.Content.OfType<ImageContentBlock>()).MimeType);
+
+        // Asserted separately: one assertion after both would let a no-op input backend pass.
         await mcp.CallTextAsync("input", Ref(snapshotId, button, new()
         {
             ["kind"] = "click", ["settleMs"] = 0,
         }));
+        Assert.Equal("1", await ReadTextAsync(mcp, snapshotId, count));
         await mcp.CallTextAsync("action", Ref(snapshotId, button, new()
         {
             ["pattern"] = "invoke", ["settleMs"] = 0,
         }));
+        Assert.Equal("2", await ReadTextAsync(mcp, snapshotId, count));
 
         var assets = JsonDocument.Parse(await mcp.CallTextAsync("assets")).RootElement;
         var fixture = assets.GetProperty("assets").EnumerateArray()
@@ -60,6 +65,35 @@ public sealed class WinUiPackageConsumerLiveTests
         });
         Assert.Contains(asset.Content.OfType<TextContentBlock>(), block =>
             block.Text.Contains("xamlmcp-winui-consumer-asset", StringComparison.Ordinal));
+
+        // Only a managed shutdown removes the discovery credential; the run-proof kill does not.
+        await mcp.CallTextAsync("action", Ref(snapshotId, close, new()
+        {
+            ["pattern"] = "invoke", ["settleMs"] = 0,
+        }));
+        await Process.GetProcessById(pid).WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+        await PollForCleanupAsync(discovery);
+    }
+
+    private static async Task<string?> ReadTextAsync(
+        PackagedServerMcp mcp, long snapshotId, int nodeId)
+    {
+        var props = JsonDocument.Parse(await mcp.CallTextAsync(
+            "props", Ref(snapshotId, nodeId, new() { ["filter"] = "Text" }))).RootElement;
+        return props.GetProperty("properties").EnumerateArray()
+            .Single(row => row.GetProperty("name").GetString() == "Text")
+            .GetProperty("value").GetProperty("text").GetString();
+    }
+
+    private static async Task PollForCleanupAsync(string directory)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (!Directory.EnumerateFiles(directory, "*.json").Any()) return;
+            await Task.Delay(100);
+        }
+        Assert.Empty(Directory.EnumerateFiles(directory, "*.json"));
     }
 
     private static string RequireEnvironment(string name)

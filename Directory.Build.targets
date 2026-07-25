@@ -1,0 +1,12 @@
+<Project>
+  <!-- A ProjectReference packs as a minimum-version dependency ("1.0.0"), which lets restore pick a
+       newer XamlMcp than the one the suite was built and validated against. The packages only ship
+       as a matched set, so rewrite internal dependencies to the exact range "[1.0.0]". -->
+  <Target Name="XamlMcpPinInternalDependencies" AfterTargets="_GetProjectReferenceVersions">
+    <ItemGroup>
+      <_ProjectReferencesWithVersions
+          Condition="'%(_ProjectReferencesWithVersions.ProjectVersion)' != '' AND !$([System.String]::Copy('%(_ProjectReferencesWithVersions.ProjectVersion)').StartsWith('['))"
+          ProjectVersion="[%(_ProjectReferencesWithVersions.ProjectVersion)]" />
+    </ItemGroup>
+  </Target>
+</Project>

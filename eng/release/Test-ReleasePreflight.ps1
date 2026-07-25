@@ -167,7 +167,10 @@ function Invoke-ReleasePreflightCommand {
 
         [Collections.IDictionary] $Environment,
 
-        [bool] $WriteLog = $true
+        [bool] $WriteLog = $true,
+
+        [ValidateRange(1, 86400)]
+        [int] $TimeoutSeconds = 900
     )
 
     Assert-ReleasePathBelow -Path $Context.Logs -Root $Context.RunRoot
@@ -210,14 +213,29 @@ function Invoke-ReleasePreflightCommand {
         }
         $stdoutTask = $process.StandardOutput.ReadToEndAsync()
         $stderrTask = $process.StandardError.ReadToEndAsync()
-        $process.WaitForExit()
+        # Bounded so a hung probe cannot strand the run before any evidence is written.
+        $timedOut = -not $process.WaitForExit($TimeoutSeconds * 1000)
+        if ($timedOut) {
+            try { $process.Kill($true) } catch { }
+            $null = $process.WaitForExit(30000)
+        }
         $exitCode = $process.ExitCode
         $standardOutput = $stdoutTask.GetAwaiter().GetResult()
         $standardError = $stderrTask.GetAwaiter().GetResult()
+        if ($timedOut) {
+            throw [TimeoutException]::new(
+                "Release preflight '$Name' exceeded $TimeoutSeconds seconds and was terminated."
+            )
+        }
     }
     catch {
         $failure = $_.Exception
-        $standardError = $failure.ToString()
+        $standardError = if ([string]::IsNullOrEmpty($standardError)) {
+            $failure.ToString()
+        }
+        else {
+            $standardError + [Environment]::NewLine + $failure.ToString()
+        }
     }
     finally {
         $stopwatch.Stop()
@@ -269,6 +287,38 @@ function Invoke-ReleasePreflightCommand {
         )
     }
     return $standardOutput
+}
+
+function Assert-ReleaseWorktreeUnchanged {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [hashtable] $Context,
+
+        [Parameter(Mandatory)]
+        [string] $Stage
+    )
+
+    # Preflight cleanliness predates the test matrix; packing reads the working tree after it.
+    $status = Invoke-ReleasePreflightCommand -Context $Context -Name "git status $Stage" `
+        -FilePath 'git' -ArgumentList @('status', '--porcelain=v1', '--untracked-files=all') `
+        -WorkingDirectory $Context.RepoRoot -WriteLog $false
+    if (-not [string]::IsNullOrWhiteSpace($status)) {
+        throw [InvalidOperationException]::new(
+            "The release worktree changed after preflight; $Stage requires a completely clean worktree."
+        )
+    }
+
+    $commit = (
+        Invoke-ReleasePreflightCommand -Context $Context -Name "git commit $Stage" `
+            -FilePath 'git' -ArgumentList @('rev-parse', 'HEAD') `
+            -WorkingDirectory $Context.RepoRoot
+    ).Trim().ToLowerInvariant()
+    if ($commit -cne [string] $Context.GitCommit) {
+        throw [InvalidOperationException]::new(
+            "HEAD moved after preflight; $Stage requires the commit verified by preflight."
+        )
+    }
 }
 
 function Resolve-ReleaseJava {
@@ -470,7 +520,7 @@ function Test-ReleasePreflight {
     try {
         $cleanupLockHandle = $lockHandle
         $cleanupLockPath = $lockPath
-        Register-ReleaseCleanup -Context $Context -Name 'local preview lock' -Action ({
+        Register-ReleaseCleanup -Context $Context -Name 'local preview lock' -Last -Action ({
             try {
                 $cleanupLockHandle.Dispose()
             }

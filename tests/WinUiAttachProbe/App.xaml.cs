@@ -21,11 +21,19 @@ public partial class App : Application
         _window.Activate();
     }
 
+    internal async Task ShutdownAgentAsync()
+    {
+        _registration?.Dispose();
+        _registration = null;
+        var session = _session;
+        _session = null;
+        if (session is not null) await session.DisposeAsync();
+    }
+
     private async void OnWindowClosed(object sender, WindowEventArgs args)
     {
         _ = sender;
         _ = args;
-        _registration?.Dispose();
-        if (_session is { } session) await session.DisposeAsync();
+        await ShutdownAgentAsync();
     }
 }

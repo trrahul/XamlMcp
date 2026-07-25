@@ -16,4 +16,13 @@ public partial class MainPage : ContentPage
     public Command MutationCommand { get; }
 
     private void OnInvokeClicked(object? sender, EventArgs args) => consumerStatus.Text = "Invoked";
+
+    private void OnCloseClicked(object? sender, EventArgs args)
+    {
+        _ = sender;
+        _ = args;
+
+        // Deferred so the invoking RPC completes before the agent goes away.
+        Dispatcher.Dispatch(() => Application.Current?.Quit());
+    }
 }

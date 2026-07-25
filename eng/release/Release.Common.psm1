@@ -581,7 +581,10 @@ function Invoke-ReleaseProcess {
 
         [Collections.IDictionary] $Environment,
 
-        [string] $WorkingDirectory
+        [string] $WorkingDirectory,
+
+        [ValidateRange(1, 86400)]
+        [int] $TimeoutSeconds = 3600
     )
 
     Assert-ReleasePathBelow -Path $Context.Logs -Root $Context.RunRoot
@@ -639,14 +642,30 @@ function Invoke-ReleaseProcess {
         }
         $stdoutTask = $process.StandardOutput.ReadToEndAsync()
         $stderrTask = $process.StandardError.ReadToEndAsync()
-        $process.WaitForExit()
+        # An unbounded wait on a hung gate strands the lock, junction, and owned processes with no
+        # evidence written; terminate the tree instead so cleanup and reporting still run.
+        $timedOut = -not $process.WaitForExit($TimeoutSeconds * 1000)
+        if ($timedOut) {
+            try { $process.Kill($true) } catch { }
+            $null = $process.WaitForExit(30000)
+        }
         $exitCode = $process.ExitCode
         $standardOutput = $stdoutTask.GetAwaiter().GetResult()
         $standardError = $stderrTask.GetAwaiter().GetResult()
+        if ($timedOut) {
+            throw [TimeoutException]::new(
+                "Release gate '$Name' exceeded $TimeoutSeconds seconds and was terminated."
+            )
+        }
     }
     catch {
         $failure = $_.Exception
-        $standardError = $failure.ToString()
+        $standardError = if ([string]::IsNullOrEmpty($standardError)) {
+            $failure.ToString()
+        }
+        else {
+            $standardError + [Environment]::NewLine + $failure.ToString()
+        }
     }
     finally {
         $stopwatch.Stop()
@@ -853,13 +872,27 @@ function Register-ReleaseCleanup {
         [string] $Name,
 
         [Parameter(Mandatory)]
-        [scriptblock] $Action
+        [scriptblock] $Action,
+
+        # Runs after every ordinary cleanup. The repository lock must outlive the actions it
+        # guards, and LIFO alone would release it first because it is registered last.
+        [switch] $Last
     )
 
-    $Context.Cleanup.Push([pscustomobject]@{
+    $registration = [pscustomobject]@{
         Name = $Name
         Action = $Action
-    })
+    }
+
+    if (-not $Last) {
+        $Context.Cleanup.Push($registration)
+        return
+    }
+
+    if (-not $Context.ContainsKey('FinalCleanup') -or $null -eq $Context.FinalCleanup) {
+        $Context.FinalCleanup = [Collections.Generic.Stack[object]]::new()
+    }
+    $Context.FinalCleanup.Push($registration)
 }
 
 function Get-ReleaseOwnershipPath {
@@ -1119,7 +1152,11 @@ function Remove-ReleaseOwnedAdbForward {
     try {
         $standardError = $process.StandardError.ReadToEndAsync()
         $standardOutput = $process.StandardOutput.ReadToEndAsync()
-        $process.WaitForExit()
+        if (-not $process.WaitForExit(60000)) {
+            try { $process.Kill($true) } catch { }
+            $null = $process.WaitForExit(30000)
+            throw [TimeoutException]::new('ADB forward cleanup did not complete within 60 seconds.')
+        }
         $exitCode = $process.ExitCode
         [void] $standardOutput.GetAwaiter().GetResult()
         $errorText = $standardError.GetAwaiter().GetResult()
@@ -1135,6 +1172,103 @@ function Remove-ReleaseOwnedAdbForward {
     }
 }
 
+function Stop-ReleaseConsumerProcess {
+    [CmdletBinding()]
+    param(
+        [AllowNull()]
+        [Diagnostics.Process] $Process,
+
+        [int] $TimeoutSeconds = 30
+    )
+
+    # Ownership cleanup kills, which skips the managed shutdown that removes the discovery
+    # credential. Never throws: callers run this from a finally that must not mask its failure.
+    if ($null -eq $Process) {
+        return
+    }
+
+    try {
+        if ($Process.HasExited) {
+            return
+        }
+        if ($Process.CloseMainWindow()) {
+            $null = $Process.WaitForExit($TimeoutSeconds * 1000)
+        }
+    }
+    catch {
+    }
+}
+
+function Assert-ReleaseDiscoveryCleared {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)]
+        [string] $DiscoveryDirectory,
+
+        [Parameter(Mandatory)]
+        [string] $Framework,
+
+        [int] $TimeoutSeconds = 10
+    )
+
+    # Credential removal completes asynchronously after the process handle reports exit.
+    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+    while ($true) {
+        $remaining = @(
+            Get-ChildItem -LiteralPath $DiscoveryDirectory -Filter '*.json' -ErrorAction SilentlyContinue
+        )
+        if ($remaining.Count -eq 0) {
+            return
+        }
+        if ([DateTime]::UtcNow -ge $deadline) {
+            throw [InvalidOperationException]::new(
+                "$Framework package consumer left a discovery credential."
+            )
+        }
+        Start-Sleep -Milliseconds 100
+    }
+}
+
+function Invoke-ReleaseCleanupStack {
+    [CmdletBinding()]
+    param(
+        [AllowNull()]
+        [object] $Stack,
+
+        [Parameter(Mandatory)]
+        [object] $Results
+    )
+
+    if ($null -eq $Stack) {
+        return
+    }
+
+    $failedRegistrations = [Collections.Generic.List[object]]::new()
+    $registrationCount = $Stack.Count
+    for ($registrationIndex = 0; $registrationIndex -lt $registrationCount; $registrationIndex++) {
+        $registration = $Stack.Pop()
+        try {
+            $null = & $registration.Action
+            $Results.Add([pscustomobject]@{
+                name = $registration.Name
+                status = 'passed'
+                error = $null
+            })
+        }
+        catch {
+            $failedRegistrations.Add($registration)
+            $Results.Add([pscustomobject]@{
+                name = $registration.Name
+                status = 'failed'
+                error = Protect-ReleaseText -Text $_.Exception.Message
+            })
+        }
+    }
+    for ($failedIndex = $failedRegistrations.Count - 1; $failedIndex -ge 0; $failedIndex--) {
+        $Stack.Push($failedRegistrations[$failedIndex])
+    }
+}
+
 function Invoke-ReleaseCleanup {
     [CmdletBinding()]
     param(
@@ -1143,31 +1277,7 @@ function Invoke-ReleaseCleanup {
     )
 
     $results = [Collections.Generic.List[object]]::new()
-    $failedRegistrations = [Collections.Generic.List[object]]::new()
-    $registrationCount = $Context.Cleanup.Count
-
-    for ($registrationIndex = 0; $registrationIndex -lt $registrationCount; $registrationIndex++) {
-        $registration = $Context.Cleanup.Pop()
-        try {
-            $null = & $registration.Action
-            $results.Add([pscustomobject]@{
-                name = $registration.Name
-                status = 'passed'
-                error = $null
-            })
-        }
-        catch {
-            $failedRegistrations.Add($registration)
-            $results.Add([pscustomobject]@{
-                name = $registration.Name
-                status = 'failed'
-                error = Protect-ReleaseText -Text $_.Exception.Message
-            })
-        }
-    }
-    for ($failedIndex = $failedRegistrations.Count - 1; $failedIndex -ge 0; $failedIndex--) {
-        $Context.Cleanup.Push($failedRegistrations[$failedIndex])
-    }
+    Invoke-ReleaseCleanupStack -Stack $Context.Cleanup -Results $results
 
     $ownershipPath = Get-ReleaseOwnershipPath -RunDirectory $Context.RunRoot
     if (Test-Path -LiteralPath $ownershipPath) {
@@ -1209,6 +1319,10 @@ function Invoke-ReleaseCleanup {
             $lines = @($remaining | ForEach-Object { $_ | ConvertTo-Json -Depth 8 -Compress })
             [IO.File]::WriteAllLines($ownershipPath, $lines, [Text.UTF8Encoding]::new($false))
         }
+    }
+
+    if ($Context.ContainsKey('FinalCleanup')) {
+        Invoke-ReleaseCleanupStack -Stack $Context.FinalCleanup -Results $results
     }
 
     $priorResults = if ($Context.ContainsKey('CleanupResults')) {
@@ -1338,9 +1452,14 @@ function Write-ReleaseChecksums {
             '{0}  {1}' -f $hash, $_.Name
         }
     )
+    # checksums.sha256 is the acceptance marker: stage it so a throw mid-write cannot leave a
+    # partial file behind, and move it into place only once it is complete.
     $checksumPath = Join-Path $Context.RunRoot 'checksums.sha256'
+    $stagedPath = "$checksumPath.staged"
     Assert-ReleasePathBelow -Path $checksumPath -Root $Context.RunRoot
-    [IO.File]::WriteAllLines($checksumPath, $lines, [Text.UTF8Encoding]::new($false))
+    Assert-ReleasePathBelow -Path $stagedPath -Root $Context.RunRoot
+    [IO.File]::WriteAllLines($stagedPath, $lines, [Text.UTF8Encoding]::new($false))
+    [IO.File]::Move($stagedPath, $checksumPath, $true)
     return $checksumPath
 }
 
@@ -1355,6 +1474,8 @@ Export-ModuleMember -Function @(
     'Register-ReleaseCleanup',
     'Register-ReleaseOwnership',
     'Add-ReleaseFailure',
+    'Stop-ReleaseConsumerProcess',
+    'Assert-ReleaseDiscoveryCleared',
     'Invoke-ReleaseCleanup',
     'Write-ReleaseEvidence',
     'Write-ReleaseChecksums'

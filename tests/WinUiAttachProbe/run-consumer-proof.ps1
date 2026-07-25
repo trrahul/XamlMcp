@@ -69,6 +69,7 @@ $properties = @(
     "-p:RestorePackagesPath=$packages"
 )
 $priorNuGetPackages = $env:NUGET_PACKAGES
+$process = $null
 $cleanupContext = @{ RunRoot = $consumerRoot; Cleanup = [Collections.Generic.Stack[object]]::new() }
 try {
     $env:NUGET_PACKAGES = $packages
@@ -127,11 +128,10 @@ try {
     }
 }
 finally {
+    Stop-ReleaseConsumerProcess -Process $process
     $null = Invoke-ReleaseCleanup -Context $cleanupContext
     $env:NUGET_PACKAGES = $priorNuGetPackages
-    if (Get-ChildItem -LiteralPath $discovery -Filter '*.json' -ErrorAction SilentlyContinue) {
-        throw 'WinUI package consumer left a discovery credential.'
-    }
+    Assert-ReleaseDiscoveryCleared -DiscoveryDirectory $discovery -Framework 'WinUI'
 }
 
 Write-Host 'WinUI 19041 self-contained unpackaged x64 package consumer proof passed.'

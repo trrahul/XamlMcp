@@ -7,5 +7,6 @@
     <StackPanel x:Name="Root" Margin="20" Spacing="10">
         <Button x:Name="consumerButton" Content="Increment" Click="Increment_Click" />
         <TextBlock x:Name="consumerCount" Text="0" />
+        <Button x:Name="consumerCloseButton" Content="Close" Click="Close_Click" />
     </StackPanel>
 </Window>

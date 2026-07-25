@@ -117,6 +117,7 @@ try {
         -MinimumAndroidDevice $MinimumAndroidDevice -FullAndroidDevice $FullAndroidDevice
     $null = Invoke-ReleaseTestMatrix -Context $context `
         -MinimumAndroidDevice $MinimumAndroidDevice -FullAndroidDevice $FullAndroidDevice
+    Assert-ReleaseWorktreeUnchanged -Context $context -Stage 'packing'
     $packages = @(Invoke-ReleasePack -Context $context -Inventory $inventory)
     $context.PackageValidation = @(
         Test-ReleasePackages -Context $context -Inventory $inventory -PackagePaths $packages)
@@ -140,6 +141,8 @@ finally {
         }
     }
 
+    $evidence = Write-ReleaseEvidence -Context $context -Status $status
+    # The acceptance marker is written last so a run that fails while reporting cannot keep it.
     if ($status -eq 'accepted') {
         try {
             $context.ChecksumPath = Write-ReleaseChecksums `
@@ -149,10 +152,10 @@ finally {
             $status = 'failed'
             $failure = $_.Exception
             Add-ReleaseFailure -Context $context -Exception $failure
+            $evidence = Write-ReleaseEvidence -Context $context -Status $status
         }
     }
 
-    $evidence = Write-ReleaseEvidence -Context $context -Status $status
     Write-Host "Local preview: $status"
     Write-Host "Evidence: $($evidence.ResultPath)"
 }

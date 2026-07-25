@@ -209,13 +209,27 @@ function Invoke-ReleaseTestMatrix {
             '--filter'
             'ReleaseContract=true'
         ) -Environment $desktopEnvironment -TrxDirectory $trxDirectory
+    # Sample-backed tests skip unconditionally in Release; a mandatory gate requires notExecuted=0.
+    $winUiDebugOnlyFilter = @(
+        'FullyQualifiedName!~WinUiDriverLiveTests'
+        'FullyQualifiedName!~LiveWinUiSampleTests'
+        'FullyQualifiedName!~WinUiSampleAgentDiagnostics'
+    ) -join '&'
+    $null = Invoke-ReleaseDotnetTestGate -Context $Context `
+        -Name 'winui-debug' -ArgumentList @(
+            $winUiTests
+            '-c'
+            'Debug'
+            '--filter'
+            'FullyQualifiedName!~WinUiPackageConsumerLiveTests'
+        ) -Environment $desktopEnvironment -TrxDirectory $trxDirectory
     $null = Invoke-ReleaseDotnetTestGate -Context $Context `
         -Name 'winui-release' -ArgumentList @(
             $winUiTests
             '-c'
             'Release'
             '--filter'
-            'FullyQualifiedName!~WinUiPackageConsumerLiveTests'
+            ('FullyQualifiedName!~WinUiPackageConsumerLiveTests&' + $winUiDebugOnlyFilter)
         ) -Environment $desktopEnvironment -TrxDirectory $trxDirectory
     $null = Invoke-ReleaseDotnetTestGate -Context $Context `
         -Name 'maui-net10' -ArgumentList @(

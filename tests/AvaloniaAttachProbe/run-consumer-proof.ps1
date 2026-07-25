@@ -129,11 +129,10 @@ try {
     }
 }
 finally {
+    Stop-ReleaseConsumerProcess -Process $process
     $null = Invoke-ReleaseCleanup -Context $cleanupContext
     $env:NUGET_PACKAGES = $priorNuGetPackages
-    if (Get-ChildItem -LiteralPath $discovery -Filter '*.json' -ErrorAction SilentlyContinue) {
-        throw 'Avalonia package consumer left a discovery credential.'
-    }
+    Assert-ReleaseDiscoveryCleared -DiscoveryDirectory $discovery -Framework 'Avalonia'
 }
 
 Write-Host "Avalonia $AvaloniaVersion package consumer proof passed."

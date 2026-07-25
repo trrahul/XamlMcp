@@ -40,9 +40,16 @@ public sealed class WpfPackageConsumerTests
         Assert.Equal("image/png",
             Assert.Single(screenshot.Content.OfType<ImageContentBlock>()).MimeType);
 
+        // Asserted separately with a reset between: both mutations produce the same "ran" text.
         await mcp.CallTextAsync("input", Ref(snapshotId, button, new()
         {
             ["kind"] = "click", ["settleMs"] = 0,
+        }));
+        Assert.Equal("ran", await ReadTextAsync(mcp, snapshotId, status));
+        await mcp.CallTextAsync("set-prop", Ref(snapshotId, status, new()
+        {
+            ["owner"] = "TextBlock", ["name"] = "Text", ["value"] = "ready",
+            ["settleMs"] = 0,
         }));
         await mcp.CallTextAsync("action", Ref(snapshotId, button, new()
         {
