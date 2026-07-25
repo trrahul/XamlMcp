@@ -39,12 +39,12 @@ public sealed class InspectorService : IAgentEndpoint
     /// <summary>Creates the service.</summary>
     public InspectorService(
         AvaloniaCompat compat, NodeRegistry nodes, IRootsProvider roots,
-        PopupRegistry popups, UiDispatcher dispatcher)
+        TopLevelJournal journal, UiDispatcher dispatcher)
     {
         _compat = compat ?? throw new ArgumentNullException(nameof(compat));
         ArgumentNullException.ThrowIfNull(nodes);
         ArgumentNullException.ThrowIfNull(roots);
-        ArgumentNullException.ThrowIfNull(popups);
+        ArgumentNullException.ThrowIfNull(journal);
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
 
         _tree = new TreeService(nodes, roots);
@@ -56,45 +56,45 @@ public sealed class InspectorService : IAgentEndpoint
         _input = new InputService(nodes, roots, _compat);
         _actions = new ActionService(nodes);
         _assets = new AssetService();
-        _observation = new ObservationService(nodes, roots, popups, _tree);
+        _observation = new ObservationService(nodes, roots, journal, _tree);
 
         var compatCapabilities = _compat.Capabilities;
         _methods = new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
         {
-            ["getTree"] = new("tree", true, (request, ct) => RunOnUiThread<object?>(
-                () => _tree.GetTree(Params<TreeRequest>(request)), ct)),
-            ["search"] = new("search", true, (request, ct) => RunOnUiThread<object?>(
-                () => _tree.Search(Params<SearchRequest>(request)), ct)),
-            ["getAncestors"] = new("ancestors", true, (request, ct) => RunOnUiThread<object?>(
-                () => _tree.GetAncestors(Params<NodeRef>(request)), ct)),
-            ["getProps"] = new("props", true, (request, ct) => RunOnUiThread<object?>(
-                () => _properties.GetProps(Params<PropsRequest>(request)), ct)),
-            ["setProp"] = new("set-prop", true, (request, ct) =>
+            [ProtocolMethods.GetTree] = new("tree", true, (request, ct) => RunOnUiThread<object?>(
+                () => _tree.GetTree(JsonRpcParams.Deserialize<TreeRequest>(request)), ct)),
+            [ProtocolMethods.Search] = new("search", true, (request, ct) => RunOnUiThread<object?>(
+                () => _tree.Search(JsonRpcParams.Deserialize<SearchRequest>(request)), ct)),
+            [ProtocolMethods.GetAncestors] = new("ancestors", true, (request, ct) => RunOnUiThread<object?>(
+                () => _tree.GetAncestors(JsonRpcParams.Deserialize<NodeRef>(request)), ct)),
+            [ProtocolMethods.GetProps] = new("props", true, (request, ct) => RunOnUiThread<object?>(
+                () => _properties.GetProps(JsonRpcParams.Deserialize<PropsRequest>(request)), ct)),
+            [ProtocolMethods.SetProp] = new("set-prop", true, (request, ct) =>
                 RunObserved<SetPropRequest, SetPropResult>(
                     request, r => r.Observe, r => r.Ref,
                     r => _properties.SetProp(r),
                     (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
                     ct)),
-            ["getStyles"] = new("styles", compatCapabilities.StyleDiagnostics,
+            [ProtocolMethods.GetStyles] = new("styles", compatCapabilities.StyleDiagnostics,
                 (request, ct) => RunOnUiThread<object?>(
-                    () => _styles.GetStyles(Params<NodeRef>(request)), ct)),
-            ["getResources"] = new("resources", true, (request, ct) => RunOnUiThread<object?>(
-                () => _resources.GetResources(Params<ResourcesRequest>(request)), ct)),
-            ["screenshot"] = new("screenshot", true, (request, ct) => RunOnUiThread<object?>(
-                () => _screenshots.Capture(Params<ScreenshotRequest>(request)), ct)),
-            ["pseudoClass"] = new("pseudo-class", true, (request, ct) =>
+                    () => _styles.GetStyles(JsonRpcParams.Deserialize<NodeRef>(request)), ct)),
+            [ProtocolMethods.GetResources] = new("resources", true, (request, ct) => RunOnUiThread<object?>(
+                () => _resources.GetResources(JsonRpcParams.Deserialize<ResourcesRequest>(request)), ct)),
+            [ProtocolMethods.Screenshot] = new("screenshot", true, (request, ct) => RunOnUiThread<object?>(
+                () => _screenshots.Capture(JsonRpcParams.Deserialize<ScreenshotRequest>(request)), ct)),
+            [ProtocolMethods.PseudoClass] = new("pseudo-class", true, (request, ct) =>
                 RunObserved<PseudoClassRequest, PseudoClassResult>(
                     request, r => r.Observe, r => r.Ref,
                     r => _pseudoClasses.Set(r),
                     (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
                     ct)),
-            ["input"] = new("input", true, (request, ct) =>
+            [ProtocolMethods.Input] = new("input", true, (request, ct) =>
                 RunObservedAsync<InputRequest, InputResult>(
                     request, r => r.Observe, r => r.Ref,
                     r => _input.InputAsync(r),
                     (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
                     ct)),
-            ["invokeAction"] = new("action", true, (request, ct) =>
+            [ProtocolMethods.InvokeAction] = new("action", true, (request, ct) =>
                 RunObserved<ActionRequest, ActionResult>(
                     request, r => r.Observe, r => r.Ref,
                     r => _actions.InvokeAction(r),
@@ -103,10 +103,10 @@ public sealed class InspectorService : IAgentEndpoint
             // UI-thread dispatched like everything else: AssetLoader's assembly-name cache is an
             // unsynchronized Dictionary shared with the app's own UI-thread asset loads - a
             // background-thread call would race it.
-            ["getAssets"] = new("assets", true, (request, ct) => RunOnUiThread<object?>(
+            [ProtocolMethods.GetAssets] = new("assets", true, (request, ct) => RunOnUiThread<object?>(
                 () => _assets.GetAssets(), ct)),
-            ["openAsset"] = new("open-asset", true, (request, ct) => RunOnUiThread<object?>(
-                () => _assets.OpenAsset(Params<OpenAssetRequest>(request)), ct)),
+            [ProtocolMethods.OpenAsset] = new("open-asset", true, (request, ct) => RunOnUiThread<object?>(
+                () => _assets.OpenAsset(JsonRpcParams.Deserialize<OpenAssetRequest>(request)), ct)),
         };
     }
 
@@ -147,13 +147,20 @@ public sealed class InspectorService : IAgentEndpoint
     /// <summary>Dispatches every JSON-RPC method except authenticate.</summary>
     public Task<object?> HandleAsync(JsonRpcRequest request, CancellationToken cancellationToken)
     {
-        if (request.Method == "getCapabilities")
+        if (request.Method == ProtocolMethods.GetCapabilities)
         {
             return Task.FromResult<object?>(BuildCapabilities());
         }
 
         if (_methods.TryGetValue(request.Method, out var entry))
         {
+            if (!entry.Enabled)
+            {
+                throw new InspectorRpcException(
+                    InspectorErrorCode.UnsupportedCapability,
+                    $"Capability '{entry.CapabilityKey}' is unavailable.");
+            }
+
             return entry.Handler(request, cancellationToken);
         }
 
@@ -185,12 +192,10 @@ public sealed class InspectorService : IAgentEndpoint
         Func<TResult, ChangeDigestDto?, ObservedSnapshotDto?, TResult> attach,
         CancellationToken cancellationToken) where TRequest : new()
     {
-        var typed = Params<TRequest>(request);
+        var typed = JsonRpcParams.Deserialize<TRequest>(request);
         var options = observe(typed);
-        var enabled = options?.Enabled ?? true;
-        var settle = TimeSpan.FromMilliseconds(
-            Math.Clamp(options?.SettleMs ?? 250, 0, ObservationService.MaxSettleMs));
-        var timeout = UiDispatcher.DefaultTimeout + (enabled ? settle : TimeSpan.Zero);
+        var timeout = UiDispatcher.DefaultTimeout
+            + TimeSpan.FromMilliseconds(ProtocolObserveRules.EffectiveSettleMs(options));
 
         return _dispatcher.RunAsync<object?>(async () =>
         {
@@ -198,25 +203,5 @@ public sealed class InspectorService : IAgentEndpoint
                 await _observation.RunObservedAsync(options, scope(typed), () => mutate(typed));
             return attach(result, digest, snapshot);
         }, timeout, cancellationToken);
-    }
-
-    /// <summary>Deserializes params into T, or returns a default instance when omitted.</summary>
-    /// <exception cref="InspectorRpcException">Params does not deserialize as T.</exception>
-    private static T Params<T>(JsonRpcRequest request) where T : new()
-    {
-        if (request.Params is not { } element)
-        {
-            return new T();
-        }
-
-        try
-        {
-            return element.Deserialize<T>(InspectorJson.Options) ?? new T();
-        }
-        catch (JsonException ex)
-        {
-            throw new InspectorRpcException(
-                InspectorErrorCode.InvalidQuery, $"Malformed params for '{request.Method}': {ex.Message}");
-        }
     }
 }

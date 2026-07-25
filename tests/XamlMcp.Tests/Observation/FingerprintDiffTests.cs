@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using XamlMcp.Avalonia.Nodes;
 using XamlMcp.Avalonia.Observation;
+using XamlMcp.Protocol;
 using XamlMcp.Tests.Compat;
 using Xunit;
 
@@ -156,7 +157,7 @@ public class FingerprintDiffTests
             return ChangeDiff.Diff(before, after, [], 0, null, 0);
         });
 
-        Assert.Equal(ChangeDiff.MaxEntriesPerCategory, digest.NodesAdded.Count);
+        Assert.Equal(ProtocolDigestRules.MaxEntriesPerCategory, digest.NodesAdded.Count);
         Assert.Equal(30, digest.NodesAddedTotal);
     }
 
@@ -203,7 +204,7 @@ public class FingerprintDiffTests
         Assert.Equal(2, digest.TopLevelChangesTotal);
         Assert.Equal("popup-opened", digest.TopLevelChanges[0].Kind);
         Assert.Equal(42, digest.SettleMs);
-        Assert.Equal(ChangeDiff.AttributionNote, digest.Attribution);
+        Assert.Equal(ProtocolDigestRules.AttributionNote, digest.Attribution);
         Assert.False(digest.Truncated);
     }
 
@@ -225,7 +226,7 @@ public class FingerprintDiffTests
             return ChangeDiff.Diff(fingerprint, fingerprint, journal, journalTotal: 600, null, 0);
         });
 
-        Assert.Equal(ChangeDiff.MaxEntriesPerCategory, digest.TopLevelChanges.Count);
+        Assert.Equal(ProtocolDigestRules.MaxEntriesPerCategory, digest.TopLevelChanges.Count);
         Assert.Equal(600, digest.TopLevelChangesTotal);
     }
 

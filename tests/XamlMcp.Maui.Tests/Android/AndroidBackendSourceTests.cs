@@ -12,8 +12,8 @@ public sealed class AndroidBackendSourceTests
         Assert.Contains("PixelCopy.Request(window, rect, bitmap", source, StringComparison.Ordinal);
         Assert.Contains("view.Draw(canvas)", source, StringComparison.Ordinal);
         Assert.Contains("IsSurfaceBacked", source, StringComparison.Ordinal);
-        Assert.Contains("MauiResponseLimits.MaxSidePixels", source, StringComparison.Ordinal);
-        Assert.Contains("MauiResponseLimits.MaxTotalPixels", source, StringComparison.Ordinal);
+        Assert.Contains("ResponseLimits.MaxSidePixels", source, StringComparison.Ordinal);
+        Assert.Contains("ResponseLimits.MaxTotalPixels", source, StringComparison.Ordinal);
         Assert.Contains("InspectorErrorCode.UnsupportedCapability", source, StringComparison.Ordinal);
     }
 
@@ -37,7 +37,7 @@ public sealed class AndroidBackendSourceTests
     public void Actions_And_Assets_Should_Use_The_Public_Android_And_Maui_APIs()
     {
         var actions = Read("AndroidMauiActionBackend.cs");
-        var assets = Read("AndroidMauiPackagedFileBackend.cs");
+        var assets = ReadShared("MauiPackagedFileBackend.cs");
         var composition = Read("AndroidMauiComposition.cs");
 
         Assert.Contains("CreateAccessibilityNodeInfo", actions, StringComparison.Ordinal);
@@ -52,13 +52,16 @@ public sealed class AndroidBackendSourceTests
         Assert.Contains("ActionArgumentProgressValue", actions, StringComparison.Ordinal);
         Assert.Contains("FileSystem.Current.OpenAppPackageFileAsync", assets, StringComparison.Ordinal);
         Assert.Contains("OperatingSystem.IsAndroidVersionAtLeast(26)", composition, StringComparison.Ordinal);
-        Assert.Contains("InputAvailable: true", composition, StringComparison.Ordinal);
-        Assert.Contains("PlatformActionsAvailable: true", composition, StringComparison.Ordinal);
+        Assert.Contains("screenshotAvailable ? s_screenshot : null", composition, StringComparison.Ordinal);
     }
 
     private static string Read(string file)
         => File.ReadAllText(Path.Combine(
             RepoRoot(), "src", "XamlMcp.Maui", "Platforms", "Android", file));
+
+    private static string ReadShared(string file)
+        => File.ReadAllText(Path.Combine(
+            RepoRoot(), "src", "XamlMcp.Maui", "Platform", file));
 
     private static string RepoRoot()
     {

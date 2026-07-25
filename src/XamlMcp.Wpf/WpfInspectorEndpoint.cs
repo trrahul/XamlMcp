@@ -31,7 +31,7 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
     private sealed record MethodEntry(
         string CapabilityKey,
         bool Enabled,
-        Func<JsonRpcRequest, CancellationToken, Task<object?>> Handler);
+        Func<JsonRpcRequest, CancellationToken, Task<object?>>? Handler);
 
     /// <summary>Creates the capability-gated WPF endpoint for one attachment dispatcher.</summary>
     public WpfInspectorEndpoint(
@@ -58,66 +58,66 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
             _tree);
         _methods = new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
         {
-            ["getTree"] = Enabled("tree", (request, cancellationToken) =>
+            [ProtocolMethods.GetTree] = Enabled("tree", (request, cancellationToken) =>
                 _dispatcher.RunAsync<object?>(
-                    () => _tree.GetTree(Params<TreeRequest>(request)),
+                    () => _tree.GetTree(JsonRpcParams.Deserialize<TreeRequest>(request)),
                     cancellationToken: cancellationToken)),
-            ["search"] = Enabled("search", (request, cancellationToken) =>
+            [ProtocolMethods.Search] = Enabled("search", (request, cancellationToken) =>
                 _dispatcher.RunAsync<object?>(
-                    () => _tree.Search(Params<SearchRequest>(request)),
+                    () => _tree.Search(JsonRpcParams.Deserialize<SearchRequest>(request)),
                     cancellationToken: cancellationToken)),
-            ["getAncestors"] = Enabled("ancestors", (request, cancellationToken) =>
+            [ProtocolMethods.GetAncestors] = Enabled("ancestors", (request, cancellationToken) =>
                 _dispatcher.RunAsync<object?>(
-                    () => _tree.GetAncestors(Params<NodeRef>(request)),
+                    () => _tree.GetAncestors(JsonRpcParams.Deserialize<NodeRef>(request)),
                     cancellationToken: cancellationToken)),
-            ["getProps"] = Enabled("props", (request, cancellationToken) =>
+            [ProtocolMethods.GetProps] = Enabled("props", (request, cancellationToken) =>
                 _dispatcher.RunAsync<object?>(
-                    () => _properties.GetProps(Params<PropsRequest>(request)),
+                    () => _properties.GetProps(JsonRpcParams.Deserialize<PropsRequest>(request)),
                     cancellationToken: cancellationToken)),
-            ["setProp"] = Enabled("set-prop", (request, cancellationToken) =>
+            [ProtocolMethods.SetProp] = Enabled("set-prop", (request, cancellationToken) =>
             {
-                var parameters = Params<SetPropRequest>(request);
+                var parameters = JsonRpcParams.Deserialize<SetPropRequest>(request);
                 return _dispatcher.RunAsync<object?>(
                     () => ObservedSetProp(parameters),
                     timeout: ObservedTimeout(parameters.Observe),
                     cancellationToken: cancellationToken);
             }),
-            ["getStyles"] = Enabled("styles", (request, cancellationToken) =>
+            [ProtocolMethods.GetStyles] = Enabled("styles", (request, cancellationToken) =>
                 _dispatcher.RunAsync<object?>(
-                    () => _styles.GetStyles(Params<NodeRef>(request)),
+                    () => _styles.GetStyles(JsonRpcParams.Deserialize<NodeRef>(request)),
                     cancellationToken: cancellationToken)),
-            ["getResources"] = Enabled("resources", (request, cancellationToken) =>
+            [ProtocolMethods.GetResources] = Enabled("resources", (request, cancellationToken) =>
                 _dispatcher.RunAsync<object?>(
-                    () => _resources.GetResources(Params<ResourcesRequest>(request)),
+                    () => _resources.GetResources(JsonRpcParams.Deserialize<ResourcesRequest>(request)),
                     cancellationToken: cancellationToken)),
-            ["screenshot"] = Enabled("screenshot", (request, cancellationToken) =>
+            [ProtocolMethods.Screenshot] = Enabled("screenshot", (request, cancellationToken) =>
                 _dispatcher.RunAsync<object?>(
-                    () => _screenshots.Capture(Params<ScreenshotRequest>(request)),
+                    () => _screenshots.Capture(JsonRpcParams.Deserialize<ScreenshotRequest>(request)),
                     cancellationToken: cancellationToken)),
-            ["pseudoClass"] = Disabled("pseudo-class"),
-            ["input"] = Enabled("input", (request, cancellationToken) =>
+            [ProtocolMethods.PseudoClass] = Disabled("pseudo-class"),
+            [ProtocolMethods.Input] = Enabled("input", (request, cancellationToken) =>
             {
-                var parameters = Params<InputRequest>(request);
+                var parameters = JsonRpcParams.Deserialize<InputRequest>(request);
                 return _dispatcher.RunAsync<object?>(
                     () => ObservedInput(parameters),
                     timeout: ObservedTimeout(parameters.Observe),
                     cancellationToken: cancellationToken);
             }),
-            ["invokeAction"] = Enabled("action", (request, cancellationToken) =>
+            [ProtocolMethods.InvokeAction] = Enabled("action", (request, cancellationToken) =>
             {
-                var parameters = Params<ActionRequest>(request);
+                var parameters = JsonRpcParams.Deserialize<ActionRequest>(request);
                 return _dispatcher.RunAsync<object?>(
                     () => ObservedAction(parameters),
                     timeout: ObservedTimeout(parameters.Observe),
                     cancellationToken: cancellationToken);
             }),
-            ["getAssets"] = Enabled("assets", (_, cancellationToken) =>
+            [ProtocolMethods.GetAssets] = Enabled("assets", (_, cancellationToken) =>
                 _dispatcher.RunAsync<object?>(
                     _assets.GetAssets,
                     cancellationToken: cancellationToken)),
-            ["openAsset"] = Enabled("open-asset", (request, cancellationToken) =>
+            [ProtocolMethods.OpenAsset] = Enabled("open-asset", (request, cancellationToken) =>
                 _dispatcher.RunAsync<object?>(
-                    () => _assets.OpenAsset(Params<OpenAssetRequest>(request)),
+                    () => _assets.OpenAsset(JsonRpcParams.Deserialize<OpenAssetRequest>(request)),
                     cancellationToken: cancellationToken)),
         };
     }
@@ -153,7 +153,7 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
     public Task<object?> HandleAsync(JsonRpcRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.Method == "getCapabilities")
+        if (request.Method == ProtocolMethods.GetCapabilities)
         {
             return Task.FromResult<object?>(BuildCapabilities());
         }
@@ -172,18 +172,11 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
                 $"WPF capability '{entry.CapabilityKey}' is unavailable.");
         }
 
-        return entry.Handler(request, cancellationToken);
+        return entry.Handler!(request, cancellationToken);
     }
 
-    private MethodEntry Disabled(string capabilityKey)
-        => new(
-            capabilityKey,
-            Enabled: false,
-            (request, cancellationToken) => _dispatcher.RunAsync<object?>(
-                () => throw new InspectorRpcException(
-                    InspectorErrorCode.UnsupportedCapability,
-                    $"WPF capability '{capabilityKey}' is unavailable."),
-                cancellationToken: cancellationToken));
+    private static MethodEntry Disabled(string capabilityKey)
+        => new(capabilityKey, Enabled: false, Handler: null);
 
     private static MethodEntry Enabled(
         string capabilityKey,
@@ -223,25 +216,7 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
 
     private static TimeSpan ObservedTimeout(ObserveOptionsDto? options)
         => WpfDispatcher.DefaultTimeout
-            + TimeSpan.FromMilliseconds(WpfObservationService.EffectiveSettleMs(options));
-
-    private static T Params<T>(JsonRpcRequest request) where T : new()
-    {
-        if (request.Params is not { } element)
-        {
-            return new T();
-        }
-        try
-        {
-            return element.Deserialize<T>(InspectorJson.Options) ?? new T();
-        }
-        catch (JsonException exception)
-        {
-            throw new InspectorRpcException(
-                InspectorErrorCode.InvalidQuery,
-                $"Malformed params for '{request.Method}': {exception.Message}");
-        }
-    }
+            + TimeSpan.FromMilliseconds(ProtocolObserveRules.EffectiveSettleMs(options));
 
     private sealed class EmptyRoots : IWpfRootsProvider
     {

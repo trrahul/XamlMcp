@@ -9,9 +9,6 @@ public sealed class FakeUiaNode : IUiaNode
     public string ControlType { get; set; } = "Pane";
     public string? AutomationId { get; set; }
     public bool IsPassword { get; set; }
-    public bool SupportsInvoke { get; set; } = true;
-    public bool SupportsValue { get; set; } = true;
-    public bool SupportsWindowPattern { get; set; }
 
     public List<FakeUiaNode> ChildNodes { get; } = [];
     IReadOnlyList<IUiaNode> IUiaNode.Children => ChildNodes;

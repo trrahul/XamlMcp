@@ -1,6 +1,6 @@
 using Microsoft.UI.Dispatching;
+using XamlMcp.Agent.Hosting;
 using XamlMcp.Protocol;
-using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.WinUI.Dispatch;
 
@@ -8,13 +8,13 @@ namespace XamlMcp.WinUI.Dispatch;
 public sealed class WinUiDispatcher
 {
     /// <summary>Default per-call timeout.</summary>
-    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan DefaultTimeout = SerializedDispatchGate.DefaultTimeout;
 
     /// <summary>The priority used for every agent operation.</summary>
     public const DispatcherQueuePriority OperationPriority = DispatcherQueuePriority.Normal;
 
     private readonly DispatcherQueue _queue;
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly SerializedDispatchGate _gate = new("WinUI");
 
     internal DispatcherQueue Queue => _queue;
 
@@ -35,130 +35,18 @@ public sealed class WinUiDispatcher
     }
 
     /// <summary>Runs an asynchronous operation from the attached WinUI queue.</summary>
-    public async Task<T> RunAsync<T>(
+    public Task<T> RunAsync<T>(
         Func<Task<T>> operation,
         TimeSpan? timeout = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(operation);
-        var effectiveTimeout = timeout ?? DefaultTimeout;
-        if (effectiveTimeout <= TimeSpan.Zero)
-        {
-            throw new ArgumentOutOfRangeException(nameof(timeout), "Timeout must be positive.");
-        }
-
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        var releaseDeferred = false;
-        var state = (int)EntryState.Pending;
-        var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        try
-        {
-            if (!_queue.TryEnqueue(OperationPriority, () =>
-                {
-                    if (Interlocked.CompareExchange(
-                            ref state,
-                            (int)EntryState.Entered,
-                            (int)EntryState.Pending) != (int)EntryState.Pending)
-                    {
-                        completion.TrySetCanceled();
-                        return;
-                    }
-
-                    _ = ExecuteAsync(operation, completion);
-                }))
-            {
-                throw new InspectorRpcException(
-                    InspectorErrorCode.AppUnresponsive,
-                    "The WinUI DispatcherQueue rejected the operation; nothing was mutated.");
-            }
-
-            using var delayCancellation = CancellationTokenSource.CreateLinkedTokenSource(
-                cancellationToken);
-            var timeoutTask = Task.Delay(effectiveTimeout, delayCancellation.Token);
-            var winner = await Task.WhenAny(
-                    completion.Task,
-                    timeoutTask)
-                .ConfigureAwait(false);
-
-            if (winner == completion.Task)
-            {
-                delayCancellation.Cancel();
-                return await completion.Task.ConfigureAwait(false);
-            }
-
-            if (Interlocked.CompareExchange(
-                    ref state,
-                    (int)EntryState.Abandoned,
-                    (int)EntryState.Pending) == (int)EntryState.Pending)
-            {
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    throw new OperationCanceledException(cancellationToken);
-                }
-
-                throw new InspectorRpcException(
-                    InspectorErrorCode.AppUnresponsive,
-                    $"The WinUI operation did not enter the queue within {effectiveTimeout.TotalMilliseconds:0} ms; nothing was mutated.");
-            }
-
-            if (completion.Task.IsCompleted)
-            {
-                return await completion.Task.ConfigureAwait(false);
-            }
-
-            releaseDeferred = true;
-            ObserveAndRelease(completion.Task);
-            if (cancellationToken.IsCancellationRequested)
-            {
-                throw new OperationCanceledException(cancellationToken);
-            }
-
-            throw new InspectorRpcException(
-                InspectorErrorCode.OutcomeIndeterminate,
-                $"The WinUI operation started but did not finish within {effectiveTimeout.TotalMilliseconds:0} ms; it may still complete - re-query before trusting state.");
-        }
-        finally
-        {
-            if (!releaseDeferred)
-            {
-                _gate.Release();
-            }
-        }
-    }
-
-    private static async Task ExecuteAsync<T>(
-        Func<Task<T>> operation,
-        TaskCompletionSource<T> completion)
-    {
-        try
-        {
-            completion.TrySetResult(await operation());
-        }
-        catch (OperationCanceledException exception)
-        {
-            completion.TrySetCanceled(exception.CancellationToken);
-        }
-        catch (Exception exception)
-        {
-            completion.TrySetException(exception);
-        }
-    }
-
-    private void ObserveAndRelease(Task task)
-        => _ = task.ContinueWith(
-            completed =>
-            {
-                _ = completed.Exception;
-                _gate.Release();
-            },
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
-
-    private enum EntryState
-    {
-        Pending,
-        Entered,
-        Abandoned,
+        return _gate.RunAsync(
+            operation,
+            // TryEnqueue cannot abort an accepted operation, so the gate owns the
+            // Pending/Entered/Abandoned handshake; here we only forward the entry callback.
+            enter => _queue.TryEnqueue(OperationPriority, () => enter()),
+            timeout,
+            cancellationToken);
     }
 }

@@ -226,7 +226,6 @@ public sealed class CompositeAgentCatalogTests
 
     private sealed class NeverConnector(bool local) : IAgentConnector
     {
-        public string Kind => "test";
         public bool IsLocalWindowsProcess => local;
         public ValueTask<Stream> ConnectAsync(CancellationToken cancellationToken)
             => throw new InvalidOperationException("This connector should not be called.");
@@ -235,7 +234,6 @@ public sealed class CompositeAgentCatalogTests
     private sealed class LocalityOverrideConnector(IAgentConnector inner, bool isLocalWindowsProcess)
         : IAgentConnector
     {
-        public string Kind => inner.Kind;
         public bool IsLocalWindowsProcess => isLocalWindowsProcess;
         public ValueTask<Stream> ConnectAsync(CancellationToken cancellationToken)
             => inner.ConnectAsync(cancellationToken);
@@ -249,16 +247,18 @@ public sealed class CompositeAgentCatalogTests
         public void OnAttached(int pid, DateTime processStartedUtc) => AttachedPids.Add(pid);
         public void OnDetached() => DetachCalls++;
         public void NoteBaseline() { }
-        public string DialogWait(int? timeoutMs, CancellationToken ct) => "{}";
-        public string DialogAct(string dialogRef, string action, string? path, string? automationId) => "{}";
-        public string WindowList() => "[]";
-        public string WindowAct(
+        public DialogWaitResult DialogWait(int? timeoutMs, CancellationToken ct)
+            => new("d1-0", new DialogDescription(DialogKind.Unsupported, [], false, 0, false));
+        public DialogActResult DialogAct(string dialogRef, string action, string? path, string? automationId)
+            => new("closed");
+        public IReadOnlyList<WindowInfo> WindowList() => [];
+        public WindowActResult WindowAct(
             string windowRef,
             string action,
             int? x,
             int? y,
             int? width,
             int? height,
-            bool confirm) => "{}";
+            bool confirm) => new("ok", 0, 0, 0, 0);
     }
 }

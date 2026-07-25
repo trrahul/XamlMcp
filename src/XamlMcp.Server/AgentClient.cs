@@ -41,7 +41,7 @@ public sealed class AgentClient : IAsyncDisposable
 
     /// <summary>Connects to the instance's pipe and authenticates with its token.</summary>
     /// <exception cref="McpException">Connect timed out or the agent rejected the token.</exception>
-    public static async Task<AgentClient> ConnectAsync(
+    internal static async Task<AgentClient> ConnectAsync(
         DiscoveryInstanceDto instance, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(instance);

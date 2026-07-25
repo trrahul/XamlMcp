@@ -115,7 +115,7 @@ public sealed class WinUiAssetService
                 InspectorErrorCode.TooLarge,
                 $"WinUI asset changed while reading or exceeded the {cap.ToString(CultureInfo.InvariantCulture)}-byte cap");
         }
-        return new OpenAssetResult(request.Uri, ContentTypeFor(fullPath), data.LongLength, data);
+        return new OpenAssetResult(request.Uri, MimeTypes.ForExtension(fullPath), data.LongLength, data);
     }
 
     private bool IsContained(string path)
@@ -144,21 +144,6 @@ public sealed class WinUiAssetService
         }
         return false;
     }
-
-    private static string ContentTypeFor(string path)
-        => Path.GetExtension(path).ToLowerInvariant() switch
-        {
-            ".png" => "image/png",
-            ".jpg" or ".jpeg" => "image/jpeg",
-            ".gif" => "image/gif",
-            ".bmp" => "image/bmp",
-            ".ico" => "image/x-icon",
-            ".svg" => "image/svg+xml",
-            ".xaml" => "application/xaml+xml",
-            ".txt" => "text/plain",
-            ".json" => "application/json",
-            _ => "application/octet-stream",
-        };
 
     private static InspectorRpcException Invalid(string message)
         => new(InspectorErrorCode.InvalidQuery, message);

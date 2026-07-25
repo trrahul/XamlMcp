@@ -19,15 +19,45 @@ public sealed class WinUiActionService(WinUiNodeRegistry nodes)
     /// <summary>Executes one semantic action on the owning UI thread.</summary>
     public ActionResult InvokeAction(ActionRequest request)
     {
+        var element = ResolveAndValidate(request);
+        if (request.Pattern == WinUiActionPatterns.Command)
+        {
+            return ExecuteCommand(element, request);
+        }
+        if (request.Pattern == WinUiActionPatterns.Scroll)
+        {
+            throw Invalid("scroll must be invoked through InvokeActionAsync.");
+        }
+
+        // func() always completes synchronously here (Dispatch never awaits), so the returned
+        // task is already complete and GetResult() never blocks the calling thread.
+        return RunGuarded(request.Pattern, element, () => Task.FromResult(Dispatch(request.Pattern, element, request)))
+            .GetAwaiter().GetResult();
+    }
+
+    /// <summary>Executes one action, awaiting the scroll postcondition to settle before returning.</summary>
+    public Task<ActionResult> InvokeActionAsync(
+        ActionRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var element = ResolveAndValidate(request);
+        if (request.Pattern == WinUiActionPatterns.Command)
+        {
+            return Task.FromResult(ExecuteCommand(element, request));
+        }
+        if (request.Pattern != WinUiActionPatterns.Scroll)
+        {
+            return RunGuarded(request.Pattern, element, () => Task.FromResult(Dispatch(request.Pattern, element, request)));
+        }
+        return RunGuarded(request.Pattern, element, () => ScrollAsync(element, request, cancellationToken));
+    }
+
+    private FrameworkElement ResolveAndValidate(ActionRequest request)
+    {
         ArgumentNullException.ThrowIfNull(request);
         var element = nodes.Resolve(request.Ref) as FrameworkElement
             ?? throw Invalid("The action target is not a FrameworkElement.");
-        if (request.Pattern is not (
-            WinUiActionPatterns.Invoke or WinUiActionPatterns.Toggle or WinUiActionPatterns.Value
-            or WinUiActionPatterns.RangeValue or WinUiActionPatterns.Expand or WinUiActionPatterns.Collapse
-            or WinUiActionPatterns.Select or WinUiActionPatterns.AddToSelection
-            or WinUiActionPatterns.RemoveFromSelection or WinUiActionPatterns.Scroll
-            or WinUiActionPatterns.Command))
+        if (!WinUiActionPatterns.DispatchableVerbs.Contains(request.Pattern))
         {
             throw Invalid($"Unknown action pattern '{request.Pattern}'.");
         }
@@ -37,7 +67,7 @@ public sealed class WinUiActionService(WinUiNodeRegistry nodes)
         }
         if (request.Pattern == WinUiActionPatterns.Command)
         {
-            return ExecuteCommand(element, request);
+            return element;
         }
         if (!WinUiActionPatterns.Discover(element, hasCommandSlot: false).Contains(request.Pattern))
         {
@@ -48,64 +78,37 @@ public sealed class WinUiActionService(WinUiNodeRegistry nodes)
             ValidateScrollPercent(request.ScrollHorizontal, "scrollHorizontal");
             ValidateScrollPercent(request.ScrollVertical, "scrollVertical");
         }
-
-        try
-        {
-            return request.Pattern switch
-            {
-                WinUiActionPatterns.Invoke => Invoke(element),
-                WinUiActionPatterns.Toggle => Toggle(element),
-                WinUiActionPatterns.Value => SetTextValue(element, request),
-                WinUiActionPatterns.RangeValue => SetRangeValue(element, request),
-                WinUiActionPatterns.Expand => ExpandCollapse(element, expand: true),
-                WinUiActionPatterns.Collapse => ExpandCollapse(element, expand: false),
-                WinUiActionPatterns.Select or WinUiActionPatterns.AddToSelection
-                    or WinUiActionPatterns.RemoveFromSelection => SelectionItem(element, request.Pattern),
-                WinUiActionPatterns.Scroll => Scroll(element, request),
-                _ => throw Invalid($"Unknown action pattern '{request.Pattern}'."),
-            };
-        }
-        catch (InspectorRpcException) { throw; }
-        catch (Exception exception) when (exception is InvalidOperationException
-            or ElementNotEnabledException or ArgumentException or NotImplementedException)
-        {
-            throw Cannot(request.Pattern, element, exception.GetType().Name);
-        }
+        return element;
     }
 
-    /// <summary>Executes one action, awaiting the scroll postcondition to settle before returning.</summary>
-    public async Task<ActionResult> InvokeActionAsync(
-        ActionRequest request,
-        CancellationToken cancellationToken = default)
+    private static ActionResult Dispatch(string pattern, FrameworkElement element, ActionRequest request)
+        => pattern switch
+        {
+            WinUiActionPatterns.Invoke => Invoke(element),
+            WinUiActionPatterns.Toggle => Toggle(element),
+            WinUiActionPatterns.Value => SetTextValue(element, request),
+            WinUiActionPatterns.RangeValue => SetRangeValue(element, request),
+            WinUiActionPatterns.Expand => ExpandCollapse(element, expand: true),
+            WinUiActionPatterns.Collapse => ExpandCollapse(element, expand: false),
+            WinUiActionPatterns.Select or WinUiActionPatterns.AddToSelection
+                or WinUiActionPatterns.RemoveFromSelection => SelectionItem(element, pattern),
+            _ => throw Invalid($"Unknown action pattern '{pattern}'."),
+        };
+
+    private static async Task<ActionResult> RunGuarded(
+        string pattern,
+        FrameworkElement element,
+        Func<Task<ActionResult>> func)
     {
-        if (request.Pattern != WinUiActionPatterns.Scroll)
-        {
-            return InvokeAction(request);
-        }
-
-        ArgumentNullException.ThrowIfNull(request);
-        var element = nodes.Resolve(request.Ref) as FrameworkElement
-            ?? throw Invalid("The action target is not a FrameworkElement.");
-        if (element is Control { IsEnabled: false })
-        {
-            throw Cannot(request.Pattern, element, "element is disabled");
-        }
-        ValidateScrollPercent(request.ScrollHorizontal, "scrollHorizontal");
-        ValidateScrollPercent(request.ScrollVertical, "scrollVertical");
-        if (!WinUiActionPatterns.Discover(element, hasCommandSlot: false).Contains(request.Pattern))
-        {
-            throw Cannot(request.Pattern, element, "the verb is unavailable for this target");
-        }
-
         try
         {
-            return await ScrollAsync(element, request, cancellationToken);
+            return await func();
         }
         catch (InspectorRpcException) { throw; }
         catch (Exception exception) when (exception is InvalidOperationException
             or ElementNotEnabledException or ArgumentException or NotImplementedException)
         {
-            throw Cannot(request.Pattern, element, exception.GetType().Name);
+            throw Cannot(pattern, element, exception.GetType().Name);
         }
     }
 
@@ -254,23 +257,12 @@ public sealed class WinUiActionService(WinUiNodeRegistry nodes)
         return new ActionResult(pattern, WinUiValueCodec.Encode(item.IsSelected));
     }
 
-    private static ActionResult Scroll(FrameworkElement element, ActionRequest request)
-    {
-        if (element is ScrollViewer viewer)
-        {
-            var horizontal = request.ScrollHorizontal is { } h ? viewer.ScrollableWidth * h / 100d : (double?)null;
-            var vertical = request.ScrollVertical is { } v ? viewer.ScrollableHeight * v / 100d : (double?)null;
-            if (!viewer.ChangeView(horizontal, vertical, null, disableAnimation: true))
-            {
-                throw Cannot(WinUiActionPatterns.Scroll, element, "ChangeView rejected the requested offset");
-            }
-            return new ActionResult(WinUiActionPatterns.Scroll, null);
-        }
-        var provider = Provider<IScrollProvider>(element, PatternInterface.Scroll, WinUiActionPatterns.Scroll);
-        provider.SetScrollPercent(request.ScrollHorizontal ?? -1, request.ScrollVertical ?? -1);
-        EnsureScrollPostcondition(provider, request, element);
-        return new ActionResult(WinUiActionPatterns.Scroll, null);
-    }
+    private static (double? Horizontal, double? Vertical) ScrollViewerOffsets(
+        ScrollViewer viewer,
+        ActionRequest request)
+        => (
+            request.ScrollHorizontal is { } h ? viewer.ScrollableWidth * h / 100d : null,
+            request.ScrollVertical is { } v ? viewer.ScrollableHeight * v / 100d : null);
 
     private static async Task<ActionResult> ScrollAsync(
         FrameworkElement element,
@@ -279,8 +271,7 @@ public sealed class WinUiActionService(WinUiNodeRegistry nodes)
     {
         if (element is ScrollViewer viewer)
         {
-            var horizontal = request.ScrollHorizontal is { } h ? viewer.ScrollableWidth * h / 100d : (double?)null;
-            var vertical = request.ScrollVertical is { } v ? viewer.ScrollableHeight * v / 100d : (double?)null;
+            var (horizontal, vertical) = ScrollViewerOffsets(viewer, request);
             var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             viewer.ViewChanged += OnViewChanged;
             try
@@ -337,20 +328,15 @@ public sealed class WinUiActionService(WinUiNodeRegistry nodes)
     private static T Provider<T>(FrameworkElement element, PatternInterface patternInterface, string pattern)
         where T : class
     {
-        var peer = FrameworkElementAutomationPeer.FromElement(element)
-            ?? FrameworkElementAutomationPeer.CreatePeerForElement(element)
+        var peer = WinUiAutomation.TryGetPeer(element)
             ?? throw Cannot(pattern, element, "no automation peer");
-        return peer.GetPattern(patternInterface) as T ?? peer as T
+        return WinUiAutomation.TryGetProvider<T>(peer, patternInterface)
             ?? throw Cannot(pattern, element, "provider is unavailable");
     }
 
     private static T? TryProvider<T>(FrameworkElement element, PatternInterface patternInterface)
         where T : class
-    {
-        var peer = FrameworkElementAutomationPeer.FromElement(element)
-            ?? FrameworkElementAutomationPeer.CreatePeerForElement(element);
-        return peer?.GetPattern(patternInterface) as T ?? peer as T;
-    }
+        => WinUiAutomation.TryGetProvider<T>(WinUiAutomation.TryGetPeer(element), patternInterface);
 
     private static ActionResult ExecuteCommand(FrameworkElement element, ActionRequest request)
     {

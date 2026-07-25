@@ -17,10 +17,8 @@ internal sealed class MauiObservationService(
     MauiTreeService tree,
     IMauiPlatformJournal platformJournal,
     IMauiPlatformViewResolver viewResolver,
-    IMauiScreenshotBackend screenshot)
+    IMauiScreenshotBackend? screenshot)
 {
-    public const int MaximumSettleMs = 5000;
-
     public async Task<(T Result, ChangeDigestDto? Digest, ObservedSnapshotDto? Snapshot)>
         RunObservedAsync<T>(
             ObserveOptionsDto? options,
@@ -52,7 +50,7 @@ internal sealed class MauiObservationService(
         }
 
         IVisualTreeElement? scopeObject = scope is { } reference ? nodes.Resolve(reference) : null;
-        var settleMs = EffectiveSettleMs(options);
+        var settleMs = ProtocolObserveRules.EffectiveSettleMs(options);
         var rootsBefore = roots.GetRoots();
         var before = MauiTreeFingerprint.Capture(rootsBefore);
         var hashesBefore = options is { PixelHash: true }
@@ -78,14 +76,14 @@ internal sealed class MauiObservationService(
             var after = MauiTreeFingerprint.Capture(rootsAfter);
             var logicalSlice = logicalJournal.Since(
                 logicalBaseline,
-                MauiChangeDiff.MaximumEntriesPerCategory);
+                ProtocolDigestRules.MaxEntriesPerCategory);
             var remaining = Math.Max(
                 0,
-                MauiChangeDiff.MaximumEntriesPerCategory - logicalSlice.Entries.Count);
+                ProtocolDigestRules.MaxEntriesPerCategory - logicalSlice.Entries.Count);
             var platformSlice = platformJournal.Since(platformBaseline, remaining);
             var journal = logicalSlice.Entries.Concat(platformSlice.Entries.Select(entry =>
-                new MauiLogicalJournalEntry(entry.Version, entry.Kind, "Platform", entry.Path)))
-                .Take(MauiChangeDiff.MaximumEntriesPerCategory)
+                new MauiLogicalJournalEntry(entry.Kind, "Platform", entry.Path, DateTimeOffset.UtcNow)))
+                .Take(ProtocolDigestRules.MaxEntriesPerCategory)
                 .ToArray();
             var journalTotal = (int)Math.Min(
                 int.MaxValue,
@@ -126,16 +124,15 @@ internal sealed class MauiObservationService(
         }
     }
 
-    public static int EffectiveSettleMs(ObserveOptionsDto? options)
-        => options is { Enabled: false }
-            ? 0
-            : Math.Clamp(options?.SettleMs ?? 250, 0, MaximumSettleMs);
-
     private async Task<Dictionary<IVisualTreeElement, string>> HashRootsAsync(
         IReadOnlyList<IVisualTreeElement> rootsToHash,
         CancellationToken cancellationToken)
     {
         var hashes = new Dictionary<IVisualTreeElement, string>(ReferenceEqualityComparer.Instance);
+        if (screenshot is null)
+        {
+            return hashes;
+        }
         foreach (var root in rootsToHash)
         {
             try
@@ -149,7 +146,7 @@ internal sealed class MauiObservationService(
                 target.EnsureCurrent();
                 var image = await screenshot.CaptureAsync(
                     target,
-                    new ScreenshotRequest { MaxBytes = MauiResponseLimits.MaxBytes },
+                    new ScreenshotRequest { MaxBytes = ResponseLimits.MaxBytes },
                     cancellationToken);
                 hashes[root] = Convert.ToHexString(SHA256.HashData(image.Data));
             }
@@ -174,7 +171,7 @@ internal sealed class MauiObservationService(
         var visited = new HashSet<IVisualTreeElement>(ReferenceEqualityComparer.Instance);
         queue.Enqueue(root);
         while (queue.TryDequeue(out var candidate)
-               && visited.Count < MauiTreeFingerprint.MaximumNodes)
+               && visited.Count < MauiTreeFingerprint.MaxNodes)
         {
             if (!visited.Add(candidate)) { continue; }
             try

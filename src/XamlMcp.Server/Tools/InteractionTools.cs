@@ -54,8 +54,8 @@ public sealed class InteractionTools
         [Description("The kind of value (e.g. \"string\", \"number\", \"boolean\", \"enum\", \"color\"); default \"string\".")] string valueKind = "string",
         [Description("True clears the local value (ClearValue) instead of writing value; wins over value/valueKind.")] bool unset = false,
         [Description(ObserveDescription)] bool observe = true,
-        [Description(SettlePrefix + "write" + SettleSuffix)] int settleMs = 250,
-        [Description(SnapshotDescription)] string snapshot = "none",
+        [Description(SettlePrefix + "write" + SettleSuffix)] int settleMs = ProtocolObserveRules.DefaultSettleMs,
+        [Description(SnapshotDescription)] string snapshot = ProtocolObserveRules.DefaultSnapshot,
         [Description(PixelHashDescription)] bool pixelHash = false,
         CancellationToken cancellationToken = default)
     {
@@ -67,7 +67,7 @@ public sealed class InteractionTools
             Value = BuildValue(value, valueKind, unset),
             Observe = ToolCall.BuildObserve(observe, settleMs, snapshot, pixelHash),
         };
-        return Forward("setProp", request, cancellationToken);
+        return Forward(ProtocolMethods.SetProp, request, cancellationToken);
     }
 
     /// <summary>Adds or removes a pseudo-class on a node.</summary>
@@ -83,8 +83,8 @@ public sealed class InteractionTools
         [Description("The pseudo-class name, e.g. \":pressed\" or \"pressed\".")] string name,
         [Description("True adds the pseudo-class, false removes it.")] bool on,
         [Description(ObserveDescription)] bool observe = true,
-        [Description(SettlePrefix + "toggle" + SettleSuffix)] int settleMs = 250,
-        [Description(SnapshotDescription)] string snapshot = "none",
+        [Description(SettlePrefix + "toggle" + SettleSuffix)] int settleMs = ProtocolObserveRules.DefaultSettleMs,
+        [Description(SnapshotDescription)] string snapshot = ProtocolObserveRules.DefaultSnapshot,
         [Description(PixelHashDescription)] bool pixelHash = false,
         CancellationToken cancellationToken = default)
     {
@@ -95,7 +95,7 @@ public sealed class InteractionTools
             On = on,
             Observe = ToolCall.BuildObserve(observe, settleMs, snapshot, pixelHash),
         };
-        return Forward("pseudoClass", request, cancellationToken);
+        return Forward(ProtocolMethods.PseudoClass, request, cancellationToken);
     }
 
     /// <summary>Synthesizes one pointer/keyboard/text input.</summary>
@@ -123,8 +123,8 @@ public sealed class InteractionTools
         [Description("Comma list of control|shift|alt|meta.")] string modifiers = "",
         [Description("Omit to select routed when input-routed is advertised, otherwise raw; explicit routed or raw wins.")] string? mechanism = null,
         [Description(ObserveDescription)] bool observe = true,
-        [Description(SettlePrefix + "input" + SettleSuffix)] int settleMs = 250,
-        [Description(SnapshotDescription)] string snapshot = "none",
+        [Description(SettlePrefix + "input" + SettleSuffix)] int settleMs = ProtocolObserveRules.DefaultSettleMs,
+        [Description(SnapshotDescription)] string snapshot = ProtocolObserveRules.DefaultSnapshot,
         [Description(PixelHashDescription)] bool pixelHash = false,
         CancellationToken cancellationToken = default)
     {
@@ -145,7 +145,7 @@ public sealed class InteractionTools
             Mechanism = mechanism ?? DefaultInputMechanism(),
             Observe = ToolCall.BuildObserve(observe, settleMs, snapshot, pixelHash),
         };
-        return Forward("input", request, cancellationToken);
+        return Forward(ProtocolMethods.Input, request, cancellationToken);
     }
 
     /// <summary>Invokes an automation pattern (or a command slot) on a node.</summary>
@@ -166,8 +166,8 @@ public sealed class InteractionTools
         [Description("scroll: horizontal percent 0..100; omit for no horizontal scroll.")] double? scrollHorizontal = null,
         [Description("scroll: vertical percent 0..100; omit for no vertical scroll.")] double? scrollVertical = null,
         [Description(ObserveDescription)] bool observe = true,
-        [Description(SettlePrefix + "action" + SettleSuffix)] int settleMs = 250,
-        [Description(SnapshotDescription)] string snapshot = "none",
+        [Description(SettlePrefix + "action" + SettleSuffix)] int settleMs = ProtocolObserveRules.DefaultSettleMs,
+        [Description(SnapshotDescription)] string snapshot = ProtocolObserveRules.DefaultSnapshot,
         [Description(PixelHashDescription)] bool pixelHash = false,
         CancellationToken cancellationToken = default)
     {
@@ -182,7 +182,7 @@ public sealed class InteractionTools
             ScrollVertical = scrollVertical,
             Observe = ToolCall.BuildObserve(observe, settleMs, snapshot, pixelHash),
         };
-        return Forward("invokeAction", request, cancellationToken);
+        return Forward(ProtocolMethods.InvokeAction, request, cancellationToken);
     }
 
     // The one chokepoint every mutating tool forwards through: the driver baseline must be

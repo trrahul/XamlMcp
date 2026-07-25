@@ -20,9 +20,6 @@ public sealed class WinUiObservationService(
     WinUiTopLevelJournal journal,
     WinUiTreeService tree)
 {
-    /// <summary>Maximum accepted settle period.</summary>
-    public const int MaxSettleMs = 5000;
-
     /// <summary>Runs a synchronous mutation under observation.</summary>
     public Task<(T Result, ChangeDigestDto? Digest, ObservedSnapshotDto? Snapshot)> RunObservedAsync<T>(
         ObserveOptionsDto? options,
@@ -57,7 +54,7 @@ public sealed class WinUiObservationService(
         {
             scopeObject = nodes.Resolve(scopeRef);
         }
-        var settleMs = EffectiveSettleMs(options);
+        var settleMs = ProtocolObserveRules.EffectiveSettleMs(options);
         var rootsBefore = roots.GetRoots().Cast<DependencyObject>().ToArray();
         var before = WinUiTreeFingerprint.Capture(rootsBefore);
         var hashesBefore = options is { PixelHash: true }
@@ -78,7 +75,7 @@ public sealed class WinUiObservationService(
 
             var rootsAfter = roots.GetRoots().Cast<DependencyObject>().ToArray();
             var after = WinUiTreeFingerprint.Capture(rootsAfter);
-            var journalSlice = journal.Since(journalBaseline, WinUiChangeDiff.MaxEntriesPerCategory);
+            var journalSlice = journal.Since(journalBaseline, ProtocolDigestRules.MaxEntriesPerCategory);
             IReadOnlyList<string>? renderChanged = null;
             if (hashesBefore is not null)
             {
@@ -110,23 +107,8 @@ public sealed class WinUiObservationService(
         }
     }
 
-    /// <summary>Returns the effective settle duration, clamped to 0-<see cref="MaxSettleMs"/> ms (default 250 ms).</summary>
-    public static int EffectiveSettleMs(ObserveOptionsDto? options)
-        => options is { Enabled: false }
-            ? 0
-            : Math.Clamp(options?.SettleMs ?? 250, 0, MaxSettleMs);
-
     private static DependencyObject? TopVisualRoot(DependencyObject? scope)
-    {
-        if (scope is null) { return null; }
-        var current = scope;
-        var visited = new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance) { current };
-        while (VisualTreeHelper.GetParent(current) is { } parent && visited.Add(parent))
-        {
-            current = parent;
-        }
-        return current;
-    }
+        => scope is null ? null : WinUiVisualTree.GetTopRoot(scope);
 
     private static async Task<Dictionary<DependencyObject, string>> HashRootsAsync(
         IReadOnlyList<DependencyObject> rootsToHash,
@@ -141,16 +123,11 @@ public sealed class WinUiObservationService(
                 var target = new RenderTargetBitmap();
                 await target.RenderAsync(root).AsTask(cancellationToken);
                 if (target.PixelWidth <= 0 || target.PixelHeight <= 0
-                    || target.PixelWidth > ResponseLimits.MaxSidePixels
-                    || target.PixelHeight > ResponseLimits.MaxSidePixels
-                    || (long)target.PixelWidth * target.PixelHeight > ResponseLimits.MaxTotalPixels)
+                    || WinUiRender.ExceedsPixelCaps(target.PixelWidth, target.PixelHeight))
                 {
                     continue;
                 }
-                var buffer = await target.GetPixelsAsync().AsTask(cancellationToken);
-                var pixels = new byte[checked((int)buffer.Length)];
-                using var reader = DataReader.FromBuffer(buffer);
-                reader.ReadBytes(pixels);
+                var pixels = await WinUiRender.ReadBgra8Async(target, cancellationToken);
                 hashes[root] = Convert.ToHexString(SHA256.HashData(pixels));
             }
             catch (OperationCanceledException) { throw; }

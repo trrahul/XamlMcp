@@ -45,17 +45,16 @@ public sealed class ScreenshotService(NodeRegistry nodes, IRootsProvider roots)
         // TopLevel.RenderScaling, never IRenderRoot.RenderScaling - the latter moved off IRenderRoot
         // on 12.x (now behind an internal IPresentationSource); this route is identical on both lines.
         var scaling = TopLevel.GetTopLevel(visual)?.RenderScaling ?? 1.0;
-        var pixelSize = PixelSize.FromSize(size, scaling);
-        GuardPixelSize(pixelSize);
+        if (!PngRender.TryGetRenderPixelSize(size, scaling, out var pixelSize))
+        {
+            GuardPixelSize(pixelSize);
+        }
         var dpi = new Vector(96 * scaling, 96 * scaling);
 
         var effectiveMaxBytes = Math.Min(request.MaxBytes, ServerMaxBytes);
 
-        using var rendered = new RenderTargetBitmap(pixelSize, dpi);
-        rendered.Render(visual);
+        using var rendered = PngRender.RenderToPngBitmap(visual, scaling);
 
-        // Bitmap.Save(Stream) is [Obsolete] on the 12.x line only; the Agent compiles against 11.3.18
-        // where it is not, so no pragma is needed (the method still exists at 12.x runtime).
         using var stream = new MemoryStream();
         if (background is { } color)
         {
@@ -71,11 +70,11 @@ public sealed class ScreenshotService(NodeRegistry nodes, IRootsProvider roots)
                 ctx.DrawImage(rendered, destRect);
             }
 
-            composited.Save(stream);
+            PngRender.SavePng(composited, stream);
         }
         else
         {
-            rendered.Save(stream);
+            PngRender.SavePng(rendered, stream);
         }
 
         var bytes = stream.ToArray();

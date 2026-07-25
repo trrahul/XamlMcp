@@ -1,5 +1,6 @@
 using Microsoft.Maui.Controls;
 using XamlMcp.Maui.Observation;
+using XamlMcp.Protocol;
 using Xunit;
 
 namespace XamlMcp.Maui.Tests.Observation;
@@ -29,8 +30,9 @@ public sealed class MauiChangeDiffTests
 
         Assert.Contains(digest.NodesAdded, node => node.Name == "added");
         Assert.Contains(digest.NodesRemoved, node => node.Name == "removed");
-        Assert.Contains(digest.PropertyChanges, change =>
-            change.Node.Name == "label" && change.Property == "path");
+        // D1: path-shift reporting is dropped. Moving the label between grids changes its path
+        // but no tracked property, so the canonical digest emits NO 'path' entry for it.
+        Assert.DoesNotContain(digest.PropertyChanges, change => change.Property == "path");
         Assert.Contains(digest.PropertyChanges, change =>
             change.Node.Name == "label" && change.Property == "text"
             && change.OldValue == "before" && change.NewValue == "after");
@@ -38,7 +40,7 @@ public sealed class MauiChangeDiffTests
             change.Node.Name == "label" && change.Property == "isVisible"
             && change.NewValue == "false");
         Assert.Equal(12, digest.SettleMs);
-        Assert.Equal(MauiChangeDiff.AttributionNote, digest.Attribution);
+        Assert.Equal(ProtocolDigestRules.AttributionNote, digest.Attribution);
     }
 
     [Fact]
@@ -51,7 +53,7 @@ public sealed class MauiChangeDiffTests
             root.Children.Add(new Label { Text = index.ToString() });
         }
         var journal = Enumerable.Range(1, 300).Select(index =>
-            new MauiLogicalJournalEntry(index, "child-added", "Label", index.ToString())).ToArray();
+            new MauiLogicalJournalEntry("child-added", "Label", index.ToString(), DateTimeOffset.UtcNow)).ToArray();
 
         var digest = MauiChangeDiff.Diff(
             before,
@@ -61,9 +63,9 @@ public sealed class MauiChangeDiffTests
             renderChanged: ["Grid"],
             settleMs: 0);
 
-        Assert.Equal(MauiChangeDiff.MaximumEntriesPerCategory, digest.NodesAdded.Count);
+        Assert.Equal(ProtocolDigestRules.MaxEntriesPerCategory, digest.NodesAdded.Count);
         Assert.Equal(300, digest.NodesAddedTotal);
-        Assert.Equal(MauiChangeDiff.MaximumEntriesPerCategory, digest.TopLevelChanges.Count);
+        Assert.Equal(ProtocolDigestRules.MaxEntriesPerCategory, digest.TopLevelChanges.Count);
         Assert.Equal(300, digest.TopLevelChangesTotal);
         Assert.Equal(["Grid"], digest.RenderChanged);
     }

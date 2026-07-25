@@ -10,7 +10,8 @@ public class DriverServiceTests
         [@"C:\Users\user"],
         DefaultWait: TimeSpan.FromMilliseconds(200),
         MaxWait: TimeSpan.FromMilliseconds(400),
-        PollInterval: TimeSpan.FromMilliseconds(10));
+        PollInterval: TimeSpan.FromMilliseconds(10),
+        CloseSettleDelay: TimeSpan.FromMilliseconds(10));
 
     private static TopLevelWindow App(nint hwnd) => new(hwnd, "Avalonia-x", true, 0);
     private static TopLevelWindow Dialog(nint hwnd, nint owner) => new(hwnd, "#32770", true, owner);
@@ -22,7 +23,8 @@ public class DriverServiceTests
         var uia = new FakeUiaSurface();
         var pre = new FakePreflight(preflight);
         var mon = new FakeProcessMonitor();
-        var service = new DriverService(win, uia, pre, mon, Options);
+        // No-op delay: tests never need to wait out the poll interval or close-settle delay.
+        var service = new DriverService(win, uia, pre, mon, Options, delay: static _ => { });
         return (service, win, uia, pre, mon);
     }
 
@@ -31,7 +33,7 @@ public class DriverServiceTests
     {
         var (service, _, _, _, _) = Build();
         var ex = Assert.Throws<DriverException>(() => service.DialogWait(null, CancellationToken.None));
-        Assert.Equal("stale-dialog", ex.Slug);
+        Assert.Equal("not-attached", ex.Slug);
     }
 
     [Fact]
@@ -57,7 +59,7 @@ public class DriverServiceTests
     }
 
     [Fact]
-    public void An_Act_With_A_Stale_Generation_Ref_Should_Report_Stale()
+    public void An_Act_After_Detach_Should_Report_Not_Attached()
     {
         var (service, win, uia, _, _) = Build();
         service.OnAttached(1234, DateTime.UtcNow);
@@ -70,12 +72,12 @@ public class DriverServiceTests
         win.Windows.Remove(dialog);
         win.Windows.Add(dialog); // present again so a fresh baseline delta is not required for matching
 
-        // Detach bumps the generation; the ref minted under the old generation must go stale.
+        // Detach zeroes the pid, so the not-attached check fires before any generation check.
         var reference = "d1-200";
         service.OnDetached();
         var ex = Assert.Throws<DriverException>(
             () => service.DialogAct(reference, "cancel", null, null));
-        Assert.Equal("stale-dialog", ex.Slug);
+        Assert.Equal("not-attached", ex.Slug);
     }
 
     [Fact]
@@ -86,7 +88,7 @@ public class DriverServiceTests
         // hwnd 200 was never added to Alive, so IsWindowAlive is false.
         var ex = Assert.Throws<DriverException>(
             () => service.DialogAct("d1-200", "cancel", null, null));
-        Assert.Equal("stale-dialog", ex.Slug);
+        Assert.Equal("stale-ref", ex.Slug);
     }
 
     [Fact]
@@ -98,7 +100,7 @@ public class DriverServiceTests
         mon.Alive = false;
         var ex = Assert.Throws<DriverException>(
             () => service.DialogAct("d1-200", "cancel", null, null));
-        Assert.Equal("stale-dialog", ex.Slug);
+        Assert.Equal("stale-ref", ex.Slug);
     }
 
     // A failed process open must leave the driver detached, not
@@ -112,7 +114,7 @@ public class DriverServiceTests
         service.OnAttached(1234, DateTime.UtcNow);
 
         var ex = Assert.Throws<DriverException>(() => service.DialogWait(null, CancellationToken.None));
-        Assert.Equal("stale-dialog", ex.Slug);
+        Assert.Equal("not-attached", ex.Slug);
         Assert.Equal("no app is attached", ex.Message);
     }
 
@@ -128,13 +130,11 @@ public class DriverServiceTests
 
         var ex = Assert.Throws<DriverException>(
             () => service.WindowAct("d1-300", "move", 10, 10, null, null, confirm: false));
-        Assert.Equal("unsupported-dialog", ex.Slug);
+        Assert.Equal("act-failed", ex.Slug);
     }
 
-    // The driver must serialize on the project wire profile - enums as
-    // camelCase strings, not bare numbers.
     [Fact]
-    public void DialogWait_Should_Serialize_The_Dialog_Kind_As_A_String()
+    public void DialogWait_Should_Classify_A_Buttons_Only_Dialog_As_A_Message_Box()
     {
         var (service, win, uia, _, _) = Build();
         service.OnAttached(1234, DateTime.UtcNow);
@@ -146,9 +146,9 @@ public class DriverServiceTests
         uia.Nodes[200] = node;
         win.Windows.Add(Dialog(200, 100));
 
-        var json = service.DialogWait(50, CancellationToken.None);
+        var result = service.DialogWait(50, CancellationToken.None);
 
-        Assert.Contains("\"messageBox\"", json);
+        Assert.Equal(DialogKind.MessageBox, result.Description.Kind);
     }
 
     [Fact]
@@ -174,7 +174,7 @@ public class DriverServiceTests
 
         var ex = Assert.Throws<DriverException>(
             () => service.WindowAct("d1-300", "close", null, null, null, null, confirm: true));
-        Assert.Equal("stale-dialog", ex.Slug);
+        Assert.Equal("stale-ref", ex.Slug);
         Assert.Equal(0, ((FakeUiaNode)uia.Nodes[300]).CloseCount);
     }
 
@@ -193,10 +193,10 @@ public class DriverServiceTests
     {
         var (service, _, node) = BuildWithWindow();
 
-        var json = service.WindowAct("d1-300", "activate", null, null, null, null, confirm: false);
+        var result = service.WindowAct("d1-300", "activate", null, null, null, null, confirm: false);
 
         Assert.Equal(1, node.FocusCount);
-        Assert.Contains("\"ok\"", json);
+        Assert.Equal("ok", result.State);
     }
 
     // Design §window-act: move/resize validate against the work area - a window must not be
@@ -244,10 +244,10 @@ public class DriverServiceTests
         win.Windows.Add(App(100));
         node.OnClose = () => win.Alive.Remove(300); // the close destroys the window
 
-        var json = service.WindowAct("d1-300", "close", null, null, null, null, confirm: true);
+        var result = service.WindowAct("d1-300", "close", null, null, null, null, confirm: true);
 
         Assert.Equal(1, node.CloseCount);
-        Assert.Contains("\"closed\"", json);
+        Assert.Equal("closed", result.State);
     }
 
     [Fact]
@@ -260,8 +260,25 @@ public class DriverServiceTests
         node.OnClose = () => mon.Alive = false; // the close takes the whole app down
         uia.Nodes[300] = node;
 
-        var json = service.WindowAct("d1-300", "close", null, null, null, null, confirm: true);
+        var result = service.WindowAct("d1-300", "close", null, null, null, null, confirm: true);
 
-        Assert.Contains("target-exited", json);
+        Assert.Equal("target-exited", result.State);
+    }
+
+    // finding 12: CloseWindow must enumerate using the pid captured when the ref was resolved,
+    // not the live _pid field, which a concurrent attach/detach can mutate mid-Act.
+    [Fact]
+    public void A_Close_Should_Enumerate_Using_The_Pid_Captured_At_Resolve_Time()
+    {
+        var (service, win, uia, _, _) = Build();
+        service.OnAttached(1234, DateTime.UtcNow);
+        win.Alive.Add(300);
+        var node = new FakeUiaNode { ControlType = "Window" };
+        node.OnClose = () => service.OnAttached(9999, DateTime.UtcNow); // races the attach mid-close
+        uia.Nodes[300] = node;
+
+        service.WindowAct("d1-300", "close", null, null, null, null, confirm: true);
+
+        Assert.All(win.EnumeratedPids, pid => Assert.Equal(1234, pid));
     }
 }

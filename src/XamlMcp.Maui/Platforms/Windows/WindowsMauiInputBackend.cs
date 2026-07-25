@@ -13,7 +13,7 @@ namespace XamlMcp.Maui.Platforms.Windows;
 /// <summary>Injects raw input guarded to a registered window or its owned popup.</summary>
 internal sealed class WindowsMauiInputBackend(
     WindowsMauiWindowRegistry windows,
-    WindowsMauiPlatformJournal journal) : IMauiInputBackend
+    MauiPlatformJournal journal) : IMauiInputBackend
 {
     private readonly WindowsInputSender _sender = new(windows.IsRegisteredInputWindow);
 
@@ -81,15 +81,7 @@ internal sealed class WindowsMauiInputBackend(
         var window = windows.PrimaryWindow();
         var rootElement = window.Content as FrameworkElement
             ?? throw Unsupported("the primary MAUI window has no root");
-        nint hwnd;
-        try
-        {
-            hwnd = Microsoft.Maui.Platform.WindowExtensions.GetWindowHandle(window);
-        }
-        catch (Exception)
-        {
-            throw Unsupported("the primary MAUI window has no HWND");
-        }
+        var hwnd = WindowsMauiWindowRegistry.RequireHwnd(window, "the primary MAUI window");
         return (window, hwnd, rootElement, null);
     }
 

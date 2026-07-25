@@ -12,6 +12,9 @@ internal sealed class FakeWindowEnumerator : IWindowEnumerator
     public HashSet<nint> Alive { get; } = [];
     public int EnumerateCalls { get; private set; }
 
+    /// Every pid EnumerateTopLevel was called with, in call order.
+    public List<int> EnumeratedPids { get; } = [];
+
     /// Per-hwnd owner override; hwnds not listed report DefaultWindowPid (the tests' attach pid).
     public Dictionary<nint, int> WindowPids { get; } = [];
 
@@ -22,6 +25,7 @@ internal sealed class FakeWindowEnumerator : IWindowEnumerator
     public IReadOnlyList<TopLevelWindow> EnumerateTopLevel(int pid)
     {
         EnumerateCalls++;
+        EnumeratedPids.Add(pid);
         return Windows.ToList();
     }
 

@@ -1,6 +1,6 @@
 using Avalonia.Threading;
+using XamlMcp.Agent.Hosting;
 using XamlMcp.Protocol;
-using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Avalonia.Dispatch;
 
@@ -8,133 +8,37 @@ namespace XamlMcp.Avalonia.Dispatch;
 public sealed class UiDispatcher
 {
     /// <summary>Default per-call timeout.</summary>
-    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan DefaultTimeout = SerializedDispatchGate.DefaultTimeout;
 
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly SerializedDispatchGate _gate = new("Avalonia");
 
     /// <summary>Runs <paramref name="operation"/> on the UI thread and returns its result.</summary>
     /// <exception cref="InspectorRpcException">AppUnresponsive if the operation never started; OutcomeIndeterminate if it timed out mid-run.</exception>
-    public async Task<T> RunAsync<T>(
+    public Task<T> RunAsync<T>(
         Func<T> operation, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(operation);
-        var effectiveTimeout = timeout ?? DefaultTimeout;
-
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        var releaseDeferred = false;
-        try
-        {
-            var dispatched = Dispatcher.UIThread.InvokeAsync(operation);
-            var task = dispatched.GetTask();
-
-            // Linked so the fast path (task wins) can cancel the delay immediately instead of
-            // leaving a Task.Delay timer alive for the rest of effectiveTimeout.
-            using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            var completed = await Task.WhenAny(task, Task.Delay(effectiveTimeout, delayCts.Token))
-                .ConfigureAwait(false);
-            if (completed == task)
-            {
-                delayCts.Cancel();
-                return await task.ConfigureAwait(false);
-            }
-
-            if (cancellationToken.IsCancellationRequested)
-            {
-                // The caller (not the timeout) cancelled mid-wait. Abort and observe the queued
-                // operation before throwing, or it can run later unseen, mutating state with an unobserved exception.
-                releaseDeferred = !dispatched.Abort();
-                ObserveAndRelease(task, releaseDeferred);
-                throw new OperationCanceledException(cancellationToken);
-            }
-
-            // Abort() true means the operation never left the queue; false means it already started
-            // running, so the gate is not released here - it follows the abandoned operation to completion instead of letting the next request interleave with its UI work.
-            var aborted = dispatched.Abort();
-            releaseDeferred = !aborted;
-            ObserveAndRelease(task, releaseDeferred);
-            throw aborted
-                ? new InspectorRpcException(
-                    InspectorErrorCode.AppUnresponsive,
-                    $"The UI thread did not accept the operation within {effectiveTimeout.TotalMilliseconds:0} ms; nothing was mutated.")
-                : new InspectorRpcException(
-                    InspectorErrorCode.OutcomeIndeterminate,
-                    $"The operation started but did not finish within {effectiveTimeout.TotalMilliseconds:0} ms; it may still complete - re-query before trusting any state.");
-        }
-        finally
-        {
-            if (!releaseDeferred)
-            {
-                _gate.Release();
-            }
-        }
+        // Delegate to the async overload so the gate/abort/timeout logic lives in one place; the
+        // null check stays synchronous to match the previous throw-before-await behavior.
+        return RunAsync(() => Task.FromResult(operation()), timeout, cancellationToken);
     }
 
     /// <summary>Runs an async operation on the UI thread without blocking it, same as the sync overload.</summary>
     /// <exception cref="InspectorRpcException">AppUnresponsive if the operation never started; OutcomeIndeterminate if it timed out mid-run.</exception>
-    public async Task<T> RunAsync<T>(
+    public Task<T> RunAsync<T>(
         Func<Task<T>> operation, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(operation);
-        var effectiveTimeout = timeout ?? DefaultTimeout;
-
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        var releaseDeferred = false;
-        try
-        {
-            // Explicit type argument selects InvokeAsync<TResult>(Func<TResult>) with TResult =
-            // Task<T> - the returned DispatcherOperation is abortable while queued; the Func<Task> overloads are not.
-            var dispatched = Dispatcher.UIThread.InvokeAsync<Task<T>>(() => operation());
-            var task = dispatched.GetTask().Unwrap();
-
-            using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            var completed = await Task.WhenAny(task, Task.Delay(effectiveTimeout, delayCts.Token))
-                .ConfigureAwait(false);
-            if (completed == task)
+        return _gate.RunAsync(
+            () =>
             {
-                delayCts.Cancel();
-                return await task.ConfigureAwait(false);
-            }
-
-            if (cancellationToken.IsCancellationRequested)
-            {
-                releaseDeferred = !dispatched.Abort();
-                ObserveAndRelease(task, releaseDeferred);
-                throw new OperationCanceledException(cancellationToken);
-            }
-
-            // Started-but-unfinished: the gate follows the abandoned operation to completion -
-            // releasing it here would let the next RPC interleave with the zombie's remaining UI work.
-            var aborted = dispatched.Abort();
-            releaseDeferred = !aborted;
-            ObserveAndRelease(task, releaseDeferred);
-            throw aborted
-                ? new InspectorRpcException(
-                    InspectorErrorCode.AppUnresponsive,
-                    $"The UI thread did not accept the operation within {effectiveTimeout.TotalMilliseconds:0} ms; nothing was mutated.")
-                : new InspectorRpcException(
-                    InspectorErrorCode.OutcomeIndeterminate,
-                    $"The operation started but did not finish within {effectiveTimeout.TotalMilliseconds:0} ms; it may still complete - re-query before trusting any state.");
-        }
-        finally
-        {
-            if (!releaseDeferred)
-            {
-                _gate.Release();
-            }
-        }
-    }
-
-    private void ObserveAndRelease(Task task, bool releaseGate)
-        => _ = task.ContinueWith(
-            t =>
-            {
-                _ = t.Exception;
-                if (releaseGate)
-                {
-                    _gate.Release();
-                }
+                // Explicit type argument selects InvokeAsync<TResult>(Func<TResult>) with TResult =
+                // Task<T> - the returned DispatcherOperation is abortable while queued (the Func<Task>
+                // overloads are not), and Abort() reports whether it never left the queue.
+                var dispatched = Dispatcher.UIThread.InvokeAsync<Task<T>>(() => operation());
+                return (dispatched.GetTask().Unwrap(), (Func<bool>)dispatched.Abort);
             },
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
+            timeout,
+            cancellationToken);
+    }
 }

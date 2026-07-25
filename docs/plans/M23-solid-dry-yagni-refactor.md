@@ -69,15 +69,15 @@ task spec; the implementer must read them before starting.
 
 **Interfaces:** none (docs only).
 
-- [ ] **Step 1:** Append an amendment (dated 2026-07-24, labeled "M23 consolidation decisions")
+- [x] **Step 1:** Append an amendment (dated 2026-07-24, labeled "M23 consolidation decisions")
   to the main design doc recording D1–D5 verbatim from the table above, each with a one-line
   rationale and a pointer to the findings doc section. State the new ownership boundary:
   wire-visible rules → XamlMcp.Protocol; runtime infrastructure → XamlMcp.Agent.Hosting.
-- [ ] **Step 2:** Amend the driver design doc with D6 (slug table: old → new, meaning, recovery
+- [x] **Step 2:** Amend the driver design doc with D6 (slug table: old → new, meaning, recovery
   path) and D7 (typed seam, `DriverJson` relocation, byte-identical wire output requirement).
   Update the m10 contract ledger rows for the slugs and the `IDriverHost` member signatures.
-- [ ] **Step 3:** Add roadmap status row: `| M23 | SOLID/DRY/YAGNI consolidation (findings r2) | mixed | in progress |`.
-- [ ] **Step 4:** Commit: `docs(m23): ratify consolidation decisions D1-D7 and open milestone`
+- [x] **Step 3:** Add roadmap status row: `| M23 | SOLID/DRY/YAGNI consolidation (findings r2) | mixed | in progress |`.
+- [x] **Step 4:** Commit: `docs(m23): ratify consolidation decisions D1-D7 and open milestone`
 
 ---
 
@@ -111,19 +111,19 @@ public static class ProtocolObserveRules
 }
 ```
 
-- [ ] **Step 1:** Write failing tests in `ProtocolObserveRulesTests.cs`: disabled → 0; null →
+- [x] **Step 1:** Write failing tests in `ProtocolObserveRulesTests.cs`: disabled → 0; null →
   250; negative → 0; 9999 → 5000; in-range passthrough. Run
   `dotnet test --filter "FullyQualifiedName~ProtocolObserveRulesTests"` — expect FAIL (type missing).
-- [ ] **Step 2:** Add the class to `ProtocolRules.cs`; change `ObserveOptionsDto.SettleMs` init
+- [x] **Step 2:** Add the class to `ProtocolRules.cs`; change `ObserveOptionsDto.SettleMs` init
   to `= ProtocolObserveRules.DefaultSettleMs;`. Run the test — PASS.
-- [ ] **Step 3:** Delete the four per-agent `MaxSettleMs` consts and the three per-agent
+- [x] **Step 3:** Delete the four per-agent `MaxSettleMs` consts and the three per-agent
   `EffectiveSettleMs` helpers; redirect all callers (incl. endpoint timeout extensions at
   `WpfInspectorEndpoint.cs:226`, `WinUiInspectorEndpoint.cs:179`, `MauiInspectorEndpoint.cs:277`).
   In Avalonia: replace the inline clamp at `ObservationService.cs:57` with the helper, and
   simplify `InspectorService.cs:190-193` to
   `var timeout = UiDispatcher.DefaultTimeout + TimeSpan.FromMilliseconds(ProtocolObserveRules.EffectiveSettleMs(options));`
   (delete the local `enabled`/`settle` computation — see finding 19's per-site notes).
-- [ ] **Step 4:** Server: in `ToolCall.cs:62` replace `250`/`"none"` literals with the consts;
+- [x] **Step 4:** Server: in `ToolCall.cs:62` replace `250`/`"none"` literals with the consts;
   in the four `InteractionTools` signatures use the consts as parameter defaults.
 - [ ] **Step 5:** `dotnet build && dotnet test` — green. Commit:
   `refactor(protocol): centralize observe settle rules as ProtocolObserveRules (findings 19,6,46)`
@@ -145,12 +145,12 @@ public static class ProtocolObserveRules
   `grep -n '"get\|"set\|"invoke\|"search\|"screenshot\|"pseudo\|"input\|"open'` across the five
   routing/call files — enumerate from the Avalonia `_methods` table, which is the complete set).
 
-- [ ] **Step 1:** Enumerate the union of method-name literals from the four routing tables and
+- [x] **Step 1:** Enumerate the union of method-name literals from the four routing tables and
   the server call sites; create `ProtocolMethods.cs` with one const per method. Values must be
   byte-identical to today's literals (wire compatibility — no renames).
-- [ ] **Step 2:** Replace the literals at all server call sites and all four agents' routing-table
+- [x] **Step 2:** Replace the literals at all server call sites and all four agents' routing-table
   keys. Do NOT touch capability-name strings ("tree", "props", …) — distinct vocabulary.
-- [ ] **Step 3:** `dotnet build && dotnet test` — green (behavior identical; existing loopback
+- [x] **Step 3:** `dotnet build && dotnet test` — green (behavior identical; existing loopback
   tests are the safety net). Commit:
   `refactor(protocol): add ProtocolMethods wire constants, replace bare literals (finding 51)`
 
@@ -171,15 +171,15 @@ public static class ProtocolObserveRules
   → `InspectorRpcException(InspectorErrorCode.InvalidQuery, $"Malformed params for '{request.Method}'...")`
   preserving the existing message text.
 
-- [ ] **Step 1 (failing test):** In `JsonRpcParamsTests.cs`, write tests: omitted params →
+- [x] **Step 1 (failing test):** In `JsonRpcParamsTests.cs`, write tests: omitted params →
   default instance; well-formed params → populated DTO; malformed JSON → `InspectorRpcException`
   with `InvalidQuery`; and a params payload that provokes `NotSupportedException` from STJ →
   `InvalidQuery`. Run — FAIL (type missing). Commit:
   `test(protocol): pin Params deserialization contract incl. NotSupportedException mapping`
-- [ ] **Step 2:** Add `JsonRpcParams` (WinUI body). Replace the four private `Params<T>` methods
+- [x] **Step 2:** Add `JsonRpcParams` (WinUI body). Replace the four private `Params<T>` methods
   with delegations/direct calls; delete the private copies. Run
   `dotnet test --filter "FullyQualifiedName~JsonRpcParamsTests"` then full `dotnet test` — green.
-- [ ] **Step 3:** Commit: `fix(protocol): single Params deserializer with canonical exception filter (finding 17)`
+- [x] **Step 3:** Commit: `fix(protocol): single Params deserializer with canonical exception filter (finding 17)`
 
 ### Task 4: Shared MimeTypes table + shared ResponseLimits `[subagent]`
 
@@ -198,13 +198,13 @@ public static class ProtocolObserveRules
 - Produces: `public static class ResponseLimits { public const int MaxBytes = 8 * 1024 * 1024; public const int MaxSidePixels = 8192; public const int MaxTotalPixels = 16_777_216; }`
   carrying the "client MaxBytes can only lower, never raise" comment.
 
-- [ ] **Step 1 (failing test):** `MimeTypesTests.cs`: assert the union table entries and the
+- [x] **Step 1 (failing test):** `MimeTypesTests.cs`: assert the union table entries and the
   octet-stream default. Run — FAIL.
-- [ ] **Step 2:** Add both types. Replace the three private `ContentTypeFor` switches and
+- [x] **Step 2:** Add both types. Replace the three private `ContentTypeFor` switches and
   `MauiMimeTypes` usages with `MimeTypes.ForExtension`; keep WPF's compiledBaml→octet-stream
   short-circuit at its call site. Delete the four per-project limits classes; redirect all their
   consumers to the Protocol type (grep `ResponseLimits.` / `MauiResponseLimits.` per project).
-- [ ] **Step 3:** `dotnet build && dotnet test` — green. Commit:
+- [x] **Step 3:** `dotnet build && dotnet test` — green. Commit:
   `refactor(protocol): shared MIME table and ResponseLimits, heal per-framework drift (finding 50)`
 
 ### Task 5: Base64Url helper `[subagent]`
@@ -219,10 +219,10 @@ public static class ProtocolObserveRules
 - Produces: `public static string Base64Url(ReadOnlySpan<byte> bytes)` =
   `Convert.ToBase64String(...).TrimEnd('=').Replace('+','-').Replace('/','_')`.
 
-- [ ] **Step 1:** Add the helper (public — Maui/Agent.Hosting consume cross-assembly). Replace
+- [x] **Step 1:** Add the helper (public — Maui/Agent.Hosting consume cross-assembly). Replace
   the four inline chains. Do NOT unify the id-material builders (explicitly rejected in the
   finding).
-- [ ] **Step 2:** `dotnet build && dotnet test` — green. Commit:
+- [x] **Step 2:** `dotnet build && dotnet test` — green. Commit:
   `refactor(protocol): single Base64Url helper for instance-id minting (finding 41)`
 
 ### Task 6: ChangeDigestBuilder — one canonical digest algorithm in Protocol `[inline]`
@@ -259,25 +259,25 @@ public static class ChangeDigestBuilder
   `Truncated` OR. **No path comparison** (D1). Callers pre-map their journal entry types to
   `DigestTopLevelChangeDto` (one `Select` per framework).
 
-- [ ] **Step 1 (failing tests):** Write `ChangeDigestBuilderTests.cs` against a fake node type:
+- [x] **Step 1 (failing tests):** Write `ChangeDigestBuilderTests.cs` against a fake node type:
   added/removed/changed nodes, text special-case, per-category cap + `Truncated`, journal
   passthrough, and **a path-shift produces no property change** (pins D1). Run — FAIL. Commit:
   `test(protocol): pin canonical change-digest contract`
-- [ ] **Step 2:** Implement `ChangeDigestBuilder` from the WPF copy. Tests PASS. Commit:
+- [x] **Step 2:** Implement `ChangeDigestBuilder` from the WPF copy. Tests PASS. Commit:
   `feat(protocol): canonical ChangeDigestBuilder (finding 1)`
-- [ ] **Step 3:** Migrate WPF and WinUI: their `*ChangeDiff` types shrink to a facts-mapping +
+- [x] **Step 3:** Migrate WPF and WinUI: their `*ChangeDiff` types shrink to a facts-mapping +
   one `Diff` call (or delete the type and call from the observation service). Run
   `dotnet test --filter "FullyQualifiedName~WpfChangeDiff|FullyQualifiedName~WinUiChangeDiff"`
   and the Wpf/WinUI test projects — green. Commit:
   `refactor(wpf,winui): adopt ChangeDigestBuilder (finding 1)`
-- [ ] **Step 4:** Migrate MAUI: drop the `path` comparison (D1) and the
+- [x] **Step 4:** Migrate MAUI: drop the `path` comparison (D1) and the
   `MaximumEntriesPerCategory` alias. Update any MAUI digest test asserting path reporting to
   assert the canonical behavior instead. Commit: `fix(maui): drop path-shift digest drift, adopt ChangeDigestBuilder (finding 1, D1)`
-- [ ] **Step 5:** Migrate Avalonia: convert `NodeFacts` fixed fields to the properties dictionary
+- [x] **Step 5:** Migrate Avalonia: convert `NodeFacts` fixed fields to the properties dictionary
   at fingerprint-capture time; comparison order becomes ordinal (D2). Run full `dotnet test` AND
   `dotnet test -p:AvaloniaTestVersion=12.1.0` — green. Commit:
   `refactor(avalonia): dictionary node facts, adopt ChangeDigestBuilder (finding 1, D2)`
-- [ ] **Step 6:** Verify zero framework-local digest copies remain
+- [x] **Step 6:** Verify zero framework-local digest copies remain
   (`grep -rn "MaxEntriesPerCategory" src/ | grep -v Protocol` returns nothing). Phase-1 boundary:
   full `dotnet test` on both Avalonia lines — green.
 
@@ -317,17 +317,17 @@ public sealed class SerializedDispatchGate
   the CAS adapter — the `Pending/Entered/Abandoned` `Interlocked.CompareExchange` machine +
   `TaskCompletionSource`, **including the late-completion recheck after a failed CAS** (D3).
 
-- [ ] **Step 1 (failing tests):** `SerializedDispatchGateTests.cs` with fake handles: serialized
+- [x] **Step 1 (failing tests):** `SerializedDispatchGateTests.cs` with fake handles: serialized
   entry (second op waits); timeout → `AppUnresponsive` when never entered; timeout →
   `OutcomeIndeterminate` when entered-not-finished; gate released only after abandoned op
   completes; cancellation wins over timeout; fast-path completion cancels the delay (no live
   timer — assert via injected delay observation or completed-synchronously path); late completion
   after failed CAS returns the result (pins D3). Run — FAIL. Commit:
   `test(hosting): pin serialized dispatch gate semantics`
-- [ ] **Step 2:** Implement the gate. Canonical sources: `UiDispatcher.cs:74-139` for the
+- [x] **Step 2:** Implement the gate. Canonical sources: `UiDispatcher.cs:74-139` for the
   abortable path; `WinUiDispatcher.cs:38-163` for the CAS path (it has the late-completion
   recheck). Tests PASS. Commit: `feat(hosting): SerializedDispatchGate (finding 2, D3)`
-- [ ] **Step 3:** Migrate Avalonia: `UiDispatcher` keeps its public surface
+- [x] **Step 3:** Migrate Avalonia: `UiDispatcher` keeps its public surface
   (`RunAsync<T>(Func<T>,…)`, `RunAsync<T>(Func<Task<T>>,…)`, `DefaultTimeout`) but delegates to
   the gate; the sync overload delegates to the async one via
   `return RunAsync(() => Task.FromResult(operation()), timeout, cancellationToken);` with the
@@ -335,10 +335,10 @@ public sealed class SerializedDispatchGate
   Preserve the InvokeAsync-abortability and zombie-gate comments (finding 4's merge note). Run
   full Avalonia-line tests (both versions). Commit:
   `refactor(avalonia): UiDispatcher delegates to SerializedDispatchGate (findings 2,4)`
-- [ ] **Step 4:** Migrate WPF (abortable adapter), then WinUI (CAS adapter). Run their test
+- [x] **Step 4:** Migrate WPF (abortable adapter), then WinUI (CAS adapter). Run their test
   projects. Commit each: `refactor(wpf): adopt SerializedDispatchGate (finding 2)` /
   `refactor(winui): adopt SerializedDispatchGate (finding 2)`
-- [ ] **Step 5:** Migrate MAUI (CAS adapter) — this **fixes** the leaked 5s timer and the
+- [x] **Step 5:** Migrate MAUI (CAS adapter) — this **fixes** the leaked 5s timer and the
   late-completion `OutcomeIndeterminate` misreport. If MAUI dispatcher tests exist, add/adjust
   cases pinning the fixed behavior first (failing-test commit), then migrate. Commit:
   `fix(maui): adopt SerializedDispatchGate, heal timer leak and late-completion drift (finding 2, D3)`
@@ -361,11 +361,11 @@ public sealed class SerializedDispatchGate
   `InspectorRpcException` with the canonical `StaleSnapshot`/`StaleNode` messages (WPF copy is
   canonical — `WpfNodeRegistry.cs:9-81`).
 
-- [ ] **Step 1 (failing test):** `NodeRegistryTests.cs`: stable id across snapshots; stale
+- [x] **Step 1 (failing test):** `NodeRegistryTests.cs`: stable id across snapshots; stale
   snapshot rejected; collected node → `StaleNode`; `Resolve<TDerived>` cast failure message. FAIL.
-- [ ] **Step 2:** Implement from the WPF copy, generified. PASS. Commit:
+- [x] **Step 2:** Implement from the WPF copy, generified. PASS. Commit:
   `feat(hosting): generic NodeRegistry (finding 13)`
-- [ ] **Step 3:** Retarget Avalonia/WPF/MAUI registries (subclass `NodeRegistry<Visual>` etc. or
+- [x] **Step 3:** Retarget Avalonia/WPF/MAUI registries (subclass `NodeRegistry<Visual>` etc. or
   alias); Avalonia gains `Resolve<T>` + null-check and the canonical messages — if any Avalonia
   test pins the old divergent message text, update it deliberately. Full `dotnet test` both
   Avalonia lines. Commit: `refactor(agents): adopt shared NodeRegistry, heal Avalonia drift (finding 13)`
@@ -400,11 +400,11 @@ public static class TreeFingerprint
   the recursive walker (same pre-order traversal — verified in the finding). MAUI drops the
   `MaximumNodes` alias.
 
-- [ ] **Step 1 (failing test):** path-segment format (named vs indexed), sibling indices, cycle
+- [x] **Step 1 (failing test):** path-segment format (named vs indexed), sibling indices, cycle
   guard, truncation at cap. FAIL.
-- [ ] **Step 2:** Implement (canonical source: `WpfTreeFingerprint.cs:52-81`). PASS. Commit:
+- [x] **Step 2:** Implement (canonical source: `WpfTreeFingerprint.cs:52-81`). PASS. Commit:
   `feat(hosting): shared bounded tree-fingerprint walker (finding 15)`
-- [ ] **Step 3:** Migrate the four capture methods; run each framework's fingerprint/digest
+- [x] **Step 3:** Migrate the four capture methods; run each framework's fingerprint/digest
   tests + full both-line suites. Commit:
   `refactor(agents): adopt shared fingerprint walker (finding 15)`
 
@@ -433,13 +433,13 @@ public static class TreeFingerprint
   `Popup.IsOpen` subscription → `TrackIfNew`, `Seed`, `OpenPopupTopLevels`.
 - Consumes: nothing from other tasks (independent of 6–9).
 
-- [ ] **Step 1 (failing test):** `VersionedJournalTests.cs`: version monotonicity, cap eviction,
+- [x] **Step 1 (failing test):** `VersionedJournalTests.cs`: version monotonicity, cap eviction,
   `Since` slicing + true total, `Subscription` double-dispose safety. FAIL.
-- [ ] **Step 2:** Implement; migrate WPF/WinUI/MAUI journals to it (WPF's PresentationSource
+- [x] **Step 2:** Implement; migrate WPF/WinUI/MAUI journals to it (WPF's PresentationSource
   unsubscribe wraps in an `Action` closure; MAUI gains a Timestamp field — harmless per the
   finding). PASS + framework test projects green. Commit:
   `refactor(hosting,agents): shared VersionedJournal (finding 16)`
-- [ ] **Step 3:** Avalonia split (finding 5): extract `TopLevelJournal`, slim `PopupRegistry`,
+- [x] **Step 3:** Avalonia split (finding 5): extract `TopLevelJournal`, slim `PopupRegistry`,
   rewire `ObservationService`/`InspectorService` constructors to take `TopLevelJournal`,
   `AttachExtensions` constructs and disposes both. Update tests to cover journal and tracking
   independently. Both Avalonia lines green. Commit:
@@ -464,14 +464,14 @@ public static class TreeFingerprint
   zero-dep (token compare arrives as a delegate; `CryptographicOperations.FixedTimeEquals` is BCL
   and stays on the Hosting side).
 
-- [ ] **Step 1 (failing test):** loopback tests: authenticate via ctor-injected authenticator
+- [x] **Step 1 (failing test):** loopback tests: authenticate via ctor-injected authenticator
   succeeds and unlocks post-auth methods; failed authenticate closes the connection; the
   public-setter path no longer exists (compile-level). Adapt one existing auth test first to the
   new surface to drive the design. FAIL/red on the new surface.
-- [ ] **Step 2:** Implement in `JsonRpcConnection`; shrink `AuthenticatedAgentConnection`;
+- [x] **Step 2:** Implement in `JsonRpcConnection`; shrink `AuthenticatedAgentConnection`;
   migrate `FakeAgent` + the pre-auth test sites to `startAuthenticated: true`. Full
   `dotnet test --filter "FullyQualifiedName~LoopbackTests"` then full suite — green.
-- [ ] **Step 3:** Commit: `refactor(protocol): own the auth state machine in JsonRpcConnection (finding 3)`
+- [x] **Step 3:** Commit: `refactor(protocol): own the auth state machine in JsonRpcConnection (finding 3)`
 
 ### Task 12: Agent.Hosting small cleanups — handler defaulting + DiscoveryFile pass-through `[subagent]`
 
@@ -482,9 +482,9 @@ public static class TreeFingerprint
 - Modify: `src/XamlMcp.Agent.Hosting/DiscoveryFile.cs` (delete `ResolveDirectory` member; `Write` calls `DiscoveryPaths.ResolveDirectory(directoryOverride)` directly)
 - Modify: `docs/plans/M5.5-xamlmcp-rename.md:256` (stale doc reference)
 
-- [ ] **Step 1:** Apply both changes (no behavior change; existing hosting tests are the net).
+- [x] **Step 1:** Apply both changes (no behavior change; existing hosting tests are the net).
   `dotnet build && dotnet test` — green.
-- [ ] **Step 2:** Commit: `refactor(hosting): single handler-defaulting home, drop DiscoveryFile pass-through (findings 21,22)`
+- [x] **Step 2:** Commit: `refactor(hosting): single handler-defaulting home, drop DiscoveryFile pass-through (findings 21,22)`
 - [ ] **Phase-2 boundary:** full `dotnet test` on both Avalonia lines — green.
 
 ---
@@ -502,18 +502,18 @@ public static class TreeFingerprint
 - Modify: `src/XamlMcp.Avalonia/Values/ResourceService.cs` (3 switches), `src/XamlMcp.Avalonia/Values/StyleService.cs` (CollectStylesCollections)
 - Modify: `src/XamlMcp.Avalonia/Compat/CompatMember.cs` (delete `OrNull()`), `tests/XamlMcp.Tests/Compat/CompatCoreTests.cs:15`, `docs/plans/M2-compat-shim.md` (closing note)
 
-- [ ] **Step 1 (finding 23):** Extract `PngRender`: `RenderToPngBitmap(Visual, double scaling)`,
+- [x] **Step 1 (finding 23):** Extract `PngRender`: `RenderToPngBitmap(Visual, double scaling)`,
   `TryGetRenderPixelSize(Size, double, out PixelSize)` (shared ResponseLimits ceiling check —
   HashRoots skips on false, ScreenshotService keeps its throw), and `SavePng(Bitmap, Stream)`
   isolating the 12.x-`[Obsolete]` `Bitmap.Save` in one place (replaces all three Save sites).
   Keep throw-vs-skip and scaling acquisition in the callers.
-- [ ] **Step 2 (finding 24):** Add `HostSurfaces` with `ResourcesOf(object)`, `StylesOf(object)`,
+- [x] **Step 2 (finding 24):** Add `HostSurfaces` with `ResourcesOf(object)`, `StylesOf(object)`,
   `ThemeVariantOf(object)` (StyledElement/Application two-case switches + the single "no common
   interface" comment); collapse the four switch copies. No further abstraction.
-- [ ] **Step 3 (finding 25):** Delete `CompatMember<T>.OrNull()`; rework the test assertion to
+- [x] **Step 3 (finding 25):** Delete `CompatMember<T>.OrNull()`; rework the test assertion to
   `IsResolved == false` + `Require()` throws naming member and FailureReason; note in the M2 plan
   doc.
-- [ ] **Step 4:** `dotnet test` AND `dotnet test -p:AvaloniaTestVersion=12.1.0` — green. Commit:
+- [x] **Step 4:** `dotnet test` AND `dotnet test -p:AvaloniaTestVersion=12.1.0` — green. Commit:
   `refactor(avalonia): PngRender + HostSurfaces helpers, drop dead OrNull (findings 23,24,25)`
 
 ### Task 14: WPF local cleanups `[subagent]`
@@ -531,10 +531,10 @@ FrameworkContentElement names) — bug-fix pattern for that piece.
 - Modify: `src/XamlMcp.Wpf/Interaction/WpfInputService.cs` — private `RaiseKey`/`RaiseText` helpers exactly as written in finding 39; Key() and TypeText() collapse; Click/Move untouched
 - Delete: `WpfResourceScopeExtensions` (`WpfResourceService.cs:153-168`); call site becomes `application is null ? scopes : scopes.Append((application, "Application"))` (finding 40)
 
-- [ ] **Step 1:** Failing test for the journal name drift (FrameworkContentElement name now
+- [x] **Step 1:** Failing test for the journal name drift (FrameworkContentElement name now
   captured). Commit, then implement finding 36 and the rest in any order; each finding's fix is
   fully specified above and in the findings doc.
-- [ ] **Step 2:** `dotnet build && dotnet test` (Wpf test project + full suite) — green. Commit:
+- [x] **Step 2:** `dotnet build && dotnet test` (Wpf test project + full suite) — green. Commit:
   `refactor(wpf): local DRY/YAGNI cleanups (findings 34-40)`
 
 ### Task 15: WinUI local cleanups `[subagent]`
@@ -576,9 +576,9 @@ FrameworkContentElement names) — bug-fix pattern for that piece.
 - Modify: `src/XamlMcp.WinUI/Values/WinUiResourceService.cs:129` — delete `AppendApplication`,
   use LINQ `Append` (finding 40).
 
-- [ ] **Step 1:** Failing test for the fingerprint `peer as T` fallback (finding 11 drift), commit,
+- [x] **Step 1:** Failing test for the fingerprint `peer as T` fallback (finding 11 drift), commit,
   then implement all items; each fix is fully specified above.
-- [ ] **Step 2:** `dotnet build && dotnet test` (WinUI test project + full suite) — green. Commit:
+- [x] **Step 2:** `dotnet build && dotnet test` (WinUI test project + full suite) — green. Commit:
   `refactor(winui): local DRY/YAGNI cleanups (findings 10,11,30-33,35,40)`
 
 ### Task 16: MAUI local cleanups `[subagent]`
@@ -617,10 +617,10 @@ hwnd==0 guard). Re-locate MAUI line refs by symbol (composition files changed po
   `RunAsync<T>(Func<T>,…)` overload; optional static-factory reduction is skipped (judgment call
   per the finding — the load-bearing fix is the dead overload) (finding 29)
 
-- [ ] **Step 1:** Implement findings 8 and 26 (shared Platform/ types) first — they change the
+- [x] **Step 1:** Implement findings 8 and 26 (shared Platform/ types) first — they change the
   composition roots the other items touch.
-- [ ] **Step 2:** Implement 20, then 9, 27, 28, 29.
-- [ ] **Step 3:** `dotnet build && dotnet test` (Maui test project + full suite) — green. Commit:
+- [x] **Step 2:** Implement 20, then 9, 27, 28, 29.
+- [x] **Step 3:** `dotnet build && dotnet test` (Maui test project + full suite) — green. Commit:
   `refactor(maui): local DRY/YAGNI cleanups (findings 8,9,20,26-29)`
 
 ### Task 17: Uniform disabled-capability semantics + conformance test `[inline]` (after Tasks 14–16)
@@ -638,9 +638,9 @@ hwnd==0 guard). Re-locate MAUI line refs by symbol (composition files changed po
   test project where the endpoint can't be constructed from net10.0 tests; the Avalonia case
   lives in XamlMcp.Tests)
 
-- [ ] **Step 1 (failing test):** Avalonia: disabled entry → `UnsupportedCapability` (currently
+- [x] **Step 1 (failing test):** Avalonia: disabled entry → `UnsupportedCapability` (currently
   invokes the handler). FAIL. Commit: `test(avalonia): pin disabled-capability routing semantics`
-- [ ] **Step 2:** Implement the Enabled check; equivalent assertions in WPF/WinUI/MAUI test
+- [x] **Step 2:** Implement the Enabled check; equivalent assertions in WPF/WinUI/MAUI test
   projects (should already pass). Green. Commit:
   `fix(agents): uniform disabled-capability semantics (finding 18, D5)`
 
@@ -657,8 +657,8 @@ hwnd==0 guard). Re-locate MAUI line refs by symbol (composition files changed po
 - Modify: `src/XamlMcp.Server/Tools/AppTools.cs:24-25` — delete sync `ListApps()`; update
   `ToolContractTests.cs:40` and `:95` to `await tools.ListAppsAsync(CancellationToken.None)` (finding 45)
 
-- [ ] **Step 1:** Apply all four; `dotnet build && dotnet test` — green.
-- [ ] **Step 2:** Commit: `refactor(server): YAGNI cleanups (findings 42-45)`
+- [x] **Step 1:** Apply all four; `dotnet build && dotnet test` — green.
+- [x] **Step 2:** Commit: `refactor(server): YAGNI cleanups (findings 42-45)`
 
 ### Task 19: Driver internal cleanups `[subagent]`
 
@@ -677,10 +677,10 @@ hwnd==0 guard). Re-locate MAUI line refs by symbol (composition files changed po
 - Modify: `src/XamlMcp.Driver/DialogMatcher.cs` — add `public const string NativeDialogClassName = "#32770";`
   + `FindNewOwnedNativeDialogs(baseline, current)`; replace both DriverService call sites (:96-97, :251) (finding 48)
 
-- [ ] **Step 1 (finding 12):** Failing test under fake time for the pid-capture race if
+- [x] **Step 1 (finding 12):** Failing test under fake time for the pid-capture race if
   constructible; otherwise a test pinning `CloseSettleDelay` is honored via TimeProvider. Then
   implement all three findings.
-- [ ] **Step 2:** `dotnet build && dotnet test` (Driver tests + full suite) — green. Commit:
+- [x] **Step 2:** `dotnet build && dotnet test` (Driver tests + full suite) — green. Commit:
   `fix(driver): capture pid under gate, injectable delays; drop dead Supports* flags; consolidate dialog classification (findings 12,47,48)`
 
 ### Task 20: Driver contract changes — slugs + typed IDriverHost `[inline]` (after Task 0)
@@ -704,9 +704,9 @@ hwnd==0 guard). Re-locate MAUI line refs by symbol (composition files changed po
 - Test: driver + server tool tests updated to the typed seam; one test asserts the serialized
   output of each tool is byte-identical to the pre-change golden shape
 
-- [ ] **Step 1 (failing tests):** Update driver tests to expect the new slugs (red), commit;
+- [x] **Step 1 (failing tests):** Update driver tests to expect the new slugs (red), commit;
   implement the renames (green), commit (`fix(driver): domain-neutral slug vocabulary (finding 49, D6)`).
-- [ ] **Step 2 (typed seam):** Golden-output test first (capture current JSON), then switch
+- [x] **Step 2 (typed seam):** Golden-output test first (capture current JSON), then switch
   `IDriverHost` to typed returns + `DriverTools.Call` serialization; golden test proves
   byte-identical wire output. Full suite green. Commit:
   `refactor(driver): typed IDriverHost seam, single serialization point (finding 52, D7)`
@@ -715,9 +715,9 @@ hwnd==0 guard). Re-locate MAUI line refs by symbol (composition files changed po
 
 ## Gates (Definition of done)
 
-- [ ] **G1:** All plan tasks checked; `dotnet test` green AND
+- [x] **G1:** All plan tasks checked; `dotnet test` green AND
   `dotnet test -p:AvaloniaTestVersion=12.1.0` green.
-- [ ] **G2:** `/verify` end-to-end against the live TestHost loop (tree/props/setProp/input with
+- [x] **G2:** `/verify` end-to-end against the live TestHost loop (tree/props/setProp/input with
   observation on — exercises digest, dispatch gate, journal, registry paths end to end).
 - [ ] **G3:** `/code-review` + `/codex-review` on `git diff m22..HEAD` (cumulative); findings
   triaged — fixed or rejected with reasons recorded in this file.

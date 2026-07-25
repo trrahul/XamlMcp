@@ -34,131 +34,91 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
 
     /// <summary>Creates an endpoint with every capability disabled.</summary>
     public WinUiInspectorEndpoint()
-        : this(dispatcher: null, windows: null, compose: false)
     {
+        _methods = BuildMethods();
     }
 
     internal WinUiInspectorEndpoint(WinUiDispatcher dispatcher, WinUiWindowRegistry windows)
-        : this(
-            dispatcher ?? throw new ArgumentNullException(nameof(dispatcher)),
-            windows ?? throw new ArgumentNullException(nameof(windows)),
-            compose: true)
     {
+        _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+        ArgumentNullException.ThrowIfNull(windows);
+
+        var nodes = new WinUiNodeRegistry(dispatcher.Queue);
+        var roots = new WinUiPopupRegistry(windows);
+        _tree = new WinUiTreeService(nodes, roots);
+        _properties = new WinUiPropertyService(nodes);
+        _styles = new WinUiStyleService(nodes);
+        _resources = new WinUiResourceService(nodes);
+        _screenshot = new WinUiScreenshotService(nodes, roots);
+        _actions = new WinUiActionService(nodes);
+        _input = new WinUiInputService(nodes, windows);
+        _assets = new WinUiAssetService();
+        _observation = new WinUiObservationService(
+            nodes,
+            roots,
+            windows,
+            new WinUiTopLevelJournal(),
+            _tree);
+        _methods = BuildMethods();
     }
 
-    private WinUiInspectorEndpoint(
-        WinUiDispatcher? dispatcher,
-        WinUiWindowRegistry? windows,
-        bool compose)
-    {
-        _ = compose;
-        _dispatcher = dispatcher;
-        if (dispatcher is not null && windows is not null)
+    private FrozenDictionary<string, MethodEntry> BuildMethods()
+        => new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
         {
-            var nodes = new WinUiNodeRegistry(dispatcher.Queue);
-            var roots = new WinUiPopupRegistry(windows);
-            _tree = new WinUiTreeService(
-                nodes,
-                roots);
-            _properties = new WinUiPropertyService(nodes);
-            _styles = new WinUiStyleService(nodes);
-            _resources = new WinUiResourceService(nodes);
-            _screenshot = new WinUiScreenshotService(nodes, roots);
-            _actions = new WinUiActionService(nodes);
-            _input = new WinUiInputService(nodes, windows);
-            _assets = new WinUiAssetService();
-            _observation = new WinUiObservationService(
-                nodes,
-                roots,
-                windows,
-                new WinUiTopLevelJournal(),
-                _tree);
-        }
-
-        _methods = new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
-        {
-            ["getTree"] = TreeMethod(
+            [ProtocolMethods.GetTree] = TreeMethod(
                 "tree",
                 (request, cancellationToken) => Dispatch(
-                    () => _tree!.GetTree(Params<TreeRequest>(request)),
+                    () => _tree!.GetTree(JsonRpcParams.Deserialize<TreeRequest>(request)),
                     cancellationToken)),
-            ["search"] = TreeMethod(
+            [ProtocolMethods.Search] = TreeMethod(
                 "search",
                 (request, cancellationToken) => Dispatch(
-                    () => _tree!.Search(Params<SearchRequest>(request)),
+                    () => _tree!.Search(JsonRpcParams.Deserialize<SearchRequest>(request)),
                     cancellationToken)),
-            ["getAncestors"] = TreeMethod(
+            [ProtocolMethods.GetAncestors] = TreeMethod(
                 "ancestors",
                 (request, cancellationToken) => Dispatch(
-                    () => _tree!.GetAncestors(Params<NodeRef>(request)),
+                    () => _tree!.GetAncestors(JsonRpcParams.Deserialize<NodeRef>(request)),
                     cancellationToken)),
-            ["getProps"] = ServiceMethod(
+            [ProtocolMethods.GetProps] = ServiceMethod(
                 "props",
                 _properties,
                 (request, cancellationToken) => Dispatch(
-                    () => _properties!.GetProps(Params<PropsRequest>(request)), cancellationToken)),
-            ["setProp"] = ServiceMethod(
-                "set-prop",
-                _properties,
-                (request, cancellationToken) =>
-                {
-                    var parameters = Params<SetPropRequest>(request);
-                    return DispatchObserved(
-                        () => ObservedSetProp(parameters, cancellationToken),
-                        parameters.Observe,
-                        cancellationToken);
-                }),
-            ["getStyles"] = ServiceMethod(
+                    () => _properties!.GetProps(JsonRpcParams.Deserialize<PropsRequest>(request)), cancellationToken)),
+            [ProtocolMethods.SetProp] = ObservedMethod<SetPropRequest>(
+                "set-prop", _properties, request => request.Observe, ObservedSetProp),
+            [ProtocolMethods.GetStyles] = ServiceMethod(
                 "styles",
                 _styles,
                 (request, cancellationToken) => Dispatch(
-                    () => _styles!.GetStyles(Params<NodeRef>(request)), cancellationToken)),
-            ["getResources"] = ServiceMethod(
+                    () => _styles!.GetStyles(JsonRpcParams.Deserialize<NodeRef>(request)), cancellationToken)),
+            [ProtocolMethods.GetResources] = ServiceMethod(
                 "resources",
                 _resources,
                 (request, cancellationToken) => Dispatch(
-                    () => _resources!.GetResources(Params<ResourcesRequest>(request)), cancellationToken)),
-            ["screenshot"] = ServiceMethod(
+                    () => _resources!.GetResources(JsonRpcParams.Deserialize<ResourcesRequest>(request)), cancellationToken)),
+            [ProtocolMethods.Screenshot] = ServiceMethod(
                 "screenshot",
                 _screenshot,
                 (request, cancellationToken) => DispatchAsync(
                     async () => await _screenshot!.CaptureAsync(
-                        Params<ScreenshotRequest>(request), cancellationToken),
+                        JsonRpcParams.Deserialize<ScreenshotRequest>(request), cancellationToken),
                     cancellationToken)),
-            ["pseudoClass"] = Disabled("pseudo-class"),
-            ["input"] = ServiceMethod(
-                "input",
-                _input,
-                (request, cancellationToken) =>
-                {
-                    var parameters = Params<InputRequest>(request);
-                    return DispatchObserved(
-                        () => ObservedInput(parameters, cancellationToken),
-                        parameters.Observe,
-                        cancellationToken);
-                }),
-            ["invokeAction"] = ServiceMethod(
-                "action",
-                _actions,
-                (request, cancellationToken) =>
-                {
-                    var parameters = Params<ActionRequest>(request);
-                    return DispatchObserved(
-                        () => ObservedAction(parameters, cancellationToken),
-                        parameters.Observe,
-                        cancellationToken);
-                }),
-            ["getAssets"] = ServiceMethod(
+            [ProtocolMethods.PseudoClass] = Disabled("pseudo-class"),
+            [ProtocolMethods.Input] = ObservedMethod<InputRequest>(
+                "input", _input, request => request.Observe, ObservedInput),
+            [ProtocolMethods.InvokeAction] = ObservedMethod<ActionRequest>(
+                "action", _actions, request => request.Observe, ObservedAction),
+            [ProtocolMethods.GetAssets] = ServiceMethod(
                 "assets",
                 _assets,
                 (request, cancellationToken) => Task.FromResult<object?>(_assets!.GetAssets())),
-            ["openAsset"] = ServiceMethod(
+            [ProtocolMethods.OpenAsset] = ServiceMethod(
                 "open-asset",
                 _assets,
                 (request, cancellationToken) => Task.FromResult<object?>(
-                    _assets!.OpenAsset(Params<OpenAssetRequest>(request)))),
+                    _assets!.OpenAsset(JsonRpcParams.Deserialize<OpenAssetRequest>(request)))),
         }.ToFrozenDictionary(StringComparer.Ordinal);
-    }
 
     private Task<object?> Dispatch(Func<object?> operation, CancellationToken cancellationToken)
         => _dispatcher!.RunAsync(operation, cancellationToken: cancellationToken);
@@ -176,43 +136,42 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
             operation,
             timeout: WinUiDispatcher.DefaultTimeout
                 + ObservationProcessingBudget
-                + TimeSpan.FromMilliseconds(WinUiObservationService.EffectiveSettleMs(options)),
+                + TimeSpan.FromMilliseconds(ProtocolObserveRules.EffectiveSettleMs(options)),
             cancellationToken: cancellationToken);
 
-    private async Task<object?> ObservedSetProp(
-        SetPropRequest request,
-        CancellationToken cancellationToken)
-    {
-        var observed = await _observation!.RunObservedAsync(
+    private Task<object?> ObservedSetProp(SetPropRequest request, CancellationToken cancellationToken)
+        => RunObserved(
             request.Observe,
             request.Ref,
-            () => _properties!.SetProp(request),
+            () => Task.FromResult(_properties!.SetProp(request)),
+            (r, d, s) => r with { Digest = d, Snapshot = s },
             cancellationToken);
-        return observed.Result with { Digest = observed.Digest, Snapshot = observed.Snapshot };
-    }
 
-    private async Task<object?> ObservedAction(
-        ActionRequest request,
-        CancellationToken cancellationToken)
-    {
-        var observed = await _observation!.RunObservedAsync(
+    private Task<object?> ObservedAction(ActionRequest request, CancellationToken cancellationToken)
+        => RunObserved(
             request.Observe,
             request.Ref,
             () => _actions!.InvokeActionAsync(request, cancellationToken),
+            (r, d, s) => r with { Digest = d, Snapshot = s },
             cancellationToken);
-        return observed.Result with { Digest = observed.Digest, Snapshot = observed.Snapshot };
-    }
 
-    private async Task<object?> ObservedInput(
-        InputRequest request,
-        CancellationToken cancellationToken)
-    {
-        var observed = await _observation!.RunObservedAsync(
+    private Task<object?> ObservedInput(InputRequest request, CancellationToken cancellationToken)
+        => RunObserved(
             request.Observe,
             request.Ref,
-            () => _input!.Input(request, cancellationToken),
+            () => Task.FromResult(_input!.Input(request, cancellationToken)),
+            (r, d, s) => r with { Digest = d, Snapshot = s },
             cancellationToken);
-        return observed.Result with { Digest = observed.Digest, Snapshot = observed.Snapshot };
+
+    private async Task<object?> RunObserved<TResult>(
+        ObserveOptionsDto? options,
+        NodeRef? scope,
+        Func<Task<TResult>> mutate,
+        Func<TResult, ChangeDigestDto?, ObservedSnapshotDto?, TResult> attach,
+        CancellationToken cancellationToken)
+    {
+        var observed = await _observation!.RunObservedAsync(options, scope, mutate, cancellationToken);
+        return attach(observed.Result, observed.Digest, observed.Snapshot);
     }
 
     private MethodEntry TreeMethod(
@@ -229,6 +188,21 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
         => service is null
             ? Disabled(capabilityKey)
             : new MethodEntry(capabilityKey, Enabled: true, handler);
+
+    private MethodEntry ObservedMethod<TRequest>(
+        string capabilityKey,
+        object? service,
+        Func<TRequest, ObserveOptionsDto?> getObserve,
+        Func<TRequest, CancellationToken, Task<object?>> observe)
+        where TRequest : new()
+        => ServiceMethod(capabilityKey, service, (request, cancellationToken) =>
+        {
+            var parameters = JsonRpcParams.Deserialize<TRequest>(request);
+            return DispatchObserved(
+                () => observe(parameters, cancellationToken),
+                getObserve(parameters),
+                cancellationToken);
+        });
 
     /// <inheritdoc />
     public CapabilitiesDto BuildCapabilities()
@@ -261,7 +235,7 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
     public Task<object?> HandleAsync(JsonRpcRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.Method == "getCapabilities")
+        if (request.Method == ProtocolMethods.GetCapabilities)
         {
             return Task.FromResult<object?>(BuildCapabilities());
         }
@@ -285,25 +259,6 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
 
     private static MethodEntry Disabled(string capabilityKey)
         => new(capabilityKey, Enabled: false, Handler: null);
-
-    private static T Params<T>(JsonRpcRequest request) where T : new()
-    {
-        if (request.Params is not { } element)
-        {
-            return new T();
-        }
-        try
-        {
-            return element.Deserialize<T>(InspectorJson.Options) ?? new T();
-        }
-        catch (Exception exception) when (exception is JsonException
-            or InvalidOperationException or NotSupportedException)
-        {
-            throw new InspectorRpcException(
-                InspectorErrorCode.InvalidQuery,
-                $"Malformed params for '{request.Method}': {exception.Message}");
-        }
-    }
 
     private sealed record MethodEntry(
         string CapabilityKey,

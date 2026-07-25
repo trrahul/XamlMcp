@@ -11,12 +11,6 @@ internal sealed class AndroidMauiDispatcher : IMauiPlatformDispatcher
     private readonly MauiDispatcher _inner = new(new MainLooperDispatcher());
 
     public Task<T> RunAsync<T>(
-        Func<T> callback,
-        TimeSpan? timeout = null,
-        CancellationToken cancellationToken = default)
-        => _inner.RunAsync(callback, timeout, cancellationToken);
-
-    public Task<T> RunAsync<T>(
         Func<CancellationToken, Task<T>> callback,
         TimeSpan? timeout = null,
         CancellationToken cancellationToken = default)

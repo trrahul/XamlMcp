@@ -248,18 +248,7 @@ public sealed class WpfAssetService
     private static string ContentTypeFor(string identifier, bool compiledBaml)
         => compiledBaml
             ? "application/octet-stream"
-            : Path.GetExtension(identifier).ToLowerInvariant() switch
-        {
-            ".png" => "image/png",
-            ".jpg" or ".jpeg" => "image/jpeg",
-            ".gif" => "image/gif",
-            ".bmp" => "image/bmp",
-            ".ico" => "image/x-icon",
-            ".svg" => "image/svg+xml",
-            ".xaml" => "application/xaml+xml",
-            ".txt" => "text/plain",
-            _ => "application/octet-stream",
-        };
+            : MimeTypes.ForExtension(identifier);
 
     private static InspectorRpcException Invalid(string message)
         => new(InspectorErrorCode.InvalidQuery, message);

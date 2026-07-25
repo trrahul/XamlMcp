@@ -37,7 +37,7 @@ public class ToolContractTests
         await using var session = new AgentSession(temp.Path);
         var tools = new AppTools(session);
 
-        var json = tools.ListApps();
+        var json = await tools.ListAppsAsync(CancellationToken.None);
 
         using var document = JsonDocument.Parse(json);
         var apps = document.RootElement.GetProperty("apps");
@@ -92,7 +92,7 @@ public class ToolContractTests
 
         await using var session = new AgentSession(temp.Path);
         var tools = new AppTools(session);
-        using var list = JsonDocument.Parse(tools.ListApps());
+        using var list = JsonDocument.Parse(await tools.ListAppsAsync(CancellationToken.None));
         var instanceId = list.RootElement.GetProperty("apps")[0]
             .GetProperty("instanceId").GetString();
 

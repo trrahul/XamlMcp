@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using XamlMcp.Protocol;
 using XamlMcp.Server.Catalog;
 using XamlMcp.Server.Transport;
 
@@ -203,20 +204,17 @@ internal sealed class AndroidAdbCatalogSource : IAgentCatalogSource, IAsyncDispo
         var material = string.Create(
             CultureInfo.InvariantCulture,
             $"android\n{serial}\n{package}\n{descriptor.DevicePid}\n{descriptor.ProcessStartMarker}");
-        return "android-" + Base64Url(SHA256.HashData(Encoding.UTF8.GetBytes(material)));
+        return "android-" + Base64Url.Encode(SHA256.HashData(Encoding.UTF8.GetBytes(material)));
     }
 
     private static string CreateDeviceDisplay(AdbDevice device)
     {
         var digest = SHA256.HashData(Encoding.UTF8.GetBytes(device.Serial));
-        var suffix = Base64Url(digest)[..8];
+        var suffix = Base64Url.Encode(digest)[..8];
         return device.Model is { Length: > 0 } model
             ? $"{model} (android-{suffix})"
             : $"Android device {suffix}";
     }
-
-    private static string Base64Url(byte[] bytes)
-        => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     private readonly record struct PackageIdentity(string Serial, string Package);
 

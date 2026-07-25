@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using XamlMcp.Protocol;
 using XamlMcp.WinUI.Nodes;
 using XamlMcp.WinUI.Observation;
 using Xunit;
@@ -27,7 +28,7 @@ public sealed class WinUiFingerprintDiffTests
                 change.Node.Name == "label" && change.Property == "text"
                 && change.OldValue == "before" && change.NewValue == "after");
             Assert.Equal(12, digest.SettleMs);
-            Assert.Equal(WinUiChangeDiff.AttributionNote, digest.Attribution);
+            Assert.Equal(ProtocolDigestRules.AttributionNote, digest.Attribution);
 
             panel.Children.Remove(label);
             var removed = WinUiChangeDiff.Diff(
@@ -53,14 +54,14 @@ public sealed class WinUiFingerprintDiffTests
             }
             var journal = new[]
             {
-                new WinUiTopLevelJournalEntry(1, "popup-opened", "Popup", "menu", DateTimeOffset.UtcNow),
-                new WinUiTopLevelJournalEntry(2, "popup-closed", "Popup", "menu", DateTimeOffset.UtcNow),
+                new WinUiTopLevelJournalEntry("popup-opened", "Popup", "menu", DateTimeOffset.UtcNow),
+                new WinUiTopLevelJournalEntry("popup-closed", "Popup", "menu", DateTimeOffset.UtcNow),
             };
 
             var digest = WinUiChangeDiff.Diff(
                 before, WinUiTreeFingerprint.Capture([panel]), journal, 600, ["Grid#root"], 0);
 
-            Assert.Equal(WinUiChangeDiff.MaxEntriesPerCategory, digest.NodesAdded.Count);
+            Assert.Equal(ProtocolDigestRules.MaxEntriesPerCategory, digest.NodesAdded.Count);
             Assert.Equal(30, digest.NodesAddedTotal);
             Assert.Equal(600, digest.TopLevelChangesTotal);
             var change = Assert.Single(digest.PropertyChanges, row => row.Property == "text");

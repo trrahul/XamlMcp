@@ -1,32 +1,32 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
-using XamlMcp.Avalonia.Nodes;
+using XamlMcp.Avalonia.Observation;
 using XamlMcp.Tests.Compat;
 using Xunit;
 
-namespace XamlMcp.Tests.Nodes;
+namespace XamlMcp.Tests.Observation;
 
-/// <summary>Popup registry journal tests: open/close and window show/hide events are recorded
+/// <summary>Top-level journal tests: open/close and window show/hide events are recorded
 /// so a transient popup inside one settle window still reports both transitions.</summary>
-public class PopupJournalTests
+public class TopLevelJournalTests
 {
     [Fact]
     public async Task Opening_And_Closing_A_Popup_Should_Journal_Both_Entries()
     {
         var entries = await HeadlessFixture.Dispatch(() =>
         {
-            using var registry = new PopupRegistry();
+            using var journal = new TopLevelJournal();
             var panel = new StackPanel();
             var popup = new Popup { Child = new TextBlock { Text = "transient" } };
             panel.Children.Add(popup);
             var window = new Window { Content = panel };
             window.Show();
 
-            var version = registry.JournalVersion;
+            var version = journal.JournalVersion;
             popup.IsOpen = true;
             popup.IsOpen = false;
 
-            var journaled = registry.JournalSince(version);
+            var journaled = journal.JournalSince(version);
             window.Close();
             return journaled;
         });
@@ -42,14 +42,14 @@ public class PopupJournalTests
     {
         var entries = await HeadlessFixture.Dispatch(() =>
         {
-            using var registry = new PopupRegistry();
+            using var journal = new TopLevelJournal();
             var window = new Window();
             window.Show();
 
-            var version = registry.JournalVersion;
+            var version = journal.JournalVersion;
             window.Hide();
 
-            var journaled = registry.JournalSince(version);
+            var journaled = journal.JournalSince(version);
             window.Close();
             return journaled;
         });
@@ -62,21 +62,21 @@ public class PopupJournalTests
     {
         var (firstBatch, secondBatch) = await HeadlessFixture.Dispatch(() =>
         {
-            using var registry = new PopupRegistry();
+            using var journal = new TopLevelJournal();
             var panel = new StackPanel();
             var popup = new Popup { Child = new TextBlock() };
             panel.Children.Add(popup);
             var window = new Window { Content = panel };
             window.Show();
 
-            var v0 = registry.JournalVersion;
+            var v0 = journal.JournalVersion;
             popup.IsOpen = true;
             popup.IsOpen = false;
-            var v1 = registry.JournalVersion;
+            var v1 = journal.JournalVersion;
             popup.IsOpen = true;
 
-            var first = registry.JournalSince(v0);
-            var second = registry.JournalSince(v1);
+            var first = journal.JournalSince(v0);
+            var second = journal.JournalSince(v1);
             window.Close();
             return (first, second);
         });
@@ -91,22 +91,22 @@ public class PopupJournalTests
     {
         var (count, version) = await HeadlessFixture.Dispatch(() =>
         {
-            using var registry = new PopupRegistry();
+            using var journal = new TopLevelJournal();
             var panel = new StackPanel();
             var popup = new Popup { Child = new TextBlock() };
             panel.Children.Add(popup);
             var window = new Window { Content = panel };
             window.Show();
 
-            var v0 = registry.JournalVersion;
+            var v0 = journal.JournalVersion;
             for (var i = 0; i < 300; i++)
             {
                 popup.IsOpen = true;
                 popup.IsOpen = false;
             }
 
-            var retained = registry.JournalSince(v0).Count;
-            var journalVersion = registry.JournalVersion - v0;
+            var retained = journal.JournalSince(v0).Count;
+            var journalVersion = journal.JournalVersion - v0;
             window.Close();
             return (retained, journalVersion);
         });

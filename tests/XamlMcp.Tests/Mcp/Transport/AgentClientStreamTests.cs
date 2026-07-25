@@ -50,18 +50,13 @@ public sealed class AgentClientStreamTests
         CapabilitiesDto capabilities,
         CancellationToken cancellationToken)
     {
-        JsonRpcConnection? connection = null;
-        connection = new JsonRpcConnection(
+        var connection = new JsonRpcConnection(
             stream,
-            (request, _) =>
+            (request, _) => throw new InspectorRpcException(
+                InspectorErrorCode.MethodNotFound,
+                $"Unknown method '{request.Method}'."),
+            authenticator: (request, _) =>
             {
-                if (request.Method != JsonRpcConnection.AuthenticateMethod)
-                {
-                    throw new InspectorRpcException(
-                        InspectorErrorCode.MethodNotFound,
-                        $"Unknown method '{request.Method}'.");
-                }
-
                 var authentication = request.Params?.Deserialize<AuthenticateRequest>(InspectorJson.Options);
                 if (authentication?.Token != token)
                 {
@@ -70,7 +65,6 @@ public sealed class AgentClientStreamTests
                         "Invalid token.");
                 }
 
-                connection!.IsAuthenticated = true;
                 return Task.FromResult<object?>(new AuthenticateResult(capabilities));
             },
             leaveOpen: true);
@@ -81,8 +75,6 @@ public sealed class AgentClientStreamTests
     private sealed class TestConnector(Stream stream) : IAgentConnector, IAsyncDisposable
     {
         private readonly Stream _stream = stream;
-
-        public string Kind => "memory";
 
         public bool IsLocalWindowsProcess => false;
 

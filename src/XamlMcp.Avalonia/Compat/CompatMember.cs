@@ -34,9 +34,6 @@ public sealed class CompatMember<T> : ICompatMember where T : class
     /// <summary>Why resolution failed; null when resolved.</summary>
     public string? FailureReason { get; }
 
-    /// <summary>The resolved delegate, or null.</summary>
-    public T? OrNull() => _value;
-
     /// <summary>The resolved delegate; throws naming the member and reason when unresolved.</summary>
     public T Require()
         => _value ?? throw new InvalidOperationException(

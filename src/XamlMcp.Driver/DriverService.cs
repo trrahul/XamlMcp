@@ -16,6 +16,7 @@ public sealed class DriverService : IDriverHost, IDisposable
     private readonly IProcessMonitor _monitor;
     private readonly DriverOptions _options;
     private readonly TimeProvider _time;
+    private readonly Action<TimeSpan> _delay;
     private readonly object _gate = new();
 
     private int _generation;
@@ -24,7 +25,8 @@ public sealed class DriverService : IDriverHost, IDisposable
 
     public DriverService(
         IWindowEnumerator windows, IUiaSurface uia, IDriverPreflight preflight,
-        IProcessMonitor monitor, DriverOptions options, TimeProvider? time = null)
+        IProcessMonitor monitor, DriverOptions options, TimeProvider? time = null,
+        Action<TimeSpan>? delay = null)
     {
         _windows = windows;
         _uia = uia;
@@ -32,6 +34,7 @@ public sealed class DriverService : IDriverHost, IDisposable
         _monitor = monitor;
         _options = options;
         _time = time ?? TimeProvider.System;
+        _delay = delay ?? Thread.Sleep;
     }
 
     public bool Enabled => true;
@@ -70,7 +73,7 @@ public sealed class DriverService : IDriverHost, IDisposable
         }
     }
 
-    public string DialogWait(int? timeoutMs, CancellationToken ct)
+    public DialogWaitResult DialogWait(int? timeoutMs, CancellationToken ct)
     {
         int pid, generation;
         IReadOnlyList<TopLevelWindow> baseline;
@@ -93,13 +96,11 @@ public sealed class DriverService : IDriverHost, IDisposable
         {
             ct.ThrowIfCancellationRequested();
             var current = _windows.EnumerateTopLevel(pid);
-            var dialogs = DialogMatcher.FindNewOwnedDialogs(baseline, current);
-            var dialog = dialogs.FirstOrDefault(w => w.ClassName == "#32770");
+            var dialog = DialogMatcher.FindNewOwnedNativeDialogs(baseline, current).FirstOrDefault();
             if (dialog.Hwnd != 0 && _uia.FromHwnd(dialog.Hwnd) is { } node)
             {
                 var description = DialogAdapters.Describe(node);
-                return DriverJson.Serialize(
-                    new DialogWaitResult(MakeRef(generation, dialog.Hwnd), description));
+                return new DialogWaitResult(MakeRef(generation, dialog.Hwnd), description);
             }
 
             if (_time.GetUtcNow() >= deadline)
@@ -107,18 +108,17 @@ public sealed class DriverService : IDriverHost, IDisposable
                 throw new DriverException("no-dialog", "no owned native dialog appeared before the timeout");
             }
 
-            _time.GetUtcNow(); // touch clock (deterministic under fake time)
-            Thread.Sleep(_options.PollInterval);
+            _delay(_options.PollInterval);
         }
     }
 
-    public string DialogAct(string dialogRef, string action, string? path, string? automationId)
+    public DialogActResult DialogAct(string dialogRef, string action, string? path, string? automationId)
     {
-        var (hwnd, generation) = ResolveRef(dialogRef);
+        var (hwnd, generation, _) = ResolveRef(dialogRef);
         using var _ = AcquireMutex();
         RequireGeneration(generation);
         var node = _uia.FromHwnd(hwnd)
-            ?? throw new DriverException("stale-dialog", "the dialog is no longer available");
+            ?? throw new DriverException("stale-ref", "the dialog is no longer available");
 
         Act(() =>
         {
@@ -138,14 +138,14 @@ public sealed class DriverService : IDriverHost, IDisposable
                         ?? throw new DriverException("ambiguous-target", "select-button needs an automationId"));
                     break;
                 default:
-                    throw new DriverException("unsupported-dialog", $"unknown dialog action '{action}'");
+                    throw new DriverException("unsupported-action", $"unknown dialog action '{action}'");
             }
         });
 
-        return DriverJson.Serialize(new DialogActResult(DialogState(hwnd)));
+        return new DialogActResult(DialogState(hwnd));
     }
 
-    public string WindowList()
+    public IReadOnlyList<WindowInfo> WindowList()
     {
         int pid, generation;
         lock (_gate)
@@ -175,20 +175,20 @@ public sealed class DriverService : IDriverHost, IDisposable
                 node?.CanMove ?? false, node?.CanResize ?? false));
         }
 
-        return DriverJson.Serialize(infos);
+        return infos;
     }
 
     // Move keeps at least this much of the window inside the work area.
     private const int MinVisibleEdge = 100;
 
-    public string WindowAct(
+    public WindowActResult WindowAct(
         string windowRef, string action, int? x, int? y, int? width, int? height, bool confirm)
     {
-        var (hwnd, generation) = ResolveRef(windowRef);
+        var (hwnd, generation, pid) = ResolveRef(windowRef);
         using var _ = AcquireMutex();
         RequireGeneration(generation);
         var node = _uia.FromHwnd(hwnd)
-            ?? throw new DriverException("stale-dialog", "the window is no longer available");
+            ?? throw new DriverException("stale-ref", "the window is no longer available");
 
         if (action == "close")
         {
@@ -197,7 +197,7 @@ public sealed class DriverService : IDriverHost, IDisposable
                 throw new DriverException("confirmation-required", "close requires confirm: true");
             }
 
-            return CloseWindow(hwnd, node);
+            return CloseWindow(hwnd, node, pid);
         }
 
         Act(() =>
@@ -221,13 +221,13 @@ public sealed class DriverService : IDriverHost, IDisposable
                         Math.Clamp(RequireCoord(height, "height"), 1, Math.Max(1, workArea.Bottom - workArea.Top)));
                     break;
                 default:
-                    throw new DriverException("unsupported-dialog", $"unknown window action '{action}'");
+                    throw new DriverException("unsupported-action", $"unknown window action '{action}'");
             }
-        });
+        }, invalidOperationSlug: "act-failed");
 
         NativeMethods.GetWindowRect(hwnd, out var rect);
-        return DriverJson.Serialize(new WindowActResult(
-            "ok", rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top));
+        return new WindowActResult(
+            "ok", rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top);
     }
 
     public void Dispose()
@@ -236,25 +236,25 @@ public sealed class DriverService : IDriverHost, IDisposable
         _uia.Dispose();
     }
 
-    private string CloseWindow(nint hwnd, IUiaNode node)
+    private WindowActResult CloseWindow(nint hwnd, IUiaNode node, int pid)
     {
-        var before = _windows.EnumerateTopLevel(_pid);
-        Act(node.CloseWindow);
-        Thread.Sleep(500);
+        var before = _windows.EnumerateTopLevel(pid);
+        Act(node.CloseWindow, invalidOperationSlug: "act-failed");
+        _delay(_options.CloseSettleDelay);
 
         if (!_monitor.IsAlive())
         {
-            return DriverJson.Serialize(new WindowActResult("target-exited", 0, 0, 0, 0));
+            return new WindowActResult("target-exited", 0, 0, 0, 0);
         }
 
-        var after = _windows.EnumerateTopLevel(_pid);
-        if (DialogMatcher.FindNewOwnedDialogs(before, after).Any(w => w.ClassName == "#32770"))
+        var after = _windows.EnumerateTopLevel(pid);
+        if (DialogMatcher.FindNewOwnedNativeDialogs(before, after).Count > 0)
         {
-            return DriverJson.Serialize(new WindowActResult("confirmation-dialog-opened", 0, 0, 0, 0));
+            return new WindowActResult("confirmation-dialog-opened", 0, 0, 0, 0);
         }
 
         var state = _windows.IsWindowAlive(hwnd) ? "still-open" : "closed";
-        return DriverJson.Serialize(new WindowActResult(state, 0, 0, 0, 0));
+        return new WindowActResult(state, 0, 0, 0, 0);
     }
 
     private string DialogState(nint hwnd)
@@ -264,7 +264,7 @@ public sealed class DriverService : IDriverHost, IDisposable
     {
         if (_pid == 0)
         {
-            throw new DriverException("stale-dialog", "no app is attached");
+            throw new DriverException("not-attached", "no app is attached");
         }
     }
 
@@ -279,7 +279,7 @@ public sealed class DriverService : IDriverHost, IDisposable
     private string MakeRef(int generation, nint hwnd)
         => $"d{generation.ToString(CultureInfo.InvariantCulture)}-{hwnd.ToString(CultureInfo.InvariantCulture)}";
 
-    private (nint Hwnd, int Generation) ResolveRef(string reference)
+    private (nint Hwnd, int Generation, int Pid) ResolveRef(string reference)
     {
         int pid, generation;
         lock (_gate)
@@ -294,28 +294,28 @@ public sealed class DriverService : IDriverHost, IDisposable
             || !int.TryParse(reference.AsSpan(1, dash - 1), out var refGeneration)
             || !nint.TryParse(reference.AsSpan(dash + 1), out var hwnd))
         {
-            throw new DriverException("stale-dialog", "malformed ref");
+            throw new DriverException("stale-ref", "malformed ref");
         }
 
         if (refGeneration != generation)
         {
-            throw new DriverException("stale-dialog", "ref belongs to a prior attachment generation");
+            throw new DriverException("stale-ref", "ref belongs to a prior attachment generation");
         }
 
         if (!_monitor.IsAlive() || !_windows.IsWindowAlive(hwnd))
         {
-            throw new DriverException("stale-dialog", "the target window or process is gone");
+            throw new DriverException("stale-ref", "the target window or process is gone");
         }
 
         // An HWND can be destroyed and recycled by ANOTHER process while the app lives on; a
         // destructive act must never cross the process boundary on a reused handle.
         if (_windows.GetWindowPid(hwnd) != pid)
         {
-            throw new DriverException("stale-dialog", "the window no longer belongs to the attached app");
+            throw new DriverException("stale-ref", "the window no longer belongs to the attached app");
         }
 
         RequirePreflight(pid);
-        return (hwnd, generation);
+        return (hwnd, generation, pid);
     }
 
     // Re-checked after AcquireMutex: a detach/re-attach may slip between ref validation and the
@@ -326,14 +326,15 @@ public sealed class DriverService : IDriverHost, IDisposable
         {
             if (_generation != generation)
             {
-                throw new DriverException("stale-dialog", "ref belongs to a prior attachment generation");
+                throw new DriverException("stale-ref", "ref belongs to a prior attachment generation");
             }
         }
     }
 
     // The single place UIA failures become typed: pattern-unsupported surfaces as
-    // unsupported-dialog, anything else (COM faults, element death mid-act) as act-failed.
-    private static void Act(Action act)
+    // invalidOperationSlug (a dialog whose structure no adapter handles, for dialog acts;
+    // act-failed for window acts), anything else (COM faults, element death mid-act) as act-failed.
+    private static void Act(Action act, string invalidOperationSlug = "unsupported-dialog")
     {
         try
         {
@@ -345,7 +346,7 @@ public sealed class DriverService : IDriverHost, IDisposable
         }
         catch (InvalidOperationException ex)
         {
-            throw new DriverException("unsupported-dialog", ex.Message);
+            throw new DriverException(invalidOperationSlug, ex.Message);
         }
         catch (Exception ex)
         {

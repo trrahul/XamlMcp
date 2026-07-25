@@ -42,10 +42,7 @@ internal sealed class DesktopDiscoveryCatalogSource(string? directoryOverride) :
             System.Globalization.CultureInfo.InvariantCulture,
             $"desktop\n{instance.Pid}\n{instance.ProcessStartedUtc.Ticks}");
         var digest = SHA256.HashData(Encoding.UTF8.GetBytes(material));
-        return "desktop-" + Convert.ToBase64String(digest)
-            .TrimEnd('=')
-            .Replace('+', '-')
-            .Replace('/', '_');
+        return "desktop-" + Base64Url.Encode(digest);
     }
 
     private static string CurrentPlatform()

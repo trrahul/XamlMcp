@@ -5,26 +5,20 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Media;
+using XamlMcp.Agent.Hosting;
+using XamlMcp.Protocol;
 using XamlMcp.WinUI.Nodes;
 
 namespace XamlMcp.WinUI.Observation;
-
-/// <summary>Structural identity and selected public WinUI state for one visual node.</summary>
-public sealed record WinUiNodeFacts(
-    string Path,
-    string Type,
-    string? Name,
-    IReadOnlyDictionary<string, string?> Properties);
 
 /// <summary>Bounded reference-keyed WinUI visual-tree fingerprint.</summary>
 public sealed class WinUiTreeFingerprint
 {
     /// <summary>Maximum nodes captured in one before or after state.</summary>
-    public const int MaxNodes = 10_000;
+    public const int MaxNodes = TreeFingerprint.MaxNodes;
 
     private WinUiTreeFingerprint(
-        IReadOnlyDictionary<DependencyObject, WinUiNodeFacts> nodes,
+        IReadOnlyDictionary<DependencyObject, DigestNodeFacts> nodes,
         bool truncated)
     {
         Nodes = nodes;
@@ -32,7 +26,7 @@ public sealed class WinUiTreeFingerprint
     }
 
     /// <summary>Captured facts keyed by object reference, never snapshot node id.</summary>
-    public IReadOnlyDictionary<DependencyObject, WinUiNodeFacts> Nodes { get; }
+    public IReadOnlyDictionary<DependencyObject, DigestNodeFacts> Nodes { get; }
 
     /// <summary>Whether capture stopped at <see cref="MaxNodes"/>.</summary>
     public bool Truncated { get; }
@@ -41,38 +35,15 @@ public sealed class WinUiTreeFingerprint
     public static WinUiTreeFingerprint Capture(IReadOnlyList<DependencyObject> roots)
     {
         ArgumentNullException.ThrowIfNull(roots);
-        var nodes = new Dictionary<DependencyObject, WinUiNodeFacts>(ReferenceEqualityComparer.Instance);
-        var stack = new Stack<Pending>();
-        for (var index = roots.Count - 1; index >= 0; index--)
-        {
-            stack.Push(new Pending(roots[index], string.Empty, index));
-        }
-        var truncated = false;
-        while (stack.TryPop(out var pending))
-        {
-            if (nodes.Count >= MaxNodes)
-            {
-                truncated = true;
-                break;
-            }
-            if (nodes.ContainsKey(pending.Node))
-            {
-                continue;
-            }
-            var type = pending.Node.GetType().Name;
-            var name = (pending.Node as FrameworkElement)?.Name;
-            var path = pending.ParentPath + (string.IsNullOrEmpty(name)
-                ? $"/{type}[{pending.SiblingIndex}]"
-                : $"/{type}#{name}");
-            nodes[pending.Node] = new WinUiNodeFacts(path, type, name, Properties(pending.Node));
-            var children = Children(pending.Node);
-            for (var index = children.Count - 1; index >= 0; index--)
-            {
-                stack.Push(new Pending(children[index], path, index));
-            }
-        }
-        return new WinUiTreeFingerprint(nodes, truncated);
+        var (facts, truncated) = TreeFingerprint.Capture(
+            roots,
+            Name,
+            Children,
+            static (node, path, type, name) => new DigestNodeFacts(path, type, name, Properties(node)));
+        return new WinUiTreeFingerprint(facts, truncated);
     }
+
+    private static string? Name(DependencyObject node) => (node as FrameworkElement)?.Name;
 
     private static IReadOnlyDictionary<string, string?> Properties(DependencyObject node)
     {
@@ -123,46 +94,34 @@ public sealed class WinUiTreeFingerprint
         FrameworkElement element,
         IDictionary<string, string?> properties)
     {
-        AutomationPeer? peer;
-        try
-        {
-            peer = FrameworkElementAutomationPeer.FromElement(element)
-                ?? FrameworkElementAutomationPeer.CreatePeerForElement(element);
-        }
-        catch (Exception)
-        {
-            return;
-        }
+        var peer = WinUiAutomation.TryGetPeer(element);
         if (peer is null) { return; }
 
-        TryAdd(PatternInterface.Toggle, provider =>
-        {
-            var state = ((IToggleProvider)provider).ToggleState;
-            properties.TryAdd("isChecked", state switch
+        TryAdd<IToggleProvider>(PatternInterface.Toggle, provider =>
+            properties.TryAdd("isChecked", provider.ToggleState switch
             {
                 ToggleState.On => "true",
                 ToggleState.Off => "false",
                 _ => null,
-            });
-        });
-        TryAdd(PatternInterface.Value, provider =>
-            properties.TryAdd("text", ((IValueProvider)provider).Value));
-        TryAdd(PatternInterface.RangeValue, provider =>
+            }));
+        TryAdd<IValueProvider>(PatternInterface.Value, provider =>
+            properties.TryAdd("text", provider.Value));
+        TryAdd<IRangeValueProvider>(PatternInterface.RangeValue, provider =>
             properties.TryAdd(
                 "value",
-                ((IRangeValueProvider)provider).Value.ToString(CultureInfo.InvariantCulture)));
-        TryAdd(PatternInterface.ExpandCollapse, provider =>
+                provider.Value.ToString(CultureInfo.InvariantCulture)));
+        TryAdd<IExpandCollapseProvider>(PatternInterface.ExpandCollapse, provider =>
             properties.TryAdd(
                 "expandCollapseState",
-                ((IExpandCollapseProvider)provider).ExpandCollapseState.ToString()));
-        TryAdd(PatternInterface.SelectionItem, provider =>
-            properties.TryAdd("isSelected", Bool(((ISelectionItemProvider)provider).IsSelected)));
+                provider.ExpandCollapseState.ToString()));
+        TryAdd<ISelectionItemProvider>(PatternInterface.SelectionItem, provider =>
+            properties.TryAdd("isSelected", Bool(provider.IsSelected)));
 
-        void TryAdd(PatternInterface pattern, Action<object> add)
+        void TryAdd<T>(PatternInterface pattern, Action<T> add) where T : class
         {
             try
             {
-                if (peer.GetPattern(pattern) is { } provider)
+                if (WinUiAutomation.TryGetProvider<T>(peer, pattern) is { } provider)
                 {
                     add(provider);
                 }
@@ -178,21 +137,13 @@ public sealed class WinUiTreeFingerprint
                 $"0,0,{framework.ActualWidth},{framework.ActualHeight}")
             : "0,0,0,0";
 
+    // WinUiVisualTree.GetChildren lets VisualTreeHelper exceptions propagate; the fingerprint
+    // walk must not abort on one hostile node, so the try/catch lives at this call site.
     private static IReadOnlyList<DependencyObject> Children(DependencyObject node)
     {
-        int count;
-        try { count = VisualTreeHelper.GetChildrenCount(node); }
+        try { return WinUiVisualTree.GetChildren(node); }
         catch (Exception) { return []; }
-        if (count == 0) { return []; }
-        var children = new DependencyObject[count];
-        for (var index = 0; index < count; index++)
-        {
-            children[index] = VisualTreeHelper.GetChild(node, index);
-        }
-        return children;
     }
 
     private static string Bool(bool value) => value ? "true" : "false";
-
-    private sealed record Pending(DependencyObject Node, string ParentPath, int SiblingIndex);
 }

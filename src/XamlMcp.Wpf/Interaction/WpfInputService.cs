@@ -125,41 +125,13 @@ public sealed class WpfInputService(WpfNodeRegistry nodes, IWpfRootsProvider roo
 
         if (request.Direction is "down" or "press")
         {
-            target.RaiseEvent(new KeyEventArgs(
-                Keyboard.PrimaryDevice,
-                source,
-                Environment.TickCount,
-                key)
-            {
-                RoutedEvent = Keyboard.PreviewKeyDownEvent,
-            });
-            target.RaiseEvent(new KeyEventArgs(
-                Keyboard.PrimaryDevice,
-                source,
-                Environment.TickCount,
-                key)
-            {
-                RoutedEvent = Keyboard.KeyDownEvent,
-            });
+            RaiseKey(target, source, key, Keyboard.PreviewKeyDownEvent);
+            RaiseKey(target, source, key, Keyboard.KeyDownEvent);
         }
         if (request.Direction is "up" or "press")
         {
-            target.RaiseEvent(new KeyEventArgs(
-                Keyboard.PrimaryDevice,
-                source,
-                Environment.TickCount,
-                key)
-            {
-                RoutedEvent = Keyboard.PreviewKeyUpEvent,
-            });
-            target.RaiseEvent(new KeyEventArgs(
-                Keyboard.PrimaryDevice,
-                source,
-                Environment.TickCount,
-                key)
-            {
-                RoutedEvent = Keyboard.KeyUpEvent,
-            });
+            RaiseKey(target, source, key, Keyboard.PreviewKeyUpEvent);
+            RaiseKey(target, source, key, Keyboard.KeyUpEvent);
         }
         return Describe(request.Kind, target);
     }
@@ -168,20 +140,23 @@ public sealed class WpfInputService(WpfNodeRegistry nodes, IWpfRootsProvider roo
     {
         var target = ResolveDirectTarget(request);
         var text = request.Text ?? "";
-        target.RaiseEvent(new TextCompositionEventArgs(
-            Keyboard.PrimaryDevice,
-            new TextComposition(InputManager.Current, target, text))
-        {
-            RoutedEvent = TextCompositionManager.PreviewTextInputEvent,
-        });
-        target.RaiseEvent(new TextCompositionEventArgs(
-            Keyboard.PrimaryDevice,
-            new TextComposition(InputManager.Current, target, text))
-        {
-            RoutedEvent = TextCompositionManager.TextInputEvent,
-        });
+        RaiseText(target, text, TextCompositionManager.PreviewTextInputEvent);
+        RaiseText(target, text, TextCompositionManager.TextInputEvent);
         return Describe(request.Kind, target);
     }
+
+    private static void RaiseKey(UIElement target, PresentationSource source, Key key, RoutedEvent routedEvent)
+        => target.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, key)
+        {
+            RoutedEvent = routedEvent,
+        });
+
+    private static void RaiseText(UIElement target, string text, RoutedEvent routedEvent)
+        => target.RaiseEvent(new TextCompositionEventArgs(
+            Keyboard.PrimaryDevice, new TextComposition(InputManager.Current, target, text))
+        {
+            RoutedEvent = routedEvent,
+        });
 
     private (DependencyObject Receiver, DependencyObject Attributed) ResolvePointerTarget(
         InputRequest request)
@@ -247,16 +222,7 @@ public sealed class WpfInputService(WpfNodeRegistry nodes, IWpfRootsProvider roo
             ?? throw Invalid("The target node is not a UIElement.");
 
     private static InputResult Describe(string kind, DependencyObject element)
-        => new(
-            "routed",
-            kind,
-            element.GetType().Name,
-            element switch
-            {
-                FrameworkElement frameworkElement => frameworkElement.Name,
-                FrameworkContentElement contentElement => contentElement.Name,
-                _ => null,
-            });
+        => new("routed", kind, element.GetType().Name, WpfNodeText.Name(element));
 
     private static MouseButton ParseButton(string button)
         => button switch

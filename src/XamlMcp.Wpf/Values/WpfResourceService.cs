@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Globalization;
+using System.Linq;
 using System.Windows;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
@@ -49,7 +50,7 @@ public sealed class WpfResourceService
         var rows = new List<ResourceInfoDto>();
         var truncated = false;
 
-        foreach (var (dictionary, definedIn) in scopes.AppendApplication(application))
+        foreach (var (dictionary, definedIn) in application is null ? scopes : scopes.Append((application, "Application")))
         {
             foreach (var (key, value) in Enumerate(dictionary, seenDictionaries))
             {
@@ -147,22 +148,5 @@ public sealed class WpfResourceService
             text = $"<{key.GetType().Name}>";
         }
         return text.Length <= MaxKeyLength ? text : text[..MaxKeyLength];
-    }
-}
-
-internal static class WpfResourceScopeExtensions
-{
-    public static IEnumerable<(ResourceDictionary Dictionary, string DefinedIn)> AppendApplication(
-        this IEnumerable<(ResourceDictionary Dictionary, string DefinedIn)> scopes,
-        ResourceDictionary? application)
-    {
-        foreach (var scope in scopes)
-        {
-            yield return scope;
-        }
-        if (application is not null)
-        {
-            yield return (application, "Application");
-        }
     }
 }

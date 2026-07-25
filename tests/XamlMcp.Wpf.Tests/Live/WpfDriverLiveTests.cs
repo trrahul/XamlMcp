@@ -114,7 +114,7 @@ public sealed class WpfDriverLiveTests
         while (DateTime.UtcNow < staleDeadline)
         {
             var probe = await client.CallToolAsync("dialog-act", cancelArguments);
-            if (probe.IsError == true && Text(probe).Contains("stale-dialog", StringComparison.Ordinal))
+            if (probe.IsError == true && Text(probe).Contains("stale-ref", StringComparison.Ordinal))
             {
                 return;
             }
@@ -122,7 +122,7 @@ public sealed class WpfDriverLiveTests
         }
         var stale = await client.CallToolAsync("dialog-act", cancelArguments);
         Assert.True(stale.IsError == true);
-        Assert.Contains("stale-dialog", Text(stale), StringComparison.Ordinal);
+        Assert.Contains("stale-ref", Text(stale), StringComparison.Ordinal);
     }
 
     private static int? FindNodeId(JsonElement element, string name)

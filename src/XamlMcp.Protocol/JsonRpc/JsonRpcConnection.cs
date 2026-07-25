@@ -17,30 +17,37 @@ public sealed class JsonRpcConnection
 
     private readonly Stream _stream;
     private readonly Func<JsonRpcRequest, CancellationToken, Task<object?>> _handler;
+    private readonly Func<JsonRpcRequest, CancellationToken, Task<object?>>? _authenticator;
     private readonly bool _leaveOpen;
     private readonly FrameReader _reader;
     private readonly FrameWriter _writer;
     private volatile bool _isAuthenticated;
 
-    /// <summary>Creates a connection over the stream; dispatches requests to the handler.</summary>
+    /// <summary>
+    /// Creates a connection over the stream; dispatches post-auth requests to <paramref name="handler"/>.
+    /// When <paramref name="authenticator"/> is supplied the connection intercepts the authenticate
+    /// method itself, invoking it (returns the AuthenticateResult payload or throws
+    /// <see cref="InspectorRpcException"/>) and flipping the private auth state on success.
+    /// <paramref name="startAuthenticated"/> begins the session already authenticated.
+    /// </summary>
     public JsonRpcConnection(
         Stream stream,
         Func<JsonRpcRequest, CancellationToken, Task<object?>> handler,
+        Func<JsonRpcRequest, CancellationToken, Task<object?>>? authenticator = null,
+        bool startAuthenticated = false,
         bool leaveOpen = false)
     {
         _stream = stream ?? throw new ArgumentNullException(nameof(stream));
         _handler = handler ?? throw new ArgumentNullException(nameof(handler));
+        _authenticator = authenticator;
+        _isAuthenticated = startAuthenticated;
         _leaveOpen = leaveOpen;
         _reader = new FrameReader(stream, () => IsAuthenticated ? MaxFrameBytes : PreAuthMaxFrameBytes);
         _writer = new FrameWriter(stream);
     }
 
-    /// <summary>Set once the handshake succeeds; widens the frame cap and lifts the method allowlist.</summary>
-    public bool IsAuthenticated
-    {
-        get => _isAuthenticated;
-        set => _isAuthenticated = value;
-    }
+    /// <summary>True once the handshake succeeds; widens the frame cap and lifts the method allowlist.</summary>
+    public bool IsAuthenticated => _isAuthenticated;
 
     /// <summary>How long an idle connection may sit pre-auth before closing; InfiniteTimeSpan disables it.</summary>
     public TimeSpan PreAuthReadTimeout { get; set; } = TimeSpan.FromSeconds(10);
@@ -136,10 +143,21 @@ public sealed class JsonRpcConnection
 
         var wasPreAuth = !IsAuthenticated;
         var isNotification = request.Id is null;
+        var authenticating = request.Method == AuthenticateMethod && _authenticator is not null;
 
         try
         {
-            var result = await _handler(request, cancellationToken).ConfigureAwait(false);
+            object? result;
+            if (authenticating)
+            {
+                result = await _authenticator!(request, cancellationToken).ConfigureAwait(false);
+                _isAuthenticated = true;
+            }
+            else
+            {
+                result = await _handler(request, cancellationToken).ConfigureAwait(false);
+            }
+
             if (!isNotification)
             {
                 await WriteAsync(

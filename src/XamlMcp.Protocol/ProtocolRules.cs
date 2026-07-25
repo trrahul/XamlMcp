@@ -32,6 +32,26 @@ public static class ProtocolText
     }
 }
 
+/// <summary>Framework-neutral bounds and defaults for the observe cycle (settle window, snapshot mode).</summary>
+public static class ProtocolObserveRules
+{
+    /// <summary>Ceiling on the per-call settle window, in ms.</summary>
+    public const int MaxSettleMs = 5000;
+
+    /// <summary>Default settle window when the caller omits it, in ms.</summary>
+    public const int DefaultSettleMs = 250;
+
+    /// <summary>Default snapshot mode when the caller omits it.</summary>
+    public const string DefaultSnapshot = "none";
+
+    /// <summary>Returns the settle duration to actually wait: 0 when observation is disabled, else the
+    /// requested value clamped to 0..<see cref="MaxSettleMs"/> (defaulting to <see cref="DefaultSettleMs"/>
+    /// when unset).</summary>
+    public static int EffectiveSettleMs(ObserveOptionsDto? options)
+        => options is { Enabled: false } ? 0
+         : Math.Clamp(options?.SettleMs ?? DefaultSettleMs, 0, MaxSettleMs);
+}
+
 /// <summary>Framework-neutral limits and text rules for change digests.</summary>
 public static class ProtocolDigestRules
 {
@@ -87,6 +107,21 @@ public static class ProtocolDigestRules
         var remaining = text[start..];
         return "…" + ProtocolText.TruncateDisplay(remaining, maximumLength);
     }
+}
+
+/// <summary>Framework-neutral ceilings shared by every agent's screenshot, render-hash, and
+/// asset RPCs (finding 50).</summary>
+public static class ResponseLimits
+{
+    // A client's MaxBytes can only lower this cap, never raise it.
+    /// <summary>Server-side ceiling on bytes read per call, regardless of the caller's requested MaxBytes.</summary>
+    public const int MaxBytes = 8 * 1024 * 1024;
+
+    /// <summary>Maximum pixels along either dimension of a captured or hashed bitmap.</summary>
+    public const int MaxSidePixels = 8192;
+
+    /// <summary>Maximum total pixels (width * height) of a captured or hashed bitmap.</summary>
+    public const int MaxTotalPixels = 16_777_216;
 }
 
 /// <summary>Framework-neutral rules for bounded wire values.</summary>

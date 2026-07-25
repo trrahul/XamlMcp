@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Globalization;
+using System.Linq;
 using Microsoft.UI.Xaml;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
@@ -44,7 +45,10 @@ public sealed class WinUiResourceService
         var rows = new List<ResourceInfoDto>();
         var truncated = false;
 
-        foreach (var (dictionary, definedIn) in AppendApplication(scopes, _applicationResources()))
+        var application = _applicationResources();
+        foreach (var (dictionary, definedIn) in application is null
+            ? scopes
+            : scopes.Append((application, "Application")))
         {
             foreach (var (key, value) in Enumerate(dictionary, seenDictionaries, activeTheme))
             {
@@ -124,20 +128,6 @@ public sealed class WinUiResourceService
     {
         try { return dictionary[key]; }
         catch (Exception exception) { return $"<{exception.GetType().Name} while reading resource>"; }
-    }
-
-    private static IEnumerable<(ResourceDictionary Dictionary, string DefinedIn)> AppendApplication(
-        IEnumerable<(ResourceDictionary Dictionary, string DefinedIn)> scopes,
-        ResourceDictionary? application)
-    {
-        foreach (var scope in scopes)
-        {
-            yield return scope;
-        }
-        if (application is not null)
-        {
-            yield return (application, "Application");
-        }
     }
 
     private static string StringifyKey(object key)

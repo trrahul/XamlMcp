@@ -1,5 +1,4 @@
 using Avalonia;
-using Avalonia.Controls;
 using Avalonia.Styling;
 using XamlMcp.Avalonia.Compat;
 using XamlMcp.Avalonia.Nodes;
@@ -47,14 +46,9 @@ public sealed class StyleService(
     {
         foreach (var host in LogicalHostChain.Walk(node))
         {
-            switch (host)
+            if (HostSurfaces.StylesOf(host) is { } styles)
             {
-                case StyledElement styled:
-                    yield return styled.Styles;
-                    break;
-                case Application application:
-                    yield return application.Styles;
-                    break;
+                yield return styles;
             }
         }
     }

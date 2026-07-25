@@ -61,36 +61,36 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
 
         _descriptors =
         [
-            Route("tree", "getTree", (request, cancellationToken) => Dispatch(
-                () => _tree.GetTree(Params<TreeRequest>(request)), cancellationToken)),
-            Route("search", "search", (request, cancellationToken) => Dispatch(
-                () => _tree.Search(Params<SearchRequest>(request)), cancellationToken)),
-            Route("ancestors", "getAncestors", (request, cancellationToken) => Dispatch(
-                () => _tree.GetAncestors(Params<NodeRef>(request)), cancellationToken)),
-            Route("props", "getProps", (request, cancellationToken) => _dispatcher.RunAsync<object?>(
+            Route("tree", ProtocolMethods.GetTree, (request, cancellationToken) => Dispatch(
+                () => _tree.GetTree(JsonRpcParams.Deserialize<TreeRequest>(request)), cancellationToken)),
+            Route("search", ProtocolMethods.Search, (request, cancellationToken) => Dispatch(
+                () => _tree.Search(JsonRpcParams.Deserialize<SearchRequest>(request)), cancellationToken)),
+            Route("ancestors", ProtocolMethods.GetAncestors, (request, cancellationToken) => Dispatch(
+                () => _tree.GetAncestors(JsonRpcParams.Deserialize<NodeRef>(request)), cancellationToken)),
+            Route("props", ProtocolMethods.GetProps, (request, cancellationToken) => _dispatcher.RunAsync<object?>(
                 async token => await _properties.GetPropsAsync(
-                    Params<PropsRequest>(request), token).ConfigureAwait(false),
+                    JsonRpcParams.Deserialize<PropsRequest>(request), token).ConfigureAwait(false),
                 cancellationToken: cancellationToken)),
-            Route("set-prop", "setProp", HandleSetProp),
-            Route("styles", "getStyles", (request, cancellationToken) => Dispatch(
-                () => _styles.GetStyles(Params<NodeRef>(request)), cancellationToken)),
-            Route("resources", "getResources", (request, cancellationToken) => Dispatch(
-                () => _resources.GetResources(Params<ResourcesRequest>(request)), cancellationToken)),
-            OptionalRoute("screenshot", "screenshot",
-                _platform.ScreenshotAvailable ? HandleScreenshot : null),
-            DisabledRoute("pseudo-class", "pseudoClass"),
-            OptionalRoute("input", "input", _platform.InputAvailable ? HandleInput : null),
-            Route("action", "invokeAction", HandleAction),
-            OptionalRoute("assets", "getAssets", _assets is null ? null : HandleGetAssets),
-            OptionalRoute("open-asset", "openAsset", _assets is null ? null : HandleOpenAsset),
+            Route("set-prop", ProtocolMethods.SetProp, HandleSetProp),
+            Route("styles", ProtocolMethods.GetStyles, (request, cancellationToken) => Dispatch(
+                () => _styles.GetStyles(JsonRpcParams.Deserialize<NodeRef>(request)), cancellationToken)),
+            Route("resources", ProtocolMethods.GetResources, (request, cancellationToken) => Dispatch(
+                () => _resources.GetResources(JsonRpcParams.Deserialize<ResourcesRequest>(request)), cancellationToken)),
+            OptionalRoute("screenshot", ProtocolMethods.Screenshot,
+                _platform.Screenshot is not null ? HandleScreenshot : null),
+            DisabledRoute("pseudo-class", ProtocolMethods.PseudoClass),
+            OptionalRoute("input", ProtocolMethods.Input, _platform.Input is not null ? HandleInput : null),
+            Route("action", ProtocolMethods.InvokeAction, HandleAction),
+            OptionalRoute("assets", ProtocolMethods.GetAssets, _assets is null ? null : HandleGetAssets),
+            OptionalRoute("open-asset", ProtocolMethods.OpenAsset, _assets is null ? null : HandleOpenAsset),
             Flag("search.styleClass", enabled: true),
             Flag("search.pseudoClass", enabled: false),
             Flag("props.complete", enabled: false),
-            Flag("input-raw", _platform.InputAvailable && _platform.Input.SupportsRaw),
+            Flag("input-raw", _platform.Input is { SupportsRaw: true }),
             Flag(
                 "input-routed",
-                _platform.InputAvailable
-                    && string.Equals(_platform.Input.Mechanism, "routed", StringComparison.Ordinal)),
+                _platform.Input is { } input
+                    && string.Equals(input.Mechanism, "routed", StringComparison.Ordinal)),
             Flag("action.command", enabled: true),
             Flag("observe", enabled: true),
         ];
@@ -123,7 +123,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
     public Task<object?> HandleAsync(JsonRpcRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.Method == "getCapabilities")
+        if (request.Method == ProtocolMethods.GetCapabilities)
         {
             return Task.FromResult<object?>(BuildCapabilities());
         }
@@ -151,78 +151,53 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         JsonRpcRequest request,
         CancellationToken cancellationToken)
     {
-        var parameters = Params<SetPropRequest>(request);
-        return _dispatcher.RunAsync<object?>(async token =>
-        {
-            var observed = await _observation.RunObservedAsync(
-                parameters.Observe,
-                parameters.Ref,
-                _ => Task.FromResult(_properties.SetProp(parameters)),
-                token);
-            return observed.Result with
-            {
-                Digest = observed.Digest,
-                Snapshot = observed.Snapshot,
-            };
-        }, timeout: ObservationTimeout(parameters.Observe), cancellationToken: cancellationToken);
+        var parameters = JsonRpcParams.Deserialize<SetPropRequest>(request);
+        return RunObserved(
+            parameters.Observe,
+            parameters.Ref,
+            _ => Task.FromResult(_properties.SetProp(parameters)),
+            (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
+            cancellationToken);
     }
 
     private Task<object?> HandleAction(
         JsonRpcRequest request,
         CancellationToken cancellationToken)
     {
-        var parameters = Params<ActionRequest>(request);
-        return _dispatcher.RunAsync<object?>(async token =>
-        {
-            var observed = await _observation.RunObservedAsync(
-                parameters.Observe,
-                parameters.Ref,
-                async mutationToken =>
-                {
-                    if (string.Equals(parameters.Pattern, "command", StringComparison.Ordinal))
-                    {
-                        return _commands.InvokeAction(parameters);
-                    }
-                    if (!_platform.PlatformActionsAvailable)
-                    {
-                        throw new InspectorRpcException(
-                            InspectorErrorCode.UnsupportedCapability,
-                            "This MAUI target has no platform action backend.");
-                    }
-                    var logical = _nodes.Resolve(parameters.Ref);
-                    using var lease = await _platform.ViewResolver.ResolveAsync(
-                        logical, mutationToken);
-                    lease.EnsureCurrent();
-                    return await _platform.Action.InvokeAsync(
-                        lease, parameters, mutationToken);
-                },
-                token);
-            return observed.Result with
+        var parameters = JsonRpcParams.Deserialize<ActionRequest>(request);
+        return RunObserved(
+            parameters.Observe,
+            parameters.Ref,
+            async mutationToken =>
             {
-                Digest = observed.Digest,
-                Snapshot = observed.Snapshot,
-            };
-        }, timeout: ObservationTimeout(parameters.Observe), cancellationToken: cancellationToken);
+                if (string.Equals(parameters.Pattern, "command", StringComparison.Ordinal))
+                {
+                    return _commands.InvokeAction(parameters);
+                }
+                if (_platform.Action is not { } action)
+                {
+                    throw new InspectorRpcException(
+                        InspectorErrorCode.UnsupportedCapability,
+                        "This MAUI target has no platform action backend.");
+                }
+                var logical = _nodes.Resolve(parameters.Ref);
+                using var lease = await _platform.ViewResolver.ResolveAsync(logical, mutationToken);
+                lease.EnsureCurrent();
+                return await action.InvokeAsync(lease, parameters, mutationToken);
+            },
+            (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
+            cancellationToken);
     }
 
     private Task<object?> HandleScreenshot(
         JsonRpcRequest request,
         CancellationToken cancellationToken)
     {
-        var parameters = Params<ScreenshotRequest>(request);
+        var parameters = JsonRpcParams.Deserialize<ScreenshotRequest>(request);
         return _dispatcher.RunAsync<object?>(async token =>
         {
-            MauiPlatformViewLease? lease = null;
-            try
-            {
-                if (parameters.Ref is { } reference)
-                {
-                    lease = await _platform.ViewResolver.ResolveAsync(
-                        _nodes.Resolve(reference), token);
-                }
-                return await _platform.Screenshot.CaptureAsync(lease, parameters, token);
-            }
-            finally { lease?.Dispose(); }
+            using var lease = await ResolveOptionalLeaseAsync(parameters.Ref, token);
+            return await _platform.Screenshot!.CaptureAsync(lease, parameters, token);
         }, cancellationToken: cancellationToken);
     }
 
@@ -230,35 +205,37 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         JsonRpcRequest request,
         CancellationToken cancellationToken)
     {
-        var parameters = Params<InputRequest>(request);
-        return _dispatcher.RunAsync<object?>(async token =>
-        {
-            var observed = await _observation.RunObservedAsync(
-                parameters.Observe,
-                parameters.Ref,
-                async mutationToken =>
-                {
-                    MauiPlatformViewLease? lease = null;
-                    try
-                    {
-                        if (parameters.Ref is { } reference)
-                        {
-                            lease = await _platform.ViewResolver.ResolveAsync(
-                                _nodes.Resolve(reference), mutationToken);
-                        }
-                        return await _platform.Input.SendAsync(
-                            lease, parameters, mutationToken);
-                    }
-                    finally { lease?.Dispose(); }
-                },
-                token);
-            return observed.Result with
+        var parameters = JsonRpcParams.Deserialize<InputRequest>(request);
+        return RunObserved(
+            parameters.Observe,
+            parameters.Ref,
+            async mutationToken =>
             {
-                Digest = observed.Digest,
-                Snapshot = observed.Snapshot,
-            };
-        }, timeout: ObservationTimeout(parameters.Observe), cancellationToken: cancellationToken);
+                using var lease = await ResolveOptionalLeaseAsync(parameters.Ref, mutationToken);
+                return await _platform.Input!.SendAsync(lease, parameters, mutationToken);
+            },
+            (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
+            cancellationToken);
     }
+
+    private async Task<MauiPlatformViewLease?> ResolveOptionalLeaseAsync(
+        NodeRef? reference,
+        CancellationToken token)
+        => reference is { } value
+            ? await _platform.ViewResolver.ResolveAsync(_nodes.Resolve(value), token)
+            : null;
+
+    private Task<object?> RunObserved<TRes>(
+        ObserveOptionsDto? observe,
+        NodeRef? scope,
+        Func<CancellationToken, Task<TRes>> mutate,
+        Func<TRes, ChangeDigestDto?, ObservedSnapshotDto?, TRes> attach,
+        CancellationToken ct)
+        => _dispatcher.RunAsync<object?>(async token =>
+        {
+            var o = await _observation.RunObservedAsync(observe, scope, mutate, token);
+            return attach(o.Result, o.Digest, o.Snapshot);
+        }, timeout: ObservationTimeout(observe), cancellationToken: ct);
 
     private async Task<object?> HandleGetAssets(
         JsonRpcRequest request,
@@ -269,12 +246,12 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         JsonRpcRequest request,
         CancellationToken cancellationToken)
         => await _assets!.OpenAssetAsync(
-            Params<OpenAssetRequest>(request),
+            JsonRpcParams.Deserialize<OpenAssetRequest>(request),
             cancellationToken).ConfigureAwait(false);
 
     private static TimeSpan ObservationTimeout(ObserveOptionsDto? options)
         => MauiDispatcher.DefaultTimeout +
-            TimeSpan.FromMilliseconds(MauiObservationService.EffectiveSettleMs(options));
+            TimeSpan.FromMilliseconds(ProtocolObserveRules.EffectiveSettleMs(options));
 
     private static MauiCapabilityDescriptor Route(
         string capabilityKey,
@@ -294,21 +271,4 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
     private static MauiCapabilityDescriptor Flag(string capabilityKey, bool enabled)
         => new(capabilityKey, null, enabled, null);
 
-    private static T Params<T>(JsonRpcRequest request) where T : new()
-    {
-        if (request.Params is not { } element)
-        {
-            return new T();
-        }
-        try
-        {
-            return element.Deserialize<T>(InspectorJson.Options) ?? new T();
-        }
-        catch (JsonException exception)
-        {
-            throw new InspectorRpcException(
-                InspectorErrorCode.InvalidQuery,
-                $"Malformed params for '{request.Method}': {exception.Message}");
-        }
-    }
 }

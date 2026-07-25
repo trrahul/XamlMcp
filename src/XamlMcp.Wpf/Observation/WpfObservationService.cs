@@ -18,9 +18,6 @@ public sealed class WpfObservationService(
     WpfTopLevelJournal journal,
     WpfTreeService tree)
 {
-    /// <summary>Maximum accepted settle period.</summary>
-    public const int MaxSettleMs = 5000;
-
     /// <summary>Runs a synchronous mutation under observation.</summary>
     public Task<(T Result, ChangeDigestDto? Digest, ObservedSnapshotDto? Snapshot)>
         RunObservedAsync<T>(ObserveOptionsDto? options, NodeRef? scope, Func<T> mutate)
@@ -48,7 +45,7 @@ public sealed class WpfObservationService(
         {
             scopeObject = nodes.Resolve(scopeRef);
         }
-        var settleMs = EffectiveSettleMs(options);
+        var settleMs = ProtocolObserveRules.EffectiveSettleMs(options);
         var rootsBefore = roots.GetRoots();
         var before = WpfTreeFingerprint.Capture(rootsBefore);
         var hashesBefore = options is { PixelHash: true } ? HashRoots(rootsBefore) : null;
@@ -64,7 +61,7 @@ public sealed class WpfObservationService(
 
         var rootsAfter = roots.GetRoots();
         var after = WpfTreeFingerprint.Capture(rootsAfter);
-        var journalSlice = journal.Since(journalBaseline, WpfChangeDiff.MaxEntriesPerCategory);
+        var journalSlice = journal.Since(journalBaseline, ProtocolDigestRules.MaxEntriesPerCategory);
         IReadOnlyList<string>? renderChanged = null;
         if (hashesBefore is not null)
         {
@@ -92,12 +89,6 @@ public sealed class WpfObservationService(
         return (result, digest, snapshot);
     }
 
-    /// <summary>Returns the clamped settle period used by observation and dispatcher timeout extension.</summary>
-    public static int EffectiveSettleMs(ObserveOptionsDto? options)
-        => options is { Enabled: false }
-            ? 0
-            : Math.Clamp(options?.SettleMs ?? 250, 0, MaxSettleMs);
-
     private static DependencyObject? WindowRoot(DependencyObject? scope)
     {
         if (scope is Visual visual)
@@ -119,16 +110,8 @@ public sealed class WpfObservationService(
             }
             try
             {
-                var size = visual is FrameworkElement element
-                    ? element.RenderSize
-                    : VisualTreeHelper.GetContentBounds(visual).Size;
-                var scaling = VisualTreeHelper.GetDpi(visual).DpiScaleX;
-                var width = (int)Math.Ceiling(size.Width * scaling);
-                var height = (int)Math.Ceiling(size.Height * scaling);
-                if (width <= 0 || height <= 0
-                    || width > ResponseLimits.MaxSidePixels
-                    || height > ResponseLimits.MaxSidePixels
-                    || (long)width * height > ResponseLimits.MaxTotalPixels)
+                var (_, scaling, width, height) = WpfRenderMetrics.Measure(visual);
+                if (width <= 0 || height <= 0 || WpfRenderMetrics.ExceedsPixelCaps(width, height))
                 {
                     continue;
                 }
@@ -204,18 +187,7 @@ public sealed class WpfObservationService(
         return changed.Distinct(StringComparer.Ordinal).ToArray();
     }
 
-    private static string Describe(DependencyObject root)
-    {
-        var name = root switch
-        {
-            FrameworkElement element => element.Name,
-            FrameworkContentElement content => content.Name,
-            _ => null,
-        };
-        return string.IsNullOrEmpty(name)
-            ? root.GetType().Name
-            : $"{root.GetType().Name}#{name}";
-    }
+    private static string Describe(DependencyObject root) => WpfNodeText.Describe(root);
 
     private sealed class Subscriptions(IReadOnlyList<IDisposable> items) : IDisposable
     {

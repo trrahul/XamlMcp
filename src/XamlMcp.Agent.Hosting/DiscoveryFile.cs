@@ -17,14 +17,10 @@ public sealed class DiscoveryFile : IDisposable
     /// <summary>Full path of the written instance file.</summary>
     public string Path { get; }
 
-    /// <summary>Resolves the instances directory from an override, XAML_MCP_DIR, or LocalApplicationData.</summary>
-    public static string ResolveDirectory(string? directoryOverride = null)
-        => DiscoveryPaths.ResolveDirectory(directoryOverride);
-
     /// <summary>Writes <paramref name="instance"/> as <c>&lt;pid&gt;.json</c> in the resolved directory.</summary>
     public static DiscoveryFile Write(DiscoveryInstanceDto instance, string? directoryOverride = null)
     {
-        var directory = ResolveDirectory(directoryOverride);
+        var directory = DiscoveryPaths.ResolveDirectory(directoryOverride);
         if (OperatingSystem.IsWindows())
         {
             Directory.CreateDirectory(directory);

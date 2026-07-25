@@ -22,12 +22,8 @@ public sealed class AgentSession : IAsyncDisposable
 
     /// <summary>Creates a detached session; directoryOverride overrides the discovery directory used.</summary>
     public AgentSession(string? directoryOverride = null, IDriverHost? driver = null)
+        : this(new CompositeAgentCatalog([new DesktopDiscoveryCatalogSource(directoryOverride)]), driver)
     {
-        DirectoryOverride = directoryOverride;
-        _driver = driver ?? new NullDriverHost("no driver configured");
-        _catalog = new CompositeAgentCatalog([
-            new DesktopDiscoveryCatalogSource(directoryOverride),
-        ]);
     }
 
     internal AgentSession(CompositeAgentCatalog catalog, IDriverHost? driver = null)
@@ -35,9 +31,6 @@ public sealed class AgentSession : IAsyncDisposable
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         _driver = driver ?? new NullDriverHost("no driver configured");
     }
-
-    /// <summary>The discovery directory override passed to the constructor, if any.</summary>
-    public string? DirectoryOverride { get; }
 
     /// <summary>The currently attached client, or null if the session is detached.</summary>
     public AgentClient? Current => _current;

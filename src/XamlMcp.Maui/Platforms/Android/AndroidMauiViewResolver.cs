@@ -24,20 +24,8 @@ internal sealed class AndroidMauiViewResolver : IMauiPlatformViewResolver
     {
         ArgumentNullException.ThrowIfNull(element);
         cancellationToken.ThrowIfCancellationRequested();
-        if (element is not IElement logical)
-        {
-            throw Unsupported("the MAUI logical node does not expose a handler");
-        }
-        var handler = logical.Handler
-            ?? throw Unsupported("the MAUI logical node has no connected handler");
-        if (!ReferenceEquals(handler.VirtualView, logical))
-        {
-            throw Unsupported("the MAUI handler belongs to a different virtual view");
-        }
-        if (handler.PlatformView is not AndroidView platformView)
-        {
-            throw Unsupported("the MAUI handler does not expose an Android View");
-        }
+        var (logical, handler, platformView) = MauiHandlerResolution.RequirePlatformView<AndroidView>(
+            element, "an Android View");
         var activity = AndroidMauiComposition.CurrentActivity
             ?? throw Unsupported("the MAUI application has no current Android activity");
         var window = activity.Window

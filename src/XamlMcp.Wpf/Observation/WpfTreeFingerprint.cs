@@ -4,25 +4,20 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
+using XamlMcp.Agent.Hosting;
+using XamlMcp.Protocol;
 using XamlMcp.Wpf.Nodes;
 
 namespace XamlMcp.Wpf.Observation;
-
-/// <summary>Structural identity and selected public WPF state for one visual node.</summary>
-public sealed record WpfNodeFacts(
-    string Path,
-    string Type,
-    string? Name,
-    IReadOnlyDictionary<string, string?> Properties);
 
 /// <summary>Bounded reference-keyed WPF visual-tree fingerprint.</summary>
 public sealed class WpfTreeFingerprint
 {
     /// <summary>Maximum nodes captured in one before or after state.</summary>
-    public const int MaxNodes = 10_000;
+    public const int MaxNodes = TreeFingerprint.MaxNodes;
 
     private WpfTreeFingerprint(
-        IReadOnlyDictionary<DependencyObject, WpfNodeFacts> nodes,
+        IReadOnlyDictionary<DependencyObject, DigestNodeFacts> nodes,
         bool truncated)
     {
         Nodes = nodes;
@@ -30,7 +25,7 @@ public sealed class WpfTreeFingerprint
     }
 
     /// <summary>Captured facts keyed by object reference, never snapshot node id.</summary>
-    public IReadOnlyDictionary<DependencyObject, WpfNodeFacts> Nodes { get; }
+    public IReadOnlyDictionary<DependencyObject, DigestNodeFacts> Nodes { get; }
 
     /// <summary>Whether capture stopped at <see cref="MaxNodes"/>.</summary>
     public bool Truncated { get; }
@@ -39,45 +34,12 @@ public sealed class WpfTreeFingerprint
     public static WpfTreeFingerprint Capture(IReadOnlyList<DependencyObject> roots)
     {
         ArgumentNullException.ThrowIfNull(roots);
-        var nodes = new Dictionary<DependencyObject, WpfNodeFacts>(
-            ReferenceEqualityComparer.Instance);
-        var truncated = false;
-        for (var index = 0; index < roots.Count; index++)
-        {
-            Walk(roots[index], "", index, nodes, ref truncated);
-        }
-        return new WpfTreeFingerprint(nodes, truncated);
-    }
-
-    private static void Walk(
-        DependencyObject node,
-        string parentPath,
-        int siblingIndex,
-        Dictionary<DependencyObject, WpfNodeFacts> nodes,
-        ref bool truncated)
-    {
-        if (nodes.Count >= MaxNodes)
-        {
-            truncated = true;
-            return;
-        }
-        if (nodes.ContainsKey(node))
-        {
-            return;
-        }
-
-        var type = node.GetType().Name;
-        var name = Name(node);
-        var path = parentPath + (string.IsNullOrEmpty(name)
-            ? $"/{type}[{siblingIndex}]"
-            : $"/{type}#{name}");
-        nodes[node] = new WpfNodeFacts(path, type, name, Properties(node));
-
-        var children = Children(node);
-        for (var index = 0; index < children.Count; index++)
-        {
-            Walk(children[index], path, index, nodes, ref truncated);
-        }
+        var (facts, truncated) = TreeFingerprint.Capture(
+            roots,
+            WpfNodeText.Name,
+            Children,
+            static (node, path, type, name) => new DigestNodeFacts(path, type, name, Properties(node)));
+        return new WpfTreeFingerprint(facts, truncated);
     }
 
     private static IReadOnlyDictionary<string, string?> Properties(DependencyObject node)
@@ -144,14 +106,6 @@ public sealed class WpfTreeFingerprint
         }
         return children;
     }
-
-    private static string? Name(DependencyObject node)
-        => node switch
-        {
-            FrameworkElement element => element.Name,
-            FrameworkContentElement content => content.Name,
-            _ => null,
-        };
 
     private static string Bool(bool value) => value ? "true" : "false";
 }

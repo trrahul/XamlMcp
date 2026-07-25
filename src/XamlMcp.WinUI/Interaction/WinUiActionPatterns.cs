@@ -1,4 +1,6 @@
+using System.Collections.Frozen;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
@@ -20,12 +22,17 @@ internal static class WinUiActionPatterns
     public const string Scroll = "scroll";
     public const string Command = "command";
 
+    internal static readonly FrozenSet<string> DispatchableVerbs = new[]
+    {
+        Invoke, Toggle, Value, RangeValue, Expand, Collapse,
+        Select, AddToSelection, RemoveFromSelection, Scroll, Command,
+    }.ToFrozenSet(StringComparer.Ordinal);
+
     public static IReadOnlyList<string> Discover(FrameworkElement element, bool hasCommandSlot)
     {
         if (element is Control { IsEnabled: false }) { return []; }
 
-        var peer = FrameworkElementAutomationPeer.FromElement(element)
-            ?? FrameworkElementAutomationPeer.CreatePeerForElement(element);
+        var peer = WinUiAutomation.TryGetPeer(element);
         var result = new List<string>();
         var invoke = Provider<IInvokeProvider>(peer, PatternInterface.Invoke);
         var toggle = Provider<IToggleProvider>(peer, PatternInterface.Toggle);
@@ -75,7 +82,7 @@ internal static class WinUiActionPatterns
     private static T? Provider<T>(AutomationPeer? peer, PatternInterface pattern)
         where T : class
     {
-        try { return peer?.GetPattern(pattern) as T ?? peer as T; }
+        try { return WinUiAutomation.TryGetProvider<T>(peer, pattern); }
         catch (Exception) { return null; }
     }
 }

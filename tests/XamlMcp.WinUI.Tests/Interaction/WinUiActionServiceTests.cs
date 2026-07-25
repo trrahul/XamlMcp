@@ -77,9 +77,9 @@ public sealed class WinUiActionServiceTests
     [Fact]
     public async Task Scroll_Command_And_Invalid_Actions_Should_Use_Typed_Outcomes()
     {
-        await WithControlsAsync((service, refs, controls) =>
+        await WithControlsAsync(async (service, refs, controls) =>
         {
-            service.InvokeAction(new ActionRequest
+            await service.InvokeActionAsync(new ActionRequest
             {
                 Ref = refs.Scroll,
                 Pattern = "scroll",
@@ -109,7 +109,7 @@ public sealed class WinUiActionServiceTests
 
             AssertCode(InspectorErrorCode.InvalidQuery, () => service.InvokeAction(
                 new ActionRequest { Ref = refs.Button, Pattern = "mystery" }));
-            AssertCode(InspectorErrorCode.InvalidQuery, () => service.InvokeAction(
+            await AssertCodeAsync(InspectorErrorCode.InvalidQuery, () => service.InvokeActionAsync(
                 new ActionRequest { Ref = refs.Scroll, Pattern = "scroll", ScrollHorizontal = 101 }));
             AssertCode(InspectorErrorCode.InvalidQuery, () => service.InvokeAction(
                 new ActionRequest { Ref = refs.Slider, Pattern = "rangeValue", Args = Text("bad") }));
@@ -276,8 +276,16 @@ public sealed class WinUiActionServiceTests
 
     private static async Task WithControlsAsync(
         Action<WinUiActionService, ControlRefs, Controls> assertion)
+        => await WithControlsAsync((service, refs, controls) =>
+        {
+            assertion(service, refs, controls);
+            return Task.CompletedTask;
+        });
+
+    private static async Task WithControlsAsync(
+        Func<WinUiActionService, ControlRefs, Controls, Task> assertion)
     {
-        await WinUiDispatcherFixture.Shared.InvokeAsync(window =>
+        await WinUiDispatcherFixture.Shared.InvokeAsync(async window =>
         {
             var root = Assert.IsType<Grid>(window.Content);
             var controls = new Controls();
@@ -303,7 +311,7 @@ public sealed class WinUiActionServiceTests
                     Ref(controls.Button), Ref(controls.Check), Ref(controls.Text),
                     Ref(controls.Slider), Ref(controls.Combo), Ref(controls.Scroll),
                     Ref(controls.Selection), Ref(controls.Multi));
-                assertion(new WinUiActionService(nodes), refs, controls);
+                await assertion(new WinUiActionService(nodes), refs, controls);
                 NodeRef Ref(DependencyObject value) => new(snapshot, nodes.Record(value));
             }
             finally
@@ -319,6 +327,9 @@ public sealed class WinUiActionServiceTests
 
     private static void AssertCode(InspectorErrorCode code, Action action)
         => Assert.Equal(code, Assert.Throws<InspectorRpcException>(action).Code);
+
+    private static async Task AssertCodeAsync(InspectorErrorCode code, Func<Task> action)
+        => Assert.Equal(code, (await Assert.ThrowsAsync<InspectorRpcException>(action)).Code);
 
     private sealed class Controls
     {

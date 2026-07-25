@@ -13,8 +13,6 @@ internal sealed class NamedPipeAgentConnector(string pipeName, int processId) : 
         ? processId
         : throw new ArgumentOutOfRangeException(nameof(processId));
 
-    public string Kind => "named-pipe";
-
     public bool IsLocalWindowsProcess => OperatingSystem.IsWindows();
 
     public async ValueTask<Stream> ConnectAsync(CancellationToken cancellationToken)

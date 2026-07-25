@@ -1,74 +1,46 @@
 using System.Globalization;
 using Microsoft.Maui;
 using Microsoft.Maui.Controls;
+using XamlMcp.Agent.Hosting;
 using XamlMcp.Maui.Nodes;
+using XamlMcp.Protocol;
 
 namespace XamlMcp.Maui.Observation;
-
-/// <summary>Structural identity and selected public MAUI state for one logical node.</summary>
-internal sealed record MauiNodeFacts(
-    string Path,
-    string Type,
-    string? Name,
-    IReadOnlyDictionary<string, string?> Properties);
 
 /// <summary>Bounded reference-keyed MAUI logical-tree fingerprint.</summary>
 internal sealed class MauiTreeFingerprint
 {
-    public const int MaximumNodes = 10_000;
+    public const int MaxNodes = TreeFingerprint.MaxNodes;
 
     private MauiTreeFingerprint(
-        IReadOnlyDictionary<IVisualTreeElement, MauiNodeFacts> nodes,
+        IReadOnlyDictionary<IVisualTreeElement, DigestNodeFacts> nodes,
         bool truncated)
     {
         Nodes = nodes;
         Truncated = truncated;
     }
 
-    public IReadOnlyDictionary<IVisualTreeElement, MauiNodeFacts> Nodes { get; }
+    public IReadOnlyDictionary<IVisualTreeElement, DigestNodeFacts> Nodes { get; }
     public bool Truncated { get; }
 
     public static MauiTreeFingerprint Capture(IReadOnlyList<IVisualTreeElement> roots)
     {
         ArgumentNullException.ThrowIfNull(roots);
-        var nodes = new Dictionary<IVisualTreeElement, MauiNodeFacts>(
-            ReferenceEqualityComparer.Instance);
-        var truncated = false;
-        for (var index = 0; index < roots.Count; index++)
-        {
-            Walk(roots[index], "", index, nodes, ref truncated);
-        }
-        return new MauiTreeFingerprint(nodes, truncated);
+        var (facts, truncated) = TreeFingerprint.Capture(
+            roots,
+            Name,
+            Children,
+            static (node, path, type, name) => new DigestNodeFacts(path, type, name, Properties(node)));
+        return new MauiTreeFingerprint(facts, truncated);
     }
 
-    private static void Walk(
-        IVisualTreeElement node,
-        string parentPath,
-        int siblingIndex,
-        Dictionary<IVisualTreeElement, MauiNodeFacts> nodes,
-        ref bool truncated)
-    {
-        if (nodes.Count >= MaximumNodes)
-        {
-            truncated = true;
-            return;
-        }
-        if (nodes.ContainsKey(node))
-        {
-            return;
-        }
-        var type = node.GetType().Name;
-        var name = node is Element element && !string.IsNullOrEmpty(element.AutomationId)
+    private static string? Name(IVisualTreeElement node)
+        => node is Element element && !string.IsNullOrEmpty(element.AutomationId)
             ? element.AutomationId
             : null;
-        var path = parentPath + (name is null ? $"/{type}[{siblingIndex}]" : $"/{type}#{name}");
-        nodes[node] = new MauiNodeFacts(path, type, name, Properties(node));
-        var children = node.GetVisualChildren();
-        for (var index = 0; index < children.Count; index++)
-        {
-            Walk(children[index], path, index, nodes, ref truncated);
-        }
-    }
+
+    private static IReadOnlyList<IVisualTreeElement> Children(IVisualTreeElement node)
+        => node.GetVisualChildren();
 
     private static IReadOnlyDictionary<string, string?> Properties(IVisualTreeElement node)
     {
