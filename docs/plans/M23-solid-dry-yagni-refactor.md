@@ -746,3 +746,34 @@ hwnd==0 guard). Re-locate MAUI line refs by symbol (composition files changed po
 - Type-consistency: `ProtocolObserveRules`, `ChangeDigestBuilder.Diff`, `SerializedDispatchGate`,
   `NodeRegistry<TNode>`, `TreeFingerprint.Capture`, `VersionedJournal<TEntry>` names are used
   consistently across consuming tasks.
+
+## Codex review record (pre-M23 release gate, 2026-07-25)
+
+`codex exec` review of `git diff m19..HEAD` (28 commits, 79 files — the M18/M20–M22 release-gate
+and backend work, run as the G3 gate before M23 implementation starts). Ten findings, all in the
+release gate and consumer proofs rather than the agent code; Codex found no concurrency defect in
+the dispatch gates, journals, or registries, and no issue with the Compat reflection pattern.
+All ten fixed:
+
+| # | Severity | Finding | Fix |
+| - | -------- | ------- | --- |
+| 1 | high | `winui-release` gate can never pass: filter includes tests that skip unconditionally in Release, and `Assert-ReleaseTrxGate` requires `notExecuted=0` | `Invoke-ReleaseTests.ps1`: added a `winui-debug` gate and excluded the three Debug-only classes from the Release filter. Codex named only `WinUiDriverLiveTests`; `LiveWinUiSampleTests` and `WinUiSampleAgentDiagnostics` (both `[WinUiSampleFact]`) had the same defect — ~10 skipped tests, not 1 |
+| 2 | high | WinUI/MAUI consumer proofs kill the app then require its discovery credential gone; `Process.Kill` skips the managed shutdown that deletes it, so the `finally` always throws | Probes gained a close affordance (`consumerCloseButton`); the tests drive it, wait for exit, and poll for cleanup — the pattern Avalonia/WPF already used. `Stop-ReleaseConsumerProcess` + `Assert-ReleaseDiscoveryCleared` added as a shared, non-throwing safety net in all four proofs |
+| 3 | high | Git cleanliness and commit identity checked only at preflight; packing then reads the mutable worktree | `Assert-ReleaseWorktreeUnchanged` re-verifies status and HEAD immediately before `Invoke-ReleasePack` |
+| 4 | medium | LIFO cleanup releases the repository lock first, so a second run can start while the first still deletes restore caches | `Register-ReleaseCleanup -Last` puts the lock in a `FinalCleanup` stack drained after everything else |
+| 5 | medium | Validator calls a bare nuspec version "pinned exactly"; bare means `>=` in NuGet range syntax | `Directory.Build.targets` rewrites internal `ProjectReference` dependencies to `[1.0.0-preview.1]`; validator now requires the bracketed form. Verified by packing `XamlMcp.Avalonia`: internal deps exact, third-party `Avalonia 11.3.18` still a minimum |
+| 6 | medium | Packaged Driver validation checks only ZIP entry names, so a truncated or stale assembly passes every gate | `Assert-ReleaseManagedAssemblyEntry` reads each packaged `.dll` (CRC-checked), rejects truncation, and verifies managed metadata and assembly name via `PEReader` |
+| 7 | medium | Consumer tests do not prove input and action independently; a no-op input backend is masked by the action that follows | Avalonia/WPF assert with a reset between the two; WinUI asserts the click counter at 1 then 2; MAUI asserts `consumerStatus` after the input click |
+| 8 | medium | `NotifyEditChanged` uses blocking `SendMessageW`; a dialog that stops pumping hangs the server | `SendMessageTimeoutW` with `SMTO_ABORTIFHUNG` and a 2 s bound; the notification is advisory, so a timeout is dropped |
+| 9 | medium | Every release command waits with parameterless `WaitForExit`; a hung gate strands lock, junction, and processes with no evidence | Bounded waits with process-tree termination in `Invoke-ReleaseProcess` (1 h default), `Invoke-ReleasePreflightCommand` (15 min), and ADB forward cleanup (60 s); captured output is preserved in the log |
+| 10 | low | `checksums.sha256` (the acceptance marker) is written before evidence, so a run that fails while reporting can retain it | Written after evidence, staged and moved into place so a throw mid-write cannot leave a partial file |
+
+Verification: solution builds clean in Debug and Release (0 warnings); shared suite green on
+Avalonia 11.3.18 and 12.1.0 (501 passed); Driver 47, MAUI net10.0 209, WPF ReleaseContract 3, WinUI
+Release-gate filter 127 passed. Both attach probes build against a local package feed. All 13
+release/proof scripts parse.
+
+Not verified here — needs the interactive desktop release run: the four remaining `winui-release`
+skips are `[WinUiDesktopFact]` gated on `XAMLMCP_DESKTOP_TESTS=1`, which the gate environment sets
+(static reading, not executed — those tests inject synthetic desktop input); and the finding 2 and
+7 consumer-proof paths only execute inside a full local preview run.
