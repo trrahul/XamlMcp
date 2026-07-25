@@ -461,7 +461,7 @@ function Test-ReleasePreflight {
             [IO.FileShare]::None
         )
     }
-    catch [IOException] {
+    catch [IO.IOException] {
         throw [InvalidOperationException]::new(
             'Another local preview release owns the repository lock.',
             $_.Exception
