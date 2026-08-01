@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
+using XamlMcp.Avalonia.Interaction;
 using XamlMcp.Avalonia.Nodes;
 using XamlMcp.Avalonia.Values;
 using XamlMcp.Protocol;
@@ -12,6 +13,98 @@ namespace XamlMcp.Tests.Values;
 
 public class ScreenshotServiceTests
 {
+    [Fact]
+    public async Task Capture_With_NodeMap_Should_Return_Clipped_FrontToBack_RoundTrippable_Entries_And_Native_Gaps()
+    {
+        var registry = new NodeRegistry();
+
+        var result = await HeadlessFixture.Dispatch(() =>
+        {
+            var back = new Border { Name = "Back", Width = 70, Height = 50 };
+            var button = new CheckBox { Name = "Target", Width = 40, Height = 30 };
+            var native = new NativeControlHost { Name = "Native", Width = 12, Height = 10 };
+            Canvas.SetLeft(back, 5);
+            Canvas.SetTop(back, 5);
+            Canvas.SetLeft(button, 80);
+            Canvas.SetTop(button, 60);
+            Canvas.SetLeft(native, 20);
+            Canvas.SetTop(native, 20);
+            back.ZIndex = 0;
+            button.ZIndex = 10;
+            native.ZIndex = 20;
+            var canvas = new Canvas
+            {
+                Name = "Root",
+                Width = 100,
+                Height = 80,
+                Children = { native, button, back },
+            };
+            var window = new Window { Width = 100, Height = 80, Content = canvas };
+            window.Show();
+
+            var oldSnapshot = registry.BeginSnapshot();
+            var rootRef = new NodeRef(oldSnapshot, registry.Record(canvas));
+            var service = new ScreenshotService(registry, new ListRootsProvider(window));
+            var captured = service.Capture(new ScreenshotRequest
+            {
+                Ref = rootRef,
+                IncludeNodeMap = true,
+            });
+
+            var map = Assert.IsAssignableFrom<IReadOnlyList<VisualMapEntryDto>>(captured.NodeMap);
+            var mappedButton = Assert.Single(map, entry => entry.Name == "Target");
+            var mappedBack = Assert.Single(map, entry => entry.Name == "Back");
+            var mappedNative = Assert.Single(map, entry => entry.Name == "Native");
+            var mappedRoot = Assert.Single(map, entry => entry.Name == "Root");
+            var orderedMap = map.ToList();
+            Assert.Equal(new RectDto(80, 60, 20, 20), mappedButton.Bounds);
+            Assert.True(orderedMap.IndexOf(mappedNative) < orderedMap.IndexOf(mappedButton));
+            Assert.True(orderedMap.IndexOf(mappedButton) < orderedMap.IndexOf(mappedBack));
+            Assert.True(orderedMap.IndexOf(mappedBack) < orderedMap.IndexOf(mappedRoot));
+            Assert.All(map, entry => Assert.Equal(captured.SnapshotId, entry.Reference.SnapshotId));
+            Assert.Equal(oldSnapshot + 1, captured.SnapshotId);
+
+            var gap = Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<CaptureGapDto>>(captured.Gaps));
+            Assert.Equal(CaptureGapReason.NativeSurface, gap.Reason);
+            Assert.Equal(mappedNative.Reference, gap.Reference);
+            Assert.Equal(mappedNative.Bounds, gap.Bounds);
+
+            var props = new PropertyService(registry).GetProps(new PropsRequest { Ref = mappedButton.Reference });
+            Assert.Contains(props.Properties, property => property.Name == "Name");
+            new ActionService(registry).InvokeAction(new ActionRequest
+            {
+                Ref = mappedButton.Reference,
+                Pattern = "toggle",
+            });
+            Assert.True(button.IsChecked);
+
+            window.Close();
+            return captured;
+        });
+
+        AssertPngSignature(result.Data);
+    }
+
+    [Fact]
+    public async Task Capture_Without_NodeMap_Should_Not_Create_A_Snapshot_Or_Map_Metadata()
+    {
+        var registry = new NodeRegistry();
+        var result = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window { Width = 20, Height = 10 };
+            window.Show();
+            var captured = new ScreenshotService(registry, new ListRootsProvider(window))
+                .Capture(new ScreenshotRequest());
+            window.Close();
+            return captured;
+        });
+
+        Assert.Equal(0, registry.CurrentSnapshotId);
+        Assert.Null(result.SnapshotId);
+        Assert.Null(result.NodeMap);
+        Assert.Null(result.Gaps);
+    }
+
     private static void AssertPngSignature(byte[] bytes)
     {
         Assert.True(bytes.Length > 8, "expected non-empty PNG bytes");

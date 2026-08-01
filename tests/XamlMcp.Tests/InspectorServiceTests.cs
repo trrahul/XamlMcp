@@ -592,6 +592,7 @@ public class InspectorServiceTests
         Assert.True(capabilities.Tools.ContainsKey("input-raw"));
         Assert.True(capabilities.Tools["resources"]);
         Assert.True(capabilities.Tools["screenshot"]);
+        Assert.True(capabilities.Tools["screenshot.nodeMap"]);
         Assert.True(capabilities.Tools["pseudo-class"]);
         Assert.NotEmpty(capabilities.FrameworkVersion);
     }

@@ -165,6 +165,7 @@ public sealed class InspectorService : IAgentEndpoint
         tools["input-routed"] = tools["input"];
         tools["action.command"] = true;
         tools["observe"] = true;
+        tools["screenshot.nodeMap"] = true;
         return tools;
     }
 

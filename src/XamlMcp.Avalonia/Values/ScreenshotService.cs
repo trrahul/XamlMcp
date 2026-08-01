@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Media.Immutable;
+using Avalonia.VisualTree;
 using XamlMcp.Avalonia.Nodes;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
@@ -12,6 +13,7 @@ namespace XamlMcp.Avalonia.Values;
 /// <summary>Renders one node, or the app root, to a PNG with an optional background fill and byte cap.</summary>
 public sealed class ScreenshotService(NodeRegistry nodes, IRootsProvider roots)
 {
+    private const int MaxMappedNodes = 10_000;
     // Ceilings enforced before any RenderTargetBitmap allocation (shared ResponseLimits).
     private const int MaxSidePixels = ResponseLimits.MaxSidePixels;
     private const int MaxTotalPixels = ResponseLimits.MaxTotalPixels;
@@ -52,6 +54,14 @@ public sealed class ScreenshotService(NodeRegistry nodes, IRootsProvider roots)
         var dpi = new Vector(96 * scaling, 96 * scaling);
 
         var effectiveMaxBytes = Math.Min(request.MaxBytes, ServerMaxBytes);
+        long? snapshotId = null;
+        IReadOnlyList<VisualMapEntryDto>? nodeMap = null;
+        IReadOnlyList<CaptureGapDto>? gaps = null;
+        if (request.IncludeNodeMap)
+        {
+            snapshotId = nodes.BeginSnapshot();
+            (nodeMap, gaps) = CollectNodeMap(visual, snapshotId.Value);
+        }
 
         using var rendered = PngRender.RenderToPngBitmap(visual, scaling);
 
@@ -85,7 +95,104 @@ public sealed class ScreenshotService(NodeRegistry nodes, IRootsProvider roots)
                 $"screenshot is {bytes.Length} bytes, exceeding maxBytes {effectiveMaxBytes}");
         }
 
-        return new ScreenshotResult("png", pixelSize.Width, pixelSize.Height, scaling, bytes);
+        return new ScreenshotResult(
+            "png", pixelSize.Width, pixelSize.Height, scaling, bytes,
+            snapshotId, nodeMap, gaps);
+    }
+
+    private (IReadOnlyList<VisualMapEntryDto> Map, IReadOnlyList<CaptureGapDto> Gaps)
+        CollectNodeMap(Visual root, long snapshotId)
+    {
+        var map = new List<VisualMapEntryDto>();
+        var gaps = new List<CaptureGapDto>();
+        var visited = new HashSet<Visual>(ReferenceEqualityComparer.Instance);
+        var rootBounds = new Rect(0, 0, root.Bounds.Width, root.Bounds.Height);
+
+        Visit(root);
+        return (map, gaps);
+
+        void Visit(Visual visual)
+        {
+            if (!visited.Add(visual)) return;
+            if (visited.Count > MaxMappedNodes)
+            {
+                throw new InspectorRpcException(
+                    InspectorErrorCode.TooLarge,
+                    $"screenshot node map exceeded {MaxMappedNodes} unique visuals");
+            }
+
+            var children = visual.GetVisualChildren().SortByZIndex().ToArray();
+            foreach (var child in children) Visit(child);
+            if (!visual.IsEffectivelyVisible) return;
+
+            var reference = new NodeRef(snapshotId, nodes.Record(visual));
+            if (!double.IsFinite(visual.Bounds.Width) || !double.IsFinite(visual.Bounds.Height)
+                || visual.Bounds.Width < 0 || visual.Bounds.Height < 0)
+            {
+                gaps.Add(new CaptureGapDto(reference, null, CaptureGapReason.Unrenderable));
+                return;
+            }
+            RectDto? bounds;
+            try
+            {
+                bounds = TryMapBounds(visual, root, rootBounds);
+            }
+            catch (Exception)
+            {
+                gaps.Add(new CaptureGapDto(reference, null, CaptureGapReason.Untransformable));
+                return;
+            }
+
+            if (bounds is null)
+            {
+                return;
+            }
+
+            map.Add(new VisualMapEntryDto(
+                reference, visual.GetType().Name, (visual as StyledElement)?.Name, bounds));
+            if (visual is NativeControlHost)
+            {
+                gaps.Add(new CaptureGapDto(reference, bounds, CaptureGapReason.NativeSurface));
+            }
+        }
+    }
+
+    private static RectDto? TryMapBounds(Visual visual, Visual root, Rect rootBounds)
+    {
+        var localBounds = new Rect(0, 0, visual.Bounds.Width, visual.Bounds.Height);
+        Rect transformed;
+        if (ReferenceEquals(visual, root))
+        {
+            transformed = localBounds;
+        }
+        else
+        {
+            var transform = visual.TransformToVisual(root)
+                ?? throw new InvalidOperationException("visual is not transformable to root");
+            var points = new[]
+            {
+                transform.Transform(localBounds.TopLeft),
+                transform.Transform(localBounds.TopRight),
+                transform.Transform(localBounds.BottomLeft),
+                transform.Transform(localBounds.BottomRight),
+            };
+            var left = points.Min(point => point.X);
+            var top = points.Min(point => point.Y);
+            var right = points.Max(point => point.X);
+            var bottom = points.Max(point => point.Y);
+            transformed = new Rect(left, top, right - left, bottom - top);
+        }
+
+        if (!new[] { transformed.X, transformed.Y, transformed.Width, transformed.Height }
+            .All(double.IsFinite))
+        {
+            return null;
+        }
+
+        var clipped = transformed.Intersect(rootBounds);
+        return clipped.Width > 0 && clipped.Height > 0
+            ? new RectDto(clipped.X, clipped.Y, clipped.Width, clipped.Height)
+            : null;
     }
 
     // Rejects an oversized target before any bitmap allocation.

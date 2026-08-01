@@ -154,6 +154,7 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
         tools["input-routed"] = tools["input"];
         tools["action.command"] = true;
         tools["observe"] = true;
+        tools["screenshot.nodeMap"] = true;
 
         return new CapabilitiesDto(
             Product: "XamlMcp.Wpf",

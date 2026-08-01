@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -7,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
+using XamlMcp.Wpf.Interaction;
 using XamlMcp.Wpf.Nodes;
 using XamlMcp.Wpf.Values;
 using Xunit;
@@ -15,6 +17,90 @@ namespace XamlMcp.Wpf.Tests.Values;
 
 public sealed class WpfScreenshotServiceTests
 {
+    [Fact]
+    public async Task Capture_With_NodeMap_Should_Return_Clipped_FrontToBack_RoundTrippable_Entries_And_Native_Gaps()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(() =>
+        {
+            var back = new Border { Name = "Back", Width = 70, Height = 50 };
+            var button = new CheckBox { Name = "Target", Width = 40, Height = 30 };
+            var native = new TestHwndHost { Name = "Native", Width = 12, Height = 10 };
+            Canvas.SetLeft(back, 5);
+            Canvas.SetTop(back, 5);
+            Canvas.SetLeft(button, 80);
+            Canvas.SetTop(button, 60);
+            Canvas.SetLeft(native, 20);
+            Canvas.SetTop(native, 20);
+            Panel.SetZIndex(back, 0);
+            Panel.SetZIndex(button, 10);
+            Panel.SetZIndex(native, 20);
+            var canvas = new Canvas
+            {
+                Name = "Root",
+                Width = 100,
+                Height = 80,
+                Children = { native, button, back },
+            };
+            using var source = Host(canvas, 100, 80);
+            canvas.UpdateLayout();
+
+            var nodes = new WpfNodeRegistry();
+            var oldSnapshot = nodes.BeginSnapshot();
+            var rootRef = new NodeRef(oldSnapshot, nodes.Record(canvas));
+            var captured = new WpfScreenshotService(nodes, new StaticRoots(canvas)).Capture(
+                new ScreenshotRequest { Ref = rootRef, IncludeNodeMap = true });
+
+            var map = Assert.IsAssignableFrom<IReadOnlyList<VisualMapEntryDto>>(captured.NodeMap);
+            var mappedButton = Assert.Single(map, entry => entry.Name == "Target");
+            var mappedBack = Assert.Single(map, entry => entry.Name == "Back");
+            var mappedNative = Assert.Single(map, entry => entry.Name == "Native");
+            var mappedRoot = Assert.Single(map, entry => entry.Name == "Root");
+            var orderedMap = map.ToList();
+            Assert.Equal(new RectDto(80, 60, 20, 20), mappedButton.Bounds);
+            Assert.True(orderedMap.IndexOf(mappedNative) < orderedMap.IndexOf(mappedButton));
+            Assert.True(orderedMap.IndexOf(mappedButton) < orderedMap.IndexOf(mappedBack));
+            Assert.True(orderedMap.IndexOf(mappedBack) < orderedMap.IndexOf(mappedRoot));
+            Assert.All(map, entry => Assert.Equal(captured.SnapshotId, entry.Reference.SnapshotId));
+            Assert.Equal(oldSnapshot + 1, captured.SnapshotId);
+
+            var gap = Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<CaptureGapDto>>(captured.Gaps));
+            Assert.Equal(CaptureGapReason.NativeSurface, gap.Reason);
+            Assert.Equal(mappedNative.Reference, gap.Reference);
+            Assert.Equal(mappedNative.Bounds, gap.Bounds);
+
+            var props = new WpfPropertyService(nodes).GetProps(new PropsRequest { Ref = mappedButton.Reference });
+            Assert.Contains(props.Properties, property => property.Name == "Name");
+            new WpfActionService(nodes).InvokeAction(new ActionRequest
+            {
+                Ref = mappedButton.Reference,
+                Pattern = "toggle",
+            });
+            Assert.True(button.IsChecked);
+            Assert.Equal([137, 80, 78, 71, 13, 10, 26, 10], captured.Data[..8]);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Capture_Without_NodeMap_Should_Not_Create_A_Snapshot_Or_Map_Metadata()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(() =>
+        {
+            using var source = Host(new Border { Width = 20, Height = 10 }, 20, 10);
+            var root = (Border)source.RootVisual;
+            var nodes = new WpfNodeRegistry();
+            var result = new WpfScreenshotService(nodes, new StaticRoots(root)).Capture(new ScreenshotRequest());
+
+            Assert.Equal(0, nodes.CurrentSnapshotId);
+            Assert.Null(result.SnapshotId);
+            Assert.Null(result.NodeMap);
+            Assert.Null(result.Gaps);
+            return 0;
+        });
+    }
+
     [Fact]
     public async Task Capture_Should_Return_A_Dpi_Scaled_Png_For_A_Hosted_Visual()
     {
@@ -134,5 +220,27 @@ public sealed class WpfScreenshotServiceTests
     private sealed class StaticRoots(params DependencyObject[] roots) : IWpfRootsProvider
     {
         public IReadOnlyList<DependencyObject> GetRoots() => roots;
+    }
+
+    private sealed class TestHwndHost : HwndHost
+    {
+        protected override HandleRef BuildWindowCore(HandleRef hwndParent)
+            => new(this, CreateWindowEx(0, "static", "", 0x40000000,
+                0, 0, 1, 1, hwndParent.Handle, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero));
+
+        protected override void DestroyWindowCore(HandleRef hwnd)
+        {
+            if (hwnd.Handle != IntPtr.Zero) DestroyWindow(hwnd.Handle);
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr CreateWindowEx(
+            int exStyle, string className, string windowName, int style,
+            int x, int y, int width, int height, IntPtr parent, IntPtr menu,
+            IntPtr instance, IntPtr parameter);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool DestroyWindow(IntPtr hwnd);
     }
 }

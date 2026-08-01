@@ -2,7 +2,9 @@ using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Media3D;
 using System.Windows.Media.Imaging;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
@@ -16,6 +18,8 @@ namespace XamlMcp.Wpf.Values;
 /// </summary>
 public sealed class WpfScreenshotService(WpfNodeRegistry nodes, IWpfRootsProvider roots)
 {
+    private const int MaxMappedNodes = 10_000;
+
     /// <summary>Renders one snapshot node, or the first current root, as a bounded PNG.</summary>
     public ScreenshotResult Capture(ScreenshotRequest request)
     {
@@ -39,6 +43,15 @@ public sealed class WpfScreenshotService(WpfNodeRegistry nodes, IWpfRootsProvide
         var dpi = 96d * scaling;
 
         var background = ParseBackground(request.Background);
+        long? snapshotId = null;
+        IReadOnlyList<VisualMapEntryDto>? nodeMap = null;
+        IReadOnlyList<CaptureGapDto>? gaps = null;
+        if (request.IncludeNodeMap)
+        {
+            snapshotId = nodes.BeginSnapshot();
+            (nodeMap, gaps) = CollectNodeMap(visual, snapshotId.Value, size);
+        }
+
         var rendered = new RenderTargetBitmap(
             pixelWidth,
             pixelHeight,
@@ -80,7 +93,96 @@ public sealed class WpfScreenshotService(WpfNodeRegistry nodes, IWpfRootsProvide
                 $"screenshot is {data.Length} bytes, exceeding maxBytes {effectiveMaxBytes}");
         }
 
-        return new ScreenshotResult("png", pixelWidth, pixelHeight, scaling, data);
+        return new ScreenshotResult(
+            "png", pixelWidth, pixelHeight, scaling, data,
+            snapshotId, nodeMap, gaps);
+    }
+
+    private (IReadOnlyList<VisualMapEntryDto> Map, IReadOnlyList<CaptureGapDto> Gaps)
+        CollectNodeMap(Visual root, long snapshotId, Size size)
+    {
+        var map = new List<VisualMapEntryDto>();
+        var gaps = new List<CaptureGapDto>();
+        var visited = new HashSet<DependencyObject>(ReferenceEqualityComparer.Instance);
+        var rootBounds = new Rect(new Point(), size);
+
+        Visit(root);
+        return (map, gaps);
+
+        void Visit(DependencyObject node)
+        {
+            if (!visited.Add(node)) return;
+            if (visited.Count > MaxMappedNodes)
+            {
+                throw new InspectorRpcException(
+                    InspectorErrorCode.TooLarge,
+                    $"screenshot node map exceeded {MaxMappedNodes} unique visuals");
+            }
+
+            var childCount = node is Visual or Visual3D
+                ? VisualTreeHelper.GetChildrenCount(node)
+                : 0;
+            for (var index = childCount - 1; index >= 0; index--)
+            {
+                Visit(VisualTreeHelper.GetChild(node, index));
+            }
+            if (node is UIElement { IsVisible: false }) return;
+
+            var reference = new NodeRef(snapshotId, nodes.Record(node));
+            if (node is not Visual visual)
+            {
+                gaps.Add(new CaptureGapDto(reference, null, CaptureGapReason.Unrenderable));
+                return;
+            }
+            var visualSize = node is UIElement element
+                ? element.RenderSize
+                : VisualTreeHelper.GetDescendantBounds(visual).Size;
+            if (!IsFiniteNonnegative(visualSize.Width) || !IsFiniteNonnegative(visualSize.Height))
+            {
+                gaps.Add(new CaptureGapDto(reference, null, CaptureGapReason.Unrenderable));
+                return;
+            }
+            RectDto? bounds;
+            try
+            {
+                bounds = TryMapBounds(visual, visualSize, root, rootBounds);
+            }
+            catch (Exception)
+            {
+                gaps.Add(new CaptureGapDto(reference, null, CaptureGapReason.Untransformable));
+                return;
+            }
+
+            if (bounds is null)
+            {
+                return;
+            }
+
+            map.Add(new VisualMapEntryDto(
+                reference, node.GetType().Name, (node as FrameworkElement)?.Name, bounds));
+            if (node is HwndHost)
+            {
+                gaps.Add(new CaptureGapDto(reference, bounds, CaptureGapReason.NativeSurface));
+            }
+        }
+    }
+
+    private static RectDto? TryMapBounds(Visual visual, Size size, Visual root, Rect rootBounds)
+    {
+        var localBounds = new Rect(new Point(), size);
+        var transformed = ReferenceEquals(visual, root)
+            ? localBounds
+            : visual.TransformToAncestor(root).TransformBounds(localBounds);
+        if (!new[] { transformed.X, transformed.Y, transformed.Width, transformed.Height }
+            .All(double.IsFinite))
+        {
+            return null;
+        }
+
+        transformed.Intersect(rootBounds);
+        return transformed.Width > 0 && transformed.Height > 0
+            ? new RectDto(transformed.X, transformed.Y, transformed.Width, transformed.Height)
+            : null;
     }
 
     private Visual Resolve(ScreenshotRequest request)
@@ -158,4 +260,5 @@ public sealed class WpfScreenshotService(WpfNodeRegistry nodes, IWpfRootsProvide
     }
 
     private static bool IsFinitePositive(double value) => double.IsFinite(value) && value > 0;
+    private static bool IsFiniteNonnegative(double value) => double.IsFinite(value) && value >= 0;
 }
