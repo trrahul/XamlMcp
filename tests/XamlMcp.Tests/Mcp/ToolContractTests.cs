@@ -30,6 +30,7 @@ public class ToolContractTests
             typeof(InspectionTools).GetMethod(nameof(InspectionTools.Ancestors))!,
             typeof(InspectionTools).GetMethod(nameof(InspectionTools.Props))!,
             typeof(InspectionTools).GetMethod(nameof(InspectionTools.Styles))!,
+            typeof(InspectionTools).GetMethod(nameof(InspectionTools.Bindings))!,
             typeof(InspectionTools).GetMethod(nameof(InspectionTools.Resources))!,
             typeof(InspectionTools).GetMethod(nameof(InspectionTools.Screenshot))!,
             typeof(InteractionTools).GetMethod(nameof(InteractionTools.SetProp))!,
@@ -196,6 +197,36 @@ public class ToolContractTests
         var reference = lastParams.GetProperty("target");
         Assert.Equal(42, reference.GetProperty("snapshotId").GetInt64());
         Assert.Equal(9, reference.GetProperty("nodeId").GetInt32());
+    }
+
+    [Fact]
+    public async Task Bindings_Should_Forward_The_Target_And_Return_The_Result_Verbatim()
+    {
+        using var temp = new TempDiscoveryDirectory();
+
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        var scripted = new
+        {
+            Bindings = Array.Empty<object>(),
+            DataContext = new { Origin = "unset", Type = (string?)null, InheritedFrom = (object?)null },
+            Template = new { TemplatedParent = (object?)null, Slots = Array.Empty<object>() },
+            Degraded = false,
+            Gaps = Array.Empty<object>(),
+        };
+        agent.Handle(ProtocolMethods.GetBindings, _ => scripted);
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
+
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InspectionTools(session);
+
+        var json = await tools.Bindings(new TargetDto { SnapshotId = 42, NodeId = 9 });
+
+        var target = agent.LastParams(ProtocolMethods.GetBindings)!.Value.GetProperty("target");
+        Assert.Equal(42, target.GetProperty("snapshotId").GetInt64());
+        Assert.Equal(9, target.GetProperty("nodeId").GetInt32());
+        Assert.Equal(JsonSerializer.Serialize(scripted, InspectorJson.Options), json);
     }
 
     [Fact]

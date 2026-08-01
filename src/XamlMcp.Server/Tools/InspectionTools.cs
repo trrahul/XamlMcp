@@ -121,6 +121,19 @@ public sealed class InspectionTools
         CancellationToken cancellationToken = default)
         => ToolCall.CallAsync(_session, ProtocolMethods.GetStyles, new TargetRequest { Target = ToolCall.ValidateTarget(target) }, cancellationToken);
 
+    /// <summary>Explains the bindings, data context, and templates active on one node.</summary>
+    /// <returns><c>InspectorJson</c>-serialized <see cref="BindingsResult"/>.</returns>
+    /// <exception cref="McpException">No app attached, stale ref, or binding diagnostics unavailable for this app.</exception>
+    [McpServerTool(Name = "bindings")]
+    [Description(
+        "Explains every inspectable binding on a node, including its source, path, current value, " +
+        "status, errors, data-context origin, templated parent, and template slots. Capability-gated; " +
+        "unsupported fields are returned as explicit gaps.")]
+    public Task<string> Bindings(
+        [Description("Exact node reference or locator.")] TargetDto target,
+        CancellationToken cancellationToken = default)
+        => ToolCall.CallAsync(_session, ProtocolMethods.GetBindings, new TargetRequest { Target = ToolCall.ValidateTarget(target) }, cancellationToken);
+
     /// <summary>Enumerates resources visible to a node (or the whole app if no node is given).</summary>
     /// <returns><c>InspectorJson</c>-serialized <see cref="ResourcesResult"/>.</returns>
     /// <exception cref="McpException">No app attached, mismatched snapshotId/nodeId, or a stale ref.</exception>
