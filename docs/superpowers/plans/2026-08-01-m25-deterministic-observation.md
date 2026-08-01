@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add deterministic waiting, ordered coordinate hit-testing, and same-capture screenshot node maps on Avalonia and WPF, with explicit capability gaps elsewhere.
+**Goal:** Add deterministic waiting and same-capture screenshot maps on Avalonia/WPF, plus ordered coordinate hit-testing on all four frameworks.
 
 **Architecture:** Extend protocol v2 with bounded DTOs and two methods. Reuse M24 resolution through a non-throwing locator probe, keep polling delays outside framework dispatchers, and give Avalonia/WPF one coordinate helper each for hit-testing and screenshot maps.
 
@@ -11,7 +11,7 @@
 ## Global Constraints
 
 - Add no protocol-v1 or flat-target compatibility path.
-- Full M25 support is Avalonia and WPF; WinUI and MAUI expose typed capability gaps.
+- Avalonia and WPF support every M25 feature; WinUI and MAUI support hit-testing and expose typed wait/node-map gaps.
 - Wait timeouts are 1–30,000 ms; poll intervals are 10–1,000 ms and no greater than the timeout.
 - Coordinate traversals inspect at most 10,000 unique nodes.
 - One hit-test or mapped screenshot creates exactly one snapshot.
@@ -35,10 +35,10 @@
 - Produces: `HitTestRequest`, `HitTestResult`, `RectDto`, `VisualMapEntryDto`, `CaptureGapDto`.
 - Produces: `ProtocolMethods.WaitFor` and `ProtocolMethods.HitTest`.
 
-- [ ] Add failing DTO serialization and MCP forwarding tests for `wait-for`, `hit-test`, and `screenshot(includeNodeMap)`.
-- [ ] Run the two focused test classes and confirm missing types/methods fail compilation.
-- [ ] Add the exact protocol records and wire methods from the design. Model condition and operator as camel-case JSON enums.
-- [ ] Add MCP methods:
+- [x] Add failing DTO serialization and MCP forwarding tests for `wait-for`, `hit-test`, and `screenshot(includeNodeMap)`.
+- [x] Run the two focused test classes and confirm missing types/methods fail compilation.
+- [x] Add the exact protocol records and wire methods from the design. Model condition and operator as camel-case JSON enums.
+- [x] Add MCP methods:
 
 ```csharp
 [McpServerTool(Name = "wait-for")]
@@ -51,8 +51,8 @@ public Task<string> HitTest(double x, double y, TargetDto? root = null,
     CancellationToken cancellationToken = default);
 ```
 
-- [ ] Extend screenshot metadata output with `snapshotId`, `nodeMap`, and `gaps` when returned.
-- [ ] Rerun protocol and MCP contract tests.
+- [x] Extend screenshot metadata output with `snapshotId`, `nodeMap`, and `gaps` when returned.
+- [x] Rerun protocol and MCP contract tests.
 
 ### Task 2: Non-throwing locator probes and deterministic wait coordinator
 
@@ -111,19 +111,25 @@ while (true)
 **Files:**
 - Create: `src/XamlMcp.Avalonia/Observation/CoordinateService.cs`
 - Create: `src/XamlMcp.Wpf/Observation/WpfCoordinateService.cs`
+- Create: `src/XamlMcp.WinUI/Observation/WinUiCoordinateService.cs`
+- Create: `src/XamlMcp.Maui/Observation/MauiCoordinateService.cs`
 - Modify: `src/XamlMcp.Avalonia/InspectorService.cs`
 - Modify: `src/XamlMcp.Wpf/WpfInspectorEndpoint.cs`
+- Modify: `src/XamlMcp.WinUI/WinUiInspectorEndpoint.cs`
+- Modify: `src/XamlMcp.Maui/MauiInspectorEndpoint.cs`
 - Create: `tests/XamlMcp.Tests/Observation/CoordinateServiceTests.cs`
 - Create: `tests/XamlMcp.Wpf.Tests/Observation/WpfCoordinateServiceTests.cs`
+- Create: `tests/XamlMcp.WinUI.Tests/Observation/WinUiCoordinateServiceTests.cs`
+- Create: `tests/XamlMcp.Maui.Tests/Observation/MauiCoordinateServiceTests.cs`
 
 **Interfaces:**
 - Produces: `HitTestResult HitTest(HitTestRequest request)` and shared map helpers per framework.
 
-- [ ] Add failing tests for deepest-first stacks, out-of-bounds empty results, locator roots, multi-root ambiguity, finite-coordinate validation, one snapshot, and unchanged observation digest.
-- [ ] Run both focused coordinate test classes and confirm failures.
-- [ ] Implement root selection and local coordinate validation. Use the framework's real hit-test API, then walk visual parents to the selected root.
+- [ ] Add failing tests for deepest-first stacks, out-of-bounds empty results, locator roots, multi-root ambiguity, finite-coordinate validation, one snapshot, and unchanged observation digest on all four frameworks.
+- [ ] Run all four focused coordinate test classes and confirm failures.
+- [ ] Implement root selection and local coordinate validation. Avalonia/WPF use native hit-testing and parent walks; WinUI/MAUI enumerate containing visual bounds with a 10,000-node cap and order by depth then area, following the local Ailoha 0.2.4 reference.
 - [ ] Begin one snapshot after root resolution and record every returned node into it.
-- [ ] Add endpoint routes and advertise `hit-test: true` on Avalonia/WPF.
+- [ ] Add endpoint routes and advertise `hit-test: true` on all four frameworks.
 - [ ] Rerun coordinate and endpoint tests.
 
 ### Task 5: Same-capture screenshot node maps
@@ -156,10 +162,10 @@ while (true)
 - Modify: `docs/roadmap.md`
 
 **Interfaces:**
-- Produces: explicit false capability flags and typed `unsupported-capability` routes on WinUI/MAUI.
+- Produces: false wait/node-map capability flags and typed `unsupported-capability` routes on WinUI/MAUI.
 - Produces: one real MCP flow using wait, hit-test, and mapped screenshot references.
 
-- [ ] Add failing WinUI/MAUI tests for false flags and typed direct-call rejections.
+- [ ] Add failing WinUI/MAUI tests for enabled hit-test, false wait/node-map flags, and typed direct-call rejections for the unsupported features.
 - [ ] Add a real MCP test that waits for asynchronous state, hit-tests a point, captures a node map, and calls `props`/`action` with returned references without discovery calls.
 - [ ] Implement the disabled routes and finish MCP wiring.
 - [ ] Run focused protocol, resolver, wait, coordinate, screenshot, endpoint, and live MCP tests.

@@ -2,7 +2,7 @@
 
 ## Scope
 
-M25 adds deterministic waiting, coordinate hit-testing, and screenshot node maps to Avalonia and WPF. It extends protocol v2 without compatibility aliases. WinUI and MAUI advertise the three M25 capability flags as unavailable and reject direct calls with `unsupported-capability`.
+M25 adds deterministic waiting and screenshot node maps to Avalonia and WPF, plus coordinate hit-testing to Avalonia, WPF, WinUI, and MAUI. It extends protocol v2 without compatibility aliases. WinUI and MAUI advertise waiting and screenshot maps as unavailable and reject those direct calls with `unsupported-capability`.
 
 The implementation follows FD3 and FD7 in `docs/specs/2026-08-01-feature-program.md` and the M25 milestone in `docs/roadmap.md`.
 
@@ -45,7 +45,7 @@ The coordinator waits outside the UI thread. Every probe enters the framework di
 
 `HitTestResult` contains one fresh `snapshotId`, the root's `scaling`, and an ordered `entries` list. Each `VisualMapEntryDto` contains a `NodeRef`, type, optional name, and a `RectDto` in root-logical coordinates.
 
-The stack is deepest-first and ends at the selected root. Coordinates outside the root return an empty list. The call reads state only and returns no change digest. One call creates exactly one snapshot, and every entry uses it.
+The stack is deepest-first and ends at the selected root. Coordinates outside the root return an empty list. Avalonia and WPF use native visual hit-testing and parent walks. WinUI and MAUI follow Ailoha 0.2.4's proven fallback: enumerate bounded visual descendants whose root-relative bounds contain the point, then order by depth and area. The call reads state only and returns no change digest. One call creates exactly one snapshot, and every entry uses it.
 
 ### Screenshot node maps
 
@@ -65,7 +65,7 @@ Hit testing and node-map capture share framework coordinate helpers for root res
 - a coordinate service that resolves roots and builds hit stacks;
 - a node-map collector used by the screenshot service.
 
-The endpoint owns dispatcher boundaries and capability advertisement. The MCP server remains a thin typed forwarder.
+The endpoint owns dispatcher boundaries and capability advertisement. WinUI and MAUI add coordinate services but keep waiting and screenshot maps disabled. The MCP server remains a thin typed forwarder.
 
 ## Bounds and failure behavior
 
@@ -75,10 +75,10 @@ The endpoint owns dispatcher boundaries and capability advertisement. The MCP se
 - Ambiguity and closest-candidate payloads: at most eight entries with M24 string bounds.
 - Coordinates and bounds must be finite.
 - Screenshot byte and pixel ceilings remain unchanged.
-- Unsupported WinUI/MAUI calls return `unsupported-capability`; they never return empty success values.
+- Unsupported WinUI/MAUI wait or screenshot-map calls return `unsupported-capability`; they never return empty success values.
 
 ## Verification
 
-Protocol and MCP tests prove schemas, forwarding, image-plus-map metadata, and structured timeouts. Headless Avalonia and STA WPF tests prove async satisfaction, deterministic timeout state, property predicates, ordered hit stacks, single-snapshot references, node-map round trips, and partial native-host capture. Live MCP tests use mapped references for `props` and `action` without `tree` or `search`.
+Protocol and MCP tests prove schemas, forwarding, image-plus-map metadata, and structured timeouts. Headless Avalonia and STA WPF tests prove async satisfaction, deterministic timeout state, property predicates, ordered hit stacks, single-snapshot references, node-map round trips, and partial native-host capture. WinUI and MAUI endpoint tests prove Ailoha-style bounded geometry hit-testing. Live MCP tests use mapped references for `props` and `action` without `tree` or `search`.
 
 The milestone closes only after the default Avalonia line, Avalonia 12.1.0, WPF, WinUI, and both MAUI targets pass; WinUI and MAUI tests assert typed capability gaps.
