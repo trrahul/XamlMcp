@@ -377,7 +377,7 @@ Scope and safety:
 
 ## Sample
 
-[`samples/SampleApp`](https://github.com/trrahul/AvaloniaAiInspector/tree/master/samples/SampleApp)
+[`samples/SampleApp`](https://github.com/trrahul/XamlMcp/tree/master/samples/SampleApp)
 is a small Avalonia app wired with
 `.AttachXamlMcp()` and something for every tool to touch: a menu bar plus tabbed pages covering
 selection, tree, toggle, text, picker, and scroll/virtualization controls — the same pages the
@@ -402,7 +402,7 @@ dotnet build samples/MauiSampleApp/MauiSampleApp.csproj -f net10.0-android -c De
 
 (PowerShell: `$env:XAML_MCP="1"; dotnet run --project samples/SampleApp`.)
 
-[`samples/WpfSampleApp`](https://github.com/trrahul/AvaloniaAiInspector/tree/master/samples/WpfSampleApp)
+[`samples/WpfSampleApp`](https://github.com/trrahul/XamlMcp/tree/master/samples/WpfSampleApp)
 is the WPF playground. Its Debug build attaches automatically:
 
 ```

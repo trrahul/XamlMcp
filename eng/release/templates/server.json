@@ -5,7 +5,7 @@
   "description": "Inspect and drive Avalonia, WPF, WinUI, and .NET MAUI apps through MCP.",
   "version": "__VERSION__",
   "repository": {
-    "url": "https://github.com/trrahul/AvaloniaAiInspector",
+    "url": "https://github.com/trrahul/XamlMcp",
     "source": "github"
   },
   "packages": [

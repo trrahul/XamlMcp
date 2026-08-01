@@ -695,7 +695,7 @@ Expected: FAIL because the template, `PackageType`, manifest item, and validatio
   "description": "Inspect and drive Avalonia, WPF, WinUI, and .NET MAUI apps through MCP.",
   "version": "__VERSION__",
   "repository": {
-    "url": "https://github.com/trrahul/AvaloniaAiInspector",
+    "url": "https://github.com/trrahul/XamlMcp",
     "source": "github"
   },
   "packages": [
@@ -1022,7 +1022,7 @@ The synthetic nuspec must include:
   <license type="expression">Apache-2.0</license>
   <readme>README.md</readme>
   <repository type="git"
-              url="https://github.com/trrahul/AvaloniaAiInspector"
+              url="https://github.com/trrahul/XamlMcp"
               commit="0123456789012345678901234567890123456789" />
 </metadata>
 ```
