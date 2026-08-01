@@ -399,16 +399,13 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
             _ = await CountName("dataTab");
             var result = await _fixture.Client.CallToolAsync("props", new Dictionary<string, object?>
             {
-                ["snapshotId"] = oldRef.SnapshotId,
-                ["nodeId"] = oldRef.NodeId,
+                ["target"] = new { snapshotId = oldRef.SnapshotId, nodeId = oldRef.NodeId },
             });
 
             var text = Text(result);
             Assert.DoesNotContain("stale-snapshot", text, StringComparison.Ordinal);
-            if (result.IsError == true)
-            {
-                Assert.Contains("stale-node", text, StringComparison.Ordinal);
-            }
+            Assert.True(result.IsError == true, text);
+            Assert.Contains("stale-node", text, StringComparison.Ordinal);
         }
         finally
         {
@@ -583,8 +580,7 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
         var result = JsonDocument.Parse(await CallText(_fixture.Client, "props",
             new()
             {
-                ["snapshotId"] = snapshotId,
-                ["nodeId"] = nodeId,
+                ["target"] = new { snapshotId, nodeId },
                 ["filter"] = property,
             })).RootElement;
         foreach (var row in result.GetProperty("properties").EnumerateArray())
@@ -604,7 +600,7 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
     {
         var (snapshotId, nodeId) = await Find(name);
         var result = JsonDocument.Parse(await CallText(_fixture.Client, "props",
-            new() { ["snapshotId"] = snapshotId, ["nodeId"] = nodeId })).RootElement;
+            new() { ["target"] = new { snapshotId, nodeId } })).RootElement;
         return result.GetProperty("patterns").EnumerateArray()
             .Select(value => value.GetString() ?? "")
             .ToArray();
@@ -647,8 +643,7 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
         var (snapshotId, nodeId) = await Find(name);
         var arguments = new Dictionary<string, object?>
         {
-            ["snapshotId"] = snapshotId,
-            ["nodeId"] = nodeId,
+            ["target"] = new { snapshotId, nodeId },
             ["kind"] = kind,
             ["button"] = button,
             ["deltaY"] = deltaY,
@@ -670,8 +665,7 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
         var (snapshotId, nodeId) = await Find(name);
         var result = await _fixture.Client.CallToolAsync("input", new Dictionary<string, object?>
         {
-            ["snapshotId"] = snapshotId,
-            ["nodeId"] = nodeId,
+            ["target"] = new { snapshotId, nodeId },
             ["kind"] = kind,
             ["text"] = text,
             ["modifiers"] = modifiers,
@@ -710,8 +704,7 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
         var (snapshotId, nodeId) = await Find(name);
         var arguments = new Dictionary<string, object?>
         {
-            ["snapshotId"] = snapshotId,
-            ["nodeId"] = nodeId,
+            ["target"] = new { snapshotId, nodeId },
             ["name"] = property,
             ["value"] = value,
             ["valueKind"] = valueKind,
@@ -735,8 +728,7 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
     {
         var result = new Dictionary<string, object?>
         {
-            ["snapshotId"] = snapshotId,
-            ["nodeId"] = nodeId,
+            ["target"] = new { snapshotId, nodeId },
             ["pattern"] = pattern,
             ["settleMs"] = 0,
         };

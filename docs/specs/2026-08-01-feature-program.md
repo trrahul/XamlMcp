@@ -230,8 +230,10 @@ mutation. WPF and WinUI cover representative conversions and selected read-only 
 neither case. Four framework-local expected-value tables would preserve this failure mode; the new
 matrix consumes one canonical expectation set and records only explicit framework exceptions.
 
-The first matrix covers every `ValueKind` against reference, nullable-value, non-nullable-value,
-string, and object targets.
+The matrix covers every `ValueKind` against reference, nullable-value, non-nullable-value, string,
+object, and deliberately unsupported targets. It labels every assertion with its framework, kind,
+and target shape so a drift failure identifies the broken contract. `Uri` is the canonical reference
+target on all four agents; an unsupported target returns `NotSettable`.
 
 ### 5.3 Shared value-mutation policy
 
@@ -255,9 +257,9 @@ agents accept a solid-brush text form.
 top-root identity. Extend or compose the shared registry with access-validation and entry-metadata
 hooks, then move WinUI onto it without weakening those checks.
 
-M23.5 must decide thread affinity explicitly. WinUI validates inside the registry; the other agents
-currently rely on endpoint dispatch. Either add equivalent validators or document and test that
-dispatch boundary.
+The shared registry is UI-thread-confined and unlocked. WinUI enforces its owning DispatcherQueue
+inside the registry; Avalonia, WPF, and MAUI rely on their serialized endpoint dispatch and state
+that contract on their registry types.
 
 ### 5.5 Bounded snapshot history
 
@@ -269,6 +271,12 @@ historical entries.
 
 This changes no wire shape and reduces short-lived stale-reference failures without replacing M24
 locators.
+
+Reusable item containers also retain a weak semantic item identity where the framework tree exposes
+the container. Avalonia, WPF, and WinUI reject a retained ref after that container is rebound to a
+different item; ordinary content changes do not invalidate a node. MAUI traverses logical
+`IVisualTreeElement` nodes rather than native `CollectionView` platform containers, so native
+recycling is not represented in `MauiNodeRegistry`.
 
 ### 5.6 Extraction boundaries
 
@@ -317,16 +325,16 @@ Ten existing tools adopt the target union:
 `search` gains `automationId`, and node key properties expose it across Avalonia, WPF, WinUI, and
 MAUI.
 
-OPEN-1 decides the schema form. Seven flat locator parameters across ten tools add 70 top-level
-parameters. The recommendation is one structured `target` object accepting either the exact pair or
+OPEN-1 is closed in favor of one structured `target` object. Seven flat locator parameters across
+ten tools add 70 top-level parameters. The chosen object accepts either the exact pair or
 locator keys. This keeps each top-level tool signature small and makes the union visible, but it does
 not deduplicate schema across tools: MCP publishes a separate input schema per tool. Capture the
-actual `tools/list` schema from the pinned MCP C# SDK and exercise representative clients before
-closing the decision. Keep flat `snapshotId`/`nodeId` working, deprecated, for one release.
+the pinned SDK emits the DTO as a nested object schema. Keep flat `snapshotId`/`nodeId` working,
+deprecated, for one release.
 
-OPEN-2 decides the pipe protocol version once for FD1, FD7, FD8, and FD11. These changes are
-additive at the DTO level but alter ten tool contracts and related results. Choose a v1-compatible
-addition or one v2 bump before M24 writes code; do not take separate bumps inside the release.
+OPEN-2 is closed as a v1-compatible additive change for FD1, FD7, FD8, and FD11. New DTO members
+remain optional and existing wire shapes retain their meaning, so agents and servers can roll
+forward together without a major-version fork.
 
 M24 exits when every listed tool accepts both target forms on all four frameworks, ambiguous
 locators return bounded candidates, automation-id search and exposure work live, and a real MCP

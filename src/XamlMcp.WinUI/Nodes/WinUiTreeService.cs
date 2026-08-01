@@ -1,6 +1,8 @@
 using System.Linq;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Media;
+using XamlMcp.Agent.Hosting;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 
@@ -42,7 +44,8 @@ public sealed class WinUiTreeService
             throw Invalid($"Depth must be between 0 and {TreeRequest.MaximumDepth}.");
         }
 
-        IReadOnlyList<DependencyObject> roots = request.Root is { } nodeRef
+        var effectiveRoot = request.Target is null ? request.Root : Resolve(request.Target);
+        IReadOnlyList<DependencyObject> roots = effectiveRoot is { } nodeRef
             ? [_nodes.Resolve(nodeRef)]
             : _roots.GetRoots();
         return BuildTree(
@@ -63,7 +66,7 @@ public sealed class WinUiTreeService
         {
             throw Unsupported("search.pseudoClass");
         }
-        if (request.Type is null && request.Name is null && request.Text is null)
+        if (request.AutomationId is null && request.Type is null && request.Name is null && request.Text is null)
         {
             throw Invalid("Search requires at least one supported criterion.");
         }
@@ -219,6 +222,11 @@ public sealed class WinUiTreeService
 
     private bool Matches(DependencyObject node, SearchRequest request, Func<string, bool> typeMatches)
     {
+        if (request.AutomationId is not null
+            && !string.Equals(AutomationProperties.GetAutomationId(node), request.AutomationId, StringComparison.Ordinal))
+        {
+            return false;
+        }
         if (request.Type is not null && !typeMatches(node.GetType().Name))
         {
             return false;
@@ -254,6 +262,10 @@ public sealed class WinUiTreeService
     private static IReadOnlyDictionary<string, string>? KeyProps(DependencyObject node)
     {
         Dictionary<string, string>? properties = null;
+        if (AutomationProperties.GetAutomationId(node) is { Length: > 0 } automationId)
+        {
+            (properties ??= new Dictionary<string, string>())["automationId"] = automationId;
+        }
         if (node is UIElement { Visibility: not Visibility.Visible })
         {
             (properties ??= new Dictionary<string, string>())["isVisible"] = "false";
@@ -265,6 +277,25 @@ public sealed class WinUiTreeService
         }
         return properties;
     }
+
+    /// <summary>Resolves an exact reference or locator against the live visual tree.</summary>
+    public NodeRef Resolve(TargetDto target)
+    {
+        if (UsesStyleClass(target)) throw Unsupported("target.styleClass");
+        return new TargetResolver<DependencyObject>(
+            _nodes,
+            _roots.GetRoots,
+            GetChildren,
+            node => new TargetNodeInfo(
+                node.GetType().Name,
+                (node as FrameworkElement)?.Name,
+                AutomationProperties.GetAutomationId(node),
+                WinUiNodeText.Extract(node),
+                [])).Resolve(target);
+    }
+
+    private static bool UsesStyleClass(TargetDto target)
+        => target.StyleClass is not null || target.Within is { } within && UsesStyleClass(within);
 
     private static InspectorRpcException Invalid(string message)
         => new(InspectorErrorCode.InvalidQuery, message);

@@ -83,16 +83,16 @@ public sealed class LiveWinUiAgentTests
         scroll = RequireNodeId(tree, "rootScroll");
 
         Assert.NotEmpty((await host.CallResultAsync(
-            "getAncestors", new { snapshotId, nodeId = counter })).GetProperty("ancestors").EnumerateArray());
+            "getAncestors", new { target = new { snapshotId, nodeId = counter } })).GetProperty("ancestors").EnumerateArray());
         Assert.Contains((await host.CallResultAsync("getProps", new
         {
-            @ref = new { snapshotId, nodeId = counter }, filter = "Text",
+            target = new { snapshotId, nodeId = counter }, filter = "Text",
         })).GetProperty("properties").EnumerateArray(), row => row.GetProperty("name").GetString() == "Text");
         Assert.True((await host.CallResultAsync(
-            "getStyles", new { snapshotId, nodeId = counter })).GetProperty("degraded").GetBoolean());
+            "getStyles", new { target = new { snapshotId, nodeId = counter } })).GetProperty("degraded").GetBoolean());
         Assert.Contains((await host.CallResultAsync("getResources", new
         {
-            @ref = new { snapshotId, nodeId = counter },
+            target = new { snapshotId, nodeId = counter },
         })).GetProperty("resources").EnumerateArray(), row => row.GetProperty("key").GetString() == "AccentBrush");
 
         var shot = await host.CallResultAsync("screenshot");
@@ -115,7 +115,7 @@ public sealed class LiveWinUiAgentTests
         {
             var action = await host.CallResultAsync("invokeAction", new
             {
-                @ref = new { snapshotId, nodeId },
+                target = new { snapshotId, nodeId },
                 pattern,
                 args = args is null ? null : new { kind = "string", text = args },
                 observe = new { settleMs = 0 },
@@ -126,14 +126,14 @@ public sealed class LiveWinUiAgentTests
 
         var scrolled = await host.CallResultAsync("invokeAction", new
         {
-            @ref = new { snapshotId, nodeId = scroll }, pattern = "scroll",
+            target = new { snapshotId, nodeId = scroll }, pattern = "scroll",
             scrollVertical = 75d, observe = new { settleMs = 0 },
         });
         Assert.Equal("scroll", scrolled.GetProperty("pattern").GetString());
 
         var written = await host.CallResultAsync("setProp", new
         {
-            @ref = new { snapshotId, nodeId = counter }, owner = "TextBlock", name = "Text",
+            target = new { snapshotId, nodeId = counter }, owner = "TextBlock", name = "Text",
             value = new { kind = "string", text = "observed-winui" },
             observe = new { settleMs = 0, snapshot = "targetSubtree" },
         });
@@ -143,7 +143,7 @@ public sealed class LiveWinUiAgentTests
             .GetProperty("snapshotId").GetInt64() > snapshotId);
         var retained = await host.CallResultAsync("getProps", new
         {
-            @ref = new { snapshotId, nodeId = counter },
+            target = new { snapshotId, nodeId = counter },
         });
         Assert.NotEmpty(retained.GetProperty("properties").EnumerateArray());
 

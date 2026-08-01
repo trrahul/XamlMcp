@@ -30,7 +30,7 @@ public sealed class WpfInspectorEndpointTests
         Assert.Equal("XamlMcp.Wpf", capabilities.Product);
         Assert.Equal("wpf", capabilities.FrameworkId);
         Assert.NotEmpty(capabilities.FrameworkVersion);
-        Assert.Equal(1, capabilities.ProtocolVersion);
+        Assert.Equal(2, capabilities.ProtocolVersion);
         Assert.Equal(ProtocolInfo.ProtocolVersion, capabilities.ProtocolVersion);
         Assert.Equal(
             ["action", "action.command", "ancestors", "assets", "input", "input-raw", "input-routed", "observe",
@@ -119,7 +119,7 @@ public sealed class WpfInspectorEndpointTests
         var button = tree.Roots[0].Children!.Single();
 
         var ancestors = Assert.IsType<AncestorsResult>(await endpoint.HandleAsync(
-            Request("getAncestors", new NodeRef(tree.SnapshotId, button.NodeId)),
+            Request("getAncestors", new TargetRequest { Target = Target(new NodeRef(tree.SnapshotId, button.NodeId)) }),
             CancellationToken.None));
         Assert.Equal("panel", ancestors.Ancestors[0].Name);
 
@@ -146,14 +146,14 @@ public sealed class WpfInspectorEndpointTests
         var nodeRef = new NodeRef(tree.SnapshotId, tree.Roots[0].NodeId);
 
         var props = Assert.IsType<PropsResult>(await endpoint.HandleAsync(
-            Request("getProps", new PropsRequest { Ref = nodeRef, Filter = "Width" }),
+            Request("getProps", new PropsRequest { Target = Target(nodeRef), Filter = "Width" }),
             CancellationToken.None));
         Assert.Contains(props.Properties, property => property.Name == "Width");
 
         var set = Assert.IsType<SetPropResult>(await endpoint.HandleAsync(
             Request("setProp", new SetPropRequest
             {
-                Ref = nodeRef,
+                Target = Target(nodeRef),
                 Name = "Width",
                 Value = new ValueDto(ValueKind.Number, "40", null, null, false),
             }),
@@ -161,9 +161,9 @@ public sealed class WpfInspectorEndpointTests
         Assert.Equal("40", set.EffectiveValue.Text);
 
         Assert.IsType<StylesResult>(await endpoint.HandleAsync(
-            Request("getStyles", nodeRef), CancellationToken.None));
+            Request("getStyles", new TargetRequest { Target = Target(nodeRef) }), CancellationToken.None));
         var resources = Assert.IsType<ResourcesResult>(await endpoint.HandleAsync(
-            Request("getResources", new ResourcesRequest { Ref = nodeRef }),
+            Request("getResources", new ResourcesRequest { Target = Target(nodeRef) }),
             CancellationToken.None));
         Assert.Contains(resources.Resources, resource => resource.Key == "accent");
     }
@@ -254,13 +254,13 @@ public sealed class WpfInspectorEndpointTests
             var nodeRef = new NodeRef(tree.SnapshotId, tree.Roots[0].NodeId);
 
             Assert.IsType<InputResult>(await endpoint.HandleAsync(
-                Request("input", new InputRequest { Ref = nodeRef, Kind = "click" }),
+                Request("input", new InputRequest { Target = Target(nodeRef), Kind = "click" }),
                 CancellationToken.None));
             Assert.IsType<ActionResult>(await endpoint.HandleAsync(
-                Request("invokeAction", new ActionRequest { Ref = nodeRef, Pattern = "invoke" }),
+                Request("invokeAction", new ActionRequest { Target = Target(nodeRef), Pattern = "invoke" }),
                 CancellationToken.None));
             var props = Assert.IsType<PropsResult>(await endpoint.HandleAsync(
-                Request("getProps", new PropsRequest { Ref = nodeRef }), CancellationToken.None));
+                Request("getProps", new PropsRequest { Target = Target(nodeRef) }), CancellationToken.None));
 
             Assert.True(routed);
             Assert.Contains("invoke", props.Patterns);
@@ -298,6 +298,9 @@ public sealed class WpfInspectorEndpointTests
             Method = method,
             Params = JsonSerializer.SerializeToElement(parameters, InspectorJson.Options),
         };
+
+    private static TargetDto Target(NodeRef reference)
+        => new() { SnapshotId = reference.SnapshotId, NodeId = reference.NodeId };
 
     private sealed class StaticRoots(params DependencyObject[] roots) : IWpfRootsProvider
     {

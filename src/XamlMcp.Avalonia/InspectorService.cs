@@ -66,39 +66,39 @@ public sealed class InspectorService : IAgentEndpoint
             [ProtocolMethods.Search] = new("search", true, (request, ct) => RunOnUiThread<object?>(
                 () => _tree.Search(JsonRpcParams.Deserialize<SearchRequest>(request)), ct)),
             [ProtocolMethods.GetAncestors] = new("ancestors", true, (request, ct) => RunOnUiThread<object?>(
-                () => _tree.GetAncestors(JsonRpcParams.Deserialize<NodeRef>(request)), ct)),
+                () => _tree.GetAncestors(_tree.Resolve(JsonRpcParams.Deserialize<TargetRequest>(request).Target)), ct)),
             [ProtocolMethods.GetProps] = new("props", true, (request, ct) => RunOnUiThread<object?>(
-                () => _properties.GetProps(JsonRpcParams.Deserialize<PropsRequest>(request)), ct)),
+                () => { var value = JsonRpcParams.Deserialize<PropsRequest>(request); return _properties.GetProps(value with { Ref = _tree.Resolve(value.Target) }); }, ct)),
             [ProtocolMethods.SetProp] = new("set-prop", true, (request, ct) =>
                 RunObserved<SetPropRequest, SetPropResult>(
-                    request, r => r.Observe, r => r.Ref,
-                    r => _properties.SetProp(r),
+                    request, r => r.Observe, r => _tree.Resolve(r.Target),
+                    r => _properties.SetProp(r with { Ref = _tree.Resolve(r.Target) }),
                     (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
                     ct)),
             [ProtocolMethods.GetStyles] = compatCapabilities.StyleDiagnostics
                 ? new("styles", true, (request, ct) => RunOnUiThread<object?>(
-                    () => _styles.GetStyles(JsonRpcParams.Deserialize<NodeRef>(request)), ct))
+                    () => _styles.GetStyles(_tree.Resolve(JsonRpcParams.Deserialize<TargetRequest>(request).Target)), ct))
                 : Disabled("styles"),
             [ProtocolMethods.GetResources] = new("resources", true, (request, ct) => RunOnUiThread<object?>(
-                () => _resources.GetResources(JsonRpcParams.Deserialize<ResourcesRequest>(request)), ct)),
+                () => { var value = JsonRpcParams.Deserialize<ResourcesRequest>(request); return _resources.GetResources(value with { Ref = ResolveOptional(value.Target) }); }, ct)),
             [ProtocolMethods.Screenshot] = new("screenshot", true, (request, ct) => RunOnUiThread<object?>(
-                () => _screenshots.Capture(JsonRpcParams.Deserialize<ScreenshotRequest>(request)), ct)),
+                () => { var value = JsonRpcParams.Deserialize<ScreenshotRequest>(request); return _screenshots.Capture(value with { Ref = ResolveOptional(value.Target) }); }, ct)),
             [ProtocolMethods.PseudoClass] = new("pseudo-class", true, (request, ct) =>
                 RunObserved<PseudoClassRequest, PseudoClassResult>(
-                    request, r => r.Observe, r => r.Ref,
-                    r => _pseudoClasses.Set(r),
+                    request, r => r.Observe, r => _tree.Resolve(r.Target),
+                    r => _pseudoClasses.Set(r with { Ref = _tree.Resolve(r.Target) }),
                     (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
                     ct)),
             [ProtocolMethods.Input] = new("input", true, (request, ct) =>
                 RunObservedAsync<InputRequest, InputResult>(
-                    request, r => r.Observe, r => r.Ref,
-                    r => _input.InputAsync(r),
+                    request, r => r.Observe, r => ResolveOptional(r.Target),
+                    r => _input.InputAsync(r with { Ref = ResolveOptional(r.Target) }),
                     (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
                     ct)),
             [ProtocolMethods.InvokeAction] = new("action", true, (request, ct) =>
                 RunObserved<ActionRequest, ActionResult>(
-                    request, r => r.Observe, r => r.Ref,
-                    r => _actions.InvokeAction(r),
+                    request, r => r.Observe, r => _tree.Resolve(r.Target),
+                    r => _actions.InvokeAction(r with { Ref = _tree.Resolve(r.Target) }),
                     (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
                     ct)),
             // UI-thread dispatched like everything else: AssetLoader's assembly-name cache is an
@@ -174,6 +174,9 @@ public sealed class InspectorService : IAgentEndpoint
 
     private Task<T> RunOnUiThread<T>(Func<T> operation, CancellationToken cancellationToken)
         => _dispatcher.RunAsync(operation, timeout: null, cancellationToken);
+
+    private NodeRef? ResolveOptional(TargetDto? target)
+        => target is null ? null : _tree.Resolve(target);
 
     /// <summary>Dispatches one mutating method under the observe cycle; settle time adds to the timeout budget.</summary>
     // Settle rides on top of, not within, the budget: otherwise a long settle would eat the

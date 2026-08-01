@@ -4,6 +4,10 @@ namespace XamlMcp.Protocol;
 public sealed record PropsRequest
 {
     /// <summary>The node to enumerate properties for.</summary>
+    public TargetDto Target { get; init; } = new();
+
+    /// <summary>Resolved UI-thread-only reference; never serialized.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public NodeRef Ref { get; init; }
 
     /// <summary>Case-insensitive substring match against each property's Name; null/empty returns everything.</summary>
@@ -33,6 +37,10 @@ public sealed record SetPropResult(ValueDto EffectiveValue, string NewPriority,
 public sealed record SetPropRequest
 {
     /// <summary>The node whose property is being written.</summary>
+    public TargetDto Target { get; init; } = new();
+
+    /// <summary>Resolved UI-thread-only reference; never serialized.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public NodeRef Ref { get; init; }
 
     /// <summary>Owner type short name; required only when Name is ambiguous across properties.</summary>

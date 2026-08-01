@@ -96,3 +96,31 @@
 4. Run the repository's Release build/package validation with warnings as errors. Do not run live-agent tests against Release binaries: agent exposure is intentionally Debug-only.
 5. Inspect `git diff --check`, `git status --short`, and the final diff. Confirm there are no DTO changes, superseded source documents or citations, accidental `.gitignore` edits, or unrelated rewrites.
 6. Update the M23.5 roadmap/spec status only if the repository's established status convention supports marking completed implementation work.
+
+## Task 6: Close pre-tag review findings
+
+**Files:**
+
+- Modify: `docs/specs/2026-07-11-avalonia-ai-inspector-design.md`
+- Modify: `docs/specs/2026-08-01-feature-program.md`
+- Modify: `src/XamlMcp.Protocol/ProtocolRules.cs`
+- Modify: `src/XamlMcp.Agent.Hosting/NodeRegistry.cs`
+- Modify: framework node registries and their focused tests
+- Modify: `src/XamlMcp.Server/Tools/InspectionTools.cs`
+- Modify: `src/XamlMcp.Server/Tools/InteractionTools.cs`
+- Modify: `tests/Shared/ValueMutationConformanceCases.cs`
+
+1. Amend the authoritative design before code: define the four-snapshot rule, UI-thread confinement,
+   reusable-container identity policy, unsupported-target error, empty-object behavior, and `Uri`
+   support. Renumber the later durable-targeting amendment without changing its content.
+2. Add labeled failing conformance cases for unsupported target types and empty object values; make
+   Avalonia return `NotSettable` when its `TypeConverter` cannot accept strings.
+3. Add focused WinUI tests whose observable failures cover collected history, changed XamlRoot/top
+   root, and the owning-DispatcherQueue predicate before changing registry implementation.
+4. Replace duplicated framework value-identity records with one hosting helper and cover exposed
+   Avalonia, WPF, and WinUI reusable container shapes. Keep MAUI's logical/native boundary explicit.
+5. State the UI-thread-only contract on the shared, Avalonia, WPF, and MAUI registries.
+6. Correct model-facing snapshot-window descriptions and restore an assertion on both branches of
+   the WPF virtualization test.
+7. Run only the focused codec, registry, MCP-contract, and virtualization tests affected by these
+   changes, plus `git diff --check`.

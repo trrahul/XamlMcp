@@ -4,6 +4,10 @@ namespace XamlMcp.Protocol;
 public sealed record ScreenshotRequest
 {
     /// <summary>Node to capture; null captures the attached agent's first app root.</summary>
+    public TargetDto? Target { get; init; }
+
+    /// <summary>Resolved UI-thread-only reference; never serialized.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public NodeRef? Ref { get; init; }
 
     /// <summary>Framework color text for the background fill (e.g. "#FFFF0000"); null renders transparent.</summary>

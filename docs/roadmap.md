@@ -33,7 +33,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M22 | WinUI guarded raw input backend | inline | done (2026-07-20) |
 | M23 | SOLID/DRY/YAGNI consolidation ([findings r2](specs/2026-07-23-solid-dry-yagni-review-findings.md)) | mixed | done (2026-08-01) |
 | M23.5 | Cross-agent behavioral convergence and shared hosting ([feature program](specs/2026-08-01-feature-program.md#5-phase-0--m235-cross-agent-convergence)) | mixed | done (2026-08-01) |
-| M24 | Durable targeting: locators, automation IDs, typed ambiguity | inline | not started |
+| M24 | Durable targeting: locators, automation IDs, typed ambiguity | inline | done (2026-08-01) |
 | M25 | Deterministic `wait-for`, ordered hit-test, screenshot node map | mixed | not started |
 | M26 | Binding, data-context, and template diagnostics | inline | not started |
 | M29 | Typed action sequences | inline | not started |
@@ -422,13 +422,8 @@ across all four agents (`AutomationProperties.AutomationIdProperty` on Avalonia/
 `AutomationId` on MAUI). Adds a typed `ambiguous-target` error carrying bounded candidates and
 per-candidate disambiguators; a locator never silently resolves to the first match.
 
-Two questions close before any code, per the
-[feature program](specs/2026-08-01-feature-program.md#14-open-decisions). **OPEN-1:** whether `target` is
-one structured object parameter or seven flat locator parameters on each of ten tools — 70
-additions at the top level; the recommendation is the object, pending inspection of the pinned SDK's
-emitted schema and representative client behavior. **OPEN-2:** whether this is an additive v1 change
-or a protocol major bump, decided **once for FD1, FD7, FD8, and FD11 together** so one release does not
-take two bumps. Either answer amends the design doc first, per change control.
+The feature program closes both protocol questions: one structured `target` object replaces the
+flat pair, and M24 takes the single protocol-v2 bump for FD1, FD7, FD8, and FD11.
 
 **Tools:** changes `props`, `set-prop`, `styles`, `ancestors`, `tree`, `resources`, `screenshot`, `input`,
 `action`, `pseudo-class`, `search`. Adds none.

@@ -333,8 +333,7 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         var (snap, node) = await Find("contextTarget");
         await CallText(_fx.Client, "input", new()
         {
-            ["snapshotId"] = snap,
-            ["nodeId"] = node,
+            ["target"] = new { snapshotId = snap, nodeId = node },
             ["kind"] = "click",
             ["button"] = "right",
             ["settleMs"] = 100,
@@ -358,16 +357,14 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         var (snap, node) = await FindDescendantOf("searchBox", "TextBox");
         await CallText(_fx.Client, "input", new()
         {
-            ["snapshotId"] = snap,
-            ["nodeId"] = node,
+            ["target"] = new { snapshotId = snap, nodeId = node },
             ["kind"] = "click",
             ["settleMs"] = 0,
         });
         (snap, node) = await FindDescendantOf("searchBox", "TextBox");
         await CallText(_fx.Client, "input", new()
         {
-            ["snapshotId"] = snap,
-            ["nodeId"] = node,
+            ["target"] = new { snapshotId = snap, nodeId = node },
             ["kind"] = "type",
             ["text"] = "Au",
             ["settleMs"] = 100,
@@ -474,8 +471,7 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
 
         var result = await _fx.Client.CallToolAsync("props", new Dictionary<string, object?>
         {
-            ["snapshotId"] = oldSnap,
-            ["nodeId"] = oldNode,
+            ["target"] = new { snapshotId = oldSnap, nodeId = oldNode },
         });
         var text = result.Content.OfType<TextContentBlock>().FirstOrDefault()?.Text ?? "";
         Assert.True(result.IsError == true);
@@ -546,8 +542,7 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
     {
         var call = new Dictionary<string, object?>
         {
-            ["snapshotId"] = snap,
-            ["nodeId"] = node,
+            ["target"] = new { snapshotId = snap, nodeId = node },
             ["pattern"] = pattern,
             ["settleMs"] = 0,
         };
@@ -571,8 +566,7 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         var (snap, node) = await Find(name);
         await CallText(_fx.Client, "input", new()
         {
-            ["snapshotId"] = snap,
-            ["nodeId"] = node,
+            ["target"] = new { snapshotId = snap, nodeId = node },
             ["kind"] = "wheel",
             ["deltaY"] = deltaY,
             ["settleMs"] = 0,
@@ -586,8 +580,7 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         var (snap, node) = await Find(name);
         var call = new Dictionary<string, object?>
         {
-            ["snapshotId"] = snap,
-            ["nodeId"] = node,
+            ["target"] = new { snapshotId = snap, nodeId = node },
             ["kind"] = kind,
             ["settleMs"] = 0,
         };
@@ -607,8 +600,7 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         var (snap, node) = await Find(name);
         var call = new Dictionary<string, object?>
         {
-            ["snapshotId"] = snap,
-            ["nodeId"] = node,
+            ["target"] = new { snapshotId = snap, nodeId = node },
             ["name"] = property,
             ["value"] = value,
             ["settleMs"] = 0,
@@ -667,7 +659,7 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         {
             var node = match.GetProperty("nodeId").GetInt32();
             var ancestors = await CallText(_fx.Client, "ancestors",
-                new() { ["snapshotId"] = snap, ["nodeId"] = node });
+                new() { ["target"] = new { snapshotId = snap, nodeId = node } });
             if (ancestors.Contains($"\"name\":\"{ancestorName}\""))
             {
                 return (snap, node);
@@ -713,7 +705,7 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
     private async Task<string> PropAt(long snap, int node, string property)
     {
         var props = JsonDocument.Parse(await CallText(_fx.Client, "props",
-            new() { ["snapshotId"] = snap, ["nodeId"] = node, ["filter"] = property })).RootElement;
+            new() { ["target"] = new { snapshotId = snap, nodeId = node }, ["filter"] = property })).RootElement;
         foreach (var row in props.GetProperty("properties").EnumerateArray())
         {
             if (row.GetProperty("name").GetString() == property)

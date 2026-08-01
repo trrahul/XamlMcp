@@ -120,8 +120,7 @@ public sealed class WinUiPackageConsumerLiveTests
         long snapshotId, int nodeId, Dictionary<string, object?>? rest = null)
     {
         var arguments = rest ?? [];
-        arguments["snapshotId"] = snapshotId;
-        arguments["nodeId"] = nodeId;
+        arguments["target"] = new { snapshotId, nodeId };
         return arguments;
     }
 

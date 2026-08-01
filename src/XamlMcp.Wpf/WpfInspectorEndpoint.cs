@@ -68,11 +68,11 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
                     cancellationToken: cancellationToken)),
             [ProtocolMethods.GetAncestors] = Enabled("ancestors", (request, cancellationToken) =>
                 _dispatcher.RunAsync<object?>(
-                    () => _tree.GetAncestors(JsonRpcParams.Deserialize<NodeRef>(request)),
+                    () => _tree.GetAncestors(_tree.Resolve(JsonRpcParams.Deserialize<TargetRequest>(request).Target)),
                     cancellationToken: cancellationToken)),
             [ProtocolMethods.GetProps] = Enabled("props", (request, cancellationToken) =>
                 _dispatcher.RunAsync<object?>(
-                    () => _properties.GetProps(JsonRpcParams.Deserialize<PropsRequest>(request)),
+                    () => { var value = JsonRpcParams.Deserialize<PropsRequest>(request); return _properties.GetProps(value with { Ref = _tree.Resolve(value.Target) }); },
                     cancellationToken: cancellationToken)),
             [ProtocolMethods.SetProp] = Enabled("set-prop", (request, cancellationToken) =>
             {
@@ -84,15 +84,15 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
             }),
             [ProtocolMethods.GetStyles] = Enabled("styles", (request, cancellationToken) =>
                 _dispatcher.RunAsync<object?>(
-                    () => _styles.GetStyles(JsonRpcParams.Deserialize<NodeRef>(request)),
+                    () => _styles.GetStyles(_tree.Resolve(JsonRpcParams.Deserialize<TargetRequest>(request).Target)),
                     cancellationToken: cancellationToken)),
             [ProtocolMethods.GetResources] = Enabled("resources", (request, cancellationToken) =>
                 _dispatcher.RunAsync<object?>(
-                    () => _resources.GetResources(JsonRpcParams.Deserialize<ResourcesRequest>(request)),
+                    () => { var value = JsonRpcParams.Deserialize<ResourcesRequest>(request); return _resources.GetResources(value with { Ref = ResolveOptional(value.Target) }); },
                     cancellationToken: cancellationToken)),
             [ProtocolMethods.Screenshot] = Enabled("screenshot", (request, cancellationToken) =>
                 _dispatcher.RunAsync<object?>(
-                    () => _screenshots.Capture(JsonRpcParams.Deserialize<ScreenshotRequest>(request)),
+                    () => { var value = JsonRpcParams.Deserialize<ScreenshotRequest>(request); return _screenshots.Capture(value with { Ref = ResolveOptional(value.Target) }); },
                     cancellationToken: cancellationToken)),
             [ProtocolMethods.PseudoClass] = Disabled("pseudo-class"),
             [ProtocolMethods.Input] = Enabled("input", (request, cancellationToken) =>
@@ -184,25 +184,36 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
         => new(capabilityKey, Enabled: true, handler);
 
     private Task<object?> ObservedSetProp(SetPropRequest request)
-        => RunObserved(
+    {
+        request = request with { Ref = _tree.Resolve(request.Target) };
+        return RunObserved(
             request.Observe,
             request.Ref,
             () => _properties.SetProp(request),
             (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot });
+    }
 
     private Task<object?> ObservedInput(InputRequest request)
-        => RunObserved(
+    {
+        request = request with { Ref = ResolveOptional(request.Target) };
+        return RunObserved(
             request.Observe,
             request.Ref,
             () => _input.Input(request),
             (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot });
+    }
 
     private Task<object?> ObservedAction(ActionRequest request)
-        => RunObserved(
+    {
+        request = request with { Ref = _tree.Resolve(request.Target) };
+        return RunObserved(
             request.Observe,
             request.Ref,
             () => _actions.InvokeAction(request),
             (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot });
+    }
+
+    private NodeRef? ResolveOptional(TargetDto? target) => target is null ? null : _tree.Resolve(target);
 
     private async Task<object?> RunObserved<TResult>(
         ObserveOptionsDto? options,

@@ -190,6 +190,9 @@ would be indistinguishable from a current one — the explicit `snapshotId` is w
 - `snapshotId` ≠ the agent's current snapshot → typed `stale-snapshot` error (re-query).
 - current snapshot but dead `WeakReference` → typed `stale-node` error (re-query).
 
+Amendment A10 supersedes these two resolution bullets with a bounded four-snapshot window and
+framework-specific live-node validation.
+
 Operations are serialized (§4), so "current snapshot" is unambiguous — a snapshot-producing call
 and a node-scoped call cannot interleave. This matches the paid tool's documented "re-query to
 refresh" behavior, with the check made mechanical.
@@ -738,3 +741,48 @@ Rationale and per-file evidence: findings 1, 2, 17, 18 in the findings doc. Dige
 grammar (`/{Type}#{Name}` else `/{Type}[{siblingIndex}]`) are protocol contracts, not
 per-framework choices, and their single definitions live in XamlMcp.Protocol or the shared
 walker accordingly.
+
+## Amendment A10 (adopted 2026-08-01): M23.5 retained references and mutation convergence
+
+Node registries retain weak reverse maps for the current snapshot and previous three snapshots.
+An exact `{ snapshotId, nodeId }` resolves while its snapshot remains in that window, the weak node
+is alive, and framework validation still identifies the same live node. An absent or evicted map
+returns `stale-snapshot`; an absent, collected, detached, re-rooted, or otherwise invalid entry
+returns `stale-node`. Object-to-id mappings remain weak and stable. This supersedes §6's
+single-current-snapshot resolution rule without changing the wire shape.
+
+Registry state is UI-thread-confined and deliberately unlocked. Every `BeginSnapshot`, `Record`, and
+`Resolve` call must run inside the agent's serialized UI-dispatch boundary. WinUI additionally
+enforces its owning `DispatcherQueue` inside the registry. Avalonia, WPF, and MAUI rely on their
+endpoint dispatchers and state that contract on their registry types; concurrent registry access is
+unsupported.
+
+Historical references to reusable item containers must not silently retarget another data item.
+Avalonia records item identity for `ListBoxItem`/`ComboBoxItem`, `TreeViewItem`, and an optional
+`DataGridRow`; WPF records it for `ListBoxItem`/`ComboBoxItem`, `TreeViewItem`, and `DataGridRow`;
+WinUI records it for `SelectorItem` and `TreeViewItem`. These adapters share one weak value-identity
+implementation. Changing the relevant Content/Header/Item identity invalidates the historical
+reference, while changing an ordinary content control does not. The MAUI registry traverses MAUI's
+logical `IVisualTreeElement` nodes and does not expose the native recycled platform containers used
+by `CollectionView`, so native-container recycling is outside this registry contract. Avalonia's
+container preparation and clearing behavior is verified in
+`_reference/Avalonia-11/src/Avalonia.Controls/ItemsControl.cs` and the corresponding 12.x source;
+the container shapes are defined in `ListBoxItem.cs`, `ComboBoxItem.cs`, and `TreeViewItem.cs`.
+
+All four mutation codecs use one shared policy. Unsupported target types return `not-settable`;
+malformed text for a supported target returns `invalid-query`. Empty text remains a valid string or
+object value and maps to null only for nullable value targets. Relative or absolute `Uri` conversion
+is supported across all four codecs as the canonical reference-target case. Framework-native
+Color, Brush, geometry, and property-system conversions remain adapter-owned.
+
+## Amendment A11 (adopted 2026-08-01): protocol-v2 durable targeting
+
+M24 replaces each MCP tool's flat `snapshotId`/`nodeId` parameters with one structured `target`.
+The object accepts either an exact pair or a locator composed from `automationId`, `name`, `type`,
+`text`, and `styleClass`, plus optional `within` and zero-based `nth`. Agents resolve locators on
+their UI thread immediately before the operation. A locator with several matches returns
+`ambiguous-target` and at most eight candidates with disambiguating properties.
+
+This breaking tool and pipe DTO change raises `ProtocolVersion` to 2. M25, M29, and M33 extend v2
+without further major bumps. Search and tree key properties expose framework automation ids through
+Avalonia, WPF, and WinUI `AutomationProperties` and MAUI `Element.AutomationId`.

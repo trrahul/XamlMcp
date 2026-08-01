@@ -16,7 +16,7 @@ public sealed class WinUiInspectorEndpointTests
     ];
 
     [Fact]
-    public void BuildCapabilities_Should_Describe_The_Initial_Protocol_V1_Boundary()
+    public void BuildCapabilities_Should_Describe_The_Protocol_V2_Boundary()
     {
         var winUiCapabilities = new WinUiInspectorEndpoint().BuildCapabilities();
 
@@ -188,14 +188,14 @@ public sealed class WinUiInspectorEndpointTests
                 var nodeRef = new NodeRef(search.SnapshotId, match.NodeId);
 
                 var props = Assert.IsType<PropsResult>(await endpoint.HandleAsync(
-                    Request("getProps", new PropsRequest { Ref = nodeRef, Filter = "Width" }),
+                    Request("getProps", new PropsRequest { Target = Target(nodeRef), Filter = "Width" }),
                     CancellationToken.None));
                 Assert.Contains(props.Properties, row => row.Name == "Width");
 
                 var set = Assert.IsType<SetPropResult>(await endpoint.HandleAsync(
                     Request("setProp", new SetPropRequest
                     {
-                        Ref = nodeRef,
+                        Target = Target(nodeRef),
                         Name = "Width",
                         Value = new ValueDto(ValueKind.Number, "72", null, null, false),
                     }),
@@ -204,20 +204,20 @@ public sealed class WinUiInspectorEndpointTests
                 Assert.NotNull(set.Digest);
 
                 var styles = Assert.IsType<StylesResult>(await endpoint.HandleAsync(
-                    Request("getStyles", nodeRef), CancellationToken.None));
+                    Request("getStyles", new TargetRequest { Target = Target(nodeRef) }), CancellationToken.None));
                 Assert.True(styles.Degraded);
                 var resources = Assert.IsType<ResourcesResult>(await endpoint.HandleAsync(
-                    Request("getResources", new ResourcesRequest { Ref = nodeRef }),
+                    Request("getResources", new ResourcesRequest { Target = Target(nodeRef) }),
                     CancellationToken.None));
                 Assert.NotNull(resources.Resources);
 
                 var action = Assert.IsType<ActionResult>(await endpoint.HandleAsync(
-                    Request("invokeAction", new ActionRequest { Ref = nodeRef, Pattern = "invoke" }),
+                    Request("invokeAction", new ActionRequest { Target = Target(nodeRef), Pattern = "invoke" }),
                     CancellationToken.None));
                 Assert.Equal("invoke", action.Pattern);
                 Assert.NotNull(action.Digest);
                 var screenshot = Assert.IsType<ScreenshotResult>(await endpoint.HandleAsync(
-                    Request("screenshot", new ScreenshotRequest { Ref = nodeRef }),
+                    Request("screenshot", new ScreenshotRequest { Target = Target(nodeRef) }),
                     CancellationToken.None));
                 Assert.Equal("png", screenshot.Format);
                 var assets = Assert.IsType<AssetsResult>(await endpoint.HandleAsync(
@@ -238,6 +238,9 @@ public sealed class WinUiInspectorEndpointTests
             Method = method,
             Params = System.Text.Json.JsonSerializer.SerializeToElement(parameters, InspectorJson.Options),
         };
+
+    private static TargetDto Target(NodeRef reference)
+        => new() { SnapshotId = reference.SnapshotId, NodeId = reference.NodeId };
 
     public static IEnumerable<object[]> DisabledMethodData()
         => DisabledMethods.Select(method => new object[] { method });

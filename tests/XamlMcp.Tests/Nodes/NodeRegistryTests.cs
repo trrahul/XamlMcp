@@ -98,6 +98,28 @@ public class NodeRegistryTests
     }
 
     [Fact]
+    public async Task Resolving_A_Retained_Recycled_TreeViewItem_Should_Throw_StaleNode()
+    {
+        var registry = new NodeRegistry();
+
+        var exception = await HeadlessFixture.Dispatch(() =>
+        {
+            var root = new Panel();
+            var item = new TreeViewItem { Header = "before" };
+            root.Children.Add(item);
+            var snapshot = registry.BeginSnapshot();
+            var id = registry.Record(item);
+            registry.BeginSnapshot();
+            item.Header = "after";
+
+            return Assert.Throws<InspectorRpcException>(
+                () => registry.Resolve(new NodeRef(snapshot, id)));
+        });
+
+        Assert.Equal(InspectorErrorCode.StaleNode, exception.Code);
+    }
+
+    [Fact]
     public async Task Resolving_A_Retained_Button_After_Content_Changes_Should_Succeed()
     {
         var registry = new NodeRegistry();

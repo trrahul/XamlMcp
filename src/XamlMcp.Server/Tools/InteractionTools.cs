@@ -14,7 +14,8 @@ public sealed class InteractionTools
     // spliced between the two halves (attribute args must be const expressions).
     private const string CaveatPrefix =
         "Waits settleMs (default 250 ms) to observe effects; set observe: false for rapid " +
-        "sequences. A non-\"none\" snapshot invalidates every previously issued nodeId. " +
+        "sequences. Exact refs remain usable across the current and previous three snapshots " +
+        "while their node remains live. " +
         "outcome-indeterminate means the ";
     private const string CaveatSuffix =
         " timed out mid-flight and may still have applied - re-query before trusting state.";
@@ -46,8 +47,7 @@ public sealed class InteractionTools
         "Writes one property on a node; unset: true clears the local value instead. " +
         CaveatPrefix + "write" + CaveatSuffix)]
     public Task<string> SetProp(
-        [Description("The node's snapshotId, from tree/search.")] long snapshotId,
-        [Description("The node's id, from tree/search.")] int nodeId,
+        [Description("Exact node reference or locator.")] TargetDto target,
         [Description("The property name (ordinal match against the attached framework's property system).")] string name,
         [Description("Owner type short name; needed only when name is ambiguous across several distinct registered properties.")] string? owner = null,
         [Description("The value to write, as text; ignored when unset is true.")] string? value = null,
@@ -61,7 +61,7 @@ public sealed class InteractionTools
     {
         var request = new SetPropRequest
         {
-            Ref = new NodeRef(snapshotId, nodeId),
+            Target = ToolCall.ValidateTarget(target),
             Owner = owner,
             Name = name,
             Value = BuildValue(value, valueKind, unset),
@@ -78,8 +78,7 @@ public sealed class InteractionTools
         "Adds or removes a pseudo-class (e.g. \":pressed\") on a node. " +
         CaveatPrefix + "toggle" + CaveatSuffix)]
     public Task<string> PseudoClass(
-        [Description("The node's snapshotId, from tree/search.")] long snapshotId,
-        [Description("The node's id, from tree/search.")] int nodeId,
+        [Description("Exact node reference or locator.")] TargetDto target,
         [Description("The pseudo-class name, e.g. \":pressed\" or \"pressed\".")] string name,
         [Description("True adds the pseudo-class, false removes it.")] bool on,
         [Description(ObserveDescription)] bool observe = true,
@@ -90,7 +89,7 @@ public sealed class InteractionTools
     {
         var request = new PseudoClassRequest
         {
-            Ref = new NodeRef(snapshotId, nodeId),
+            Target = ToolCall.ValidateTarget(target),
             Name = name,
             On = on,
             Observe = ToolCall.BuildObserve(observe, settleMs, snapshot, pixelHash),
@@ -109,8 +108,7 @@ public sealed class InteractionTools
         "the leaf node. " + CaveatPrefix + "input" + CaveatSuffix)]
     public Task<string> Input(
         [Description("\"click\" | \"move\" | \"wheel\" | \"key\" | \"type\".")] string kind,
-        [Description("Target node's snapshotId, from tree/search; omit with nodeId to position on the primary root.")] long? snapshotId = null,
-        [Description("Target node's id, from tree/search; omit with snapshotId to position on the primary root.")] int? nodeId = null,
+        [Description("Exact node reference or locator; omit to position on the primary root.")] TargetDto? target = null,
         [Description("Root coordinates; required when no ref is given for click/move/wheel.")] double? x = null,
         [Description("Root coordinates; required when no ref is given for click/move/wheel.")] double? y = null,
         [Description("Click: \"left\" | \"right\" | \"middle\".")] string button = "left",
@@ -130,7 +128,7 @@ public sealed class InteractionTools
     {
         var request = new InputRequest
         {
-            Ref = ToolCall.OptionalRef(snapshotId, nodeId),
+            Target = target is null ? null : ToolCall.ValidateTarget(target),
             Kind = kind,
             X = x,
             Y = y,
@@ -156,8 +154,7 @@ public sealed class InteractionTools
         "Invokes an automation pattern or command slot on a node; call props first to see which " +
         "patterns a node supports. " + CaveatPrefix + "action" + CaveatSuffix)]
     public Task<string> Action(
-        [Description("The node's snapshotId, from tree/search.")] long snapshotId,
-        [Description("The node's id, from tree/search.")] int nodeId,
+        [Description("Exact node reference or locator.")] TargetDto target,
         [Description("invoke | toggle | value | rangeValue | expand | collapse | select | addToSelection | removeFromSelection | scroll | command.")] string pattern,
         [Description("value: the text to set; rangeValue: parsed as double; command: optional parameter override.")] string? args = null,
         [Description("The kind of args (e.g. \"string\", \"number\"); default \"string\".")] string argsKind = "string",
@@ -173,7 +170,7 @@ public sealed class InteractionTools
     {
         var request = new ActionRequest
         {
-            Ref = new NodeRef(snapshotId, nodeId),
+            Target = ToolCall.ValidateTarget(target),
             Pattern = pattern,
             Args = args is null ? null : BuildValue(args, argsKind, unset: false),
             CommandProperty = commandProperty,

@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Automation;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.WinUI.Nodes;
@@ -18,6 +19,7 @@ public sealed class WinUiTreeServiceTests
             var root = Assert.IsType<Grid>(window.Content);
             var panel = new StackPanel { Name = "treePanel" };
             var button = new Button { Name = "treeButton", Content = "Find me" };
+            AutomationProperties.SetAutomationId(button, "save-button");
             panel.Children.Add(button);
             root.Children.Add(panel);
             var windows = new WinUiWindowRegistry(window.DispatcherQueue);
@@ -31,10 +33,12 @@ public sealed class WinUiTreeServiceTests
                 var buttonRow = Flatten(result.Roots).Single(row => row.Name == "treeButton");
                 Assert.Equal("Button", buttonRow.Type);
                 Assert.Equal("Find me", buttonRow.KeyProps!["text"]);
+                Assert.Equal("save-button", buttonRow.KeyProps["automationId"]);
 
                 var search = tree.Search(new SearchRequest { Text = "find", MaxResults = 10 });
                 var match = Assert.Single(search.Matches);
                 Assert.Equal("treeButton", match.Name);
+                Assert.Single(tree.Search(new SearchRequest { AutomationId = "save-button" }).Matches);
                 var ancestors = tree.GetAncestors(new NodeRef(search.SnapshotId, match.NodeId));
                 Assert.Equal("treePanel", ancestors.Ancestors[0].Name);
 

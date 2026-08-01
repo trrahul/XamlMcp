@@ -1,10 +1,12 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
+using XamlMcp.Agent.Hosting;
 
 namespace XamlMcp.Wpf.Nodes;
 
@@ -42,7 +44,8 @@ public sealed class WpfTreeService
             throw Invalid($"Depth must be between 0 and {TreeRequest.MaximumDepth}.");
         }
 
-        var roots = request.Root is { } nodeRef
+        var effectiveRoot = request.Target is null ? request.Root : Resolve(request.Target);
+        var roots = effectiveRoot is { } nodeRef
             ? new[] { _nodes.Resolve(nodeRef) }
             : _roots.GetRoots();
         return BuildTree(
@@ -71,7 +74,7 @@ public sealed class WpfTreeService
     public SearchResult Search(SearchRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.Type is null && request.Name is null && request.StyleClass is null
+        if (request.AutomationId is null && request.Type is null && request.Name is null && request.StyleClass is null
             && request.PseudoClass is null && request.Text is null)
         {
             throw Invalid("Search requires at least one criterion.");
@@ -240,6 +243,11 @@ public sealed class WpfTreeService
 
     private bool Matches(DependencyObject node, SearchRequest request, Func<string, bool> typeMatches)
     {
+        if (request.AutomationId is not null
+            && !string.Equals(AutomationProperties.GetAutomationId(node), request.AutomationId, StringComparison.Ordinal))
+        {
+            return false;
+        }
         if (request.Type is not null && !typeMatches(TypeName(node)))
         {
             return false;
@@ -331,6 +339,10 @@ public sealed class WpfTreeService
     private static IReadOnlyDictionary<string, string>? KeyProps(DependencyObject node)
     {
         Dictionary<string, string>? properties = null;
+        if (AutomationProperties.GetAutomationId(node) is { Length: > 0 } automationId)
+        {
+            (properties ??= new Dictionary<string, string>())["automationId"] = automationId;
+        }
         if (node is UIElement { Visibility: not Visibility.Visible })
         {
             (properties ??= new Dictionary<string, string>())["isVisible"] = "false";
@@ -342,6 +354,22 @@ public sealed class WpfTreeService
         }
         return properties;
     }
+
+    /// <summary>Resolves an exact reference or locator against the live visual tree.</summary>
+    public NodeRef Resolve(TargetDto target)
+    {
+        if (UsesStyleClass(target)) throw Unsupported("target.styleClass");
+        return new TargetResolver<DependencyObject>(
+            _nodes,
+            _roots.GetRoots,
+            node => GetChildren(node, logical: false),
+            node => new TargetNodeInfo(
+                TypeName(node), Name(node), AutomationProperties.GetAutomationId(node),
+                WpfNodeText.Extract(node), [])).Resolve(target);
+    }
+
+    private static bool UsesStyleClass(TargetDto target)
+        => target.StyleClass is not null || target.Within is { } within && UsesStyleClass(within);
 
     private static InspectorRpcException Invalid(string message)
         => new(InspectorErrorCode.InvalidQuery, message);

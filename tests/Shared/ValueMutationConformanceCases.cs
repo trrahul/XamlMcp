@@ -21,6 +21,7 @@ public static class ValueMutationConformanceCases
         NonNullableValue,
         String,
         Object,
+        Unsupported,
     }
 
     private enum ExpectedOutcome
@@ -74,10 +75,13 @@ public static class ValueMutationConformanceCases
         {
             case ExpectedOutcome.Value:
                 var actual = convert(value, targetType);
-                Assert.Equal(ExpectedValue(target, text), actual);
+                Assert.True(
+                    Equals(ExpectedValue(target, text), actual),
+                    $"{label}: expected '{ExpectedValue(target, text)}', got '{actual}'");
                 break;
             case ExpectedOutcome.Null:
-                Assert.Null(convert(value, targetType));
+                var nullResult = convert(value, targetType);
+                Assert.True(nullResult is null, $"{label}: expected null, got '{nullResult}'");
                 break;
             case ExpectedOutcome.NotSettable:
                 AssertCode(convert, value, targetType, InspectorErrorCode.NotSettable, label);
@@ -86,7 +90,9 @@ public static class ValueMutationConformanceCases
                 AssertCode(convert, value, targetType, InspectorErrorCode.InvalidQuery, label);
                 break;
             case ExpectedOutcome.InvalidOperation:
-                Assert.Throws<InvalidOperationException>(() => convert(value, targetType));
+                AssertThrows<InvalidOperationException>(
+                    () => convert(value, targetType),
+                    label);
                 break;
             default:
                 throw new InvalidOperationException($"Unknown expectation for {label}.");
@@ -95,20 +101,32 @@ public static class ValueMutationConformanceCases
 
     private static void AssertCommonConversions(Func<ValueDto, Type, object?> convert)
     {
-        Assert.Equal(
+        AssertValue(
             true,
-            convert(new ValueDto(ValueKind.Boolean, "true", null, null, false), typeof(bool)));
-        Assert.Equal(
+            convert(new ValueDto(ValueKind.Boolean, "true", null, null, false), typeof(bool)),
+            "common Boolean -> bool");
+        AssertValue(
             42.5,
-            convert(new ValueDto(ValueKind.Number, "42.5", null, null, false), typeof(double)));
-        Assert.Equal(
+            convert(new ValueDto(ValueKind.Number, "42.5", null, null, false), typeof(double)),
+            "common Number -> double");
+        AssertValue(
             SampleMember.Second,
-            convert(new ValueDto(ValueKind.Enum, "Second", null, null, false), typeof(SampleMember)));
-        Assert.Equal(
+            convert(new ValueDto(ValueKind.Enum, "Second", null, null, false), typeof(SampleMember)),
+            "common Enum -> enum");
+        AssertValue(
             string.Empty,
-            convert(new ValueDto(ValueKind.String, string.Empty, null, null, false), typeof(string)));
-        Assert.Null(
-            convert(new ValueDto(ValueKind.Number, string.Empty, null, null, false), typeof(double?)));
+            convert(new ValueDto(ValueKind.String, string.Empty, null, null, false), typeof(string)),
+            "common empty String -> string");
+        AssertValue(
+            string.Empty,
+            convert(new ValueDto(ValueKind.String, string.Empty, null, null, false), typeof(object)),
+            "common empty String -> object");
+        var nullableEmpty = convert(
+            new ValueDto(ValueKind.Number, string.Empty, null, null, false),
+            typeof(double?));
+        Assert.True(
+            nullableEmpty is null,
+            $"common empty Number -> nullable double: expected null, got '{nullableEmpty}'");
         AssertCode(
             convert,
             new ValueDto(ValueKind.String, "not-a-number", null, null, false),
@@ -141,6 +159,11 @@ public static class ValueMutationConformanceCases
                 : ExpectedOutcome.Null;
         }
 
+        if (target == TargetShape.Unsupported)
+        {
+            return ExpectedOutcome.NotSettable;
+        }
+
         return ExpectedOutcome.Value;
     }
 
@@ -152,6 +175,7 @@ public static class ValueMutationConformanceCases
             TargetShape.NonNullableValue => typeof(int),
             TargetShape.String => typeof(string),
             TargetShape.Object => typeof(object),
+            TargetShape.Unsupported => typeof(UnsupportedTarget),
             _ => throw new ArgumentOutOfRangeException(nameof(target)),
         };
 
@@ -174,4 +198,21 @@ public static class ValueMutationConformanceCases
         var exception = Assert.Throws<InspectorRpcException>(() => convert(value, targetType));
         Assert.True(exception.Code == expected, $"{label}: expected {expected}, got {exception.Code}");
     }
+
+    private static TException AssertThrows<TException>(Action action, string label)
+        where TException : Exception
+    {
+        var exception = Record.Exception(action);
+        Assert.True(
+            exception is TException,
+            $"{label}: expected {typeof(TException).Name}, got {exception?.GetType().Name ?? "no exception"}");
+        return (TException)exception!;
+    }
+
+    private static void AssertValue(object? expected, object? actual, string label)
+        => Assert.True(
+            Equals(expected, actual),
+            $"{label}: expected '{expected}', got '{actual}'");
+
+    private sealed class UnsupportedTarget;
 }

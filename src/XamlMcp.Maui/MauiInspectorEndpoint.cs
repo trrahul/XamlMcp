@@ -66,16 +66,16 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
             Route("search", ProtocolMethods.Search, (request, cancellationToken) => Dispatch(
                 () => _tree.Search(JsonRpcParams.Deserialize<SearchRequest>(request)), cancellationToken)),
             Route("ancestors", ProtocolMethods.GetAncestors, (request, cancellationToken) => Dispatch(
-                () => _tree.GetAncestors(JsonRpcParams.Deserialize<NodeRef>(request)), cancellationToken)),
+                () => _tree.GetAncestors(_tree.Resolve(JsonRpcParams.Deserialize<TargetRequest>(request).Target)), cancellationToken)),
             Route("props", ProtocolMethods.GetProps, (request, cancellationToken) => _dispatcher.RunAsync<object?>(
                 async token => await _properties.GetPropsAsync(
-                    JsonRpcParams.Deserialize<PropsRequest>(request), token).ConfigureAwait(false),
+                    ResolveProps(JsonRpcParams.Deserialize<PropsRequest>(request)), token).ConfigureAwait(false),
                 cancellationToken: cancellationToken)),
             Route("set-prop", ProtocolMethods.SetProp, HandleSetProp),
             Route("styles", ProtocolMethods.GetStyles, (request, cancellationToken) => Dispatch(
-                () => _styles.GetStyles(JsonRpcParams.Deserialize<NodeRef>(request)), cancellationToken)),
+                () => _styles.GetStyles(_tree.Resolve(JsonRpcParams.Deserialize<TargetRequest>(request).Target)), cancellationToken)),
             Route("resources", ProtocolMethods.GetResources, (request, cancellationToken) => Dispatch(
-                () => _resources.GetResources(JsonRpcParams.Deserialize<ResourcesRequest>(request)), cancellationToken)),
+                () => { var value = JsonRpcParams.Deserialize<ResourcesRequest>(request); return _resources.GetResources(value with { Ref = ResolveOptional(value.Target) }); }, cancellationToken)),
             OptionalRoute("screenshot", ProtocolMethods.Screenshot,
                 _platform.Screenshot is not null ? HandleScreenshot : null),
             DisabledRoute("pseudo-class", ProtocolMethods.PseudoClass),
@@ -154,8 +154,8 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         var parameters = JsonRpcParams.Deserialize<SetPropRequest>(request);
         return RunObserved(
             parameters.Observe,
-            parameters.Ref,
-            _ => Task.FromResult(_properties.SetProp(parameters)),
+            parameters.Target,
+            (reference, _) => Task.FromResult(_properties.SetProp(parameters with { Ref = reference!.Value })),
             (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
             cancellationToken);
     }
@@ -167,12 +167,13 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         var parameters = JsonRpcParams.Deserialize<ActionRequest>(request);
         return RunObserved(
             parameters.Observe,
-            parameters.Ref,
-            async mutationToken =>
+            parameters.Target,
+            async (reference, mutationToken) =>
             {
-                if (string.Equals(parameters.Pattern, "command", StringComparison.Ordinal))
+                var resolved = parameters with { Ref = reference!.Value };
+                if (string.Equals(resolved.Pattern, "command", StringComparison.Ordinal))
                 {
-                    return _commands.InvokeAction(parameters);
+                    return _commands.InvokeAction(resolved);
                 }
                 if (_platform.Action is not { } action)
                 {
@@ -180,10 +181,10 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
                         InspectorErrorCode.UnsupportedCapability,
                         "This MAUI target has no platform action backend.");
                 }
-                var logical = _nodes.Resolve(parameters.Ref);
+                var logical = _nodes.Resolve(resolved.Ref);
                 using var lease = await _platform.ViewResolver.ResolveAsync(logical, mutationToken);
                 lease.EnsureCurrent();
-                return await action.InvokeAsync(lease, parameters, mutationToken);
+                return await action.InvokeAsync(lease, resolved, mutationToken);
             },
             (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
             cancellationToken);
@@ -196,8 +197,9 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         var parameters = JsonRpcParams.Deserialize<ScreenshotRequest>(request);
         return _dispatcher.RunAsync<object?>(async token =>
         {
-            using var lease = await ResolveOptionalLeaseAsync(parameters.Ref, token);
-            return await _platform.Screenshot!.CaptureAsync(lease, parameters, token);
+            var resolved = parameters with { Ref = ResolveOptional(parameters.Target) };
+            using var lease = await ResolveOptionalLeaseAsync(resolved.Ref, token);
+            return await _platform.Screenshot!.CaptureAsync(lease, resolved, token);
         }, cancellationToken: cancellationToken);
     }
 
@@ -208,11 +210,12 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         var parameters = JsonRpcParams.Deserialize<InputRequest>(request);
         return RunObserved(
             parameters.Observe,
-            parameters.Ref,
-            async mutationToken =>
+            parameters.Target,
+            async (reference, mutationToken) =>
             {
-                using var lease = await ResolveOptionalLeaseAsync(parameters.Ref, mutationToken);
-                return await _platform.Input!.SendAsync(lease, parameters, mutationToken);
+                var resolved = parameters with { Ref = reference };
+                using var lease = await ResolveOptionalLeaseAsync(reference, mutationToken);
+                return await _platform.Input!.SendAsync(lease, resolved, mutationToken);
             },
             (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
             cancellationToken);
@@ -225,15 +228,22 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
             ? await _platform.ViewResolver.ResolveAsync(_nodes.Resolve(value), token)
             : null;
 
+    private NodeRef? ResolveOptional(TargetDto? target) => target is null ? null : _tree.Resolve(target);
+
+    private PropsRequest ResolveProps(PropsRequest request)
+        => request with { Ref = _tree.Resolve(request.Target) };
+
     private Task<object?> RunObserved<TRes>(
         ObserveOptionsDto? observe,
-        NodeRef? scope,
-        Func<CancellationToken, Task<TRes>> mutate,
+        TargetDto? target,
+        Func<NodeRef?, CancellationToken, Task<TRes>> mutate,
         Func<TRes, ChangeDigestDto?, ObservedSnapshotDto?, TRes> attach,
         CancellationToken ct)
         => _dispatcher.RunAsync<object?>(async token =>
         {
-            var o = await _observation.RunObservedAsync(observe, scope, mutate, token);
+            var scope = ResolveOptional(target);
+            var o = await _observation.RunObservedAsync<TRes>(
+                observe, scope, mutationToken => mutate(scope, mutationToken), token);
             return attach(o.Result, o.Digest, o.Snapshot);
         }, timeout: ObservationTimeout(observe), cancellationToken: ct);
 

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Automation;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Wpf.Nodes;
@@ -17,7 +18,9 @@ public sealed class WpfSearchTests
         await fixture.InvokeAsync(() =>
         {
             var panel = new StackPanel();
-            panel.Children.Add(new Button { Name = "ok", Content = "Hello" });
+            var ok = new Button { Name = "ok", Content = "Hello" };
+            AutomationProperties.SetAutomationId(ok, "save-button");
+            panel.Children.Add(ok);
             panel.Children.Add(new Button { Name = "cancel", Content = "Cancel" });
             panel.Children.Add(new TextBlock { Text = "hello world" });
             var service = new WpfTreeService(new WpfNodeRegistry(), new StaticRoots(panel));
@@ -31,6 +34,9 @@ public sealed class WpfSearchTests
             Assert.Single(combined.Matches);
             Assert.Equal("ok", combined.Matches[0].Name);
             Assert.Null(combined.Matches[0].Children);
+
+            var automation = service.Search(new SearchRequest { AutomationId = "save-button" });
+            Assert.Equal("save-button", Assert.Single(automation.Matches).KeyProps!["automationId"]);
 
             var page = service.Search(new SearchRequest
             {

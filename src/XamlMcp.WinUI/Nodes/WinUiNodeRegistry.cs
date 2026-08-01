@@ -1,5 +1,6 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using XamlMcp.Agent.Hosting;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
@@ -41,20 +42,29 @@ public sealed class WinUiNodeRegistry : NodeRegistry<DependencyObject>
 
         return new ValidationMetadata(
             new WeakReference<XamlRoot>(xamlRoot),
-            new WeakReference<DependencyObject>(FindTopRoot(node)));
+            new WeakReference<DependencyObject>(FindTopRoot(node)),
+            CaptureContainerIdentity(node));
     }
 
     /// <inheritdoc />
     protected override bool IsValid(DependencyObject node, object? metadata)
     {
         return metadata is ValidationMetadata validation
-            && FindXamlRoot(node) is { } currentRoot
             && validation.XamlRoot.TryGetTarget(out var recordedXamlRoot)
-            && ReferenceEquals(currentRoot, recordedXamlRoot)
             && validation.TopRoot.TryGetTarget(out var recordedTopRoot)
-            && ReferenceEquals(FindTopRoot(node), recordedTopRoot)
-            && ReferenceEquals(node.DispatcherQueue, _queue);
+            && MatchesRecordedContext(node, recordedXamlRoot, recordedTopRoot, _queue)
+            && MatchesContainerIdentity(node, validation.Container);
     }
+
+    internal static bool MatchesRecordedContext(
+        DependencyObject node,
+        XamlRoot recordedXamlRoot,
+        DependencyObject recordedTopRoot,
+        DispatcherQueue owningQueue)
+        => FindXamlRoot(node) is { } currentRoot
+            && ReferenceEquals(currentRoot, recordedXamlRoot)
+            && ReferenceEquals(FindTopRoot(node), recordedTopRoot)
+            && ReferenceEquals(node.DispatcherQueue, owningQueue);
 
     private static XamlRoot? FindXamlRoot(DependencyObject node)
     {
@@ -68,10 +78,33 @@ public sealed class WinUiNodeRegistry : NodeRegistry<DependencyObject>
 
     private static DependencyObject FindTopRoot(DependencyObject node) => WinUiVisualTree.GetTopRoot(node);
 
+    private static WeakValueIdentity? CaptureContainerIdentity(DependencyObject node)
+        => TryGetContainerValue(node, out var value)
+            ? WeakValueIdentity.Capture(value)
+            : null;
+
+    private static bool MatchesContainerIdentity(DependencyObject node, WeakValueIdentity? identity)
+        => identity is null
+            || TryGetContainerValue(node, out var value) && identity.Matches(value);
+
+    private static bool TryGetContainerValue(DependencyObject node, out object? value)
+    {
+        switch (node)
+        {
+            case SelectorItem item:
+                value = item.Content;
+                return true;
+            default:
+                value = null;
+                return false;
+        }
+    }
+
     private static InspectorRpcException Stale(string message)
         => new(InspectorErrorCode.StaleNode, message);
 
     private sealed record ValidationMetadata(
         WeakReference<XamlRoot> XamlRoot,
-        WeakReference<DependencyObject> TopRoot);
+        WeakReference<DependencyObject> TopRoot,
+        WeakValueIdentity? Container);
 }

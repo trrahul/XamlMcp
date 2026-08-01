@@ -7,21 +7,23 @@ using XamlMcp.Agent.Hosting;
 
 namespace XamlMcp.Wpf.Nodes;
 
-/// <summary>Stable weak WPF object ids with bounded historical resolution and live-tree validation.</summary>
+/// <summary>
+/// Stable weak WPF object ids; all access must run on the serialized owning WPF dispatcher.
+/// </summary>
 public sealed class WpfNodeRegistry : NodeRegistry<DependencyObject>
 {
     /// <inheritdoc />
     protected override object CaptureMetadata(DependencyObject node)
         => new ValidationMetadata(
             new WeakReference<DependencyObject>(FindTopRoot(node)),
-            RecyclableContainerIdentity.Capture(node));
+            CaptureContainerIdentity(node));
 
     /// <inheritdoc />
     protected override bool IsValid(DependencyObject node, object? metadata)
         => metadata is ValidationMetadata validation
             && validation.TopRoot.TryGetTarget(out var recordedRoot)
             && ReferenceEquals(FindTopRoot(node), recordedRoot)
-            && validation.Container.Matches(node);
+            && MatchesContainerIdentity(node, validation.Container);
 
     private static DependencyObject FindTopRoot(DependencyObject node)
     {
@@ -41,33 +43,33 @@ public sealed class WpfNodeRegistry : NodeRegistry<DependencyObject>
 
     private sealed record ValidationMetadata(
         WeakReference<DependencyObject> TopRoot,
-        RecyclableContainerIdentity Container);
+        WeakValueIdentity? Container);
 
-    private sealed record RecyclableContainerIdentity(
-        bool Tracked,
-        object? Scalar,
-        WeakReference<object>? Reference)
+    private static WeakValueIdentity? CaptureContainerIdentity(DependencyObject node)
+        => TryGetContainerValue(node, out var value)
+            ? WeakValueIdentity.Capture(value)
+            : null;
+
+    private static bool MatchesContainerIdentity(DependencyObject node, WeakValueIdentity? identity)
+        => identity is null
+            || TryGetContainerValue(node, out var value) && identity.Matches(value);
+
+    private static bool TryGetContainerValue(DependencyObject node, out object? value)
     {
-        public static RecyclableContainerIdentity Capture(DependencyObject node)
-            => node is ListBoxItem content
-                ? FromValue(content.Content)
-                : new RecyclableContainerIdentity(false, null, null);
-
-        public bool Matches(DependencyObject node)
+        switch (node)
         {
-            if (!Tracked) return true;
-            if (node is not ListBoxItem content) return false;
-            if (Reference is not null)
-            {
-                return Reference.TryGetTarget(out var recorded)
-                    && ReferenceEquals(recorded, content.Content);
-            }
-            return Equals(Scalar, content.Content);
+            case ListBoxItem item:
+                value = item.Content;
+                return true;
+            case TreeViewItem item:
+                value = item.Header;
+                return true;
+            case DataGridRow row:
+                value = row.Item;
+                return true;
+            default:
+                value = null;
+                return false;
         }
-
-        private static RecyclableContainerIdentity FromValue(object? value)
-            => value is null or string || value?.GetType().IsValueType == true
-                ? new RecyclableContainerIdentity(true, value, null)
-                : new RecyclableContainerIdentity(true, null, new WeakReference<object>(value!));
     }
 }

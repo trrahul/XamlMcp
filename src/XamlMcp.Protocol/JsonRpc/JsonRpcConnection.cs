@@ -146,6 +146,7 @@ public sealed class JsonRpcConnection
                 request.Id,
                 InspectorErrorCode.Unauthenticated,
                 "Connection is not authenticated; call authenticate first.",
+                null,
                 cancellationToken).ConfigureAwait(false);
             return false;
         }
@@ -182,7 +183,7 @@ public sealed class JsonRpcConnection
         {
             if (!isNotification)
             {
-                await WriteTypedErrorAsync(request.Id, ex.Code, ex.Message, cancellationToken).ConfigureAwait(false);
+                await WriteTypedErrorAsync(request.Id, ex.Code, ex.Message, ex.Details, cancellationToken).ConfigureAwait(false);
             }
         }
         catch (Exception ex)
@@ -209,10 +210,10 @@ public sealed class JsonRpcConnection
     }
 
     private Task WriteTypedErrorAsync(
-        JsonElement? id, InspectorErrorCode code, string message, CancellationToken cancellationToken)
+        JsonElement? id, InspectorErrorCode code, string message, object? details, CancellationToken cancellationToken)
     {
         var data = JsonSerializer.SerializeToElement(
-            new { code = InspectorErrorCodeNames.Name(code) }, InspectorJson.Options);
+            new { code = InspectorErrorCodeNames.Name(code), details }, InspectorJson.Options);
         return WriteErrorAsync(id, (int)code, message, data, cancellationToken);
     }
 

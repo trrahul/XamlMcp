@@ -22,6 +22,33 @@ namespace XamlMcp.Tests.Mcp;
 public class ToolContractTests
 {
     [Fact]
+    public void Node_Tools_Should_Expose_One_Structured_Target_And_No_Flat_Reference()
+    {
+        var methods = new[]
+        {
+            typeof(InspectionTools).GetMethod(nameof(InspectionTools.Tree))!,
+            typeof(InspectionTools).GetMethod(nameof(InspectionTools.Ancestors))!,
+            typeof(InspectionTools).GetMethod(nameof(InspectionTools.Props))!,
+            typeof(InspectionTools).GetMethod(nameof(InspectionTools.Styles))!,
+            typeof(InspectionTools).GetMethod(nameof(InspectionTools.Resources))!,
+            typeof(InspectionTools).GetMethod(nameof(InspectionTools.Screenshot))!,
+            typeof(InteractionTools).GetMethod(nameof(InteractionTools.SetProp))!,
+            typeof(InteractionTools).GetMethod(nameof(InteractionTools.PseudoClass))!,
+            typeof(InteractionTools).GetMethod(nameof(InteractionTools.Input))!,
+            typeof(InteractionTools).GetMethod(nameof(InteractionTools.Action))!,
+        };
+
+        foreach (var method in methods)
+        {
+            var parameters = method.GetParameters();
+            Assert.DoesNotContain(parameters, parameter => parameter.Name is "snapshotId" or "nodeId");
+            Assert.Equal(
+                typeof(TargetDto),
+                Assert.Single(parameters, parameter => parameter.Name == "target").ParameterType);
+        }
+    }
+
+    [Fact]
     public async Task ListApps_Should_Report_Exactly_The_Sanitized_Property_Set()
     {
         using var temp = new TempDiscoveryDirectory();
@@ -163,10 +190,10 @@ public class ToolContractTests
         await session.AttachAsync(agent.Instance.Pid);
         var tools = new InspectionTools(session);
 
-        await tools.Props(snapshotId: 42, nodeId: 9);
+        await tools.Props(new TargetDto { SnapshotId = 42, NodeId = 9 });
 
         var lastParams = agent.LastParams("getProps")!.Value;
-        var reference = lastParams.GetProperty("ref");
+        var reference = lastParams.GetProperty("target");
         Assert.Equal(42, reference.GetProperty("snapshotId").GetInt64());
         Assert.Equal(9, reference.GetProperty("nodeId").GetInt32());
     }
@@ -186,7 +213,8 @@ public class ToolContractTests
         await session.AttachAsync(agent.Instance.Pid);
         var tools = new InspectionTools(session);
 
-        var exception = await Assert.ThrowsAsync<McpException>(() => tools.Props(1, 1));
+        var exception = await Assert.ThrowsAsync<McpException>(() => tools.Props(
+            new TargetDto { SnapshotId = 1, NodeId = 1 }));
 
         Assert.StartsWith("stale-snapshot:", exception.Message);
     }
@@ -240,11 +268,11 @@ public class ToolContractTests
         await session.AttachAsync(agent.Instance.Pid);
         var tools = new InspectionTools(session);
 
-        await tools.Ancestors(snapshotId: 5, nodeId: 9);
+        await tools.Ancestors(new TargetDto { SnapshotId = 5, NodeId = 9 });
 
         var lastParams = agent.LastParams("getAncestors")!.Value;
-        Assert.Equal(5, lastParams.GetProperty("snapshotId").GetInt64());
-        Assert.Equal(9, lastParams.GetProperty("nodeId").GetInt32());
+        Assert.Equal(5, lastParams.GetProperty("target").GetProperty("snapshotId").GetInt64());
+        Assert.Equal(9, lastParams.GetProperty("target").GetProperty("nodeId").GetInt32());
         Assert.False(lastParams.TryGetProperty("ref", out _));
     }
 
@@ -332,14 +360,14 @@ public class ToolContractTests
         await session.AttachAsync(agent.Instance.Pid);
         var tools = new InteractionTools(session);
 
-        await tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "hello");
+        await tools.SetProp(Target(1, 2), name: "Text", value: "hello");
 
         var lastParams = agent.LastParams("setProp")!.Value;
         var value = lastParams.GetProperty("value");
         Assert.Equal("string", value.GetProperty("kind").GetString());
         Assert.Equal("hello", value.GetProperty("text").GetString());
 
-        await tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "irrelevant", unset: true);
+        await tools.SetProp(Target(1, 2), name: "Text", value: "irrelevant", unset: true);
         var unsetParams = agent.LastParams("setProp")!.Value;
         Assert.Equal("unset", unsetParams.GetProperty("value").GetProperty("kind").GetString());
     }
@@ -362,7 +390,7 @@ public class ToolContractTests
         // overload never checks that) into an undefined ValueKind - a caller typo must not
         // silently become an arbitrary undefined member on the wire.
         var exception = await Assert.ThrowsAsync<McpException>(
-            () => tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "x", valueKind: "20"));
+            () => tools.SetProp(Target(1, 2), name: "Text", value: "x", valueKind: "20"));
 
         Assert.StartsWith("invalid-query: unknown valueKind", exception.Message);
     }
@@ -385,7 +413,7 @@ public class ToolContractTests
         // summing the values - "Boolean, Number" combines to a DEFINED member, so the
         // IsDefined guard alone waves it through. A composite kind is never a valid input.
         var exception = await Assert.ThrowsAsync<McpException>(
-            () => tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "x", valueKind: "Boolean, Number"));
+            () => tools.SetProp(Target(1, 2), name: "Text", value: "x", valueKind: "Boolean, Number"));
 
         Assert.StartsWith("invalid-query: unknown valueKind", exception.Message);
     }
@@ -408,7 +436,7 @@ public class ToolContractTests
         // writes), so Enum.TryParse/IsDefined alone would wave it through - the caller meant
         // the unset parameter, not this kind, and must be told so explicitly.
         var exception = await Assert.ThrowsAsync<McpException>(
-            () => tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "x", valueKind: "unset"));
+            () => tools.SetProp(Target(1, 2), name: "Text", value: "x", valueKind: "unset"));
 
         Assert.StartsWith("invalid-query:", exception.Message);
         Assert.Contains("unset", exception.Message, StringComparison.OrdinalIgnoreCase);
@@ -429,7 +457,7 @@ public class ToolContractTests
         await session.AttachAsync(agent.Instance.Pid);
         var tools = new InteractionTools(session);
 
-        await tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "hello", valueKind: "String");
+        await tools.SetProp(Target(1, 2), name: "Text", value: "hello", valueKind: "String");
 
         var lastParams = agent.LastParams("setProp")!.Value;
         Assert.Equal("string", lastParams.GetProperty("value").GetProperty("kind").GetString());
@@ -483,7 +511,7 @@ public class ToolContractTests
         var tools = new InteractionTools(session);
 
         await tools.Input(
-            kind: "click", snapshotId: 1, nodeId: 2,
+            kind: "click", target: Target(1, 2),
             observe: false, settleMs: 0, snapshot: "window", pixelHash: true);
 
         var lastParams = agent.LastParams("input")!.Value;
@@ -493,7 +521,7 @@ public class ToolContractTests
         Assert.Equal("window", observe.GetProperty("snapshot").GetString());
         Assert.True(observe.GetProperty("pixelHash").GetBoolean());
 
-        await tools.Input(kind: "click", snapshotId: 1, nodeId: 2);
+        await tools.Input(kind: "click", target: Target(1, 2));
         var defaultParams = agent.LastParams("input")!.Value;
         Assert.False(defaultParams.TryGetProperty("observe", out _));
     }
@@ -520,7 +548,7 @@ public class ToolContractTests
         await using var session = new AgentSession(temp.Path);
         await session.AttachAsync(agent.Instance.Pid);
 
-        await new InteractionTools(session).Input(kind: "click", snapshotId: 1, nodeId: 2);
+        await new InteractionTools(session).Input(kind: "click", target: Target(1, 2));
 
         Assert.Equal(expected, agent.LastParams("input")!.Value.GetProperty("mechanism").GetString());
     }
@@ -546,7 +574,7 @@ public class ToolContractTests
         await session.AttachAsync(agent.Instance.Pid);
 
         await new InteractionTools(session).Input(
-            kind: "click", snapshotId: 1, nodeId: 2, mechanism: mechanism);
+            kind: "click", target: Target(1, 2), mechanism: mechanism);
 
         Assert.Equal(
             mechanism,
@@ -577,8 +605,12 @@ public class ToolContractTests
             var description = descriptions[name];
             Assert.Contains("settleMs", description);
             Assert.Contains("outcome-indeterminate", description);
-            Assert.Contains("invalidates every previously issued nodeId", description);
+            Assert.Contains("current and previous three snapshots", description);
+            Assert.DoesNotContain("invalidates every previously issued nodeId", description);
         }
+
+        Assert.Contains("current and previous three snapshots", descriptions["tree"]);
+        Assert.Contains("current and previous three snapshots", descriptions["search"]);
 
         Assert.Contains("top-level root", descriptions["input"]);
 
@@ -645,10 +677,14 @@ public class ToolContractTests
         await session.AttachAsync(agent.Instance.Pid);
         var tools = new InspectionTools(session);
 
-        var exception = await Assert.ThrowsAsync<McpException>(() => tools.Screenshot(snapshotId: 5));
+        var exception = await Assert.ThrowsAsync<McpException>(() => tools.Screenshot(
+            target: new TargetDto { SnapshotId = 5 }));
 
         Assert.StartsWith("invalid-query:", exception.Message);
     }
+
+    private static TargetDto Target(long snapshotId, int nodeId)
+        => new() { SnapshotId = snapshotId, NodeId = nodeId };
 
     [Fact]
     public async Task A_Typed_Agent_Error_On_A_Binary_Tool_Should_Surface_As_McpException()

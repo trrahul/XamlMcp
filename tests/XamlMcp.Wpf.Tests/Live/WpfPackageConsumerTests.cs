@@ -148,8 +148,7 @@ public sealed class WpfPackageConsumerTests
         long snapshotId, int nodeId, Dictionary<string, object?>? rest = null)
     {
         var arguments = rest ?? [];
-        arguments["snapshotId"] = snapshotId;
-        arguments["nodeId"] = nodeId;
+        arguments["target"] = new { snapshotId, nodeId };
         return arguments;
     }
 

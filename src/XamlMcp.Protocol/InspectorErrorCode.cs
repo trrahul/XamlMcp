@@ -27,6 +27,8 @@ public enum InspectorErrorCode
     MethodNotFound = 1011,
     /// <summary>Request uses a predicate or feature this agent's framework does not support.</summary>
     UnsupportedCapability = 1012,
+    /// <summary>A locator matched more than one node and did not specify nth.</summary>
+    AmbiguousTarget = 1013,
 }
 
 /// <summary>Canonical kebab-case names for <see cref="InspectorErrorCode"/> values.</summary>

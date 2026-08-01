@@ -6,21 +6,21 @@ using XamlMcp.Agent.Hosting;
 
 namespace XamlMcp.Avalonia.Nodes;
 
-/// <summary>Stable per-object ids with per-snapshot weak resolution; not thread-safe (UI-dispatch only).</summary>
+/// <summary>Stable weak node ids; all access must run on the serialized Avalonia UI dispatcher.</summary>
 public sealed class NodeRegistry : NodeRegistry<AvaloniaObject>
 {
     /// <inheritdoc />
     protected override object CaptureMetadata(AvaloniaObject node)
         => new ValidationMetadata(
             new WeakReference<AvaloniaObject>(FindTopRoot(node)),
-            RecyclableContainerIdentity.Capture(node));
+            CaptureContainerIdentity(node));
 
     /// <inheritdoc />
     protected override bool IsValid(AvaloniaObject node, object? metadata)
         => metadata is ValidationMetadata validation
             && validation.TopRoot.TryGetTarget(out var recordedRoot)
             && ReferenceEquals(FindTopRoot(node), recordedRoot)
-            && validation.Container.Matches(node);
+            && MatchesContainerIdentity(node, validation.Container);
 
     private static AvaloniaObject FindTopRoot(AvaloniaObject node)
     {
@@ -48,33 +48,33 @@ public sealed class NodeRegistry : NodeRegistry<AvaloniaObject>
 
     private sealed record ValidationMetadata(
         WeakReference<AvaloniaObject> TopRoot,
-        RecyclableContainerIdentity Container);
+        WeakValueIdentity? Container);
 
-    private sealed record RecyclableContainerIdentity(
-        bool Tracked,
-        object? Scalar,
-        WeakReference<object>? Reference)
+    private static WeakValueIdentity? CaptureContainerIdentity(AvaloniaObject node)
+        => TryGetContainerValue(node, out var value)
+            ? WeakValueIdentity.Capture(value)
+            : null;
+
+    private static bool MatchesContainerIdentity(AvaloniaObject node, WeakValueIdentity? identity)
+        => identity is null
+            || TryGetContainerValue(node, out var value) && identity.Matches(value);
+
+    private static bool TryGetContainerValue(AvaloniaObject node, out object? value)
     {
-        public static RecyclableContainerIdentity Capture(AvaloniaObject node)
-            => node is ListBoxItem content
-                ? FromValue(content.Content)
-                : new RecyclableContainerIdentity(false, null, null);
-
-        public bool Matches(AvaloniaObject node)
+        switch (node)
         {
-            if (!Tracked) return true;
-            if (node is not ListBoxItem content) return false;
-            if (Reference is not null)
-            {
-                return Reference.TryGetTarget(out var recorded)
-                    && ReferenceEquals(recorded, content.Content);
-            }
-            return Equals(Scalar, content.Content);
+            case ListBoxItem item:
+                value = item.Content;
+                return true;
+            case TreeViewItem item:
+                value = item.Header;
+                return true;
+            case StyledElement element when node.GetType().Name == "DataGridRow":
+                value = element.DataContext;
+                return true;
+            default:
+                value = null;
+                return false;
         }
-
-        private static RecyclableContainerIdentity FromValue(object? value)
-            => value is null or string || value?.GetType().IsValueType == true
-                ? new RecyclableContainerIdentity(true, value, null)
-                : new RecyclableContainerIdentity(true, null, new WeakReference<object>(value!));
     }
 }

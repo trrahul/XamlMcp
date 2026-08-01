@@ -301,7 +301,7 @@ public class ObservationServiceTests
             var response = Assert.IsType<SetPropResult>(await service.HandleAsync(
                 Request("setProp", new
                 {
-                    @ref = new { snapshotId = tree.SnapshotId, nodeId = panelId },
+                    target = new { snapshotId = tree.SnapshotId, nodeId = panelId },
                     name = "IsVisible",
                     value = new { kind = "boolean", text = "false" },
                     observe = new { settleMs = 25 },
@@ -341,21 +341,21 @@ public class ObservationServiceTests
             var pseudo = Assert.IsType<PseudoClassResult>(await service.HandleAsync(
                 Request("pseudoClass", new
                 {
-                    @ref = target, name = "custom", on = true, observe = new { settleMs = 25 },
+                    target, name = "custom", on = true, observe = new { settleMs = 25 },
                 }),
                 CancellationToken.None));
 
             var action = Assert.IsType<ActionResult>(await service.HandleAsync(
                 Request("invokeAction", new
                 {
-                    @ref = target, pattern = "toggle", observe = new { settleMs = 25 },
+                    target, pattern = "toggle", observe = new { settleMs = 25 },
                 }),
                 CancellationToken.None));
 
             var disabled = Assert.IsType<PseudoClassResult>(await service.HandleAsync(
                 Request("pseudoClass", new
                 {
-                    @ref = target, name = "custom", on = false, observe = new { enabled = false },
+                    target, name = "custom", on = false, observe = new { enabled = false },
                 }),
                 CancellationToken.None));
 

@@ -163,8 +163,7 @@ public sealed class LiveWinUiMcpTests
         long snapshotId, int nodeId, Dictionary<string, object?>? rest = null)
     {
         var arguments = rest ?? new Dictionary<string, object?>();
-        arguments["snapshotId"] = snapshotId;
-        arguments["nodeId"] = nodeId;
+        arguments["target"] = new { snapshotId, nodeId };
         return arguments;
     }
 

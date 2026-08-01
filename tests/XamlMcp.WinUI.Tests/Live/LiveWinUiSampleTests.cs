@@ -512,8 +512,7 @@ public sealed class LiveWinUiSampleTests(WinUiSampleMcpFixture fixture)
         Dictionary<string, object?>? arguments = null)
     {
         arguments ??= [];
-        arguments["snapshotId"] = target.SnapshotId;
-        arguments["nodeId"] = target.NodeId;
+        arguments["target"] = new { snapshotId = target.SnapshotId, nodeId = target.NodeId };
         return arguments;
     }
 

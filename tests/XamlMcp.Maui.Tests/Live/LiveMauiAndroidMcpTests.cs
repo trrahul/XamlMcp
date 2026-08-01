@@ -226,8 +226,7 @@ public sealed class LiveMauiAndroidMcpTests(AndroidAdbFixture fixture)
         Dictionary<string, object?>? rest = null)
     {
         var arguments = rest ?? new Dictionary<string, object?>();
-        arguments["snapshotId"] = snapshot;
-        arguments["nodeId"] = node;
+        arguments["target"] = new { snapshotId = snapshot, nodeId = node };
         return arguments;
     }
 }

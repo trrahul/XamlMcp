@@ -40,11 +40,14 @@ Android discovery reads a per-launch descriptor from app-private storage through
 |---|---|---|---|---|
 | `tree` | Supported | Supported | Limited: visual only | Limited: logical only |
 | `search` by type, name, or text | Supported | Supported | Supported | Limited: logical only |
+| `search` by automation id | Supported | Supported | Supported | Limited: logical only |
+| durable `target` locators and typed ambiguity | Supported | Supported | Supported | Limited: logical only |
 | style-class search | Supported | Unsupported | Unsupported | Limited |
 | pseudo-class search | Supported | Unsupported | Unsupported | Unsupported |
 | `ancestors` | Supported | Supported | Supported | Limited: logical only |
 | `props` | Supported | Supported | Limited inventory | Limited inventory |
 | `set-prop` | Supported | Supported | Limited by property catalog | Limited by bindable-property type |
+| `set-prop` `Uri` reference targets | Supported | Supported | Supported | Supported |
 | `styles` | Limited | Limited | Limited | Limited |
 | `resources` | Supported | Supported | Supported | Limited |
 | `pseudo-class` mutation | Supported | Unsupported | Unsupported | Unsupported |

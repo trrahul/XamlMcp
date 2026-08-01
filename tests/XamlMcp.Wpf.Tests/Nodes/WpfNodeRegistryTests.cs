@@ -119,6 +119,38 @@ public sealed class WpfNodeRegistryTests
         });
     }
 
+    [Fact]
+    public async Task Recycled_Tree_And_DataGrid_Containers_Should_Report_StaleNode()
+    {
+        await using var fixture = new WpfStaFixture();
+        var registry = new WpfNodeRegistry();
+        await fixture.InvokeAsync(() =>
+        {
+            var root = new Grid();
+            var treeItem = new TreeViewItem { Header = "before" };
+            var row = new DataGridRow { Item = new object() };
+            root.Children.Add(treeItem);
+            root.Children.Add(row);
+            var snapshot = registry.BeginSnapshot();
+            var treeId = registry.Record(treeItem);
+            var rowId = registry.Record(row);
+            registry.BeginSnapshot();
+
+            treeItem.Header = "after";
+            row.Item = new object();
+
+            Assert.Equal(
+                InspectorErrorCode.StaleNode,
+                Assert.Throws<InspectorRpcException>(
+                    () => registry.Resolve(new NodeRef(snapshot, treeId))).Code);
+            Assert.Equal(
+                InspectorErrorCode.StaleNode,
+                Assert.Throws<InspectorRpcException>(
+                    () => registry.Resolve(new NodeRef(snapshot, rowId))).Code);
+            return 0;
+        });
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int RecordDetached(WpfNodeRegistry registry)
     {

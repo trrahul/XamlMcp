@@ -20,7 +20,10 @@ internal static class ToolCall
         }
         catch (InspectorRpcException ex)
         {
-            throw new McpException($"{InspectorErrorCodeNames.Name(ex.Code)}: {ex.Message}");
+            var details = ex.Details is null
+                ? ""
+                : $" details={JsonSerializer.Serialize(ex.Details, InspectorJson.Options)}";
+            throw new McpException($"{InspectorErrorCodeNames.Name(ex.Code)}: {ex.Message}{details}");
         }
         catch (AgentTimeoutException)
         {
@@ -54,6 +57,25 @@ internal static class ToolCall
         }
 
         return snapshotId.HasValue ? new NodeRef(snapshotId.Value, nodeId!.Value) : null;
+    }
+
+    /// <summary>Validates the structural target union before it crosses the agent boundary.</summary>
+    public static TargetDto ValidateTarget(TargetDto target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var hasSnapshot = target.SnapshotId is not null;
+        var hasNode = target.NodeId is not null;
+        var hasCriterion = target.AutomationId is not null || target.Name is not null
+            || target.Type is not null || target.Text is not null || target.StyleClass is not null;
+        if (hasSnapshot != hasNode
+            || (hasSnapshot && (hasCriterion || target.Within is not null || target.Nth is not null))
+            || (!hasSnapshot && (!hasCriterion || target.Nth < 0)))
+        {
+            throw new McpException(
+                "invalid-query: target must be an exact snapshotId/nodeId pair or a locator with non-negative nth");
+        }
+        if (target.Within is not null) ValidateTarget(target.Within);
+        return target;
     }
 
     /// <summary>Builds the observe quartet into an ObserveOptionsDto, or null when every value is default.</summary>

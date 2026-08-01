@@ -37,17 +37,17 @@ public sealed class LiveWpfAgentTests
         var scroll = RequireNodeId(tree, "rootScroll");
         var command = RequireNodeId(tree, "commandButton");
 
-        var ancestors = await host.CallResultAsync("getAncestors", new { snapshotId, nodeId = counter });
+        var ancestors = await host.CallResultAsync("getAncestors", new { target = new { snapshotId, nodeId = counter } });
         Assert.NotEmpty(ancestors.GetProperty("ancestors").EnumerateArray());
         var props = await host.CallResultAsync("getProps", new
         {
-            @ref = new { snapshotId, nodeId = counter }, filter = "Text",
+            target = new { snapshotId, nodeId = counter }, filter = "Text",
         });
         Assert.Contains(props.GetProperty("properties").EnumerateArray(),
             row => row.GetProperty("name").GetString() == "Text");
-        var styles = await host.CallResultAsync("getStyles", new { snapshotId, nodeId = counter });
+        var styles = await host.CallResultAsync("getStyles", new { target = new { snapshotId, nodeId = counter } });
         Assert.True(styles.TryGetProperty("frames", out _));
-        var resources = await host.CallResultAsync("getResources", new { @ref = new { snapshotId, nodeId = counter } });
+        var resources = await host.CallResultAsync("getResources", new { target = new { snapshotId, nodeId = counter } });
         Assert.Contains(resources.GetProperty("resources").EnumerateArray(),
             row => row.GetProperty("key").GetString() == "AccentBrush");
 
@@ -57,13 +57,13 @@ public sealed class LiveWpfAgentTests
 
         var typed = await host.CallResultAsync("input", new
         {
-            @ref = new { snapshotId, nodeId = input }, kind = "type", text = "live-wpf",
+            target = new { snapshotId, nodeId = input }, kind = "type", text = "live-wpf",
             observe = new { settleMs = 0 },
         });
         Assert.Equal("routed", typed.GetProperty("mechanism").GetString());
         var toggled = await host.CallResultAsync("invokeAction", new
         {
-            @ref = new { snapshotId, nodeId = toggle }, pattern = "toggle",
+            target = new { snapshotId, nodeId = toggle }, pattern = "toggle",
             observe = new { settleMs = 0 },
         });
         Assert.Equal("toggle", toggled.GetProperty("pattern").GetString());
@@ -82,7 +82,7 @@ public sealed class LiveWpfAgentTests
         {
             var action = await host.CallResultAsync("invokeAction", new
             {
-                @ref = new { snapshotId, nodeId },
+                target = new { snapshotId, nodeId },
                 pattern,
                 args = args is null ? null : new { kind = "string", text = args },
                 scrollHorizontal = horizontal,
@@ -93,19 +93,19 @@ public sealed class LiveWpfAgentTests
         }
         await host.CallResultAsync("setProp", new
         {
-            @ref = new { snapshotId, nodeId = selection }, owner = "ToggleButton", name = "IsChecked",
+            target = new { snapshotId, nodeId = selection }, owner = "ToggleButton", name = "IsChecked",
             value = new { kind = "boolean", text = "false" }, observe = new { enabled = false },
         });
         var removed = await host.CallResultAsync("invokeAction", new
         {
-            @ref = new { snapshotId, nodeId = selection }, pattern = "removeFromSelection",
+            target = new { snapshotId, nodeId = selection }, pattern = "removeFromSelection",
             observe = new { settleMs = 0 },
         });
         Assert.Equal("removeFromSelection", removed.GetProperty("pattern").GetString());
 
         var written = await host.CallResultAsync("setProp", new
         {
-            @ref = new { snapshotId, nodeId = counter }, owner = "TextBlock", name = "Text",
+            target = new { snapshotId, nodeId = counter }, owner = "TextBlock", name = "Text",
             value = new { kind = "string", text = "observed-wpf" },
             observe = new { settleMs = 0, snapshot = "targetSubtree" },
         });
@@ -116,7 +116,7 @@ public sealed class LiveWpfAgentTests
 
         var retained = await host.CallResultAsync("getProps", new
         {
-            @ref = new { snapshotId, nodeId = counter }, filter = "Text",
+            target = new { snapshotId, nodeId = counter }, filter = "Text",
         });
         Assert.NotEmpty(retained.GetProperty("properties").EnumerateArray());
         var pseudo = await host.CallErrorAsync("pseudoClass", new { });

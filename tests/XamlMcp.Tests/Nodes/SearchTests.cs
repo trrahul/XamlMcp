@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Automation;
 using XamlMcp.Avalonia.Nodes;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
@@ -44,6 +45,17 @@ public class SearchTests
 
         Assert.Equal(1, result.TotalMatches);
         Assert.Equal("ok", result.Matches[0].Name);
+    }
+
+    [Fact]
+    public async Task Search_By_AutomationId_Should_Expose_It_In_KeyProps()
+    {
+        var service = await BuildService();
+        var result = await HeadlessFixture.Dispatch(
+            () => service.Search(new SearchRequest { AutomationId = "save-button" }));
+
+        var match = Assert.Single(result.Matches);
+        Assert.Equal("save-button", match.KeyProps!["automationId"]);
     }
 
     [Fact]
@@ -269,6 +281,7 @@ public class SearchTests
         return await HeadlessFixture.Dispatch(() =>
         {
             var okButton = new Button { Name = "ok", Content = "Click" };
+            AutomationProperties.SetAutomationId(okButton, "save-button");
             okButton.Classes.Add("primary");
             var cancelButton = new Button { Name = "cancel", Content = "Cancel" };
             var textBlock = new TextBlock { Text = "hello world" };

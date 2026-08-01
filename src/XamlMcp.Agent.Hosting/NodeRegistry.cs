@@ -4,7 +4,10 @@ using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Agent.Hosting;
 
-/// <summary>Stable weak per-object ids with bounded snapshot resolution, shared by every framework agent.</summary>
+/// <summary>
+/// Stable weak per-object ids with bounded snapshot resolution, shared by every framework agent.
+/// All members are UI-thread-confined; callers must serialize access through their agent dispatcher.
+/// </summary>
 public class NodeRegistry<TNode> where TNode : class
 {
     private const int RetainedSnapshotCount = 4;

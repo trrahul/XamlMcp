@@ -4,7 +4,7 @@ namespace XamlMcp.Protocol;
 public static class ProtocolInfo
 {
     /// <summary>Pipe JSON-RPC contract version; bumped only on breaking contract changes.</summary>
-    public const int ProtocolVersion = 1;
+    public const int ProtocolVersion = 2;
 
     /// <summary>Discovery-file schema version.</summary>
     public const int DiscoverySchemaVersion = 1;

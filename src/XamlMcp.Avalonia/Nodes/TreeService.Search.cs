@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using XamlMcp.Agent.Hosting;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 
@@ -12,7 +13,7 @@ public sealed partial class TreeService
     /// <exception cref="InspectorRpcException">No criterion, invalid TypeMatch, or negative MaxResults/Offset.</exception>
     public SearchResult Search(SearchRequest request)
     {
-        if (request.Type is null && request.Name is null && request.StyleClass is null
+        if (request.AutomationId is null && request.Type is null && request.Name is null && request.StyleClass is null
             && request.PseudoClass is null && request.Text is null)
         {
             throw new InspectorRpcException(
@@ -100,6 +101,16 @@ public sealed partial class TreeService
     private static bool IsMatch(
         AvaloniaObject node, SearchRequest request, Func<string, bool> typeMatches, string? pseudoClass)
     {
+        if (request.AutomationId is not null
+            && (node is not StyledElement automationElement
+                || !string.Equals(
+                    global::Avalonia.Automation.AutomationProperties.GetAutomationId(automationElement),
+                    request.AutomationId,
+                    StringComparison.Ordinal)))
+        {
+            return false;
+        }
+
         if (request.Type is not null && !typeMatches(TypeName(node)))
         {
             return false;
@@ -156,4 +167,21 @@ public sealed partial class TreeService
         var childCount = GetChildren(node, isLogical: false).Count;
         return new TreeNodeDto(id, TypeName(node), Name(node), childCount, KeyProps(node), Children: null);
     }
+
+    /// <summary>Resolves an exact reference or locator against the live visual tree.</summary>
+    public NodeRef Resolve(TargetDto target)
+        => new TargetResolver<AvaloniaObject>(
+            nodes,
+            roots.GetRoots,
+            node => GetChildren(node, isLogical: false),
+            node => new TargetNodeInfo(
+                TypeName(node),
+                Name(node),
+                node is StyledElement styled
+                    ? global::Avalonia.Automation.AutomationProperties.GetAutomationId(styled)
+                    : null,
+                NodeText.Extract(node),
+                node is StyledElement classes
+                    ? classes.Classes.Where(value => !value.StartsWith(':')).ToArray()
+                    : [])).Resolve(target);
 }

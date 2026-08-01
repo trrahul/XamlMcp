@@ -3,7 +3,10 @@ using XamlMcp.Agent.Hosting;
 
 namespace XamlMcp.Maui.Nodes;
 
-/// <summary>Stable weak logical-node ids with bounded historical resolution and root validation.</summary>
+/// <summary>
+/// Stable weak logical-node ids; all access must run on the serialized MAUI UI dispatcher.
+/// Native CollectionView item containers are outside this logical-tree registry.
+/// </summary>
 public sealed class MauiNodeRegistry : NodeRegistry<IVisualTreeElement>
 {
     /// <inheritdoc />

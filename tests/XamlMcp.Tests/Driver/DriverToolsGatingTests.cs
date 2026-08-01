@@ -3,6 +3,7 @@ using System.Reflection;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 using XamlMcp.Driver.Contracts;
+using XamlMcp.Protocol;
 using XamlMcp.Server;
 using XamlMcp.Server.Tools;
 using XamlMcp.Tests.Mcp;
@@ -119,10 +120,11 @@ public class DriverToolsGatingTests
         await session.AttachAsync(agent.Instance.Pid);
         var tools = new InteractionTools(session, recorder);
 
-        await tools.SetProp(snapshotId: 1, nodeId: 2, name: "Text", value: "x");
-        await tools.PseudoClass(snapshotId: 1, nodeId: 2, name: ":pressed", on: true);
-        await tools.Input(kind: "click", snapshotId: 1, nodeId: 2);
-        await tools.Action(snapshotId: 1, nodeId: 2, pattern: "invoke");
+        var target = new TargetDto { SnapshotId = 1, NodeId = 2 };
+        await tools.SetProp(target: target, name: "Text", value: "x");
+        await tools.PseudoClass(target: target, name: ":pressed", on: true);
+        await tools.Input(kind: "click", target: target);
+        await tools.Action(target: target, pattern: "invoke");
 
         Assert.Equal(4, recorder.BaselineCalls);
     }

@@ -103,8 +103,7 @@ public sealed class DriverLiveTests : IDisposable
             await client.CallToolAsync("input", new Dictionary<string, object?>
             {
                 ["kind"] = "click",
-                ["snapshotId"] = snapshotId,
-                ["nodeId"] = saveDialogButtonId,
+                ["target"] = new { snapshotId, nodeId = saveDialogButtonId },
                 ["settleMs"] = 0,
             });
 
@@ -227,8 +226,7 @@ public sealed class DriverLiveTests : IDisposable
             await client.CallToolAsync("input", new Dictionary<string, object?>
             {
                 ["kind"] = "click",
-                ["snapshotId"] = snapshotId,
-                ["nodeId"] = folderDialogButtonId,
+                ["target"] = new { snapshotId, nodeId = folderDialogButtonId },
                 ["settleMs"] = 0,
             });
 

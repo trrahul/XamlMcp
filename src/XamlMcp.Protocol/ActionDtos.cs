@@ -4,6 +4,10 @@ namespace XamlMcp.Protocol;
 public sealed record ActionRequest
 {
     /// <summary>The node to act on.</summary>
+    public TargetDto Target { get; init; } = new();
+
+    /// <summary>Resolved UI-thread-only reference; never serialized.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public NodeRef Ref { get; init; }
 
     /// <summary>The automation pattern to invoke, e.g. invoke, toggle, value, expand, select, or command.</summary>

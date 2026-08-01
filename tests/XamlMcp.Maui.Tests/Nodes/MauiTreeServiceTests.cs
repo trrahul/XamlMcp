@@ -23,7 +23,19 @@ public sealed class MauiTreeServiceTests
         Assert.Equal("root", rootDto.Name);
         var child = Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<TreeNodeDto>>(rootDto.Children));
         Assert.Equal("status", child.Name);
+        Assert.Equal("status", child.KeyProps?["automationId"]);
         Assert.Equal("Ready", child.KeyProps?["text"]);
+    }
+
+    [Fact]
+    public void Searching_By_AutomationId_Should_Match_Exactly()
+    {
+        var root = new Grid();
+        root.Children.Add(new Label { AutomationId = "status", Text = "Ready" });
+
+        var result = CreateService(root).Search(new SearchRequest { AutomationId = "status" });
+
+        Assert.Equal("status", Assert.Single(result.Matches).KeyProps?["automationId"]);
     }
 
     [Theory]

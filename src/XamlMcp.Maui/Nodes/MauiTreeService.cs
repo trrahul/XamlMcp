@@ -1,5 +1,6 @@
 using Microsoft.Maui;
 using Microsoft.Maui.Controls;
+using XamlMcp.Agent.Hosting;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 
@@ -44,7 +45,8 @@ public sealed class MauiTreeService
             throw Invalid($"Depth must be between 0 and {TreeRequest.MaximumDepth}.");
         }
 
-        var roots = request.Root is { } nodeRef
+        var effectiveRoot = request.Target is null ? request.Root : Resolve(request.Target);
+        var roots = effectiveRoot is { } nodeRef
             ? new[] { _nodes.Resolve(nodeRef) }
             : _roots.GetRoots();
         return BuildTree(
@@ -57,7 +59,7 @@ public sealed class MauiTreeService
     public SearchResult Search(SearchRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (request.Type is null && request.Name is null && request.StyleClass is null
+        if (request.AutomationId is null && request.Type is null && request.Name is null && request.StyleClass is null
             && request.PseudoClass is null && request.Text is null)
         {
             throw Invalid("Search requires at least one criterion.");
@@ -229,6 +231,11 @@ public sealed class MauiTreeService
         SearchRequest request,
         Func<string, bool> typeMatches)
     {
+        if (request.AutomationId is not null
+            && !string.Equals((node as Element)?.AutomationId, request.AutomationId, StringComparison.Ordinal))
+        {
+            return false;
+        }
         if (request.Type is not null && !typeMatches(node.GetType().Name))
         {
             return false;
@@ -273,6 +280,10 @@ public sealed class MauiTreeService
     private static IReadOnlyDictionary<string, string>? KeyProps(IVisualTreeElement node)
     {
         Dictionary<string, string>? properties = null;
+        if (node is Element { AutomationId.Length: > 0 } automationElement)
+        {
+            (properties ??= new Dictionary<string, string>())["automationId"] = automationElement.AutomationId;
+        }
         if (node is VisualElement { IsVisible: false })
         {
             (properties ??= new Dictionary<string, string>())["isVisible"] = "false";
@@ -288,6 +299,21 @@ public sealed class MauiTreeService
         }
         return properties;
     }
+
+    /// <summary>Resolves an exact reference or locator against the live logical tree.</summary>
+    public NodeRef Resolve(TargetDto target)
+        => new TargetResolver<IVisualTreeElement>(
+            _nodes,
+            _roots.GetRoots,
+            GetChildren,
+            node => new TargetNodeInfo(
+                node.GetType().Name,
+                Name(node),
+                (node as Element)?.AutomationId,
+                MauiNodeText.Extract(node),
+                node is StyleableElement { StyleClass: { } classes }
+                    ? classes.ToArray()
+                    : [])).Resolve(target);
 
     private static InspectorRpcException Invalid(string message)
         => new(InspectorErrorCode.InvalidQuery, message);

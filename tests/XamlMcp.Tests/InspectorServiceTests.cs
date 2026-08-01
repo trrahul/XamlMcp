@@ -216,7 +216,7 @@ public class InspectorServiceTests
 
             var setPropRequest = new SetPropRequest
             {
-                Ref = new NodeRef(tree.SnapshotId, root.NodeId),
+                Target = new TargetDto { SnapshotId = tree.SnapshotId, NodeId = root.NodeId },
                 Name = "Width",
                 Value = new ValueDto(ValueKind.Number, "200", "Double", null, false),
             };
@@ -329,7 +329,10 @@ public class InspectorServiceTests
             try
             {
                 await service.HandleAsync(
-                    Request("getAncestors", new { snapshotId = 0, nodeId = 0 }), CancellationToken.None);
+                    Request("getAncestors", new TargetRequest
+                    {
+                        Target = new TargetDto { SnapshotId = 0, NodeId = 0 },
+                    }), CancellationToken.None);
                 return (InspectorErrorCode?)null;
             }
             catch (InspectorRpcException ex)

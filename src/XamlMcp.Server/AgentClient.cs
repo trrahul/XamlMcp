@@ -250,7 +250,16 @@ public sealed class AgentClient : IAsyncDisposable
 
             // error.data.code (if present) is informational only - the numeric code above is
             // the wire contract; the enum happily holds values it does not itself define.
-            throw new InspectorRpcException((InspectorErrorCode)code, messageElement.GetString() ?? "");
+            object? details = null;
+            if (errorElement.TryGetProperty("data", out var dataElement)
+                && dataElement.ValueKind == JsonValueKind.Object
+                && dataElement.TryGetProperty("details", out var detailsElement)
+                && detailsElement.ValueKind is not JsonValueKind.Null)
+            {
+                details = detailsElement.Clone();
+            }
+            throw new InspectorRpcException(
+                (InspectorErrorCode)code, messageElement.GetString() ?? "", details);
         }
 
         return resultElement.Clone();

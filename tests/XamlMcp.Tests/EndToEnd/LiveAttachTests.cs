@@ -58,7 +58,7 @@ public class LiveAttachTests : IDisposable
 
             var set = await CallAsync(client, "setProp", new
             {
-                @ref = nodeRef,
+                target = nodeRef,
                 owner = "TextBlock",
                 name = "Text",
                 value = new { kind = "string", text = "live-e2e" },
@@ -67,7 +67,7 @@ public class LiveAttachTests : IDisposable
                 "live-e2e",
                 set!.Value.GetProperty("result").GetProperty("effectiveValue").GetProperty("text").GetString());
 
-            var props = await CallAsync(client, "getProps", new { @ref = nodeRef, filter = "Text" }, 4);
+            var props = await CallAsync(client, "getProps", new { target = nodeRef, filter = "Text" }, 4);
             var textRow = props!.Value.GetProperty("result").GetProperty("properties").EnumerateArray()
                 .Single(row => row.GetProperty("name").GetString() == "Text"
                                && row.GetProperty("ownerType").GetString() == "TextBlock");
@@ -89,12 +89,12 @@ public class LiveAttachTests : IDisposable
                 ?? throw new InvalidOperationException("incrementButton not found in the tree response.");
             var click = await CallAsync(client, "input", new
             {
-                @ref = new { snapshotId, nodeId = incrementButtonId },
+                target = new { snapshotId, nodeId = incrementButtonId },
                 kind = "click",
             }, 6);
             Assert.Equal("routed", click!.Value.GetProperty("result").GetProperty("mechanism").GetString());
 
-            var counterProps = await CallAsync(client, "getProps", new { @ref = nodeRef, filter = "Text" }, 7);
+            var counterProps = await CallAsync(client, "getProps", new { target = nodeRef, filter = "Text" }, 7);
             var counterRow = counterProps!.Value.GetProperty("result").GetProperty("properties").EnumerateArray()
                 .Single(row => row.GetProperty("name").GetString() == "Text"
                                && row.GetProperty("ownerType").GetString() == "TextBlock");
@@ -104,7 +104,7 @@ public class LiveAttachTests : IDisposable
                 ?? throw new InvalidOperationException("commandButton not found in the tree response.");
             var action = await CallAsync(client, "invokeAction", new
             {
-                @ref = new { snapshotId, nodeId = commandButtonId },
+                target = new { snapshotId, nodeId = commandButtonId },
                 pattern = "command",
             }, 8);
             Assert.True(action!.Value.TryGetProperty("result", out _));
@@ -113,7 +113,7 @@ public class LiveAttachTests : IDisposable
                 ?? throw new InvalidOperationException("commandStatus not found in the tree response.");
             var statusProps = await CallAsync(client, "getProps", new
             {
-                @ref = new { snapshotId, nodeId = commandStatusId },
+                target = new { snapshotId, nodeId = commandStatusId },
                 filter = "Text",
             }, 9);
             var statusRow = statusProps!.Value.GetProperty("result").GetProperty("properties").EnumerateArray()
@@ -137,7 +137,7 @@ public class LiveAttachTests : IDisposable
             // "1" to "2" - it starts at "1" because the earlier click above already incremented it.
             var observedClick = await CallAsync(client, "input", new
             {
-                @ref = new { snapshotId, nodeId = incrementButtonId },
+                target = new { snapshotId, nodeId = incrementButtonId },
                 kind = "click",
                 observe = new { settleMs = 100 },
             }, 12);
@@ -155,7 +155,7 @@ public class LiveAttachTests : IDisposable
                 ?? throw new InvalidOperationException("flyoutButton not found in the tree response.");
             var observedFlyout = await CallAsync(client, "input", new
             {
-                @ref = new { snapshotId, nodeId = flyoutButtonId },
+                target = new { snapshotId, nodeId = flyoutButtonId },
                 kind = "click",
                 observe = new { settleMs = 100 },
             }, 13);

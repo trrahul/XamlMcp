@@ -80,7 +80,7 @@ public sealed class MauiInspectorEndpointTests
             CancellationToken.None));
         var reference = new NodeRef(search.SnapshotId, Assert.Single(search.Matches).NodeId);
         var props = Assert.IsType<PropsResult>(await endpoint.HandleAsync(
-            Request("getProps", new PropsRequest { Ref = reference, Filter = "Text" }),
+            Request("getProps", new PropsRequest { Target = Target(reference), Filter = "Text" }),
             CancellationToken.None));
         Assert.Contains(props.Properties, row => row.Name == nameof(Button.Text));
         Assert.Contains("command", props.Patterns);
@@ -88,7 +88,7 @@ public sealed class MauiInspectorEndpointTests
         var set = Assert.IsType<SetPropResult>(await endpoint.HandleAsync(
             Request("setProp", new SetPropRequest
             {
-                Ref = reference,
+                Target = Target(reference),
                 Name = nameof(Button.Text),
                 Value = new ValueDto(ValueKind.String, "Changed", null, null, false),
                 Observe = new ObserveOptionsDto { Enabled = false },
@@ -97,14 +97,14 @@ public sealed class MauiInspectorEndpointTests
         Assert.Equal("Changed", set.EffectiveValue.Text);
 
         var resources = Assert.IsType<ResourcesResult>(await endpoint.HandleAsync(
-            Request("getResources", new ResourcesRequest { Ref = reference }),
+            Request("getResources", new ResourcesRequest { Target = Target(reference) }),
             CancellationToken.None));
         Assert.Contains(resources.Resources, row => row.Key == "accent");
 
         Assert.IsType<ActionResult>(await endpoint.HandleAsync(
             Request("invokeAction", new ActionRequest
             {
-                Ref = reference,
+                Target = Target(reference),
                 Pattern = "command",
                 Observe = new ObserveOptionsDto { Enabled = false },
             }),
@@ -112,7 +112,7 @@ public sealed class MauiInspectorEndpointTests
         Assert.Equal("from-button", command.LastParameter);
 
         var styles = Assert.IsType<StylesResult>(await endpoint.HandleAsync(
-            Request("getStyles", reference),
+            Request("getStyles", new TargetRequest { Target = Target(reference) }),
             CancellationToken.None));
         Assert.True(styles.Degraded);
     }
@@ -196,11 +196,11 @@ public sealed class MauiInspectorEndpointTests
 
         var mauiCapabilities = endpoint.BuildCapabilities();
         var screenshot = Assert.IsType<ScreenshotResult>(await endpoint.HandleAsync(
-            Request("screenshot", new ScreenshotRequest { Ref = reference }), default));
+            Request("screenshot", new ScreenshotRequest { Target = Target(reference) }), default));
         var input = Assert.IsType<InputResult>(await endpoint.HandleAsync(
             Request("input", new InputRequest
             {
-                Ref = reference,
+                Target = Target(reference),
                 Kind = "click",
                 Mechanism = "raw",
                 Observe = new ObserveOptionsDto { Enabled = false },
@@ -208,7 +208,7 @@ public sealed class MauiInspectorEndpointTests
         var action = Assert.IsType<ActionResult>(await endpoint.HandleAsync(
             Request("invokeAction", new ActionRequest
             {
-                Ref = reference,
+                Target = Target(reference),
                 Pattern = "toggle",
                 Observe = new ObserveOptionsDto { Enabled = false },
             }), default));
@@ -256,11 +256,11 @@ public sealed class MauiInspectorEndpointTests
             Request(method, method == "setProp"
                 ? (object)new SetPropRequest
                 {
-                    Ref = reference,
+                    Target = Target(reference),
                     Name = nameof(Button.Text),
                     Value = new ValueDto(ValueKind.String, "changed", null, null, false),
                 }
-                : new ActionRequest { Ref = reference, Pattern = "command" }),
+                : new ActionRequest { Target = Target(reference), Pattern = "command" }),
             CancellationToken.None);
 
         Assert.NotNull(method == "setProp"
@@ -297,19 +297,19 @@ public sealed class MauiInspectorEndpointTests
         {
             "setProp" => new SetPropRequest
             {
-                Ref = reference,
+                Target = Target(reference),
                 Name = nameof(Button.Text),
                 Value = new ValueDto(ValueKind.String, "changed", null, null, false),
                 Observe = observe,
             },
             "input" => new InputRequest
             {
-                Ref = reference,
+                Target = Target(reference),
                 Kind = "click",
                 Mechanism = "raw",
                 Observe = observe,
             },
-            _ => new ActionRequest { Ref = reference, Pattern = "command", Observe = observe },
+            _ => new ActionRequest { Target = Target(reference), Pattern = "command", Observe = observe },
         };
         dispatcher.CaptureOnly = true;
 
@@ -334,6 +334,9 @@ public sealed class MauiInspectorEndpointTests
             Method = method,
             Params = JsonSerializer.SerializeToElement(value, InspectorJson.Options),
         };
+
+    private static TargetDto Target(NodeRef reference)
+        => new() { SnapshotId = reference.SnapshotId, NodeId = reference.NodeId };
 
     private sealed class StaticRoots(params IVisualTreeElement[] roots) : IMauiRootsProvider
     {

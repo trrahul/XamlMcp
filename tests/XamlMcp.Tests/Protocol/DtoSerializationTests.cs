@@ -8,32 +8,34 @@ namespace XamlMcp.Tests.Protocol;
 public class DtoSerializationTests
 {
     [Fact]
-    public void Protocol_V1_RPC_Envelope_Property_Names_Should_Remain_Stable()
+    public void Protocol_V2_RPC_Envelope_Property_Names_Should_Remain_Stable()
     {
-        Assert.Equal(1, ProtocolInfo.ProtocolVersion);
+        Assert.Equal(2, ProtocolInfo.ProtocolVersion);
 
         var expected = new Dictionary<Type, string[]>
         {
             [typeof(AuthenticateRequest)] = ["token"],
             [typeof(AuthenticateResult)] = ["capabilities"],
-            [typeof(TreeRequest)] = ["depth", "maxNodes", "root", "scope"],
+            [typeof(TargetDto)] = ["automationId", "name", "nodeId", "nth", "snapshotId", "styleClass", "text", "type", "within"],
+            [typeof(TargetRequest)] = ["target"],
+            [typeof(TreeRequest)] = ["depth", "maxNodes", "scope", "target"],
             [typeof(TreeResult)] = ["roots", "snapshotId", "totalNodes", "truncated"],
-            [typeof(SearchRequest)] = ["maxResults", "name", "offset", "pseudoClass", "styleClass", "text", "type", "typeMatch"],
+            [typeof(SearchRequest)] = ["automationId", "maxResults", "name", "offset", "pseudoClass", "styleClass", "text", "type", "typeMatch"],
             [typeof(SearchResult)] = ["matches", "offset", "snapshotId", "totalMatches", "truncated"],
             [typeof(AncestorsResult)] = ["ancestors", "snapshotId"],
-            [typeof(PropsRequest)] = ["filter", "ref"],
+            [typeof(PropsRequest)] = ["filter", "target"],
             [typeof(PropsResult)] = ["commandSlots", "patterns", "properties"],
-            [typeof(SetPropRequest)] = ["name", "observe", "owner", "ref", "value"],
+            [typeof(SetPropRequest)] = ["name", "observe", "owner", "target", "value"],
             [typeof(SetPropResult)] = ["digest", "effectiveValue", "newPriority", "snapshot"],
-            [typeof(PseudoClassRequest)] = ["name", "observe", "on", "ref"],
+            [typeof(PseudoClassRequest)] = ["name", "observe", "on", "target"],
             [typeof(PseudoClassResult)] = ["classes", "digest", "snapshot"],
-            [typeof(ResourcesRequest)] = ["maxResources", "ref"],
+            [typeof(ResourcesRequest)] = ["maxResources", "target"],
             [typeof(ResourcesResult)] = ["resources", "truncated"],
-            [typeof(ScreenshotRequest)] = ["background", "maxBytes", "ref"],
+            [typeof(ScreenshotRequest)] = ["background", "maxBytes", "target"],
             [typeof(ScreenshotResult)] = ["data", "format", "pixelHeight", "pixelWidth", "scaling"],
-            [typeof(InputRequest)] = ["button", "clickCount", "deltaX", "deltaY", "direction", "key", "kind", "mechanism", "modifiers", "observe", "ref", "text", "x", "y"],
+            [typeof(InputRequest)] = ["button", "clickCount", "deltaX", "deltaY", "direction", "key", "kind", "mechanism", "modifiers", "observe", "target", "text", "x", "y"],
             [typeof(InputResult)] = ["digest", "kind", "mechanism", "snapshot", "targetName", "targetType"],
-            [typeof(ActionRequest)] = ["args", "commandOwner", "commandProperty", "observe", "pattern", "ref", "scrollHorizontal", "scrollVertical"],
+            [typeof(ActionRequest)] = ["args", "commandOwner", "commandProperty", "observe", "pattern", "scrollHorizontal", "scrollVertical", "target"],
             [typeof(ActionResult)] = ["digest", "pattern", "snapshot", "state"],
             [typeof(AssetsResult)] = ["assets"],
             [typeof(OpenAssetRequest)] = ["maxBytes", "uri"],
@@ -44,6 +46,7 @@ public class DtoSerializationTests
         {
             var actualNames = type
                 .GetProperties(BindingFlags.Instance | BindingFlags.Public)
+                .Where(property => property.GetCustomAttribute<System.Text.Json.Serialization.JsonIgnoreAttribute>() is null)
                 .Select(property => JsonNamingPolicy.CamelCase.ConvertName(property.Name))
                 .OrderBy(name => name, StringComparer.Ordinal)
                 .ToArray();

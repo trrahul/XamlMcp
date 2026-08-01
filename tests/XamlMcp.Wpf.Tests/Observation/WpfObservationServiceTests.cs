@@ -163,7 +163,7 @@ public sealed class WpfObservationServiceTests
             var set = Assert.IsType<SetPropResult>(await endpoint.HandleAsync(
                 Request("setProp", new SetPropRequest
                 {
-                    Ref = target,
+                    Target = new TargetDto { SnapshotId = target.SnapshotId, NodeId = target.NodeId },
                     Owner = nameof(FrameworkElement),
                     Name = "Width",
                     Value = new ValueDto(ValueKind.Number, "40", null, null, false),
@@ -174,7 +174,7 @@ public sealed class WpfObservationServiceTests
             var input = Assert.IsType<InputResult>(await endpoint.HandleAsync(
                 Request("input", new InputRequest
                 {
-                    Ref = target,
+                    Target = new TargetDto { SnapshotId = target.SnapshotId, NodeId = target.NodeId },
                     Kind = "type",
                     Text = "x",
                     Observe = new ObserveOptionsDto { Enabled = false },
@@ -184,7 +184,7 @@ public sealed class WpfObservationServiceTests
             var action = Assert.IsType<ActionResult>(await endpoint.HandleAsync(
                 Request("invokeAction", new ActionRequest
                 {
-                    Ref = target,
+                    Target = new TargetDto { SnapshotId = target.SnapshotId, NodeId = target.NodeId },
                     Pattern = "toggle",
                     Observe = new ObserveOptionsDto { SettleMs = 0 },
                 }), CancellationToken.None));

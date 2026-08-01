@@ -4,6 +4,10 @@ namespace XamlMcp.Protocol;
 public sealed record PseudoClassRequest
 {
     /// <summary>The node to toggle the pseudo-class on; must resolve to a <c>StyledElement</c>.</summary>
+    public TargetDto Target { get; init; } = new();
+
+    /// <summary>Resolved UI-thread-only reference; never serialized.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public NodeRef Ref { get; init; }
 
     /// <summary>The pseudo-class name, e.g. ":pressed" or "pressed"; a missing leading ':' is added.</summary>

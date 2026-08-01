@@ -26,12 +26,11 @@ public sealed class InspectionTools
     [McpServerTool(Name = "tree")]
     [Description(
         "Walks the visual or logical tree from the given root (every app root if none), " +
-        "minting a new snapshot. Node ids are valid only for the returned snapshotId; any later " +
-        "tree/search call invalidates them - re-query on stale-snapshot/stale-node.")]
+        "minting a new snapshot. Exact refs remain usable across the current and previous three " +
+        "snapshots while their node remains live - re-query on stale-snapshot/stale-node.")]
     public Task<string> Tree(
+        [Description("Root target: exact {snapshotId,nodeId} or locator; omit to walk every app root.")] TargetDto? target = null,
         [Description("\"visual\" or \"logical\".")] string scope = "visual",
-        [Description("Root node's snapshotId; omit with nodeId to walk every app root.")] long? snapshotId = null,
-        [Description("Root node's id; omit with snapshotId to walk every app root.")] int? nodeId = null,
         [Description("Levels below each root to include; defaults to and cannot exceed 24.")] int? depth = TreeRequest.MaximumDepth,
         [Description("Cap on emitted nodes across the whole walk.")] int maxNodes = 500,
         CancellationToken cancellationToken = default)
@@ -39,7 +38,7 @@ public sealed class InspectionTools
         var request = new TreeRequest
         {
             Scope = scope,
-            Root = ToolCall.OptionalRef(snapshotId, nodeId),
+            Target = target is null ? null : ToolCall.ValidateTarget(target),
             Depth = depth,
             MaxNodes = maxNodes,
         };
@@ -52,9 +51,10 @@ public sealed class InspectionTools
     [McpServerTool(Name = "search")]
     [Description(
         "Searches the tree by type/name/style class/pseudo-class/text, minting a new snapshot. " +
-        "Give at least one criterion; criteria AND-combine. Node ids are valid only for the " +
-        "returned snapshotId, as with tree.")]
+        "Give at least one criterion; criteria AND-combine. Exact refs remain usable across the " +
+        "current and previous three snapshots while their node remains live.")]
     public Task<string> Search(
+        [Description("Automation id to match exactly.")] string? automationId = null,
         [Description("Type name to match per typeMatch; case-insensitive either way.")] string? type = null,
         [Description("\"exact\" or \"substring\" (default) matching for type.")] string typeMatch = "substring",
         [Description("Name to match exactly (ordinal) against the node's Name.")] string? name = null,
@@ -67,6 +67,7 @@ public sealed class InspectionTools
     {
         var request = new SearchRequest
         {
+            AutomationId = automationId,
             Type = type,
             TypeMatch = typeMatch,
             Name = name,
@@ -87,10 +88,9 @@ public sealed class InspectionTools
         "Returns a node's visual-parent chain, nearest ancestor first, up to the top-level " +
         "root. Re-query tree/search on stale-snapshot/stale-node.")]
     public Task<string> Ancestors(
-        [Description("The node's snapshotId, from tree/search.")] long snapshotId,
-        [Description("The node's id, from tree/search.")] int nodeId,
+        [Description("Exact node reference or locator.")] TargetDto target,
         CancellationToken cancellationToken = default)
-        => ToolCall.CallAsync(_session, ProtocolMethods.GetAncestors, new NodeRef(snapshotId, nodeId), cancellationToken);
+        => ToolCall.CallAsync(_session, ProtocolMethods.GetAncestors, new TargetRequest { Target = ToolCall.ValidateTarget(target) }, cancellationToken);
 
     /// <summary>Enumerates a node's properties, automation patterns, and command slots.</summary>
     /// <returns><c>InspectorJson</c>-serialized <see cref="PropsResult"/>.</returns>
@@ -101,12 +101,11 @@ public sealed class InspectionTools
         "automation patterns and command slots - call before action to see what a node supports. " +
         "Re-query tree/search on stale-snapshot/stale-node.")]
     public Task<string> Props(
-        [Description("The node's snapshotId, from tree/search.")] long snapshotId,
-        [Description("The node's id, from tree/search.")] int nodeId,
+        [Description("Exact node reference or locator.")] TargetDto target,
         [Description("Case-insensitive substring match against each property's name; omit for every property.")] string? filter = null,
         CancellationToken cancellationToken = default)
     {
-        var request = new PropsRequest { Ref = new NodeRef(snapshotId, nodeId), Filter = filter };
+        var request = new PropsRequest { Target = ToolCall.ValidateTarget(target), Filter = filter };
         return ToolCall.CallAsync(_session, ProtocolMethods.GetProps, request, cancellationToken);
     }
 
@@ -118,10 +117,9 @@ public sealed class InspectionTools
         "Returns the resolved style frames applied to a node. Capability-gated - check the " +
         "styles flag from attach. Re-query tree/search on stale-snapshot/stale-node.")]
     public Task<string> Styles(
-        [Description("The node's snapshotId, from tree/search.")] long snapshotId,
-        [Description("The node's id, from tree/search.")] int nodeId,
+        [Description("Exact node reference or locator.")] TargetDto target,
         CancellationToken cancellationToken = default)
-        => ToolCall.CallAsync(_session, ProtocolMethods.GetStyles, new NodeRef(snapshotId, nodeId), cancellationToken);
+        => ToolCall.CallAsync(_session, ProtocolMethods.GetStyles, new TargetRequest { Target = ToolCall.ValidateTarget(target) }, cancellationToken);
 
     /// <summary>Enumerates resources visible to a node (or the whole app if no node is given).</summary>
     /// <returns><c>InspectorJson</c>-serialized <see cref="ResourcesResult"/>.</returns>
@@ -131,14 +129,13 @@ public sealed class InspectionTools
         "Enumerates resources visible to a node (nearest framework resource scopes, then " +
         "application resources), or application resources only if no node is given.")]
     public Task<string> Resources(
-        [Description("Node's snapshotId; omit with nodeId for application resources only.")] long? snapshotId = null,
-        [Description("Node's id; omit with snapshotId for application resources only.")] int? nodeId = null,
+        [Description("Exact node reference or locator; omit for application resources only.")] TargetDto? target = null,
         [Description("Cap on emitted resource rows.")] int maxResources = 500,
         CancellationToken cancellationToken = default)
     {
         var request = new ResourcesRequest
         {
-            Ref = ToolCall.OptionalRef(snapshotId, nodeId),
+            Target = target is null ? null : ToolCall.ValidateTarget(target),
             MaxResources = maxResources,
         };
         return ToolCall.CallAsync(_session, ProtocolMethods.GetResources, request, cancellationToken);
@@ -163,15 +160,14 @@ public sealed class InspectionTools
         "capture them by ref. Set background on a transparent capture (text renders poorly " +
         "without one).")]
     public async Task<IEnumerable<ContentBlock>> Screenshot(
-        [Description("Node's snapshotId; omit with nodeId to capture the first app root.")] long? snapshotId = null,
-        [Description("Node's id; omit with snapshotId to capture the first app root.")] int? nodeId = null,
+        [Description("Exact node reference or locator; omit to capture the first app root.")] TargetDto? target = null,
         [Description("Background fill as framework color text (e.g. \"#FFFF0000\"); omit for a transparent background.")] string? background = null,
         [Description("Cap on the encoded PNG byte length; exceeding it reports too-large instead of an oversized response.")] int maxBytes = 2 * 1024 * 1024,
         CancellationToken cancellationToken = default)
     {
         var request = new ScreenshotRequest
         {
-            Ref = ToolCall.OptionalRef(snapshotId, nodeId),
+            Target = target is null ? null : ToolCall.ValidateTarget(target),
             Background = background,
             MaxBytes = maxBytes,
         };

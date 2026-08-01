@@ -6,6 +6,7 @@ using Avalonia.Controls.Templates;
 using Avalonia.Media;
 using Avalonia.Styling;
 using XamlMcp.Protocol;
+using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Avalonia.Values;
 
@@ -83,7 +84,15 @@ public static class ValueCodec
             return Brush.Parse(text);
         }
 
-        return TypeDescriptor.GetConverter(targetType).ConvertFromInvariantString(text);
+        var converter = TypeDescriptor.GetConverter(targetType);
+        if (!converter.CanConvertFrom(typeof(string)))
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.NotSettable,
+                $"{targetType.Name} has no public invariant string converter");
+        }
+
+        return converter.ConvertFromInvariantString(text);
     }
 
     private static ValueDto EncodeNumber(object value)

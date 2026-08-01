@@ -1,5 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Automation;
+using XamlMcp.Agent.Hosting;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using XamlMcp.Protocol;
@@ -46,7 +48,7 @@ public sealed partial class TreeService(
 
         // Root resolution happens before BeginSnapshot: a stale Root must fail against the
         // snapshot the caller actually has, not one BeginSnapshot is about to mint.
-        var rootObjects = ResolveRoots(request.Root);
+        var rootObjects = ResolveRoots(request.Target is null ? request.Root : Resolve(request.Target));
 
         var snapshotId = nodes.BeginSnapshot();
         var emitted = 0;
@@ -165,6 +167,12 @@ public sealed partial class TreeService(
     private static IReadOnlyDictionary<string, string>? KeyProps(AvaloniaObject node)
     {
         Dictionary<string, string>? props = null;
+
+        if (node is StyledElement automationElement
+            && AutomationProperties.GetAutomationId(automationElement) is { Length: > 0 } automationId)
+        {
+            (props ??= new Dictionary<string, string>())["automationId"] = automationId;
+        }
 
         if (node is Visual { IsVisible: false })
         {

@@ -227,7 +227,8 @@ public static class ProtocolValueRules
         }
 
         var text = value.Text;
-        if (text is null || (text.Length == 0 && targetType != typeof(string)))
+        if (text is null
+            || (text.Length == 0 && targetType != typeof(string) && targetType != typeof(object)))
         {
             throw InvalidMutation(targetType);
         }

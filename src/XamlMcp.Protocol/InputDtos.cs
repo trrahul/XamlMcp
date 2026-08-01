@@ -4,6 +4,10 @@ namespace XamlMcp.Protocol;
 public sealed record InputRequest
 {
     /// <summary>Target node; null means position on the primary root.</summary>
+    public TargetDto? Target { get; init; }
+
+    /// <summary>Resolved UI-thread-only reference; never serialized.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public NodeRef? Ref { get; init; }
 
     /// <summary>The input kind: <c>click</c> | <c>move</c> | <c>wheel</c> | <c>key</c> | <c>type</c>.</summary>

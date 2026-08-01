@@ -10,7 +10,11 @@ public sealed record TreeRequest
     public string Scope { get; init; } = "visual";
 
     /// <summary>Subtree to scope the walk to; null walks every app root.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public NodeRef? Root { get; init; }
+
+    /// <summary>Durable root target; null walks every app root.</summary>
+    public TargetDto? Target { get; init; }
 
     /// <summary>Levels below each root to include; null uses the wire-safe maximum of 24.</summary>
     public int? Depth { get; init; }
@@ -38,6 +42,8 @@ public sealed record TreeResult(
 /// <summary>Request for the search RPC; non-null criteria AND-combine and at least one must be present.</summary>
 public sealed record SearchRequest
 {
+    /// <summary>Automation id to match exactly (ordinal).</summary>
+    public string? AutomationId { get; init; }
     /// <summary>Type name to match per <see cref="TypeMatch"/>; case-insensitive either way.</summary>
     public string? Type { get; init; }
 

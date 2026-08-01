@@ -4,6 +4,10 @@ namespace XamlMcp.Protocol;
 public sealed record ResourcesRequest
 {
     /// <summary>Scope: nearest framework resource scopes, then application resources; null scopes to the app only.</summary>
+    public TargetDto? Target { get; init; }
+
+    /// <summary>Resolved UI-thread-only reference; never serialized.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public NodeRef? Ref { get; init; }
 
     /// <summary>Cap on emitted resource rows.</summary>
