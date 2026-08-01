@@ -28,7 +28,7 @@ public sealed class MauiInspectorEndpointTests
         Assert.Equal("maui", capabilities.FrameworkId);
         Assert.Equal(ProtocolInfo.ProtocolVersion, capabilities.ProtocolVersion);
         Assert.Equal(
-            ["action", "action.command", "ancestors", "assets", "input", "input-raw", "input-routed", "observe",
+            ["action", "action.command", "ancestors", "assets", "bindings", "input", "input-raw", "input-routed", "observe",
              "open-asset", "props", "props.complete", "pseudo-class", "resources", "screenshot", "search",
              "search.pseudoClass", "search.styleClass", "set-prop", "styles", "tree"],
             capabilities.Tools.Keys.OrderBy(key => key, StringComparer.Ordinal));
@@ -127,6 +127,7 @@ public sealed class MauiInspectorEndpointTests
     [InlineData("input")]
     [InlineData("getAssets")]
     [InlineData("openAsset")]
+    [InlineData("getBindings")]
     public async Task Calling_A_Disabled_Method_Should_Return_Unsupported_Capability(string method)
     {
         var endpoint = CreateEndpoint(new Button());

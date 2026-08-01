@@ -25,6 +25,10 @@
       <Button x:Name="commandButton" Margin="0,12,0,0"
               Command="{Binding RunCommand}" CommandParameter="42">Run command</Button>
       <TextBlock x:Name="commandStatus" Margin="0,4" Text="not-run" />
+      <TextBlock x:Name="bindingHealthy" />
+      <TextBlock x:Name="bindingMissingSource" DataContext="{x:Null}" />
+      <TextBlock x:Name="bindingWrongPath" />
+      <TextBlock x:Name="bindingConverterFailure" />
       <Button x:Name="popupButton" Margin="0,12,0,0" Click="Popup_Click">Open popup</Button>
       <Popup x:Name="fixturePopup" PlacementTarget="{Binding ElementName=popupButton}"
              Placement="Bottom" StaysOpen="False">

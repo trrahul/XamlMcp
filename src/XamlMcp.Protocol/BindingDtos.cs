@@ -1,0 +1,69 @@
+namespace XamlMcp.Protocol;
+
+/// <summary>Combined binding, data-context, and template diagnostics for one node.</summary>
+public sealed record BindingsResult(
+    IReadOnlyList<BindingDiagnosticDto> Bindings,
+    DataContextDiagnosticDto DataContext,
+    TemplateDiagnosticDto Template,
+    bool Degraded,
+    IReadOnlyList<DiagnosticGapDto> Gaps);
+
+/// <summary>One active binding expression or one child of a composite expression.</summary>
+public sealed record BindingDiagnosticDto(
+    string Kind,
+    string TargetProperty,
+    string? Path,
+    string? FrameworkDescription,
+    ValueDto? Source,
+    string? SourceType,
+    string? Mode,
+    string? ConverterType,
+    ValueDto CurrentValue,
+    string Status,
+    IReadOnlyList<BindingErrorDto> Errors,
+    IReadOnlyList<DiagnosticGapDto> Gaps,
+    IReadOnlyList<BindingDiagnosticDto> Children);
+
+/// <summary>Stable binding failure classification with an actionable explanation.</summary>
+public sealed record BindingErrorDto(string Category, string Message);
+
+/// <summary>Effective data-context type and the node that supplied it.</summary>
+public sealed record DataContextDiagnosticDto(string Origin, string? Type, NodeRef? InheritedFrom);
+
+/// <summary>Templated parent and every active named template slot.</summary>
+public sealed record TemplateDiagnosticDto(
+    NodeRef? TemplatedParent,
+    IReadOnlyList<TemplateSlotDto> Slots);
+
+/// <summary>A stable slot name paired with its framework template identity.</summary>
+public sealed record TemplateSlotDto(string Slot, TemplateIdentityDto Template);
+
+/// <summary>Framework template kind, runtime type, and bounded description.</summary>
+public sealed record TemplateIdentityDto(string Kind, string Type, string? Summary);
+
+/// <summary>A requested diagnostic field that the framework cannot determine.</summary>
+public sealed record DiagnosticGapDto(string Field, string Reason);
+
+/// <summary>Shared response bounds for binding diagnostics.</summary>
+public static class BindingDiagnosticRules
+{
+    /// <summary>Maximum retained UTF-16 units in free-form diagnostic text.</summary>
+    public const int MaxTextLength = 256;
+
+    /// <summary>Maximum binding rows returned for one target.</summary>
+    public const int MaxBindings = 256;
+
+    /// <summary>Maximum errors returned for one binding expression.</summary>
+    public const int MaxErrors = 32;
+
+    /// <summary>Bounds optional diagnostic text without splitting a UTF-16 surrogate pair.</summary>
+    public static string? BoundText(string? value)
+    {
+        if (value is null || value.Length <= MaxTextLength)
+        {
+            return value;
+        }
+
+        return value[..ProtocolText.SafePrefixLength(value, MaxTextLength)];
+    }
+}

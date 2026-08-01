@@ -10,7 +10,7 @@ public sealed class WinUiInspectorEndpointTests
 {
     private static readonly string[] DisabledMethods =
     [
-        "getTree", "search", "getAncestors", "getProps", "setProp", "getStyles",
+        "getTree", "search", "getAncestors", "getProps", "setProp", "getStyles", "getBindings",
         "getResources", "screenshot", "pseudoClass", "input", "invokeAction",
         "getAssets", "openAsset",
     ];
@@ -23,7 +23,7 @@ public sealed class WinUiInspectorEndpointTests
         Assert.Equal("XamlMcp.WinUI", winUiCapabilities.Product);
         Assert.Equal("winui", winUiCapabilities.FrameworkId);
         Assert.Equal(ProtocolInfo.ProtocolVersion, winUiCapabilities.ProtocolVersion);
-        Assert.Equal(21, winUiCapabilities.Tools.Count);
+        Assert.Equal(22, winUiCapabilities.Tools.Count);
         Assert.All(winUiCapabilities.Tools, pair => Assert.False(pair.Value, pair.Key));
         Assert.False(winUiCapabilities.Tools["input-routed"]);
     }
@@ -86,6 +86,7 @@ public sealed class WinUiInspectorEndpointTests
             Assert.True(capabilities.Tools["props"]);
             Assert.True(capabilities.Tools["set-prop"]);
             Assert.True(capabilities.Tools["styles"]);
+            Assert.False(capabilities.Tools["bindings"]);
             Assert.True(capabilities.Tools["resources"]);
             Assert.True(capabilities.Tools["screenshot"]);
             Assert.True(capabilities.Tools["action"]);

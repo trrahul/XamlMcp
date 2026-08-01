@@ -20,6 +20,7 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
     private readonly WpfTreeService _tree;
     private readonly WpfPropertyService _properties;
     private readonly WpfStyleService _styles;
+    private readonly WpfBindingDiagnosticsService _bindings;
     private readonly WpfResourceService _resources;
     private readonly WpfScreenshotService _screenshots;
     private readonly WpfAssetService _assets;
@@ -48,6 +49,7 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
         _tree = new WpfTreeService(nodes, effectiveRoots);
         _properties = new WpfPropertyService(nodes);
         _styles = new WpfStyleService(nodes);
+        _bindings = new WpfBindingDiagnosticsService(nodes);
         _resources = new WpfResourceService(nodes);
         _screenshots = new WpfScreenshotService(nodes, effectiveRoots);
         _assets = assets ?? new WpfAssetService();
@@ -88,6 +90,10 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
             [ProtocolMethods.GetStyles] = Enabled("styles", (request, cancellationToken) =>
                 _dispatcher.RunAsync<object?>(
                     () => _styles.GetStyles(_tree.Resolve(JsonRpcParams.Deserialize<TargetRequest>(request).Target)),
+                    cancellationToken: cancellationToken)),
+            [ProtocolMethods.GetBindings] = Enabled("bindings", (request, cancellationToken) =>
+                _dispatcher.RunAsync<object?>(
+                    () => _bindings.GetBindings(_tree.Resolve(JsonRpcParams.Deserialize<TargetRequest>(request).Target)),
                     cancellationToken: cancellationToken)),
             [ProtocolMethods.GetResources] = Enabled("resources", (request, cancellationToken) =>
                 _dispatcher.RunAsync<object?>(

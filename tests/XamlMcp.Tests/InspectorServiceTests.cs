@@ -39,7 +39,7 @@ public class InspectorServiceTests
             new UiDispatcher());
 
     // No shim is unresolved on either supported Avalonia line today, so no capability is
-    // naturally disabled; this forces the one compat-gated entry (styles) off via reflection
+    // naturally disabled; this forces compat-gated entries off via reflection
     // on the read-only Capabilities snapshot to exercise the disabled-routing path for real.
     private static AvaloniaCompat CreateCompatWithStylesDisabled()
     {
@@ -48,6 +48,16 @@ public class InspectorServiceTests
             .GetField("<Capabilities>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance)
             ?? throw new InvalidOperationException("AvaloniaCompat.Capabilities backing field not found.");
         backingField.SetValue(compat, compat.Capabilities with { StyleDiagnostics = false });
+        return compat;
+    }
+
+    private static AvaloniaCompat CreateCompatWithBindingsDisabled()
+    {
+        var compat = AvaloniaCompat.Create();
+        var backingField = typeof(AvaloniaCompat)
+            .GetField("<Capabilities>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new InvalidOperationException("AvaloniaCompat.Capabilities backing field not found.");
+        backingField.SetValue(compat, compat.Capabilities with { BindingDiagnostics = false });
         return compat;
     }
 
@@ -66,6 +76,7 @@ public class InspectorServiceTests
             ["getProps"] = "props",
             ["setProp"] = "set-prop",
             ["getStyles"] = "styles",
+            ["getBindings"] = "bindings",
             ["getResources"] = "resources",
             ["screenshot"] = "screenshot",
             ["waitFor"] = "wait-for",
@@ -128,6 +139,7 @@ public class InspectorServiceTests
             ["props"] = true,
             ["set-prop"] = true,
             ["styles"] = tools["styles"],
+            ["bindings"] = tools["bindings"],
             ["input"] = true,
             ["input-raw"] = tools["input-raw"],
             ["input-routed"] = true,
@@ -142,7 +154,7 @@ public class InspectorServiceTests
             ["observe"] = true,
         };
 
-        // styles/input-raw are shim-gated (environment-dependent); assert presence via the
+        // styles/bindings/input-raw are shim-gated (environment-dependent); assert presence via the
         // self-reference above and everything else exactly, with no extra keys.
         Assert.Equal(expected.Count, tools.Count);
         foreach (var (key, value) in expected)
@@ -437,6 +449,7 @@ public class InspectorServiceTests
         Assert.True(capabilities.Tools["props"]);
         Assert.True(capabilities.Tools["set-prop"]);
         Assert.True(capabilities.Tools.ContainsKey("styles"));
+        Assert.True(capabilities.Tools.ContainsKey("bindings"));
         Assert.True(capabilities.Tools.ContainsKey("input-raw"));
         Assert.True(capabilities.Tools["resources"]);
         Assert.True(capabilities.Tools["screenshot"]);
@@ -477,6 +490,57 @@ public class InspectorServiceTests
             try
             {
                 await service.HandleAsync(Request("getStyles"), CancellationToken.None);
+                return (InspectorErrorCode?)null;
+            }
+            catch (InspectorRpcException ex)
+            {
+                return ex.Code;
+            }
+        });
+
+        Assert.Equal(InspectorErrorCode.UnsupportedCapability, code);
+    }
+
+    [Fact]
+    public async Task GetBindings_Should_Round_Trip_Through_The_Wire_Method()
+    {
+        var (service, cleanup) = await HeadlessFixture.Dispatch(() =>
+        {
+            var text = new TextBlock { Name = "bound", DataContext = new { Name = "Ada" } };
+            text.Bind(TextBlock.TextProperty, new global::Avalonia.Data.Binding("Name"));
+            var window = new Window { Content = text };
+            window.Show();
+            return (CreateService(new ListRootsProvider(window)), (Action)window.Close);
+        });
+
+        var result = await HeadlessFixture.Dispatch(async () =>
+        {
+            var tree = Assert.IsType<TreeResult>(await service.HandleAsync(
+                Request("getTree", new { scope = "logical" }), CancellationToken.None));
+            Assert.NotNull(tree.Roots[0].Children);
+            var target = Assert.Single(tree.Roots[0].Children!, child => child.Name == "bound");
+            return await service.HandleAsync(Request(
+                ProtocolMethods.GetBindings,
+                new TargetRequest
+                {
+                    Target = new TargetDto { SnapshotId = tree.SnapshotId, NodeId = target.NodeId },
+                }), CancellationToken.None);
+        });
+
+        var bindings = Assert.IsType<BindingsResult>(result);
+        Assert.Equal("active", Assert.Single(bindings.Bindings).Status);
+        await HeadlessFixture.Dispatch(() => { cleanup(); return 0; });
+    }
+
+    [Fact]
+    public async Task GetBindings_When_Compat_Is_Disabled_Should_Return_Unsupported_Capability()
+    {
+        var code = await HeadlessFixture.Dispatch(async () =>
+        {
+            var service = CreateService(new ListRootsProvider(), CreateCompatWithBindingsDisabled());
+            try
+            {
+                await service.HandleAsync(Request(ProtocolMethods.GetBindings), CancellationToken.None);
                 return (InspectorErrorCode?)null;
             }
             catch (InspectorRpcException ex)

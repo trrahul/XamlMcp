@@ -35,7 +35,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M23.5 | Cross-agent behavioral convergence and shared hosting ([feature program](specs/2026-08-01-feature-program.md#5-phase-0--m235-cross-agent-convergence)) | mixed | done (2026-08-01) |
 | M24 | Durable targeting: locators, automation IDs, typed ambiguity | inline | done (2026-08-01) |
 | M25 | Deterministic `wait-for`, ordered hit-test, screenshot node map | mixed | not started |
-| M26 | Binding, data-context, and template diagnostics | inline | not started |
+| M26 | Binding, data-context, and template diagnostics | inline | done (2026-08-01) |
 | M29 | Typed action sequences | inline | not started |
 | M30 | Secure-value discipline across writes and captures | subagent | not started |
 | M31 | Foreign top-level windows as typed tree roots | inline | not started |
@@ -488,9 +488,14 @@ capability-gating reason.
 **Tools:** adds `bindings`.
 **Dependencies:** M23.5's conformance harness; released with M24 and M25.
 **Exit:** a live binding failure is diagnosable end-to-end through a real MCP client on Avalonia and
-WPF — wrong path, missing source, and converter exception each produce a distinct, actionable
+WPF — wrong path, missing source, and converter failure each produce a distinct, actionable
 result; every framework either implements the capability or reports a typed gap; the framework
 feature matrix and user documentation describe the capability in developer-outcome terms.
+
+Implemented with one combined answer on Avalonia and WPF. Avalonia reports explicit gaps for mode
+and raw exception details; WinUI and MAUI advertise `bindings: false` and return
+`unsupported-capability`. WPF reports converter failures retained by `BindingExpression`; a converter
+exception that escapes directly into application code is not retained by WPF for later inspection.
 
 ### M29 — Typed action sequences
 

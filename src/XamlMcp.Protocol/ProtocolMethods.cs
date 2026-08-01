@@ -22,6 +22,9 @@ public static class ProtocolMethods
     /// <summary>Returns the resolved style frames applied to a node.</summary>
     public const string GetStyles = "getStyles";
 
+    /// <summary>Returns active bindings, DataContext origin, and template identity for one node.</summary>
+    public const string GetBindings = "getBindings";
+
     /// <summary>Enumerates resources visible to a node (or the whole app if no node is given).</summary>
     public const string GetResources = "getResources";
 

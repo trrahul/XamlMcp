@@ -3,6 +3,9 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Themes.Simple;
+using Avalonia.Data;
+using Avalonia.Data.Converters;
+using System.Globalization;
 
 namespace TestHost;
 
@@ -57,6 +60,15 @@ public sealed class TestHostApp : Application
             CommandParameter = "42",
         };
 
+        var bindingSource = new BindingFixture("Ada");
+        var bindingHealthy = BoundText("bindingHealthy", new Binding("Name"), bindingSource);
+        var bindingMissingSource = BoundText("bindingMissingSource", new Binding("Name"), null);
+        var bindingWrongPath = BoundText("bindingWrongPath", new Binding("Missing"), bindingSource);
+        var bindingConverterFailure = BoundText(
+            "bindingConverterFailure",
+            new Binding("Name") { Converter = ThrowingConverter.Instance },
+            bindingSource);
+
         // Opens a NATIVE save dialog, invisible to the tree; only reachable via dialog-wait/dialog-act.
         var saveDialogButton = new Button { Name = "saveDialogButton", Content = "Save As…" };
         saveDialogButton.Click += async (_, _) =>
@@ -97,10 +109,31 @@ public sealed class TestHostApp : Application
                 {
                     incrementButton, counterText, flyoutButton,
                     inputText, optionCheck, commandStatus, commandButton, saveDialogButton,
-                    folderDialogButton,
+                    folderDialogButton, bindingHealthy, bindingMissingSource, bindingWrongPath,
+                    bindingConverterFailure,
                 },
             },
         };
+    }
+
+    private static TextBlock BoundText(string name, Binding binding, object? dataContext)
+    {
+        var target = new TextBlock { Name = name, DataContext = dataContext };
+        target.Bind(TextBlock.TextProperty, binding);
+        return target;
+    }
+
+    private sealed record BindingFixture(string Name);
+
+    private sealed class ThrowingConverter : IValueConverter
+    {
+        public static ThrowingConverter Instance { get; } = new();
+
+        public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+            => throw new InvalidOperationException("converter boom");
+
+        public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+            => throw new NotSupportedException();
     }
 }
 

@@ -18,11 +18,11 @@ namespace XamlMcp.Tests.EndToEnd;
 /// </summary>
 public class LiveMcpTests : IDisposable
 {
-    /// <summary>All 15 tools the server must advertise.</summary>
+    /// <summary>All 16 tools the server must advertise.</summary>
     private static readonly string[] ExpectedTools =
     [
         "list-apps", "attach", "tree", "search", "ancestors", "props", "set-prop",
-        "styles", "resources", "pseudo-class", "screenshot", "input", "action",
+        "styles", "bindings", "resources", "pseudo-class", "screenshot", "input", "action",
         "assets", "open-asset",
     ];
 
@@ -120,6 +120,10 @@ public class LiveMcpTests : IDisposable
             var incrementButtonId = RequireNodeId(tree, "incrementButton");
             var commandButtonId = RequireNodeId(tree, "commandButton");
             var commandStatusId = RequireNodeId(tree, "commandStatus");
+            var bindingHealthyId = RequireNodeId(tree, "bindingHealthy");
+            var bindingMissingSourceId = RequireNodeId(tree, "bindingMissingSource");
+            var bindingWrongPathId = RequireNodeId(tree, "bindingWrongPath");
+            var bindingConverterFailureId = RequireNodeId(tree, "bindingConverterFailure");
 
             var ancestors = await CallText(client, "ancestors", Ref(snapshotId, counterTextId));
             Assert.Contains("Window", ancestors, StringComparison.Ordinal);
@@ -132,6 +136,14 @@ public class LiveMcpTests : IDisposable
             Assert.False(string.IsNullOrWhiteSpace(styles));
             var resources = await CallText(client, "resources");
             Assert.False(string.IsNullOrWhiteSpace(resources));
+            Assert.Contains("\"status\":\"active\"", (await CallText(
+                client, "bindings", Ref(snapshotId, bindingHealthyId))).Replace(" ", ""));
+            Assert.Contains("missing-source", await CallText(
+                client, "bindings", Ref(snapshotId, bindingMissingSourceId)));
+            Assert.Contains("path-error", await CallText(
+                client, "bindings", Ref(snapshotId, bindingWrongPathId)));
+            Assert.Contains("converter-error", await CallText(
+                client, "bindings", Ref(snapshotId, bindingConverterFailureId)));
 
             // 8. input click → counter increments (settleMs 0: no digest under test here).
             await CallText(client, "input", Ref(snapshotId, incrementButtonId, new()

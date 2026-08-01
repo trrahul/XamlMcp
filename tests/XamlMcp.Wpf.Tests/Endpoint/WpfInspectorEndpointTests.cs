@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Input;
+using System.Windows.Data;
 using System.Windows.Threading;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
@@ -33,7 +34,7 @@ public sealed class WpfInspectorEndpointTests
         Assert.Equal(2, capabilities.ProtocolVersion);
         Assert.Equal(ProtocolInfo.ProtocolVersion, capabilities.ProtocolVersion);
         Assert.Equal(
-            ["action", "action.command", "ancestors", "assets", "input", "input-raw", "input-routed", "observe",
+            ["action", "action.command", "ancestors", "assets", "bindings", "input", "input-raw", "input-routed", "observe",
              "open-asset", "props", "pseudo-class", "resources", "screenshot", "search",
              "search.pseudoClass", "search.styleClass", "set-prop", "styles", "tree", "wait-for"],
             capabilities.Tools.Keys.OrderBy(key => key, StringComparer.Ordinal));
@@ -43,6 +44,7 @@ public sealed class WpfInspectorEndpointTests
         Assert.True(capabilities.Tools["props"]);
         Assert.True(capabilities.Tools["set-prop"]);
         Assert.True(capabilities.Tools["styles"]);
+        Assert.True(capabilities.Tools["bindings"]);
         Assert.True(capabilities.Tools["resources"]);
         Assert.True(capabilities.Tools["screenshot"]);
         Assert.True(capabilities.Tools["assets"]);
@@ -56,7 +58,7 @@ public sealed class WpfInspectorEndpointTests
         Assert.All(
             capabilities.Tools.Where(capability =>
                 capability.Key is not "tree" and not "search" and not "ancestors"
-                    and not "props" and not "set-prop" and not "styles" and not "resources"
+                    and not "props" and not "set-prop" and not "styles" and not "bindings" and not "resources"
                     and not "screenshot" and not "assets" and not "open-asset"
                     and not "input" and not "input-routed" and not "action" and not "action.command" and not "observe"
                     and not "wait-for"),
@@ -288,7 +290,8 @@ public sealed class WpfInspectorEndpointTests
         await using var fixture = new WpfStaFixture();
         var root = await fixture.InvokeAsync(() =>
         {
-            var button = new Button { Name = "target", Width = 20 };
+            var button = new Button { Name = "target", Width = 20, DataContext = new { Name = "Ada" } };
+            button.SetBinding(FrameworkElement.TagProperty, new Binding("Name"));
             button.Resources["accent"] = "blue";
             return button;
         });
@@ -317,6 +320,9 @@ public sealed class WpfInspectorEndpointTests
 
         Assert.IsType<StylesResult>(await endpoint.HandleAsync(
             Request("getStyles", new TargetRequest { Target = Target(nodeRef) }), CancellationToken.None));
+        var bindings = Assert.IsType<BindingsResult>(await endpoint.HandleAsync(
+            Request(ProtocolMethods.GetBindings, new TargetRequest { Target = Target(nodeRef) }), CancellationToken.None));
+        Assert.Equal("active", Assert.Single(bindings.Bindings).Status);
         var resources = Assert.IsType<ResourcesResult>(await endpoint.HandleAsync(
             Request("getResources", new ResourcesRequest { Target = Target(nodeRef) }),
             CancellationToken.None));
