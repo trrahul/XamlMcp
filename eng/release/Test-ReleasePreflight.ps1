@@ -572,11 +572,11 @@ function Test-ReleasePreflight {
         )
     }
     if (
-        [string] $Context.Version -cne '1.0.0-preview.1' -or
-        [string] $Inventory.candidateVersion -cne '1.0.0-preview.1'
+        [string] $Context.Version -cne '1.0.0-preview.2' -or
+        [string] $Inventory.candidateVersion -cne '1.0.0-preview.2'
     ) {
         throw [InvalidOperationException]::new(
-            'The only accepted local preview candidate is 1.0.0-preview.1.'
+            'The only accepted local preview candidate is 1.0.0-preview.2.'
         )
     }
 

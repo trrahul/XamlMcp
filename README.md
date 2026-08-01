@@ -1,11 +1,13 @@
 # XamlMcp
 
+<!-- mcp-name: io.github.trrahul/xamlmcp -->
+
 An MCP-based AI inspection toolkit for XAML UI frameworks — let an AI assistant inspect and
 drive a running app you build: walk the visual/logical tree, read and write properties, inspect
 styles and resources, take screenshots, synthesize input, invoke commands and automation
 patterns, and observe what changed — over an authenticated local transport.
 
-The current release is `1.0.0-preview.1`. It supports Avalonia, modern .NET WPF,
+The current release is `1.0.0-preview.2`. It supports Avalonia, modern .NET WPF,
 self-contained unpackaged WinUI 3, and .NET MAUI on Windows and Android. Protocol version 1 is
 stable. Native MAUI nodes, iOS, and Mac Catalyst are unsupported.
 
@@ -34,10 +36,10 @@ building this repo or the sample from source) needs the **.NET 10 SDK/runtime**.
 Add the agent package for your UI framework:
 
 ```
-dotnet add package XamlMcp.Avalonia --version 1.0.0-preview.1
-dotnet add package XamlMcp.Wpf --version 1.0.0-preview.1
-dotnet add package XamlMcp.WinUI --version 1.0.0-preview.1
-dotnet add package XamlMcp.Maui --version 1.0.0-preview.1
+dotnet add package XamlMcp.Avalonia --version 1.0.0-preview.2
+dotnet add package XamlMcp.Wpf --version 1.0.0-preview.2
+dotnet add package XamlMcp.WinUI --version 1.0.0-preview.2
+dotnet add package XamlMcp.Maui --version 1.0.0-preview.2
 ```
 
 The agent's floor is **Avalonia 11.3.18**. If your project pins older references (the
@@ -47,13 +49,13 @@ error — bump your `Avalonia.*` package references to at least 11.3.18.
 Install the MCP server tool:
 
 ```
-dotnet tool install --global XamlMcp.Server --version 1.0.0-preview.1
+dotnet tool install --global XamlMcp.Server --version 1.0.0-preview.2
 ```
 
 You can also run the server without a global installation:
 
 ```
-dnx XamlMcp.Server@1.0.0-preview.1
+dnx XamlMcp.Server@1.0.0-preview.2
 ```
 
 ## Attach the Avalonia agent
@@ -206,25 +208,45 @@ are unsupported.
 
 ## Connect an AI client
 
-Register the server with your MCP client. For Claude Code:
+XamlMcp is a local stdio MCP server. Claude Code or Codex starts it when the client session needs
+it; you do not run a persistent server process.
 
+This repository includes portable project configuration for both clients:
+
+- [`.mcp.json`](.mcp.json) configures Claude Code.
+- [`.codex/config.toml`](.codex/config.toml) configures Codex in a trusted checkout.
+
+Both configurations run the pinned preview directly from NuGet with `dnx`, so they require the
+.NET 10 SDK but no global tool installation. After cloning the repository, open a new client
+session and verify the registration:
+
+```powershell
+claude mcp get xamlmcp
+codex mcp get xamlmcp
 ```
-claude mcp add xamlmcp -- xamlmcp
+
+To register the pinned preview for your user account or from another project, run:
+
+```powershell
+claude mcp add --scope user xamlmcp -- dnx XamlMcp.Server@1.0.0-preview.2
+codex mcp add xamlmcp -- dnx XamlMcp.Server@1.0.0-preview.2
 ```
 
-or in `.mcp.json`:
+Alternatively, install the tool globally and register its `xamlmcp` command:
 
-```json
-{
-  "mcpServers": {
-    "xamlmcp": { "command": "xamlmcp" }
-  }
-}
+```powershell
+dotnet tool install --global XamlMcp.Server --version 1.0.0-preview.2
+claude mcp add --scope user xamlmcp -- xamlmcp
+codex mcp add xamlmcp -- xamlmcp
 ```
 
-The flow: launch your app (with `XAML_MCP=1` if you used option A), then in the AI client
-call **`list-apps`** → **`attach(instanceId)`** → any tool below. Integer PID attach remains a
-Windows desktop compatibility path.
+If a client already has a server named `xamlmcp`, remove or update that entry before adding the
+new one. Use `claude mcp remove xamlmcp --scope <local|user|project>` or
+`codex mcp remove xamlmcp` as appropriate.
+
+Launch an instrumented application next. Set `XAML_MCP=1` when using Avalonia's fluent attachment
+form. Then ask the client to call **`list-apps`** → **`attach(instanceId)`** → any tool below.
+Integer PID attach remains a Windows desktop compatibility path.
 
 | Tool | Purpose |
 |---|---|

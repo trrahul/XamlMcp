@@ -1,6 +1,6 @@
 # Framework feature matrix
 
-This page summarizes support in `1.0.0-preview.1`. The capability map returned by an attached
+This page summarizes support in `1.0.0-preview.2`. The capability map returned by an attached
 agent is authoritative for that process because some operations depend on the platform, control,
 or runtime API.
 

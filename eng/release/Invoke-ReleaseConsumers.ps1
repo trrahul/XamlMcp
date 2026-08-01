@@ -1,6 +1,6 @@
 Set-StrictMode -Version Latest
 
-$script:ReleaseConsumerVersion = '1.0.0-preview.1'
+$script:ReleaseConsumerVersion = '1.0.0-preview.2'
 
 function Invoke-ReleaseConsumers {
     [CmdletBinding()]

@@ -1,6 +1,6 @@
 Set-StrictMode -Version Latest
 
-$script:ReleasePackageCandidateVersion = '1.0.0-preview.1'
+$script:ReleasePackageCandidateVersion = '1.0.0-preview.2'
 $script:ReleaseRepositoryUrl = 'https://github.com/trrahul/XamlMcp'
 
 function ConvertTo-ReleasePackageAssetFramework {

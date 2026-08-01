@@ -1,6 +1,6 @@
 Set-StrictMode -Version Latest
 
-$script:ReleaseCandidateVersion = '1.0.0-preview.1'
+$script:ReleaseCandidateVersion = '1.0.0-preview.2'
 
 function Assert-ReleasePackInputs {
     param(
