@@ -207,8 +207,11 @@ public sealed class InspectorService : IAgentEndpoint
         => await _waitCoordinator.RunAsync(
             request,
             probeCancellation => _dispatcher.RunAsync(
-                () => _waitFor.Probe(request), timeout: null, probeCancellation),
-            cancellationToken).ConfigureAwait(false);
+                () => _waitFor.Probe(request, includeCandidates: false), timeout: null, probeCancellation),
+            cancellationToken,
+            probeCancellation => _dispatcher.RunAsync(
+                () => _waitFor.Probe(request, includeCandidates: true), timeout: null, probeCancellation))
+            .ConfigureAwait(false);
 
     /// <summary>Dispatches one mutating method under the observe cycle; settle time adds to the timeout budget.</summary>
     // Settle rides on top of, not within, the budget: otherwise a long settle would eat the

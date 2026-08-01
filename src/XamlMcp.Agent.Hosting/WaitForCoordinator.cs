@@ -18,6 +18,11 @@ public static class WaitConditions
         ArgumentNullException.ThrowIfNull(observed);
         Validate(request);
 
+        return IsSatisfiedValidated(request, observed);
+    }
+
+    internal static bool IsSatisfiedValidated(WaitForRequest request, WaitObservedStateDto observed)
+    {
         return request.Condition switch
         {
             WaitCondition.Exists => observed.Exists,
@@ -99,6 +104,11 @@ public static class WaitConditions
     {
         if (predicate is null) throw Invalid("property wait requires a property predicate");
         if (observed is null) return false;
+        if (observed.Truncated)
+        {
+            throw Invalid(
+                $"property '{predicate.Name}' produced a truncated value; use a narrower property value before waiting");
+        }
 
         return predicate.Operator switch
         {
@@ -166,7 +176,8 @@ public sealed class WaitForCoordinator
     public async Task<WaitForResult> RunAsync(
         WaitForRequest request,
         Func<CancellationToken, Task<WaitObservedStateDto>> probe,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<CancellationToken, Task<WaitObservedStateDto>>? finalProbe = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(probe);
@@ -182,11 +193,20 @@ public sealed class WaitForCoordinator
             cancellationToken.ThrowIfCancellationRequested();
             var observed = await probe(cancellationToken).ConfigureAwait(false);
             polls++;
-            if (WaitConditions.IsSatisfied(request, observed)) return WaitForResult.Success(observed);
+            if (WaitConditions.IsSatisfiedValidated(request, observed)) return WaitForResult.Success(observed);
 
             var elapsed = _clock.GetElapsedTime(started, _clock.GetTimestamp());
             if (elapsed >= timeout)
             {
+                if (finalProbe is not null)
+                {
+                    observed = await finalProbe(cancellationToken).ConfigureAwait(false);
+                    polls++;
+                    if (WaitConditions.IsSatisfiedValidated(request, observed))
+                    {
+                        return WaitForResult.Success(observed);
+                    }
+                }
                 throw new InspectorRpcException(
                     InspectorErrorCode.OutcomeIndeterminate,
                     $"wait timed out after {request.TimeoutMs} ms",

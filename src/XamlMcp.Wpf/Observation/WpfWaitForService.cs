@@ -15,7 +15,6 @@ namespace XamlMcp.Wpf.Observation;
 /// <summary>Reads one coherent WPF target state on the owning dispatcher.</summary>
 public sealed class WpfWaitForService
 {
-    private readonly WpfNodeRegistry _nodes;
     private readonly WpfPropertyService _properties;
     private readonly TargetResolver<DependencyObject> _resolver;
 
@@ -25,7 +24,7 @@ public sealed class WpfWaitForService
         IWpfRootsProvider roots,
         WpfPropertyService properties)
     {
-        _nodes = nodes ?? throw new ArgumentNullException(nameof(nodes));
+        ArgumentNullException.ThrowIfNull(nodes);
         ArgumentNullException.ThrowIfNull(roots);
         _properties = properties ?? throw new ArgumentNullException(nameof(properties));
         _resolver = new TargetResolver<DependencyObject>(
@@ -36,11 +35,11 @@ public sealed class WpfWaitForService
     }
 
     /// <summary>Probes the requested target and condition state. Dispatcher thread only.</summary>
-    public WaitObservedStateDto Probe(WaitForRequest request)
+    public WaitObservedStateDto Probe(WaitForRequest request, bool includeCandidates = true)
     {
         ArgumentNullException.ThrowIfNull(request);
         RejectStyleClass(request.Target);
-        var match = ResolveTarget(request.Target);
+        var match = ResolveTarget(request.Target, includeCandidates);
         var node = match.Node;
         var propertyValue = node is not null && request.Property is { } predicate
             ? ReadProperty(match.Reference!.Value, predicate)
@@ -67,17 +66,8 @@ public sealed class WpfWaitForService
             Candidates: match.Candidates);
     }
 
-    private TargetProbeResult<DependencyObject> ResolveTarget(TargetDto target)
-    {
-        if (target.SnapshotId is null && target.NodeId is null)
-        {
-            return _resolver.ProbeLocator(target);
-        }
-
-        var reference = _resolver.Resolve(target);
-        return new TargetProbeResult<DependencyObject>(
-            _nodes.Resolve(reference), reference, 1, []);
-    }
+    private TargetProbeResult<DependencyObject> ResolveTarget(TargetDto target, bool includeCandidates)
+        => _resolver.Probe(target, includeCandidates);
 
     private ValueDto ReadProperty(NodeRef reference, WaitPropertyPredicateDto predicate)
     {

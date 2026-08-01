@@ -14,14 +14,13 @@ namespace XamlMcp.Avalonia.Observation;
 /// <summary>Reads one coherent Avalonia target state on the UI thread.</summary>
 public sealed class WaitForService
 {
-    private readonly NodeRegistry _nodes;
     private readonly PropertyService _properties;
     private readonly TargetResolver<AvaloniaObject> _resolver;
 
     /// <summary>Creates a wait probe over the live Avalonia visual tree.</summary>
     public WaitForService(NodeRegistry nodes, IRootsProvider roots, PropertyService properties)
     {
-        _nodes = nodes ?? throw new ArgumentNullException(nameof(nodes));
+        ArgumentNullException.ThrowIfNull(nodes);
         ArgumentNullException.ThrowIfNull(roots);
         _properties = properties ?? throw new ArgumentNullException(nameof(properties));
         _resolver = new TargetResolver<AvaloniaObject>(
@@ -32,10 +31,10 @@ public sealed class WaitForService
     }
 
     /// <summary>Probes the requested target and condition state. UI thread only.</summary>
-    public WaitObservedStateDto Probe(WaitForRequest request)
+    public WaitObservedStateDto Probe(WaitForRequest request, bool includeCandidates = true)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var match = ResolveTarget(request.Target);
+        var match = ResolveTarget(request.Target, includeCandidates);
         var node = match.Node;
         var propertyValue = node is not null && request.Property is { } predicate
             ? ReadProperty(match.Reference!.Value, predicate)
@@ -44,25 +43,16 @@ public sealed class WaitForService
         return new WaitObservedStateDto(
             Exists: node is not null,
             Reference: match.Reference,
-            Visible: node is Visual visual ? visual.IsVisible : null,
-            Enabled: node is InputElement input ? input.IsEnabled : null,
+            Visible: node is Visual visual ? visual.IsEffectivelyVisible : null,
+            Enabled: node is InputElement input ? input.IsEffectivelyEnabled : null,
             Focused: node is InputElement focus ? focus.IsFocused : null,
             PropertyValue: propertyValue,
             TotalMatches: match.TotalMatches,
             Candidates: match.Candidates);
     }
 
-    private TargetProbeResult<AvaloniaObject> ResolveTarget(TargetDto target)
-    {
-        if (target.SnapshotId is null && target.NodeId is null)
-        {
-            return _resolver.ProbeLocator(target);
-        }
-
-        var reference = _resolver.Resolve(target);
-        return new TargetProbeResult<AvaloniaObject>(
-            _nodes.Resolve(reference), reference, 1, []);
-    }
+    private TargetProbeResult<AvaloniaObject> ResolveTarget(TargetDto target, bool includeCandidates)
+        => _resolver.Probe(target, includeCandidates);
 
     private ValueDto ReadProperty(NodeRef reference, WaitPropertyPredicateDto predicate)
     {

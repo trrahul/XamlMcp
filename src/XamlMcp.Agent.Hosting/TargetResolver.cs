@@ -74,15 +74,49 @@ public sealed class TargetResolver<TNode> where TNode : class
     /// Probes a live-tree locator without treating zero or several matches as errors.
     /// Malformed locators and traversal-limit failures retain normal resolver errors.
     /// </summary>
-    public TargetProbeResult<TNode> ProbeLocator(TargetDto target)
+    public TargetProbeResult<TNode> ProbeLocator(TargetDto target, bool includeCandidates = true)
     {
         ArgumentNullException.ThrowIfNull(target);
-        var match = MatchLocator(target, new TraversalBudget());
+        var match = MatchLocator(
+            target,
+            new TraversalBudget(),
+            probeScopes: true,
+            includeCandidates,
+            countAllIndexedMatches: true);
         return new TargetProbeResult<TNode>(
             match.Selected?.Node,
             match.Selected is null ? null : Record(match.Selected.Node),
             match.TotalMatches,
             match.Candidates);
+    }
+
+    /// <summary>
+    /// Probes an exact reference or locator. Stale exact references and unresolved locator scopes
+    /// are observed as absent; malformed targets and traversal failures remain typed errors.
+    /// </summary>
+    public TargetProbeResult<TNode> Probe(TargetDto target, bool includeCandidates = true)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        if (target.SnapshotId is null && target.NodeId is null)
+        {
+            return ProbeLocator(target, includeCandidates);
+        }
+        if (target.SnapshotId is not { } snapshotId || target.NodeId is not { } nodeId
+            || HasLocator(target))
+        {
+            throw Invalid("target must contain either snapshotId/nodeId or locator fields, not both");
+        }
+
+        var reference = new NodeRef(snapshotId, nodeId);
+        try
+        {
+            return new TargetProbeResult<TNode>(_registry.Resolve(reference), reference, 1, []);
+        }
+        catch (InspectorRpcException exception) when (
+            exception.Code is InspectorErrorCode.StaleNode or InspectorErrorCode.StaleSnapshot)
+        {
+            return new TargetProbeResult<TNode>(null, null, 0, []);
+        }
     }
 
     private TraversalEntry ResolveNode(TargetDto target, TraversalBudget budget)
@@ -103,11 +137,16 @@ public sealed class TargetResolver<TNode> where TNode : class
 
     private TraversalEntry ResolveLocatorNode(TargetDto target, TraversalBudget budget)
     {
-        var match = MatchLocator(target, budget);
+        var match = MatchLocator(
+            target,
+            budget,
+            probeScopes: false,
+            includeCandidates: true,
+            countAllIndexedMatches: false);
         if (match.Selected is not null) return match.Selected;
         if (target.Nth is { } nth)
         {
-            throw Invalid($"locator nth {nth} exceeds {match.AvailableMatches} matches");
+            throw Invalid($"locator nth {nth} exceeds {match.TotalMatches} matches");
         }
         if (match.TotalMatches == 0) throw Invalid("locator matched no nodes");
 
@@ -117,7 +156,12 @@ public sealed class TargetResolver<TNode> where TNode : class
             new AmbiguousTargetDetails(match.TotalMatches, match.Candidates));
     }
 
-    private LocatorMatch MatchLocator(TargetDto target, TraversalBudget budget)
+    private LocatorMatch MatchLocator(
+        TargetDto target,
+        TraversalBudget budget,
+        bool probeScopes,
+        bool includeCandidates,
+        bool countAllIndexedMatches)
     {
         if (target.SnapshotId is not null || target.NodeId is not null
             || !HasCriterion(target) || target.Nth < 0)
@@ -129,20 +173,28 @@ public sealed class TargetResolver<TNode> where TNode : class
         TargetDisambiguatorDto? initialAncestor = null;
         if (target.Within is not null)
         {
-            var within = ResolveNode(target.Within, budget);
+            var within = probeScopes
+                ? ProbeScope(target.Within, budget)
+                : ResolveNode(target.Within, budget);
+            if (within is null) return new LocatorMatch(null, 0, []);
             roots = _children(within.Node);
             initialAncestor = ToDisambiguator(within.Info) ?? within.NearestNamedAncestor;
         }
 
         if (target.Nth is { } nth)
         {
-            var matchIndex = 0;
+            var indexedTotalMatches = 0;
+            TraversalEntry? selected = null;
             foreach (var entry in Traverse(roots, budget, initialAncestor))
             {
                 if (!Matches(entry.Info, target)) continue;
-                if (matchIndex++ == nth) return new LocatorMatch(entry, 1, [], matchIndex);
+                if (indexedTotalMatches++ == nth)
+                {
+                    selected = entry;
+                    if (!countAllIndexedMatches) return new LocatorMatch(entry, indexedTotalMatches, []);
+                }
             }
-            return new LocatorMatch(null, 0, [], matchIndex);
+            return new LocatorMatch(selected, indexedTotalMatches, []);
         }
 
         var matches = new List<TraversalEntry>();
@@ -157,10 +209,43 @@ public sealed class TargetResolver<TNode> where TNode : class
         }
         if (totalMatches <= 1)
         {
-            return new LocatorMatch(unique, totalMatches, [], totalMatches);
+            return new LocatorMatch(unique, totalMatches, []);
         }
 
-        return new LocatorMatch(null, totalMatches, BuildCandidates(matches), totalMatches);
+        return new LocatorMatch(
+            null,
+            totalMatches,
+            includeCandidates ? BuildCandidates(matches) : []);
+    }
+
+    private TraversalEntry? ProbeScope(TargetDto target, TraversalBudget budget)
+    {
+        if (target.SnapshotId is not null || target.NodeId is not null)
+        {
+            if (target.SnapshotId is not { } snapshotId || target.NodeId is not { } nodeId
+                || HasLocator(target))
+            {
+                throw Invalid("target must contain either snapshotId/nodeId or locator fields, not both");
+            }
+
+            try
+            {
+                var node = _registry.Resolve(new NodeRef(snapshotId, nodeId));
+                return new TraversalEntry(node, _describe(node), null);
+            }
+            catch (InspectorRpcException exception) when (
+                exception.Code is InspectorErrorCode.StaleNode or InspectorErrorCode.StaleSnapshot)
+            {
+                return null;
+            }
+        }
+
+        return MatchLocator(
+            target,
+            budget,
+            probeScopes: true,
+            includeCandidates: false,
+            countAllIndexedMatches: true).Selected;
     }
 
     private IReadOnlyList<TargetCandidateDto> BuildCandidates(IEnumerable<TraversalEntry> matches)
@@ -252,8 +337,7 @@ public sealed class TargetResolver<TNode> where TNode : class
     private sealed record LocatorMatch(
         TraversalEntry? Selected,
         int TotalMatches,
-        IReadOnlyList<TargetCandidateDto> Candidates,
-        int AvailableMatches);
+        IReadOnlyList<TargetCandidateDto> Candidates);
 
     private static bool Matches(TargetNodeInfo node, TargetDto target)
         => (target.AutomationId is null || string.Equals(node.AutomationId, target.AutomationId, StringComparison.Ordinal))

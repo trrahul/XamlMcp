@@ -203,6 +203,32 @@ public class AgentClientTests
     }
 
     [Fact]
+    public async Task WaitFor_Should_Add_The_Requested_Wait_Budget_To_The_Normal_Call_Deadline()
+    {
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Handle(ProtocolMethods.WaitFor, _ =>
+        {
+            Thread.Sleep(150);
+            return new { Satisfied = true };
+        });
+        agent.Start();
+
+        await using var client = await AgentClient.ConnectAsync(agent.Instance);
+        client.CallTimeout = TimeSpan.FromMilliseconds(75);
+
+        var result = await client.CallAsync(ProtocolMethods.WaitFor, new WaitForRequest
+        {
+            Target = new TargetDto { Name = "save" },
+            Condition = WaitCondition.Exists,
+            TimeoutMs = 200,
+            PollIntervalMs = 50,
+        });
+
+        Assert.True(result.GetProperty("satisfied").GetBoolean());
+        Assert.False(client.IsDead);
+    }
+
+    [Fact]
     public async Task Disposing_During_An_InFlight_Call_Should_Surface_AgentDisconnectedException()
     {
         await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());

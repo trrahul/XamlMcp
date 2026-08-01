@@ -312,6 +312,144 @@ public class InspectorServiceTests
     }
 
     [Fact]
+    public async Task WaitFor_Scoped_Locator_Should_Poll_Until_The_Scope_Appears()
+    {
+        var (service, roots, cleanup) = await HeadlessFixture.Dispatch(() =>
+        {
+            var panel = new StackPanel();
+            var window = new Window { Content = panel };
+            window.Show();
+            var roots = new SchedulingRootsProvider(window)
+            {
+                OnFirstRead = () => Dispatcher.UIThread.Post(() => panel.Children.Add(
+                    new StackPanel
+                    {
+                        Name = "dialog",
+                        Children = { new Button { Name = "save" } },
+                    }))
+            };
+            return (CreateService(roots), roots, (Action)window.Close);
+        });
+        var request = Wait("save", WaitCondition.Exists) with
+        {
+            Target = new TargetDto
+            {
+                Name = "save",
+                Within = new TargetDto { Name = "dialog" },
+            },
+        };
+
+        var result = Assert.IsType<WaitForResult>(await HeadlessFixture.Dispatch(async () =>
+            await service.HandleAsync(Request("waitFor", request), CancellationToken.None)));
+
+        Assert.True(result.Satisfied);
+        Assert.True(roots.CallCount >= 2);
+        await HeadlessFixture.Dispatch(() => { cleanup(); return 0; });
+    }
+
+    [Fact]
+    public async Task WaitFor_NotExists_Should_Treat_A_Stale_Exact_Reference_As_Absent()
+    {
+        var (service, cleanup) = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window { Content = new Button { Name = "target" } };
+            window.Show();
+            return (CreateService(new ListRootsProvider(window)), (Action)window.Close);
+        });
+        var tree = Assert.IsType<TreeResult>(await HeadlessFixture.Dispatch(async () =>
+            await service.HandleAsync(
+                Request("getTree", new TreeRequest { Depth = 1 }), CancellationToken.None)));
+        var reference = new NodeRef(tree.SnapshotId, tree.Roots[0].NodeId);
+        for (var index = 0; index < 4; index++)
+        {
+            await HeadlessFixture.Dispatch(async () =>
+                await service.HandleAsync(
+                    Request("getTree", new TreeRequest { Depth = 1 }), CancellationToken.None));
+        }
+        var request = new WaitForRequest
+        {
+            Target = new TargetDto { SnapshotId = reference.SnapshotId, NodeId = reference.NodeId },
+            Condition = WaitCondition.NotExists,
+            TimeoutMs = 100,
+            PollIntervalMs = 10,
+        };
+
+        var result = Assert.IsType<WaitForResult>(await HeadlessFixture.Dispatch(async () =>
+            await service.HandleAsync(Request("waitFor", request), CancellationToken.None)));
+
+        Assert.True(result.Satisfied);
+        Assert.False(result.Observed.Exists);
+        Assert.Equal(0, result.Observed.TotalMatches);
+        await HeadlessFixture.Dispatch(() => { cleanup(); return 0; });
+    }
+
+    [Fact]
+    public async Task WaitFor_Ambiguous_Polls_Should_Not_Evict_A_Previously_Issued_Reference()
+    {
+        var (service, cleanup) = await HeadlessFixture.Dispatch(() =>
+        {
+            var panel = new StackPanel
+            {
+                Name = "root",
+                Children =
+                {
+                    new Button { Name = "duplicate" },
+                    new Button { Name = "duplicate" },
+                },
+            };
+            var window = new Window { Content = panel };
+            window.Show();
+            return (CreateService(new ListRootsProvider(window)), (Action)window.Close);
+        });
+        var tree = Assert.IsType<TreeResult>(await HeadlessFixture.Dispatch(async () =>
+            await service.HandleAsync(
+                Request("getTree", new TreeRequest { Depth = 1 }), CancellationToken.None)));
+        var retained = new NodeRef(tree.SnapshotId, tree.Roots[0].NodeId);
+
+        await Assert.ThrowsAsync<InspectorRpcException>(() => HeadlessFixture.Dispatch(async () =>
+            await service.HandleAsync(
+                Request("waitFor", Wait("duplicate", WaitCondition.Exists, timeoutMs: 50)),
+                CancellationToken.None)));
+
+        var resolved = Assert.IsType<TreeResult>(await HeadlessFixture.Dispatch(async () =>
+            await service.HandleAsync(
+                Request("getTree", new TreeRequest
+                {
+                    Target = new TargetDto { SnapshotId = retained.SnapshotId, NodeId = retained.NodeId },
+                    Depth = 0,
+                }),
+                CancellationToken.None)));
+        Assert.Single(resolved.Roots);
+        await HeadlessFixture.Dispatch(() => { cleanup(); return 0; });
+    }
+
+    [Fact]
+    public async Task WaitFor_Uses_Effective_Avalonia_Visibility_And_Enabled_State()
+    {
+        var (service, cleanup) = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button { Name = "target" };
+            var parent = new StackPanel { IsVisible = false, IsEnabled = false, Children = { button } };
+            var window = new Window { Content = parent };
+            window.Show();
+            return (CreateService(new ListRootsProvider(window)), (Action)window.Close);
+        });
+
+        foreach (var condition in new[] { WaitCondition.Visible, WaitCondition.Enabled })
+        {
+            var exception = await Assert.ThrowsAsync<InspectorRpcException>(() =>
+                HeadlessFixture.Dispatch(async () => await service.HandleAsync(
+                    Request("waitFor", Wait("target", condition, timeoutMs: 30)), CancellationToken.None)));
+            var details = Assert.IsType<WaitTimeoutDetailsDto>(exception.Details);
+            Assert.Equal(false, condition == WaitCondition.Visible
+                ? details.FinalObserved.Visible
+                : details.FinalObserved.Enabled);
+        }
+
+        await HeadlessFixture.Dispatch(() => { cleanup(); return 0; });
+    }
+
+    [Fact]
     public async Task Asset_Methods_Should_Route_Through_The_Serialized_Ui_Dispatcher()
     {
         // Regression pin: AssetLoader's assembly-name cache is an

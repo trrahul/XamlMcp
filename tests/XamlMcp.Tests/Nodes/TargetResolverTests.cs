@@ -40,25 +40,19 @@ public sealed class TargetResolverTests
     }
 
     [Fact]
-    public void ProbeLocator_Should_Honor_An_Indexed_Match_Without_Inspecting_The_Tail()
+    public void ProbeLocator_Should_Report_All_Matches_For_An_Indexed_Match()
     {
-        var match = new FakeNode("Button", "save", null, null, []);
-        var poison = new FakeNode("Panel", "poison", null, null, []);
+        var first = new FakeNode("Button", "save", null, null, []);
+        var second = new FakeNode("Button", "save", null, null, []);
         var registry = new NodeRegistry<FakeNode>();
         registry.BeginSnapshot();
-        var resolver = new TargetResolver<FakeNode>(
-            registry,
-            () => new PoisonTailList(match, poison),
-            node => node == poison
-                ? throw new InvalidOperationException("traversal continued after nth")
-                : node.Children,
-            Describe);
+        var resolver = CreateResolver(registry, [first, second]);
 
         var result = resolver.ProbeLocator(new TargetDto { Name = "save", Nth = 0 });
 
-        Assert.Same(match, result.Node);
+        Assert.Same(first, result.Node);
         Assert.NotNull(result.Reference);
-        Assert.Equal(1, result.TotalMatches);
+        Assert.Equal(2, result.TotalMatches);
     }
 
     [Fact]
@@ -77,6 +71,72 @@ public sealed class TargetResolverTests
 
         Assert.Same(scoped, result.Node);
         Assert.Equal(1, result.TotalMatches);
+    }
+
+    [Fact]
+    public void ProbeLocator_Should_Observe_An_Absent_Or_Ambiguous_Scope_As_No_Match()
+    {
+        var resolver = CreateResolver(new NodeRegistry<FakeNode>(),
+        [
+            new FakeNode("Panel", "duplicate", null, null, []),
+            new FakeNode("Panel", "duplicate", null, null, []),
+        ]);
+
+        var absent = resolver.ProbeLocator(new TargetDto
+        {
+            Name = "save",
+            Within = new TargetDto { Name = "missing" },
+        });
+        var ambiguous = resolver.ProbeLocator(new TargetDto
+        {
+            Name = "save",
+            Within = new TargetDto { Name = "duplicate" },
+        });
+
+        Assert.Equal(0, absent.TotalMatches);
+        Assert.Equal(0, ambiguous.TotalMatches);
+    }
+
+    [Fact]
+    public void ProbeLocator_Should_Observe_A_Stale_Exact_Scope_As_No_Match()
+    {
+        var registry = new NodeRegistry<FakeNode>();
+        var scope = new FakeNode("Panel", "scope", null, null, []);
+        var snapshot = registry.BeginSnapshot();
+        var scopeRef = new NodeRef(snapshot, registry.Record(scope));
+        for (var index = 0; index < 4; index++) registry.BeginSnapshot();
+        var resolver = CreateResolver(registry, [scope]);
+
+        var result = resolver.ProbeLocator(new TargetDto
+        {
+            Name = "save",
+            Within = new TargetDto { SnapshotId = scopeRef.SnapshotId, NodeId = scopeRef.NodeId },
+        });
+
+        Assert.Equal(0, result.TotalMatches);
+    }
+
+    [Fact]
+    public void ProbeLocator_Should_Not_Create_A_Snapshot_When_Ambiguity_Candidates_Are_Deferred()
+    {
+        var registry = new NodeRegistry<FakeNode>();
+        var snapshot = registry.BeginSnapshot();
+        var retained = new FakeNode("TextBlock", "retained", null, null, []);
+        var retainedRef = new NodeRef(snapshot, registry.Record(retained));
+        var resolver = CreateResolver(registry,
+        [
+            new FakeNode("Button", "save", null, null, []),
+            new FakeNode("Button", "save", null, null, []),
+        ]);
+
+        for (var index = 0; index < 100; index++)
+        {
+            var result = resolver.ProbeLocator(new TargetDto { Name = "save" }, includeCandidates: false);
+            Assert.Empty(result.Candidates);
+        }
+
+        Assert.Equal(snapshot, registry.CurrentSnapshotId);
+        Assert.Same(retained, registry.Resolve(retainedRef));
     }
 
     [Fact]
@@ -159,7 +219,7 @@ public sealed class TargetResolverTests
     }
 
     [Fact]
-    public void Indexed_Locator_Should_Stop_After_The_Requested_Match()
+    public void Indexed_Locator_Should_Resolve_The_Requested_Match()
     {
         var match = new FakeNode("Button", "save", null, null, []);
         var poison = new FakeNode("Panel", "poison", null, null, []);

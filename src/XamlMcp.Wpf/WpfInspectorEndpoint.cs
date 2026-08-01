@@ -238,8 +238,11 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
         => await _waitCoordinator.RunAsync(
             request,
             probeCancellation => _dispatcher.RunAsync(
-                () => _waitFor.Probe(request), cancellationToken: probeCancellation),
-            cancellationToken).ConfigureAwait(false);
+                () => _waitFor.Probe(request, includeCandidates: false), cancellationToken: probeCancellation),
+            cancellationToken,
+            probeCancellation => _dispatcher.RunAsync(
+                () => _waitFor.Probe(request, includeCandidates: true), cancellationToken: probeCancellation))
+            .ConfigureAwait(false);
 
     private async Task<object?> RunObserved<TResult>(
         ObserveOptionsDto? options,

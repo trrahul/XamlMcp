@@ -150,13 +150,27 @@ public sealed class AgentClient : IAsyncDisposable
             }
 
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            deadline.CancelAfter(CallTimeout);
+            deadline.CancelAfter(GetCallTimeout(method, parameters));
             return await ExecuteAsync(method, parameters, deadline.Token, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    private TimeSpan GetCallTimeout(string method, object? parameters)
+    {
+        if (!string.Equals(method, ProtocolMethods.WaitFor, StringComparison.Ordinal)
+            || parameters is not WaitForRequest wait)
+        {
+            return CallTimeout;
+        }
+
+        // The agent's wait timer starts only after it receives the frame. Preserve the normal
+        // transport budget for delivery/dispatch/response and add the requested polling window.
+        var waitBudget = TimeSpan.FromMilliseconds(Math.Clamp(wait.TimeoutMs, 0, 30_000));
+        return CallTimeout + waitBudget;
     }
 
     /// <summary>Writes one request frame and reads its response.</summary>

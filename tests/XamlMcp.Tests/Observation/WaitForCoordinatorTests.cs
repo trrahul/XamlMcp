@@ -7,6 +7,27 @@ namespace XamlMcp.Tests.Observation;
 
 public sealed class WaitForCoordinatorTests
 {
+    [Theory]
+    [InlineData(WaitCondition.NotExists, false, false, false, 0)]
+    [InlineData(WaitCondition.Enabled, true, true, false, 1)]
+    [InlineData(WaitCondition.Focused, true, false, true, 1)]
+    public void IsSatisfied_Should_Cover_Negative_Existence_Enabled_And_Focus(
+        WaitCondition condition,
+        bool exists,
+        bool enabled,
+        bool focused,
+        int totalMatches)
+    {
+        var observed = State(exists) with
+        {
+            Enabled = enabled,
+            Focused = focused,
+            TotalMatches = totalMatches,
+        };
+
+        Assert.True(WaitConditions.IsSatisfied(Request(condition), observed));
+    }
+
     [Fact]
     public async Task RunAsync_Should_Return_An_Immediate_Satisfied_Observation_Without_Delaying()
     {
@@ -83,6 +104,58 @@ public sealed class WaitForCoordinatorTests
         Assert.Equal(3, details.PollCount);
         Assert.Same(final, details.FinalObserved);
         Assert.Equal([TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(50)], clock.Delays);
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_Materialize_Only_The_Returned_Timeout_Observation()
+    {
+        var clock = new FakeClock();
+        var coordinator = new WaitForCoordinator(clock, clock.DelayAsync);
+        var polls = 0;
+        var final = State(exists: false) with
+        {
+            TotalMatches = 2,
+            Candidates = [new TargetCandidateDto(new NodeRef(9, 1), "Button", null, null, null, [], null)],
+        };
+
+        var exception = await Assert.ThrowsAsync<InspectorRpcException>(() => coordinator.RunAsync(
+            Request(WaitCondition.Exists, timeoutMs: 100, pollIntervalMs: 50),
+            _ =>
+            {
+                polls++;
+                return Task.FromResult(State(exists: false) with { TotalMatches = 2 });
+            },
+            CancellationToken.None,
+            _ => Task.FromResult(final)));
+
+        var details = Assert.IsType<WaitTimeoutDetailsDto>(exception.Details);
+        Assert.Equal(3, polls);
+        Assert.Same(final, details.FinalObserved);
+        Assert.Single(details.FinalObserved.Candidates);
+    }
+
+    [Theory]
+    [InlineData(WaitPropertyOperator.Equals)]
+    [InlineData(WaitPropertyOperator.Contains)]
+    public async Task RunAsync_Should_Reject_A_Truncated_Observed_Property(WaitPropertyOperator comparison)
+    {
+        var clock = new FakeClock();
+        var coordinator = new WaitForCoordinator(clock, clock.DelayAsync);
+        var request = PropertyRequest(
+            comparison,
+            new ValueDto(ValueKind.String, "expected", null, null, false));
+        var observed = State(exists: true) with
+        {
+            PropertyValue = new ValueDto(ValueKind.String, "expected", null, null, true),
+        };
+
+        var exception = await Assert.ThrowsAsync<InspectorRpcException>(() => coordinator.RunAsync(
+            request,
+            _ => Task.FromResult(observed),
+            CancellationToken.None));
+
+        Assert.Equal(InspectorErrorCode.InvalidQuery, exception.Code);
+        Assert.Contains("truncated", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
