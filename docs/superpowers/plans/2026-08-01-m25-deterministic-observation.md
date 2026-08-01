@@ -66,11 +66,11 @@ public Task<string> HitTest(double x, double y, TargetDto? root = null,
 - Produces: `TargetProbeResult<TNode> TargetResolver<TNode>.ProbeLocator(TargetDto target)`.
 - Produces: `Task<WaitForResult> WaitForCoordinator.RunAsync(WaitForRequest, Func<CancellationToken, Task<WaitObservedStateDto>>, CancellationToken)`.
 
-- [ ] Add failing resolver tests for zero, unique, indexed, scoped, and ambiguous non-throwing probes. Probes must retain M24 bounds and use the shared 10,000-node budget.
-- [ ] Add fake-clock coordinator tests for immediate success, delayed success, deterministic timeout details, and cancellation.
-- [ ] Run the focused tests and record the expected failures.
-- [ ] Refactor locator matching so `Resolve` and `ProbeLocator` share traversal and candidate construction. `ProbeLocator` returns zero matches instead of `invalid-query`; malformed targets still fail.
-- [ ] Implement the coordinator so every probe is awaited separately and every delay occurs between probes:
+- [x] Add failing resolver tests for zero, unique, indexed, scoped, and ambiguous non-throwing probes. Probes must retain M24 bounds and use the shared 10,000-node budget.
+- [x] Add fake-clock coordinator tests for immediate success, delayed success, deterministic timeout details, and cancellation.
+- [x] Run the focused tests and record the expected failures.
+- [x] Refactor locator matching so `Resolve` and `ProbeLocator` share traversal and candidate construction. `ProbeLocator` returns zero matches instead of `invalid-query`; malformed targets still fail.
+- [x] Implement the coordinator so every probe is awaited separately and every delay occurs between probes:
 
 ```csharp
 while (true)
@@ -82,7 +82,7 @@ while (true)
 }
 ```
 
-- [ ] Rerun both focused test classes.
+- [x] Rerun both focused test classes.
 
 ### Task 3: Avalonia and WPF waiting
 
