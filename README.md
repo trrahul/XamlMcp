@@ -353,11 +353,16 @@ Two things AI-client authors should know:
 ## Native dialogs & window management (Windows, opt-in)
 
 Native file pickers and message boxes are separate Win32 windows — invisible to `tree` and
-unreachable by `input`. The **driver** covers them, off by default and Windows-only:
+unreachable by `input`. The **driver** runs inside `XamlMcp.Server` to cover that boundary. It is
+off by default and Windows-only. Enable it in the command registered with your MCP client:
 
+```powershell
+claude mcp add --scope user xamlmcp -- dnx XamlMcp.Server@1.0.0-preview.2 --enable-driver
+codex mcp add xamlmcp -- dnx XamlMcp.Server@1.0.0-preview.2 --enable-driver
 ```
-claude mcp add xamlmcp -- xamlmcp --enable-driver
-```
+
+If you installed the global tool, replace `dnx XamlMcp.Server@1.0.0-preview.2` with `xamlmcp`.
+Remove or update an existing `xamlmcp` client entry before registering the Driver-enabled command.
 
 The choreography: click the button that opens the dialog (`input`/`action`), then
 `dialog-wait` returns a dialog ref plus its structure (button automation ids, whether a
