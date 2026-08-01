@@ -20,6 +20,7 @@ public sealed class InspectorService : IAgentEndpoint
     private readonly TreeService _tree;
     private readonly PropertyService _properties;
     private readonly StyleService _styles;
+    private readonly BindingDiagnosticsService _bindings;
     private readonly ResourceService _resources;
     private readonly ScreenshotService _screenshots;
     private readonly PseudoClassService _pseudoClasses;
@@ -50,6 +51,7 @@ public sealed class InspectorService : IAgentEndpoint
         _tree = new TreeService(nodes, roots);
         _properties = new PropertyService(nodes);
         _styles = new StyleService(nodes, _compat.GetAppliedStyleFrames);
+        _bindings = new BindingDiagnosticsService(nodes, _compat.GetBindingInfo);
         _resources = new ResourceService(nodes);
         _screenshots = new ScreenshotService(nodes, roots);
         _pseudoClasses = new PseudoClassService(nodes);
@@ -79,6 +81,10 @@ public sealed class InspectorService : IAgentEndpoint
                 ? new("styles", true, (request, ct) => RunOnUiThread<object?>(
                     () => _styles.GetStyles(_tree.Resolve(JsonRpcParams.Deserialize<TargetRequest>(request).Target)), ct))
                 : Disabled("styles"),
+            [ProtocolMethods.GetBindings] = compatCapabilities.BindingDiagnostics
+                ? new("bindings", true, (request, ct) => RunOnUiThread<object?>(
+                    () => _bindings.GetBindings(_tree.Resolve(JsonRpcParams.Deserialize<TargetRequest>(request).Target)), ct))
+                : Disabled("bindings"),
             [ProtocolMethods.GetResources] = new("resources", true, (request, ct) => RunOnUiThread<object?>(
                 () => { var value = JsonRpcParams.Deserialize<ResourcesRequest>(request); return _resources.GetResources(value with { Ref = ResolveOptional(value.Target) }); }, ct)),
             [ProtocolMethods.Screenshot] = new("screenshot", true, (request, ct) => RunOnUiThread<object?>(

@@ -1,0 +1,228 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
+using Avalonia.Data;
+using Avalonia.Diagnostics;
+using Avalonia.LogicalTree;
+using XamlMcp.Avalonia.Compat;
+using XamlMcp.Avalonia.Nodes;
+using XamlMcp.Protocol;
+
+namespace XamlMcp.Avalonia.Values;
+
+/// <summary>Builds combined binding, data-context, and template diagnostics for Avalonia nodes.</summary>
+public sealed class BindingDiagnosticsService(
+    NodeRegistry nodes,
+    CompatMember<Func<BindingExpressionBase, AvaloniaBindingInfo>> bindingInfo)
+{
+    private static readonly DiagnosticGapDto s_modeGap = new(
+        "bindings.mode",
+        "Avalonia does not expose the effective binding mode through its public diagnostics API.");
+
+    /// <summary>Returns all inspectable binding-related facts for one node.</summary>
+    public BindingsResult GetBindings(NodeRef nodeRef)
+    {
+        var node = nodes.Resolve(nodeRef);
+        var read = bindingInfo.Require();
+        var bindings = new List<BindingDiagnosticDto>();
+
+        foreach (var property in AvaloniaPropertyCollection.CollectAll(node))
+        {
+            var expression = BindingOperations.GetBindingExpressionBase(node, property);
+            if (expression is null)
+            {
+                continue;
+            }
+
+            bindings.Add(Project(node, property, read(expression)));
+        }
+
+        return new BindingsResult(
+            bindings,
+            DescribeDataContext(node),
+            DescribeTemplates(node),
+            Degraded: true,
+            Gaps: new[] { s_modeGap });
+    }
+
+    private static BindingDiagnosticDto Project(
+        AvaloniaObject node,
+        AvaloniaProperty property,
+        AvaloniaBindingInfo info)
+    {
+        var errors = Classify(info);
+        var status = errors.Count > 0
+            ? errors[0].Category
+            : info.IsRunning ? "active" : "inactive";
+
+        object? currentValue;
+        try
+        {
+            currentValue = node.GetValue(property);
+        }
+        catch (Exception ex)
+        {
+            currentValue = $"<{ex.GetType().Name} in getter>";
+        }
+
+        return new BindingDiagnosticDto(
+            info.Kind,
+            info.TargetProperty,
+            info.Path,
+            info.FrameworkDescription,
+            info.LeafSourceState == "present" ? ValueCodec.Encode(info.Source) : null,
+            info.SourceType,
+            Mode: null,
+            info.ConverterType,
+            ValueCodec.Encode(currentValue),
+            status,
+            errors,
+            new[] { s_modeGap },
+            Array.Empty<BindingDiagnosticDto>());
+    }
+
+    private static IReadOnlyList<BindingErrorDto> Classify(AvaloniaBindingInfo info)
+    {
+        if (info.ErrorType is "None" && !info.CurrentValueIsUnset)
+        {
+            return Array.Empty<BindingErrorDto>();
+        }
+
+        if (info.LeafSourceState == "null")
+        {
+            return new[] { new BindingErrorDto(
+                "missing-source",
+                "No binding source is available; set DataContext or Binding.Source.") };
+        }
+
+        if (info.LeafSourceState == "present" && info.LeafValueIsUnset)
+        {
+            return new[] { new BindingErrorDto(
+                "path-error",
+                $"Binding path '{info.Path ?? "?"}' could not be resolved on '{info.SourceType ?? "the source"}'.") };
+        }
+
+        if (info.ConverterType is not null && info.CurrentValueIsUnset)
+        {
+            return new[] { new BindingErrorDto(
+                "converter-error",
+                $"Converter '{info.ConverterType}' failed while producing '{info.TargetProperty}'.") };
+        }
+
+        if (info.ErrorType == "DataValidationError")
+        {
+            return new[] { new BindingErrorDto(
+                "validation-error",
+                $"Binding validation failed for '{info.TargetProperty}'.") };
+        }
+
+        return info.ErrorType == "None"
+            ? Array.Empty<BindingErrorDto>()
+            : new[] { new BindingErrorDto(
+                "binding-error",
+                $"Avalonia reported binding error state '{info.ErrorType}' for '{info.TargetProperty}'.") };
+    }
+
+    private DataContextDiagnosticDto DescribeDataContext(AvaloniaObject node)
+    {
+        if (node is not StyledElement element)
+        {
+            return new DataContextDiagnosticDto("unsupported", null, null);
+        }
+
+        var value = element.DataContext;
+        var priority = PriorityOf(element, StyledElement.DataContextProperty);
+        var origin = priority switch
+        {
+            BindingPriority.LocalValue => "local",
+            BindingPriority.Inherited => "inherited",
+            BindingPriority.Unset => "unset",
+            _ => priority.ToString().ToLowerInvariant(),
+        };
+        var inheritedFrom = priority == BindingPriority.Inherited
+            ? FindDataContextSupplier(element, value)
+            : null;
+        return new DataContextDiagnosticDto(origin, value?.GetType().FullName, inheritedFrom);
+    }
+
+    private NodeRef? FindDataContextSupplier(StyledElement element, object? value)
+    {
+        for (var parent = (element as ILogical).LogicalParent as StyledElement;
+             parent is not null;
+             parent = (parent as ILogical).LogicalParent as StyledElement)
+        {
+            var priority = PriorityOf(parent, StyledElement.DataContextProperty);
+            if (priority is not BindingPriority.Inherited and not BindingPriority.Unset
+                && Equals(parent.DataContext, value))
+            {
+                return new NodeRef(nodes.CurrentSnapshotId, nodes.Record(parent));
+            }
+        }
+
+        return null;
+    }
+
+    private TemplateDiagnosticDto DescribeTemplates(AvaloniaObject node)
+    {
+        var slots = new List<TemplateSlotDto>();
+        if (node is TemplatedControl templated)
+        {
+            AddTemplate(slots, "control", "control-template", templated.Template);
+        }
+        if (node is ContentControl content)
+        {
+            AddTemplate(slots, "content", "data-template", content.ContentTemplate);
+        }
+        if (node is ContentPresenter presenter)
+        {
+            AddTemplate(slots, "content", "data-template", presenter.ContentTemplate);
+        }
+        if (node is ItemsControl items)
+        {
+            AddTemplate(slots, "item", "data-template", items.ItemTemplate);
+        }
+        if (node is HeaderedContentControl headeredContent)
+        {
+            AddTemplate(slots, "header", "data-template", headeredContent.HeaderTemplate);
+        }
+        if (node is HeaderedItemsControl headeredItems)
+        {
+            AddTemplate(slots, "header", "data-template", headeredItems.HeaderTemplate);
+        }
+
+        NodeRef? templatedParent = node is StyledElement { TemplatedParent: { } parent }
+            ? new NodeRef(nodes.CurrentSnapshotId, nodes.Record(parent))
+            : null;
+        return new TemplateDiagnosticDto(templatedParent, slots);
+    }
+
+    private static void AddTemplate(
+        ICollection<TemplateSlotDto> slots,
+        string slot,
+        string kind,
+        object? template)
+    {
+        if (template is null)
+        {
+            return;
+        }
+
+        var type = template.GetType();
+        slots.Add(new TemplateSlotDto(
+            slot,
+            new TemplateIdentityDto(kind, type.FullName ?? type.Name, type.Name)));
+    }
+
+    private static BindingPriority PriorityOf(AvaloniaObject node, AvaloniaProperty property)
+    {
+        try
+        {
+            return node.GetDiagnostic(property).Priority;
+        }
+        catch
+        {
+            return BindingPriority.Unset;
+        }
+    }
+}
