@@ -98,13 +98,13 @@ while (true)
 - Consumes: `TargetResolver<TNode>.ProbeLocator` and `WaitForCoordinator`.
 - Produces: framework probes for existence, visibility, enabled, focused, and property comparisons.
 
-- [ ] Add failing endpoint tests where dispatcher-scheduled changes satisfy `exists`, `visible`, and a property predicate after at least one poll.
-- [ ] Add timeout tests that assert final existence/property state and candidate details.
-- [ ] Run Avalonia and WPF endpoint filters and confirm failures.
-- [ ] Implement framework state reads with public APIs (`Visual.IsVisible`, `InputElement.IsEnabled`, focus state, and existing property enumeration/value conversion).
-- [ ] Route each probe through a fresh dispatcher call. Do not hold the dispatcher while delaying.
-- [ ] Advertise `wait-for: true` on Avalonia and WPF.
-- [ ] Rerun the endpoint tests.
+- [x] Add failing endpoint tests where dispatcher-scheduled changes satisfy `exists`, `visible`, and a property predicate after at least one poll.
+- [x] Add timeout tests that assert final existence/property state and candidate details.
+- [x] Run Avalonia and WPF endpoint filters and confirm failures.
+- [x] Implement framework state reads with public APIs (`Visual.IsVisible`, `InputElement.IsEnabled`, focus state, and existing property enumeration/value conversion).
+- [x] Route each probe through a fresh dispatcher call. Do not hold the dispatcher while delaying.
+- [x] Advertise `wait-for: true` on Avalonia and WPF.
+- [x] Rerun the endpoint tests.
 
 ### Task 4: Ordered hit testing
 
