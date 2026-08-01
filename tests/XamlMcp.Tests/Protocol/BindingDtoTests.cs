@@ -1,0 +1,48 @@
+using System.Text.Json;
+using XamlMcp.Protocol;
+using Xunit;
+
+namespace XamlMcp.Tests.Protocol;
+
+public sealed class BindingDtoTests
+{
+    [Fact]
+    public void Bindings_Result_Should_Distinguish_A_Known_Absence_From_A_Diagnostic_Gap()
+    {
+        var original = new BindingsResult(
+            [],
+            new DataContextDiagnosticDto("unset", null, null),
+            new TemplateDiagnosticDto(null, []),
+            Degraded: true,
+            [new DiagnosticGapDto("bindings.mode", "Avalonia does not expose binding mode.")]);
+
+        var json = JsonSerializer.Serialize(original, InspectorJson.Options);
+        var actual = JsonSerializer.Deserialize<BindingsResult>(json, InspectorJson.Options);
+
+        Assert.NotNull(actual);
+        Assert.Empty(actual.Template.Slots);
+        Assert.Equal("bindings.mode", Assert.Single(actual.Gaps).Field);
+    }
+
+    [Fact]
+    public void Composite_Binding_Should_Round_Trip_Its_Framework_Evidence_And_Children()
+    {
+        var child = new BindingDiagnosticDto(
+            "binding", "Text", "FirstName", "FirstName", null,
+            "Person", "OneWay", null,
+            new ValueDto(ValueKind.String, "Ada", null, null, false),
+            "active", [], [], []);
+        var original = new BindingDiagnosticDto(
+            "multi-binding", "Text", null, "MultiBindingExpression", null,
+            null, null, null,
+            new ValueDto(ValueKind.String, "Ada Lovelace", null, null, false),
+            "active", [], [], [child]);
+
+        var json = JsonSerializer.Serialize(original, InspectorJson.Options);
+        var actual = JsonSerializer.Deserialize<BindingDiagnosticDto>(json, InspectorJson.Options);
+
+        Assert.NotNull(actual);
+        Assert.Equal("MultiBindingExpression", actual.FrameworkDescription);
+        Assert.Equal("FirstName", Assert.Single(actual.Children).Path);
+    }
+}

@@ -40,6 +40,14 @@ public class DtoSerializationTests
             [typeof(AssetsResult)] = ["assets"],
             [typeof(OpenAssetRequest)] = ["maxBytes", "uri"],
             [typeof(OpenAssetResult)] = ["contentType", "data", "length", "uri"],
+            [typeof(BindingsResult)] = ["bindings", "dataContext", "degraded", "gaps", "template"],
+            [typeof(BindingDiagnosticDto)] = ["children", "converterType", "currentValue", "errors", "frameworkDescription", "gaps", "kind", "mode", "path", "source", "sourceType", "status", "targetProperty"],
+            [typeof(BindingErrorDto)] = ["category", "message"],
+            [typeof(DataContextDiagnosticDto)] = ["inheritedFrom", "origin", "type"],
+            [typeof(TemplateDiagnosticDto)] = ["slots", "templatedParent"],
+            [typeof(TemplateSlotDto)] = ["slot", "template"],
+            [typeof(TemplateIdentityDto)] = ["kind", "summary", "type"],
+            [typeof(DiagnosticGapDto)] = ["field", "reason"],
         };
 
         foreach (var (type, expectedNames) in expected)
