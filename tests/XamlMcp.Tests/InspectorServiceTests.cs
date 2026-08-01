@@ -345,7 +345,7 @@ public class InspectorServiceTests
             var tree = Assert.IsType<TreeResult>(await service.HandleAsync(
                 Request("getTree", new { scope = "logical" }), CancellationToken.None));
             Assert.NotNull(tree.Roots[0].Children);
-            var target = Assert.Single(tree.Roots[0].Children!);
+            var target = Assert.Single(tree.Roots[0].Children!, child => child.Name == "bound");
             return await service.HandleAsync(Request(
                 ProtocolMethods.GetBindings,
                 new TargetRequest

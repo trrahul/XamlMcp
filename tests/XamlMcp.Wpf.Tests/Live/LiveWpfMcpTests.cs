@@ -10,7 +10,7 @@ public sealed class LiveWpfMcpTests
     private static readonly string[] ExpectedTools =
     [
         "list-apps", "attach", "tree", "search", "ancestors", "props", "set-prop",
-        "styles", "resources", "pseudo-class", "screenshot", "input", "action",
+        "styles", "bindings", "resources", "pseudo-class", "screenshot", "input", "action",
         "assets", "open-asset",
     ];
 
@@ -64,6 +64,10 @@ public sealed class LiveWpfMcpTests
         counter = RequireNodeId(tree, "counterText");
         input = RequireNodeId(tree, "inputText");
         toggle = RequireNodeId(tree, "toggleCheck");
+        var bindingHealthy = RequireNodeId(tree, "bindingHealthy");
+        var bindingMissingSource = RequireNodeId(tree, "bindingMissingSource");
+        var bindingWrongPath = RequireNodeId(tree, "bindingWrongPath");
+        var bindingConverterFailure = RequireNodeId(tree, "bindingConverterFailure");
 
         Assert.Contains("Window", await CallText(client, "ancestors", Ref(snapshotId, counter)),
             StringComparison.Ordinal);
@@ -74,6 +78,14 @@ public sealed class LiveWpfMcpTests
             StringComparison.OrdinalIgnoreCase);
         Assert.Contains("AccentBrush", await CallText(client, "resources", Ref(snapshotId, counter)),
             StringComparison.Ordinal);
+        Assert.Contains("\"status\":\"active\"", (await CallText(
+            client, "bindings", Ref(snapshotId, bindingHealthy))).Replace(" ", ""));
+        Assert.Contains("missing-source", await CallText(
+            client, "bindings", Ref(snapshotId, bindingMissingSource)));
+        Assert.Contains("path-error", await CallText(
+            client, "bindings", Ref(snapshotId, bindingWrongPath)));
+        Assert.Contains("converter-error", await CallText(
+            client, "bindings", Ref(snapshotId, bindingConverterFailure)));
 
         await CallText(client, "input", Ref(snapshotId, input, new()
         {

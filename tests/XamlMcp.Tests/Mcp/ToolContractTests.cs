@@ -617,7 +617,7 @@ public class ToolContractTests
     {
         var expected = new[]
         {
-            "list-apps", "attach", "tree", "search", "ancestors", "props", "set-prop", "styles",
+            "list-apps", "attach", "tree", "search", "ancestors", "props", "set-prop", "styles", "bindings",
             "resources", "pseudo-class", "screenshot", "input", "action", "assets", "open-asset",
         };
 
