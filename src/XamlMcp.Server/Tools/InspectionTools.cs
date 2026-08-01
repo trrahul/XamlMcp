@@ -149,6 +149,42 @@ public sealed class InspectionTools
     public Task<string> Assets(CancellationToken cancellationToken = default)
         => ToolCall.CallAsync(_session, ProtocolMethods.GetAssets, null, cancellationToken);
 
+    /// <summary>Waits for a target state using bounded polling in the attached application.</summary>
+    /// <returns><c>InspectorJson</c>-serialized <see cref="WaitForResult"/>.</returns>
+    [McpServerTool(Name = "wait-for")]
+    [Description("Waits for a target to exist, disappear, become visible/enabled/focused, or satisfy a property predicate. A timeout returns outcome-indeterminate with the final observed state.")]
+    public Task<string> WaitFor(
+        [Description("Exact node reference or locator; a locator may be absent while waiting.")] TargetDto target,
+        [Description("exists, notExists, visible, enabled, focused, or property.")] WaitCondition condition,
+        [Description("Required for property; owner, name, operator (equals/notEquals/contains), and expected value.")] WaitPropertyPredicateDto? property = null,
+        [Description("Maximum wait in milliseconds; defaults to 5000 and is capped at 30000.")] int timeoutMs = 5_000,
+        [Description("Delay between probes in milliseconds; defaults to 50 and is constrained to 10..1000.")] int pollIntervalMs = 50,
+        CancellationToken cancellationToken = default)
+        => ToolCall.CallAsync(_session, ProtocolMethods.WaitFor, new WaitForRequest
+        {
+            Target = ToolCall.ValidateTarget(target),
+            Condition = condition,
+            Property = property,
+            TimeoutMs = timeoutMs,
+            PollIntervalMs = pollIntervalMs,
+        }, cancellationToken);
+
+    /// <summary>Returns the deepest-first visual hit-test stack at logical coordinates.</summary>
+    /// <returns><c>InspectorJson</c>-serialized <see cref="HitTestResult"/>.</returns>
+    [McpServerTool(Name = "hit-test")]
+    [Description("Returns the deepest-first visual stack at finite root-logical coordinates, with one fresh snapshot and the root scaling. Omit root only when the application has exactly one root.")]
+    public Task<string> HitTest(
+        [Description("Finite root-logical x coordinate.")] double x,
+        [Description("Finite root-logical y coordinate.")] double y,
+        [Description("Optional exact root reference or locator.")] TargetDto? root = null,
+        CancellationToken cancellationToken = default)
+        => ToolCall.CallAsync(_session, ProtocolMethods.HitTest, new HitTestRequest
+        {
+            X = x,
+            Y = y,
+            Root = root is null ? null : ToolCall.ValidateTarget(root),
+        }, cancellationToken);
+
     /// <summary>Renders a node (or the first app root) to PNG.</summary>
     /// <returns>An image content block (PNG) plus a text block with format, pixel size, and scaling.</returns>
     /// <exception cref="McpException">No app attached, bad ref pair, oversized render, or malformed result.</exception>
@@ -163,6 +199,7 @@ public sealed class InspectionTools
         [Description("Exact node reference or locator; omit to capture the first app root.")] TargetDto? target = null,
         [Description("Background fill as framework color text (e.g. \"#FFFF0000\"); omit for a transparent background.")] string? background = null,
         [Description("Cap on the encoded PNG byte length; exceeding it reports too-large instead of an oversized response.")] int maxBytes = 2 * 1024 * 1024,
+        [Description("Include the ordered same-capture visual node map and any partial-capture gaps.")] bool includeNodeMap = false,
         CancellationToken cancellationToken = default)
     {
         var request = new ScreenshotRequest
@@ -170,6 +207,7 @@ public sealed class InspectionTools
             Target = target is null ? null : ToolCall.ValidateTarget(target),
             Background = background,
             MaxBytes = maxBytes,
+            IncludeNodeMap = includeNodeMap,
         };
         var element = await ToolCall.CallElementAsync(_session, ProtocolMethods.Screenshot, request, cancellationToken)
             .ConfigureAwait(false);
@@ -182,7 +220,7 @@ public sealed class InspectionTools
             new TextContentBlock
             {
                 Text = JsonSerializer.Serialize(
-                    new { result.Format, result.PixelWidth, result.PixelHeight, result.Scaling },
+                    new { result.Format, result.PixelWidth, result.PixelHeight, result.Scaling, result.SnapshotId, result.NodeMap, result.Gaps },
                     InspectorJson.Options),
             },
         };

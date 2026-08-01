@@ -15,6 +15,9 @@ public sealed record ScreenshotRequest
 
     /// <summary>Cap on the encoded PNG byte length; exceeding it reports too-large, not an oversized reply.</summary>
     public int MaxBytes { get; init; } = 2 * 1024 * 1024;
+
+    /// <summary>Whether to include a same-capture visual node map and any capture gaps.</summary>
+    public bool IncludeNodeMap { get; init; }
 }
 
 /// <summary>Result of the screenshot RPC: a PNG plus the pixel size and DPI scaling it was captured at.</summary>
@@ -23,4 +26,7 @@ public sealed record ScreenshotResult(
     int PixelWidth,
     int PixelHeight,
     double Scaling,
-    byte[] Data);
+    byte[] Data,
+    long? SnapshotId = null,
+    IReadOnlyList<VisualMapEntryDto>? NodeMap = null,
+    IReadOnlyList<CaptureGapDto>? Gaps = null);

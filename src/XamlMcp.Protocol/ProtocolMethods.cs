@@ -28,6 +28,12 @@ public static class ProtocolMethods
     /// <summary>Renders a node (or the first app root) to PNG.</summary>
     public const string Screenshot = "screenshot";
 
+    /// <summary>Waits for a target state without blocking the framework dispatcher.</summary>
+    public const string WaitFor = "waitFor";
+
+    /// <summary>Returns the ordered visual stack at root-logical coordinates.</summary>
+    public const string HitTest = "hitTest";
+
     /// <summary>Adds or removes a pseudo-class on a node.</summary>
     public const string PseudoClass = "pseudoClass";
 

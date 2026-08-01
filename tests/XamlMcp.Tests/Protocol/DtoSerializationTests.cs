@@ -31,8 +31,18 @@ public class DtoSerializationTests
             [typeof(PseudoClassResult)] = ["classes", "digest", "snapshot"],
             [typeof(ResourcesRequest)] = ["maxResources", "target"],
             [typeof(ResourcesResult)] = ["resources", "truncated"],
-            [typeof(ScreenshotRequest)] = ["background", "maxBytes", "target"],
-            [typeof(ScreenshotResult)] = ["data", "format", "pixelHeight", "pixelWidth", "scaling"],
+            [typeof(WaitForRequest)] = ["condition", "pollIntervalMs", "property", "target", "timeoutMs"],
+            [typeof(WaitPropertyPredicateDto)] = ["name", "operator", "owner", "value"],
+            [typeof(WaitForResult)] = ["observed", "reference", "satisfied"],
+            [typeof(WaitObservedStateDto)] = ["candidates", "enabled", "exists", "focused", "propertyValue", "reference", "totalMatches", "visible"],
+            [typeof(WaitTimeoutDetailsDto)] = ["finalObserved", "pollCount", "timeoutMs"],
+            [typeof(HitTestRequest)] = ["root", "x", "y"],
+            [typeof(HitTestResult)] = ["entries", "scaling", "snapshotId"],
+            [typeof(RectDto)] = ["height", "width", "x", "y"],
+            [typeof(VisualMapEntryDto)] = ["bounds", "name", "reference", "type"],
+            [typeof(CaptureGapDto)] = ["bounds", "reason", "reference"],
+            [typeof(ScreenshotRequest)] = ["background", "includeNodeMap", "maxBytes", "target"],
+            [typeof(ScreenshotResult)] = ["data", "format", "gaps", "nodeMap", "pixelHeight", "pixelWidth", "scaling", "snapshotId"],
             [typeof(InputRequest)] = ["button", "clickCount", "deltaX", "deltaY", "direction", "key", "kind", "mechanism", "modifiers", "observe", "target", "text", "x", "y"],
             [typeof(InputResult)] = ["digest", "kind", "mechanism", "snapshot", "targetName", "targetType"],
             [typeof(ActionRequest)] = ["args", "commandOwner", "commandProperty", "observe", "pattern", "scrollHorizontal", "scrollVertical", "target"],
@@ -53,6 +63,25 @@ public class DtoSerializationTests
 
             Assert.Equal(expectedNames, actualNames);
         }
+    }
+
+    [Fact]
+    public void Wait_And_Coordinate_Enums_Should_Serialize_As_Camel_Case_Strings()
+    {
+        var wait = new WaitForRequest
+        {
+            Target = new TargetDto { Name = "ready" },
+            Condition = WaitCondition.Property,
+            Property = new WaitPropertyPredicateDto(
+                "Control", "Text", WaitPropertyOperator.NotEquals,
+                new ValueDto(ValueKind.String, "pending", null, null, false)),
+        };
+
+        var json = JsonSerializer.Serialize(wait, InspectorJson.Options);
+
+        Assert.Contains("\"condition\":\"property\"", json);
+        Assert.Contains("\"operator\":\"notEquals\"", json);
+        Assert.Equal("\"nativeSurface\"", JsonSerializer.Serialize(CaptureGapReason.NativeSurface, InspectorJson.Options));
     }
 
     [Fact]

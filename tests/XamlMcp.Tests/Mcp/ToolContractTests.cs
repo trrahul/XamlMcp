@@ -32,6 +32,7 @@ public class ToolContractTests
             typeof(InspectionTools).GetMethod(nameof(InspectionTools.Styles))!,
             typeof(InspectionTools).GetMethod(nameof(InspectionTools.Resources))!,
             typeof(InspectionTools).GetMethod(nameof(InspectionTools.Screenshot))!,
+            typeof(InspectionTools).GetMethod(nameof(InspectionTools.WaitFor))!,
             typeof(InteractionTools).GetMethod(nameof(InteractionTools.SetProp))!,
             typeof(InteractionTools).GetMethod(nameof(InteractionTools.PseudoClass))!,
             typeof(InteractionTools).GetMethod(nameof(InteractionTools.Input))!,
@@ -610,7 +611,7 @@ public class ToolContractTests
         var expected = new[]
         {
             "list-apps", "attach", "tree", "search", "ancestors", "props", "set-prop", "styles",
-            "resources", "pseudo-class", "screenshot", "input", "action", "assets", "open-asset",
+            "resources", "pseudo-class", "screenshot", "wait-for", "hit-test", "input", "action", "assets", "open-asset",
         };
 
         Assert.Equal(
@@ -704,6 +705,93 @@ public class ToolContractTests
             target: new TargetDto { SnapshotId = 5 }));
 
         Assert.StartsWith("invalid-query:", exception.Message);
+    }
+
+    [Fact]
+    public async Task WaitFor_Should_Forward_The_Typed_Wait_Request()
+    {
+        using var temp = new TempDiscoveryDirectory();
+
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Handle("waitFor", _ => new WaitForResult(
+            true,
+            new NodeRef(7, 3),
+            new WaitObservedStateDto(true, new NodeRef(7, 3), true, true, false, null, 1, Array.Empty<TargetCandidateDto>())));
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
+
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InspectionTools(session);
+
+        await tools.WaitFor(
+            new TargetDto { Name = "ready" },
+            WaitCondition.Property,
+            new WaitPropertyPredicateDto(
+                "Control", "Text", WaitPropertyOperator.Contains,
+                new ValueDto(ValueKind.String, "done", null, null, false)),
+            timeoutMs: 1234,
+            pollIntervalMs: 75);
+
+        var request = agent.LastParams("waitFor")!.Value;
+        Assert.Equal("ready", request.GetProperty("target").GetProperty("name").GetString());
+        Assert.Equal("property", request.GetProperty("condition").GetString());
+        Assert.Equal(1234, request.GetProperty("timeoutMs").GetInt32());
+        Assert.Equal(75, request.GetProperty("pollIntervalMs").GetInt32());
+        var predicate = request.GetProperty("property");
+        Assert.Equal("Control", predicate.GetProperty("owner").GetString());
+        Assert.Equal("contains", predicate.GetProperty("operator").GetString());
+        Assert.Equal("done", predicate.GetProperty("value").GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public async Task HitTest_Should_Forward_Root_And_Logical_Coordinates()
+    {
+        using var temp = new TempDiscoveryDirectory();
+
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Handle("hitTest", _ => new HitTestResult(8, 1.25, Array.Empty<VisualMapEntryDto>()));
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
+
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InspectionTools(session);
+
+        await tools.HitTest(12.5, 8.25, new TargetDto { SnapshotId = 6, NodeId = 4 });
+
+        var request = agent.LastParams("hitTest")!.Value;
+        Assert.Equal(12.5, request.GetProperty("x").GetDouble());
+        Assert.Equal(8.25, request.GetProperty("y").GetDouble());
+        Assert.Equal(6, request.GetProperty("root").GetProperty("snapshotId").GetInt64());
+        Assert.Equal(4, request.GetProperty("root").GetProperty("nodeId").GetInt32());
+    }
+
+    [Fact]
+    public async Task Screenshot_With_Node_Map_Should_Forward_The_Option_And_Return_Map_Metadata()
+    {
+        using var temp = new TempDiscoveryDirectory();
+
+        var entry = new VisualMapEntryDto(new NodeRef(9, 2), "Button", "Save", new RectDto(1, 2, 30, 40));
+        var gap = new CaptureGapDto(null, new RectDto(0, 0, 10, 10), CaptureGapReason.NativeSurface);
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Handle("screenshot", _ => new ScreenshotResult(
+            "png", 10, 20, 1.5, new byte[] { 1, 2, 3 }, 9, new[] { entry }, new[] { gap }));
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
+
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InspectionTools(session);
+
+        var blocks = (await tools.Screenshot(includeNodeMap: true)).ToArray();
+
+        Assert.True(agent.LastParams("screenshot")!.Value.GetProperty("includeNodeMap").GetBoolean());
+        var metadata = Assert.IsType<TextContentBlock>(blocks[1]);
+        using var metadataJson = JsonDocument.Parse(metadata.Text);
+        Assert.Equal(9, metadataJson.RootElement.GetProperty("snapshotId").GetInt64());
+        Assert.Equal("Button", metadataJson.RootElement.GetProperty("nodeMap")[0].GetProperty("type").GetString());
+        Assert.Equal("nativeSurface", metadataJson.RootElement.GetProperty("gaps")[0].GetProperty("reason").GetString());
     }
 
     private static TargetDto Target(long snapshotId, int nodeId)
