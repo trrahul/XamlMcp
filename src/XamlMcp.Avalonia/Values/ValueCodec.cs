@@ -6,7 +6,6 @@ using Avalonia.Controls.Templates;
 using Avalonia.Media;
 using Avalonia.Styling;
 using XamlMcp.Protocol;
-using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Avalonia.Values;
 
@@ -49,87 +48,10 @@ public static class ValueCodec
 
     /// <summary>Converts the wire value to targetType for set-prop; throws NotSettable or InvalidQuery on failure.</summary>
     public static object? ConvertForSet(ValueDto value, Type targetType)
+        => ProtocolValueRules.ConvertForSet(value, targetType, ConvertFrameworkText);
+
+    private static object? ConvertFrameworkText(string text, Type targetType)
     {
-        if (value.Kind is ValueKind.Binding or ValueKind.Template or ValueKind.ControlRef or ValueKind.Complex)
-        {
-            throw new InspectorRpcException(
-                InspectorErrorCode.NotSettable, $"kind '{value.Kind}' has no mutation codec");
-        }
-
-        if (value.Kind == ValueKind.Unset)
-        {
-            throw new InvalidOperationException(
-                "ConvertForSet does not handle Unset - the caller must ClearValue before conversion.");
-        }
-
-        if (value.Kind == ValueKind.Null)
-        {
-            // Non-nullable value types must reject null with a wire error rather than falling through
-            // to text conversion, where empty Text silently became "" or crashed a Parse call.
-            if (!targetType.IsValueType || Nullable.GetUnderlyingType(targetType) is not null)
-            {
-                return null;
-            }
-
-            throw new InspectorRpcException(
-                InspectorErrorCode.InvalidQuery, $"cannot assign null to non-nullable {targetType.Name}");
-        }
-
-        var underlying = Nullable.GetUnderlyingType(targetType);
-        if (underlying is not null)
-        {
-            if (string.IsNullOrEmpty(value.Text))
-            {
-                return null;
-            }
-
-            targetType = underlying;
-        }
-
-        var text = value.Text ?? string.Empty;
-
-        if (text.Length == 0 && targetType != typeof(string))
-        {
-            // Empty string is valid for a string property, but every other conversion path parses
-            // structured text - empty/null Text here (e.g. re-submitting a gradient brush's DTO) must not reach Parse("").
-            throw new InspectorRpcException(
-                InspectorErrorCode.InvalidQuery, $"no text form to convert for kind '{value.Kind}'");
-        }
-
-        try
-        {
-            return ConvertText(text, targetType);
-        }
-        catch (Exception ex) when (ex is not InspectorRpcException)
-        {
-            throw new InspectorRpcException(
-                InspectorErrorCode.InvalidQuery,
-                $"cannot convert '{text}' to {targetType.Name}: {ex.Message}");
-        }
-    }
-
-    private static object? ConvertText(string text, Type targetType)
-    {
-        if (targetType == typeof(string))
-        {
-            return text;
-        }
-
-        if (targetType.IsEnum)
-        {
-            return Enum.Parse(targetType, text, ignoreCase: true);
-        }
-
-        if (ProtocolValueRules.IsNumericPrimitive(targetType))
-        {
-            return Convert.ChangeType(text, targetType, CultureInfo.InvariantCulture);
-        }
-
-        if (targetType == typeof(bool))
-        {
-            return bool.Parse(text);
-        }
-
         if (targetType == typeof(Color))
         {
             return Color.Parse(text);

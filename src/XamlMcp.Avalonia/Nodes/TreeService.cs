@@ -59,7 +59,7 @@ public sealed partial class TreeService(
         return new TreeResult(snapshotId, resultRoots, truncated, emitted);
     }
 
-    /// <summary>A fresh snapshot walked from an already-resolved root; invalidates prior node refs.</summary>
+    /// <summary>Walks an already-resolved root into a fresh retained snapshot.</summary>
     public TreeResult SnapshotSubtree(AvaloniaObject root, int maxNodes = 500)
     {
         var snapshotId = nodes.BeginSnapshot();

@@ -24,5 +24,7 @@
     <Resource Include="Assets\compiled-page.baml" />
     <Compile Include="..\PackageConsumerSupport\PackagedServerMcp.cs"
              Link="Live\PackagedServerMcp.cs" />
+    <Compile Include="..\Shared\ValueMutationConformanceCases.cs"
+             Link="Values\ValueMutationConformanceCases.cs" />
   </ItemGroup>
 </Project>

@@ -16,6 +16,8 @@
     <PackageReference Include="ModelContextProtocol" Version="1.4.1" />
     <Compile Include="..\PackageConsumerSupport\PackagedServerMcp.cs"
              Link="Live\PackagedServerMcp.cs" />
+    <Compile Include="..\Shared\ValueMutationConformanceCases.cs"
+             Link="Values\ValueMutationConformanceCases.cs" />
     <Manifest Include="app.manifest" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="$(WindowsAppSdkPackageVersion)" />

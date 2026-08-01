@@ -163,8 +163,12 @@ public class PseudoClassServiceTests
             return new NodeRef(snapshotId, nodeId);
         });
 
-        // A second BeginSnapshot (as a fresh getTree call would trigger) invalidates staleRef.
-        await HeadlessFixture.Dispatch(() => registry.BeginSnapshot());
+        // The current plus previous three snapshots are retained; four fresh snapshots evict staleRef.
+        await HeadlessFixture.Dispatch(() =>
+        {
+            for (var index = 0; index < 4; index++) registry.BeginSnapshot();
+            return 0;
+        });
 
         var ex = await Assert.ThrowsAsync<InspectorRpcException>(() => HeadlessFixture.Dispatch(
             () => service.Set(new PseudoClassRequest { Ref = staleRef, Name = ":pointerover", On = true })));

@@ -387,21 +387,33 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
     }
 
     [Fact]
-    public async Task Stale_Virtual_Item_Ref_Should_Fail_After_A_Fresh_Snapshot()
+    public async Task Retained_Virtual_Item_Ref_Should_Resolve_Or_Report_StaleNode_Not_StaleSnapshot()
     {
         await SelectTab("dataTab");
+        await Action("virtualList", "scroll", vertical: 0);
         var oldRef = await SearchExact("ListBoxItem", "List item 0000");
 
-        await Action("virtualList", "scroll", vertical: 100);
-        _ = await CountName("dataTab");
-        var result = await _fixture.Client.CallToolAsync("props", new Dictionary<string, object?>
+        try
         {
-            ["snapshotId"] = oldRef.SnapshotId,
-            ["nodeId"] = oldRef.NodeId,
-        });
+            await Action("virtualList", "scroll", vertical: 100);
+            _ = await CountName("dataTab");
+            var result = await _fixture.Client.CallToolAsync("props", new Dictionary<string, object?>
+            {
+                ["snapshotId"] = oldRef.SnapshotId,
+                ["nodeId"] = oldRef.NodeId,
+            });
 
-        Assert.True(result.IsError);
-        Assert.Contains("stale-snapshot", Text(result), StringComparison.Ordinal);
+            var text = Text(result);
+            Assert.DoesNotContain("stale-snapshot", text, StringComparison.Ordinal);
+            if (result.IsError == true)
+            {
+                Assert.Contains("stale-node", text, StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            await Action("virtualList", "scroll", vertical: 0);
+        }
     }
 
     [Fact]

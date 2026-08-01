@@ -32,6 +32,17 @@ done*. Update the status table in the same commit that completes the work it des
 | M21 | MAUI Mac Catalyst attach and logical backend | — | not started |
 | M22 | WinUI guarded raw input backend | inline | done (2026-07-20) |
 | M23 | SOLID/DRY/YAGNI consolidation ([findings r2](specs/2026-07-23-solid-dry-yagni-review-findings.md)) | mixed | done (2026-08-01) |
+| M23.5 | Cross-agent behavioral convergence and shared hosting ([feature program](specs/2026-08-01-feature-program.md#5-phase-0--m235-cross-agent-convergence)) | mixed | done (2026-08-01) |
+| M24 | Durable targeting: locators, automation IDs, typed ambiguity | inline | not started |
+| M25 | Deterministic `wait-for`, ordered hit-test, screenshot node map | mixed | not started |
+| M26 | Binding, data-context, and template diagnostics | inline | not started |
+| M29 | Typed action sequences | inline | not started |
+| M30 | Secure-value discipline across writes and captures | subagent | not started |
+| M31 | Foreign top-level windows as typed tree roots | inline | not started |
+| M32 | Focus and tab-order inspection | mixed | not started |
+| M33 | Capability reasons and feature-batch conformance expansion | mixed | not started |
+| M27 | Diagnostic depth backlog | — | not started |
+| M28 | Release readiness: CI, publishing, `doctor` and `init` | subagent | not started |
 
 Status values: `not started` → `plan written` → `in progress` → `gates` → `done (YYYY-MM-DD)`.
 
@@ -96,7 +107,18 @@ Dependencies are explicit rather than strictly numeric. Each milestone or plan n
 prerequisites; independent work may be pulled ahead. M12 is independent of M10, while the
 future-framework investigations follow M10 → M13 → M14 → M15. M16 depends on M13. M17 depends
 on completed M13 and M14, and is independent of M15/M16. M19–M21 depend on M15 and the relevant
-platform transport/security proof; they may follow M18 packaging work.
+platform transport/security proof; they may follow M18 packaging work. M23.5 follows M23 and blocks
+M24–M33 so those milestones build on one mutation policy, registry lifecycle, and conformance
+harness. M25 depends on M24, and M29 depends on both (its `wait` step reuses M25's `wait-for`
+semantics). M26 is independent technically but is released with M24, M25, and M29. M31 also depends
+on M11's shipped Driver. M30 and M32 are independent of each other and of the targeting work after
+M23.5; M33 extends M23.5's harness across the completed feature surface. M27 follows real use of
+that surface, and M28 follows all of it.
+
+The next feature batch is M23.5, M24–M26, and M29–M33; the numbering is not the order. M29–M33 were
+added after M27 and M28 already existed, and renumbering approved milestones would break references
+in shipped plan files. The [feature program](specs/2026-08-01-feature-program.md#3-phases-and-milestones)
+is authoritative for phase order.
 
 ### M1 — Scaffold, Protocol, JSON-RPC framing
 Solution + `Directory.Build.props` (guidelines settings), `Protocol` project with the full DTO
@@ -337,3 +359,267 @@ Windows. Each framework retains target resolution, coordinate transforms, focus,
 input remains a typed gap; focus, sibling/foreign-window rejection, cancellation, partial-send,
 package-consumer, solution, Release, and documentation gates pass. The residual non-atomic
 foreground/z-order race remains documented as a dev-time raw-input limitation.
+
+---
+
+### M23.5 — Cross-agent behavioral convergence and shared hosting
+
+Implements Phase 0 of the
+[feature program](specs/2026-08-01-feature-program.md#5-phase-0--m235-cross-agent-convergence) before
+the next contracts widen four framework agents again. Two shipped divergences enter through the
+repository's bug-fix pattern: Avalonia currently accepts `ValueKind.Collection` for mutation while
+the other agents return `NotSettable`, and MAUI rejects empty text for a nullable target while the
+other agents return `null`.
+
+After those behaviors converge, one cross-agent value-codec matrix becomes the executable contract.
+Framework-neutral mutation guards and primitive conversion move behind one shared implementation;
+framework codecs retain their Color, Brush, geometry, and property-system conversions. The shared
+node registry gains validation/metadata hooks so WinUI can reuse it without losing dispatcher,
+XamlRoot, or top-root checks. It also retains weak reverse maps for the current and previous three
+snapshots, reducing stale-reference failures without changing the wire format or replacing M24's
+locator work.
+
+M23 already extracted the canonical change-digest algorithm and serialized dispatch gate. M23.5
+does not redo those changes or attempt to merge whole tree, property, resource, or observation
+services. Residual adapters move only when a shared record yields a measured net simplification.
+
+**Dependencies:** M23's shared protocol and hosting foundation.
+
+**Exit:** the two divergence tests fail before their fixes and pass after them; all four codecs run
+one canonical value-conformance matrix; one shared implementation owns common mutation guards and
+primitive conversion; WinUI uses the shared registry with all three live-node validations intact;
+valid references resolve across four retained snapshots and expire on eviction while dead or
+re-rooted nodes remain stale; both Avalonia lines plus WPF, WinUI, MAUI, protocol, hosting, solution,
+and Release gates pass. No MCP tool or pipe DTO changes.
+
+**Gate note (2026-08-01):** implementation and Debug solution coverage are complete, including both
+Avalonia lines. Release compilation completed without code errors. Release live-agent tests are
+excluded because the product intentionally exposes agents only in Debug builds; Release validation
+is a build/package gate, not a live-agent test run.
+
+---
+
+M23.5–M33 implement the phased
+[feature program](specs/2026-08-01-feature-program.md), which governs feature scope, tool contracts,
+exclusions, and open decisions where these milestones disagree with older planning notes. Its
+feature-decision IDs (FD1–FD12) are cited below. M27 is the post-feedback depth backlog; M28 hardens
+and cuts the release after that surface is stable.
+
+The program settles the five new tools, the ten that change shape, the stable tools, and four open
+questions with milestone-specific closure points. Each milestone below names the tools it owns; a
+milestone plan that disagrees with the program amends it first.
+
+### M24 — Durable targeting: locators, automation IDs, typed ambiguity
+
+Implements FD1 and FD2. Introduces a `target` union — `{snapshotId, nodeId}` *or* a
+locator — accepted everywhere a node reference is accepted today (`props`, `set-prop`, `styles`,
+`ancestors`, `tree`, `resources`, `screenshot`, `input`, `action`, `pseudo-class`). Locator keys are
+`automationId`, `name`, `type`, `text`, and `styleClass`, with optional `within` ancestor scoping
+and `nth`. Resolution happens inside the same UI-thread dispatch as the operation it targets.
+
+Adds the missing `automationId` predicate to `search` and the automation id to node key properties
+across all four agents (`AutomationProperties.AutomationIdProperty` on Avalonia/WPF/WinUI,
+`AutomationId` on MAUI). Adds a typed `ambiguous-target` error carrying bounded candidates and
+per-candidate disambiguators; a locator never silently resolves to the first match.
+
+Two questions close before any code, per the
+[feature program](specs/2026-08-01-feature-program.md#14-open-decisions). **OPEN-1:** whether `target` is
+one structured object parameter or seven flat locator parameters on each of ten tools — 70
+additions at the top level; the recommendation is the object, pending inspection of the pinned SDK's
+emitted schema and representative client behavior. **OPEN-2:** whether this is an additive v1 change
+or a protocol major bump, decided **once for FD1, FD7, FD8, and FD11 together** so one release does not
+take two bumps. Either answer amends the design doc first, per change control.
+
+**Tools:** changes `props`, `set-prop`, `styles`, `ancestors`, `tree`, `resources`, `screenshot`, `input`,
+`action`, `pseudo-class`, `search`. Adds none.
+**Dependencies:** M23.5's shared mutation policy, registry lifecycle, and conformance harness.
+**Exit:** every listed tool accepts both target forms on all four frameworks; ambiguous locators
+return `ambiguous-target` with candidates rather than acting; automation-id search and key-property
+exposure verified live per framework; a real MCP client completes a multi-step flow without an
+intervening `tree`/`search` call; both Avalonia lines and all framework suites green.
+
+### M25 — Deterministic `wait-for`, ordered hit-test, screenshot node map
+
+Implements FD3 and FD7. `wait-for` supplies the deterministic synchronization that decides whether
+a multi-step agent flow is reliable. `hit-test` exposes the read-only half of coordinate resolution
+that `input` already performs internally. `wait-for` accepts a locator plus a condition
+(`exists`, `notExists`, `visible`, `enabled`, `focused`, property predicate), polls on the UI thread
+within a bounded timeout, and returns a discriminated success: positive conditions include the
+resolved reference, while `notExists` includes a null reference. On timeout it returns structured
+last-observed state including closest candidates. `hit-test` accepts an optional root target plus
+logical `x`/`y`, reports the root's logical-to-physical scale, and returns the ordered element stack,
+deepest first, with a node reference per entry. Omitting the root is valid only for a single-root
+app; a multi-root omission returns `ambiguous-target`.
+
+FD7 adds the third piece from the same coordinate work: `screenshot` gains an option to return the
+ordered node map — bounds plus node reference per entry — alongside the image, from one capture and
+one snapshot, so a vision-driven client never has to correlate a picture with a separate tree walk
+or guess a coordinate. The same option sets the failure contract: when the capture cannot render
+something the tree reports, the response carries the image it has plus a typed account of what is
+missing, rather than failing whole.
+
+`hit-test` and the screenshot node map share root resolution, coordinate transforms, clipping rules,
+and node identity. Their traversals remain distinct: one returns the stack at a point, while the
+other enumerates captured nodes and clipped bounds, including occluded or non-hit-testable nodes.
+
+**Tools:** adds `wait-for`, `hit-test`. Changes `screenshot`.
+**Dependencies:** M24's locator.
+**Exit:** `wait-for` satisfies and times out deterministically against real asynchronous UI on both
+Avalonia lines and on WPF; timeout payloads carry last-observed state; `hit-test` returns the full
+ordered stack and mutates nothing (asserted against the change digest); the screenshot node map
+round-trips to working `props`/`action` calls without an intervening tree walk, and a deliberately
+unrenderable region produces a partial image plus a typed account rather than a failure; unsupported
+framework or coordinate-space cases return typed capability errors.
+
+### M26 — Binding, data-context, and template diagnostics
+
+Implements FD4. Exposes the XAML binding graph a framework-neutral element model
+cannot carry: binding path, source, mode, converter, current value, status, and errors; DataContext
+type and the inheritance origin that supplied it; templated parent and control/data template
+identity.
+
+Task one is Tier classification of the Avalonia path against the ref/lib split — the binding entry
+types reachable through `GetStoreDiagnostic` and `UntypedBindingExpressionBase`'s public surface —
+before any implementation depends on it. WPF uses fully public
+`BindingOperations.GetBindingExpression`. WinUI and MAUI degrade explicitly. The milestone is scoped
+to survive an Avalonia degradation as a documented capability gap, following the `styles` precedent.
+
+Ships as **one** `bindings` tool rather than separate binding, data-context, and template tools
+([feature program](specs/2026-08-01-feature-program.md#fd4--binding-datacontext-and-template-diagnostics-form-one-answer)):
+the three are read together to answer one question, and one capability gate can
+degrade the whole answer honestly. Splitting is **OPEN-4**, to be reopened only if M26 finds a
+capability-gating reason.
+
+**Tools:** adds `bindings`.
+**Dependencies:** M23.5's conformance harness; released with M24 and M25.
+**Exit:** a live binding failure is diagnosable end-to-end through a real MCP client on Avalonia and
+WPF — wrong path, missing source, and converter exception each produce a distinct, actionable
+result; every framework either implements the capability or reports a typed gap; the framework
+feature matrix and user documentation describe the capability in developer-outcome terms.
+
+### M29 — Typed action sequences
+
+Implements FD8. A sequence executes its steps inside one UI-thread dispatch against one snapshot,
+resolving each step's locator at the moment it acts. It stops at the first failure by default, takes
+an explicit flag to continue, and returns a per-step outcome plus one cumulative change digest
+rather than a bare boolean list.
+
+This is promoted out of the M27 backlog because M24's locator and M7's digest make it cheap, and
+because it closes the half of the round-trip problem that M24 does not: M24 removes the identity
+round trips, M29 removes the action round trips.
+
+Step kinds are `input`, `action`, `set-prop`, `pseudo-class`, and **`wait`** — including `wait` is
+what justifies the tool, since "click, wait for the dialog, fill it" is the flow that cannot be
+expressed in one call today. Steps take locators only; an exact reference captured before the
+sequence began is precisely what a multi-step flow invalidates.
+
+**Tools:** adds `sequence`.
+**Dependencies:** M24's locator, M25's `wait-for` semantics for the `wait` step, and M7's digest.
+**Exit:** a multi-step flow that today costs one call per action completes in one call on all four
+frameworks; a mid-sequence failure halts by default with the completed steps and their digest
+intact, and continues under the explicit flag; an unresolvable or ambiguous step returns the same
+typed error it would return standalone, never a silent `false`; the digest for a sequence is
+equivalent to the digest of the same steps run individually.
+
+### M30 — Secure-value discipline across writes and captures
+
+Implements FD12. Extends M12's masked-read discipline to the two paths it does not cover: mutations
+targeting secure-input nodes are flagged in the response, and secure-input nodes are redacted in
+screenshots by default. The second is the one that matters as vision-driven use grows, because a
+capture reaches a model verbatim.
+
+**Tools:** changes `screenshot` (`redactSecure`, default true), `set-prop`, `input`, `action`.
+**Dependencies:** M23.5; M25's node map makes the redaction geometry available but does not gate it.
+**Exit:** a password-bearing control is unreadable in a default capture on every framework that
+supports screenshots and is reported as redacted rather than silently altered; an opt-out exists and
+is explicit; `set-prop`, `input`, and `action` against secure nodes carry the flag; the existing masked-read
+assertions stay green.
+
+### M31 — Foreign top-level windows as typed tree roots
+
+Implements FD9. Same-process native top-level windows and dialogs already reachable through the M11
+Driver appear in `tree` as typed foreign roots with a capability-limited node contract, so choosing
+a tool no longer requires knowing in advance whether the target is XAML or Win32. The Driver's
+process scoping, trust boundary, and destructive-action rules are unchanged; only the discovery path
+moves.
+
+**OPEN-3 belongs to this milestone.** Once foreign windows are discoverable through `tree`,
+`window-list` overlaps it — but not cleanly: `window-act` consumes a `windowRef` issued by
+`window-list`, and window refs live in a different identity space from node references, carrying
+physical-pixel bounds and move/resize support rather than snapshot identity. So retiring
+`window-list` requires teaching `window-act` a foreign-root node target while preserving its
+physical-pixel geometry contract — real work, not a deletion. Either outcome is defensible: retire
+it, or keep it and document `window-list` as the geometry-and-actuation path with `tree` as the
+discovery path. Shipping FD9 without deciding is not: that leaves two discovery mechanisms with
+different identity semantics and no stated relationship.
+
+**Tools:** changes `tree`; decides the fate of `window-list` and possibly `window-act`.
+**Dependencies:** M23.5 and M11's shipped Driver.
+**Exit:** a native dialog owned by the attached process appears as a typed foreign root in `tree`
+and resolves through the same `target` union as XAML nodes; unsupported operations on those nodes
+return typed capability errors rather than partial behavior; the foreign walk is opt-in per request
+or cached, with a measured cost for a bare `tree` call showing no regression when it is off; the
+existing Driver tools and their trust documentation continue to pass unchanged.
+
+### M32 — Focus and tab-order inspection
+
+Implements FD10. A `focus-order` tool reports the traversal sequence for a scope, which elements are
+focusable, and where focus is trapped. Form filling is the most common multi-step agent flow in a
+desktop app, and focus behavior often fails at the boundary between direct targeting and keyboard
+navigation. The tool also serves the cross-framework accessibility audit previously listed in the
+M27 backlog.
+
+**Tools:** adds `focus-order`.
+**Dependencies:** M23.5 and M24's locator for scoping.
+**Exit:** reported traversal order matches observed Tab behavior on a live form on both Avalonia
+lines and on WPF; focus traps are identified as such; frameworks or scopes that cannot report order
+return typed capability errors; the result is stable across a re-query when the UI has not changed.
+
+### M33 — Capability reasons and feature-batch conformance expansion
+
+Implements FD11. `attach` preserves its boolean tool entries and adds a parallel reason map for false
+framework/app capabilities: `not-instrumented` or `framework-cannot`. A targeted tool reports
+`control-does-not` in its typed unsupported-capability error, where the control context exists. An
+unavailable result therefore stops being indistinguishable from an empty one without breaking
+clients that deserialize `CapabilitiesDto.Tools` as booleans.
+
+M33 extends M23.5's cross-agent conformance harness so the build fails when a feature-batch tool schema,
+capability contract, or verb set diverges across the four agents without a matching entry in the
+[framework feature matrix](framework-feature-matrix.md).
+
+**Tools:** changes `attach` and capability-gated error metadata; adds none. Guards the final 23- or
+24-tool shape, according to M31's `window-list` decision.
+**Dependencies:** M23.5's conformance harness and the completed M24–M26/M29–M32 surface.
+**Exit:** false attach capabilities carry a framework/app reason without changing the boolean tool
+map; control-specific gaps carry `control-does-not` in typed errors; the expanded suite fails on a
+deliberately introduced divergence and passes on the shipped surface; the feature matrix is generated
+from or checked against the same source the suite reads, so the two cannot drift apart silently.
+
+### M27 — Diagnostic depth backlog
+
+Deferred deliberately until the feature surface has real usage behind it: resource resolution
+origin and override chains, active visual states and trigger state, logical/visual tree correlation,
+runtime node to source XAML file and line where debug metadata permits, before-and-after diffs for
+bindings and styles, schema-described app-defined Debug-only diagnostics, and XAML-specific
+performance diagnostics from the feature program — measure/arrange pass counts per subtree,
+binding re-evaluation storms, template re-instantiation churn, explicitly not a general sampling
+profiler. Typed action sequences moved to M29 and the accessibility audit to M32. Scope is chosen
+from feedback, not settled here.
+
+### M28 — Release readiness: CI, publishing, `doctor` and `init`
+
+Runs after the feature surface and protocol shape are stable. Adds GitHub Actions covering
+both Avalonia lines plus the WPF, WinUI, and MAUI legs; a tag-driven publishing workflow for the
+current `eng/release-packages.json` set; and the two onboarding commands: `xamlmcp doctor` (runtime,
+package versions, agent reachability, protocol version, driver availability, ADB state) and
+`xamlmcp init` (MCP client configuration).
+
+Deferring this work avoids rebuilding workflows and diagnostics while package names, protocol
+contracts, and capability checks are still changing. Local verification remains mandatory
+throughout the feature milestones.
+
+**Dependencies:** the M24–M26, M29–M33, and M27 feature scope is complete and the release package
+set is final.
+**Exit:** CI is green on a pull request and on `master` for every leg the local matrix covers; a tag
+produces the same artifacts as the final local release run; `doctor` diagnoses a deliberately broken
+host with actionable output; `init` configures a real MCP client that then attaches successfully.

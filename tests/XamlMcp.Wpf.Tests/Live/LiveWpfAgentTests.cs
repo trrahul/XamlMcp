@@ -114,11 +114,11 @@ public sealed class LiveWpfAgentTests
         Assert.True(written.TryGetProperty("snapshot", out var fresh));
         Assert.True(fresh.GetProperty("tree").GetProperty("snapshotId").GetInt64() > snapshotId);
 
-        var stale = await host.CallErrorAsync("getProps", new
+        var retained = await host.CallResultAsync("getProps", new
         {
             @ref = new { snapshotId, nodeId = counter }, filter = "Text",
         });
-        Assert.Contains("stale", stale.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.NotEmpty(retained.GetProperty("properties").EnumerateArray());
         var pseudo = await host.CallErrorAsync("pseudoClass", new { });
         Assert.Contains("unsupported-capability", pseudo.ToString(), StringComparison.Ordinal);
         var styleSearch = await host.CallErrorAsync("search", new { styleClass = "fixture" });

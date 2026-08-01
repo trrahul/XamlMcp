@@ -33,7 +33,7 @@ public sealed class NodeRegistryTests
     }
 
     [Fact]
-    public void Resolving_With_A_Stale_SnapshotId_Should_Throw_StaleSnapshot()
+    public void Resolving_From_The_Previous_Three_Snapshots_Should_Succeed()
     {
         var registry = new NodeRegistry<FakeNode>();
         var node = new FakeNode();
@@ -41,9 +41,74 @@ public sealed class NodeRegistryTests
         var snapshot1 = registry.BeginSnapshot();
         var id = registry.Record(node);
         registry.BeginSnapshot();
+        registry.BeginSnapshot();
+        registry.BeginSnapshot();
+
+        Assert.Same(node, registry.Resolve(new NodeRef(snapshot1, id)));
+    }
+
+    [Fact]
+    public void Resolving_From_An_Evicted_Fifth_Snapshot_Should_Throw_StaleSnapshot()
+    {
+        var registry = new NodeRegistry<FakeNode>();
+        var node = new FakeNode();
+
+        var snapshot1 = registry.BeginSnapshot();
+        var id = registry.Record(node);
+        registry.BeginSnapshot();
+        registry.BeginSnapshot();
+        registry.BeginSnapshot();
+        registry.BeginSnapshot();
 
         var ex = Assert.Throws<InspectorRpcException>(() => registry.Resolve(new NodeRef(snapshot1, id)));
         Assert.Equal(InspectorErrorCode.StaleSnapshot, ex.Code);
+    }
+
+    [Fact]
+    public void Resolving_A_Collected_Node_From_A_Retained_Snapshot_Should_Throw_StaleNode()
+    {
+        var registry = new NodeRegistry<FakeNode>();
+        var snapshotId = registry.BeginSnapshot();
+        var nodeId = RecordDetached(registry);
+        registry.BeginSnapshot();
+
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        var ex = Assert.Throws<InspectorRpcException>(() => registry.Resolve(new NodeRef(snapshotId, nodeId)));
+        Assert.Equal(InspectorErrorCode.StaleNode, ex.Code);
+    }
+
+    [Fact]
+    public void Resolving_A_Retained_Node_Should_Validate_Its_Recorded_Metadata()
+    {
+        var registry = new ValidatingRegistry();
+        var node = new FakeNode();
+
+        var snapshotId = registry.BeginSnapshot();
+        var nodeId = registry.Record(node);
+        registry.BeginSnapshot();
+        registry.IsNodeValid = false;
+
+        var ex = Assert.Throws<InspectorRpcException>(() => registry.Resolve(new NodeRef(snapshotId, nodeId)));
+
+        Assert.Equal(InspectorErrorCode.StaleNode, ex.Code);
+        Assert.Equal(node, registry.LastValidatedNode);
+        Assert.Equal("recorded", registry.LastValidatedMetadata);
+    }
+
+    [Fact]
+    public void Registry_Operations_Should_Invoke_The_Access_Hook()
+    {
+        var registry = new ValidatingRegistry();
+        var node = new FakeNode();
+
+        var snapshotId = registry.BeginSnapshot();
+        var nodeId = registry.Record(node);
+        registry.Resolve(new NodeRef(snapshotId, nodeId));
+
+        Assert.Equal(3, registry.AccessChecks);
     }
 
     [Fact]
@@ -108,5 +173,27 @@ public sealed class NodeRegistryTests
     {
         var node = new FakeNode();
         return registry.Record(node);
+    }
+
+    private sealed class ValidatingRegistry : NodeRegistry<FakeNode>
+    {
+        public bool IsNodeValid { get; set; } = true;
+
+        public int AccessChecks { get; private set; }
+
+        public FakeNode? LastValidatedNode { get; private set; }
+
+        public object? LastValidatedMetadata { get; private set; }
+
+        protected override void VerifyAccess() => AccessChecks++;
+
+        protected override object? CaptureMetadata(FakeNode node) => "recorded";
+
+        protected override bool IsValid(FakeNode node, object? metadata)
+        {
+            LastValidatedNode = node;
+            LastValidatedMetadata = metadata;
+            return IsNodeValid;
+        }
     }
 }

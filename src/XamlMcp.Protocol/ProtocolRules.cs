@@ -1,4 +1,5 @@
 using System.Globalization;
+using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Protocol;
 
@@ -158,6 +159,113 @@ public static class ProtocolValueRules
             || type == typeof(decimal);
     }
 
+    /// <summary>
+    /// Converts a writable wire value through the mutation policy shared by every XAML agent,
+    /// delegating only framework-native target types to <paramref name="convertFrameworkValue"/>.
+    /// </summary>
+    /// <param name="value">The bounded wire value supplied by the client.</param>
+    /// <param name="targetType">The public property type receiving the value.</param>
+    /// <param name="convertFrameworkValue">
+    /// Converts non-primitive text for framework-native target types and throws
+    /// <see cref="InspectorRpcException"/> with <see cref="InspectorErrorCode.NotSettable"/> when
+    /// the target has no public mutation codec.
+    /// </param>
+    /// <param name="isAdditionalReadOnlyKind">
+    /// Optional framework policy for kinds that are read-only beyond the shared set.
+    /// </param>
+    /// <returns>The converted property value, or <see langword="null"/> when permitted.</returns>
+    /// <exception cref="InspectorRpcException">
+    /// The kind is read-only, the target is unsupported, or the text cannot be converted.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// <see cref="ValueKind.Unset"/> reaches the codec instead of being handled by ClearValue.
+    /// </exception>
+    public static object? ConvertForSet(
+        ValueDto value,
+        Type targetType,
+        Func<string, Type, object?> convertFrameworkValue,
+        Func<ValueKind, bool>? isAdditionalReadOnlyKind = null)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(targetType);
+        ArgumentNullException.ThrowIfNull(convertFrameworkValue);
+
+        if (value.Kind is ValueKind.Binding or ValueKind.Template or ValueKind.ControlRef
+            or ValueKind.Collection or ValueKind.Complex
+            || isAdditionalReadOnlyKind?.Invoke(value.Kind) == true)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.NotSettable,
+                $"kind '{value.Kind}' has no mutation codec");
+        }
+
+        if (value.Kind == ValueKind.Unset)
+        {
+            throw new InvalidOperationException(
+                "The property service handles Unset through ClearValue.");
+        }
+
+        if (value.Kind == ValueKind.Null)
+        {
+            if (!targetType.IsValueType || Nullable.GetUnderlyingType(targetType) is not null)
+            {
+                return null;
+            }
+
+            throw InvalidMutation(targetType);
+        }
+
+        var nullableType = Nullable.GetUnderlyingType(targetType);
+        if (nullableType is not null)
+        {
+            if (string.IsNullOrEmpty(value.Text))
+            {
+                return null;
+            }
+
+            targetType = nullableType;
+        }
+
+        var text = value.Text;
+        if (text is null || (text.Length == 0 && targetType != typeof(string)))
+        {
+            throw InvalidMutation(targetType);
+        }
+
+        try
+        {
+            if (targetType == typeof(string) || targetType == typeof(object))
+            {
+                return text;
+            }
+
+            if (targetType == typeof(bool))
+            {
+                return bool.Parse(text);
+            }
+
+            if (targetType.IsEnum)
+            {
+                return Enum.Parse(targetType, text, ignoreCase: true);
+            }
+
+            if (IsNumericPrimitive(targetType))
+            {
+                return Convert.ChangeType(text, targetType, CultureInfo.InvariantCulture);
+            }
+
+            return convertFrameworkValue(text, targetType);
+        }
+        catch (InspectorRpcException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            throw InvalidMutation(targetType);
+        }
+    }
+
     /// <summary>Builds a bounded value DTO without splitting a UTF-16 surrogate pair.</summary>
     public static ValueDto Bounded(
         ValueKind kind,
@@ -176,4 +284,9 @@ public static class ProtocolValueRules
         var cut = ProtocolText.SafePrefixLength(text, maximumLength);
         return new ValueDto(kind, text[..cut], typeName, summary, true);
     }
+
+    private static InspectorRpcException InvalidMutation(Type targetType)
+        => new(
+            InspectorErrorCode.InvalidQuery,
+            $"value is not a valid invariant {targetType.Name}");
 }

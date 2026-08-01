@@ -168,8 +168,12 @@ public class ResourceServiceTests
             return new NodeRef(snapshotId, nodeId);
         });
 
-        // A second BeginSnapshot (as a fresh getTree call would trigger) invalidates staleRef.
-        await HeadlessFixture.Dispatch(() => registry.BeginSnapshot());
+        // The current plus previous three snapshots are retained; four fresh snapshots evict staleRef.
+        await HeadlessFixture.Dispatch(() =>
+        {
+            for (var index = 0; index < 4; index++) registry.BeginSnapshot();
+            return 0;
+        });
 
         var ex = await Assert.ThrowsAsync<InspectorRpcException>(() => HeadlessFixture.Dispatch(() =>
             service.GetResources(new ResourcesRequest { Ref = staleRef })));
@@ -322,8 +326,12 @@ public class ResourceServiceTests
             return new NodeRef(snapshotId, nodeId);
         });
 
-        // A second BeginSnapshot invalidates staleRef.
-        await HeadlessFixture.Dispatch(() => registry.BeginSnapshot());
+        // The current plus previous three snapshots are retained; four fresh snapshots evict staleRef.
+        await HeadlessFixture.Dispatch(() =>
+        {
+            for (var index = 0; index < 4; index++) registry.BeginSnapshot();
+            return 0;
+        });
 
         // Order proof: staleness (Ref present) must be checked before MaxResources, so a request
         // that is invalid on both counts still reports StaleSnapshot, not InvalidQuery.

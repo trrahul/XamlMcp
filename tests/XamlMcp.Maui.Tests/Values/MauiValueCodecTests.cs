@@ -3,12 +3,19 @@ using Microsoft.Maui.Graphics;
 using XamlMcp.Maui.Values;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
+using XamlMcp.Tests.Shared;
 using Xunit;
 
 namespace XamlMcp.Maui.Tests.Values;
 
 public sealed class MauiValueCodecTests
 {
+    [Fact]
+    public void ConvertForSet_Should_Match_The_Canonical_Mutation_Matrix()
+        => ValueMutationConformanceCases.AssertAll(
+            MauiValueCodec.ConvertForSet,
+            ValueMutationFramework.Maui);
+
     public static TheoryData<object?, ValueKind> EncodedKinds => new()
     {
         { null, ValueKind.Null },
@@ -83,5 +90,15 @@ public sealed class MauiValueCodecTests
             typeof(object)));
 
         Assert.Equal(InspectorErrorCode.NotSettable, exception.Code);
+    }
+
+    [Fact]
+    public void Converting_Empty_Text_To_A_Nullable_Value_Should_Return_Null()
+    {
+        var result = MauiValueCodec.ConvertForSet(
+            new ValueDto(ValueKind.Number, string.Empty, "Double", null, false),
+            typeof(double?));
+
+        Assert.Null(result);
     }
 }

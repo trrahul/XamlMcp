@@ -10,12 +10,19 @@ using Windows.UI;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.WinUI.Values;
+using XamlMcp.Tests.Shared;
 using Xunit;
 
 namespace XamlMcp.WinUI.Tests.Values;
 
 public sealed class WinUiValueCodecTests
 {
+    [Fact]
+    public void ConvertForSet_Should_Match_The_Canonical_Mutation_Matrix()
+        => ValueMutationConformanceCases.AssertAll(
+            WinUiValueCodec.ConvertForSet,
+            ValueMutationFramework.WinUi);
+
     [Fact]
     public async Task Encode_Should_Classify_The_Bounded_Protocol_Vocabulary()
     {

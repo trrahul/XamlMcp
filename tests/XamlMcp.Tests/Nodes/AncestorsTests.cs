@@ -170,8 +170,12 @@ public class AncestorsTests
         var buttonNode = FindNode(first.Roots[0], n => n.Name == "ok");
         var staleRef = new NodeRef(first.SnapshotId, buttonNode!.NodeId);
 
-        // A second GetTree call begins a new snapshot, invalidating the first.
-        await HeadlessFixture.Dispatch(() => service.GetTree(new TreeRequest()));
+        // The current plus previous three snapshots are retained; four fresh trees evict the first.
+        await HeadlessFixture.Dispatch(() =>
+        {
+            for (var index = 0; index < 4; index++) service.GetTree(new TreeRequest());
+            return 0;
+        });
 
         var ex = await Assert.ThrowsAsync<InspectorRpcException>(
             () => HeadlessFixture.Dispatch(() => service.GetAncestors(staleRef)));

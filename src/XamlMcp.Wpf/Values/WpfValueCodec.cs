@@ -59,81 +59,19 @@ public static class WpfValueCodec
 
     /// <summary>Converts a writable wire value through public invariant type converters.</summary>
     public static object? ConvertForSet(ValueDto value, Type targetType)
+        => ProtocolValueRules.ConvertForSet(value, targetType, ConvertFrameworkText);
+
+    private static object? ConvertFrameworkText(string text, Type targetType)
     {
-        ArgumentNullException.ThrowIfNull(value);
-        ArgumentNullException.ThrowIfNull(targetType);
-        if (value.Kind is ValueKind.Binding or ValueKind.Template or ValueKind.ControlRef
-            or ValueKind.Collection or ValueKind.Complex)
+        var converter = TypeDescriptor.GetConverter(targetType);
+        if (!converter.CanConvertFrom(typeof(string)))
         {
             throw new InspectorRpcException(
                 InspectorErrorCode.NotSettable,
-                $"kind '{value.Kind}' has no WPF mutation codec");
-        }
-        if (value.Kind == ValueKind.Unset)
-        {
-            throw new InvalidOperationException("The property service handles Unset through ClearValue.");
-        }
-        if (value.Kind == ValueKind.Null)
-        {
-            if (!targetType.IsValueType || Nullable.GetUnderlyingType(targetType) is not null)
-            {
-                return null;
-            }
-            throw Invalid(targetType);
+                $"{targetType.Name} has no public invariant string converter");
         }
 
-        var nullableType = Nullable.GetUnderlyingType(targetType);
-        if (nullableType is not null)
-        {
-            if (string.IsNullOrEmpty(value.Text))
-            {
-                return null;
-            }
-            targetType = nullableType;
-        }
-
-        var text = value.Text;
-        if (text is null || (text.Length == 0 && targetType != typeof(string)))
-        {
-            throw Invalid(targetType);
-        }
-
-        try
-        {
-            if (targetType == typeof(string))
-            {
-                return text;
-            }
-            if (targetType.IsEnum)
-            {
-                return Enum.Parse(targetType, text, ignoreCase: true);
-            }
-            if (ProtocolValueRules.IsNumericPrimitive(targetType))
-            {
-                return Convert.ChangeType(text, targetType, CultureInfo.InvariantCulture);
-            }
-            if (targetType == typeof(bool))
-            {
-                return bool.Parse(text);
-            }
-
-            var converter = TypeDescriptor.GetConverter(targetType);
-            if (!converter.CanConvertFrom(typeof(string)))
-            {
-                throw new InspectorRpcException(
-                    InspectorErrorCode.NotSettable,
-                    $"{targetType.Name} has no public invariant string converter");
-            }
-            return converter.ConvertFromInvariantString(text);
-        }
-        catch (InspectorRpcException)
-        {
-            throw;
-        }
-        catch (Exception)
-        {
-            throw Invalid(targetType);
-        }
+        return converter.ConvertFromInvariantString(text);
     }
 
     private static ValueDto EncodeBrush(Brush brush)
@@ -220,10 +158,5 @@ public static class WpfValueCodec
             return ProtocolValueRules.SafeText(value);
         }
     }
-
-    private static InspectorRpcException Invalid(Type targetType)
-        => new(
-            InspectorErrorCode.InvalidQuery,
-            $"value is not a valid invariant {targetType.Name}");
 
 }

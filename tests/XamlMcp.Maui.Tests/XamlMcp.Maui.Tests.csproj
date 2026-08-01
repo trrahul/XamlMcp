@@ -35,6 +35,8 @@
   </ItemGroup>
   <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) != 'windows'">
     <Compile Remove="Windows\**\*.cs" />
+    <Compile Include="..\Shared\ValueMutationConformanceCases.cs"
+             Link="Values\ValueMutationConformanceCases.cs" />
     <Compile Include="..\..\src\XamlMcp.Maui\Platforms\Android\AndroidAgentDescriptor.cs"
              Link="Android\Policies\AndroidAgentDescriptor.cs" />
     <Compile Include="..\..\src\XamlMcp.Maui\Platforms\Android\AndroidDescriptorStore.cs"

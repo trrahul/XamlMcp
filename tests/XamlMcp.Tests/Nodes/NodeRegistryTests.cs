@@ -29,30 +29,35 @@ public class NodeRegistryTests
     public async Task Recording_A_Node_Should_Give_A_Stable_Id_Across_Snapshots()
     {
         var registry = new NodeRegistry();
-        var button = await HeadlessFixture.Dispatch(() => new Button());
+        await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button();
+            var snapshot1 = registry.BeginSnapshot();
+            var id1 = registry.Record(button);
+            Assert.Same(button, registry.Resolve(new NodeRef(snapshot1, id1)));
 
-        var snapshot1 = registry.BeginSnapshot();
-        var id1 = registry.Record(button);
-        Assert.Same(button, registry.Resolve(new NodeRef(snapshot1, id1)));
-
-        var snapshot2 = registry.BeginSnapshot();
-        var id2 = registry.Record(button);
-        Assert.Equal(id1, id2);
-        Assert.Same(button, registry.Resolve(new NodeRef(snapshot2, id2)));
+            var snapshot2 = registry.BeginSnapshot();
+            var id2 = registry.Record(button);
+            Assert.Equal(id1, id2);
+            Assert.Same(button, registry.Resolve(new NodeRef(snapshot2, id2)));
+            return 0;
+        });
     }
 
     [Fact]
-    public async Task Resolving_With_An_Old_SnapshotId_Should_Throw_Stale_Snapshot()
+    public async Task Resolving_With_A_Retained_SnapshotId_Should_Return_The_Node()
     {
         var registry = new NodeRegistry();
-        var button = await HeadlessFixture.Dispatch(() => new Button());
+        await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button();
+            var snapshot1 = registry.BeginSnapshot();
+            var id = registry.Record(button);
+            registry.BeginSnapshot();
 
-        var snapshot1 = registry.BeginSnapshot();
-        var id = registry.Record(button);
-        registry.BeginSnapshot();
-
-        var ex = Assert.Throws<InspectorRpcException>(() => registry.Resolve(new NodeRef(snapshot1, id)));
-        Assert.Equal(InspectorErrorCode.StaleSnapshot, ex.Code);
+            Assert.Same(button, registry.Resolve(new NodeRef(snapshot1, id)));
+            return 0;
+        });
     }
 
     [Fact]
@@ -68,6 +73,46 @@ public class NodeRegistryTests
 
         var ex = Assert.Throws<InspectorRpcException>(() => registry.Resolve(new NodeRef(snapshotId, nodeId)));
         Assert.Equal(InspectorErrorCode.StaleNode, ex.Code);
+    }
+
+    [Fact]
+    public async Task Resolving_A_Retained_Recycled_ContentControl_Should_Throw_StaleNode()
+    {
+        var registry = new NodeRegistry();
+
+        var exception = await HeadlessFixture.Dispatch(() =>
+        {
+            var root = new Panel();
+            var item = new ListBoxItem { Content = "before" };
+            root.Children.Add(item);
+            var snapshot = registry.BeginSnapshot();
+            var id = registry.Record(item);
+            registry.BeginSnapshot();
+            item.Content = "after";
+
+            return Assert.Throws<InspectorRpcException>(
+                () => registry.Resolve(new NodeRef(snapshot, id)));
+        });
+
+        Assert.Equal(InspectorErrorCode.StaleNode, exception.Code);
+    }
+
+    [Fact]
+    public async Task Resolving_A_Retained_Button_After_Content_Changes_Should_Succeed()
+    {
+        var registry = new NodeRegistry();
+
+        await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button { Content = "before" };
+            var snapshot = registry.BeginSnapshot();
+            var id = registry.Record(button);
+            registry.BeginSnapshot();
+            button.Content = "after";
+
+            Assert.Same(button, registry.Resolve(new NodeRef(snapshot, id)));
+            return 0;
+        });
     }
 
     [Fact]

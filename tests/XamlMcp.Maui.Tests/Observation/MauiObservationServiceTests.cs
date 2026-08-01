@@ -41,8 +41,7 @@ public sealed class MauiObservationServiceTests
         Assert.Contains(observed.Digest.TopLevelChanges, change => change.Kind == "child-removed");
         Assert.True(observed.Snapshot!.Tree.SnapshotId > reference.SnapshotId);
         Assert.Equal("label", Assert.Single(observed.Snapshot.Tree.Roots).Name);
-        var stale = Assert.Throws<InspectorRpcException>(() => harness.Nodes.Resolve(reference));
-        Assert.Equal(InspectorErrorCode.StaleSnapshot, stale.Code);
+        Assert.Same(label, harness.Nodes.Resolve(reference));
     }
 
     [Fact]

@@ -8,12 +8,19 @@ using XamlMcp.Avalonia.Values;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Tests.Compat;
+using XamlMcp.Tests.Shared;
 using Xunit;
 
 namespace XamlMcp.Tests.Values;
 
 public class ValueCodecTests
 {
+    [Fact]
+    public void ConvertForSet_Should_Match_The_Canonical_Mutation_Matrix()
+        => ValueMutationConformanceCases.AssertAll(
+            ValueCodec.ConvertForSet,
+            ValueMutationFramework.Avalonia);
+
     // --- Encode: one fact per ValueKind ---
 
     [Fact]
@@ -589,6 +596,17 @@ public class ValueCodecTests
 
         var ex = Assert.Throws<InspectorRpcException>(
             () => ValueCodec.ConvertForSet(dto, typeof(Binding)));
+
+        Assert.Equal(InspectorErrorCode.NotSettable, ex.Code);
+    }
+
+    [Fact]
+    public void ConvertForSet_Collection_Kind_Should_Throw_NotSettable()
+    {
+        var dto = new ValueDto(ValueKind.Collection, null, "List", "count: 0", false);
+
+        var ex = Assert.Throws<InspectorRpcException>(
+            () => ValueCodec.ConvertForSet(dto, typeof(IList)));
 
         Assert.Equal(InspectorErrorCode.NotSettable, ex.Code);
     }

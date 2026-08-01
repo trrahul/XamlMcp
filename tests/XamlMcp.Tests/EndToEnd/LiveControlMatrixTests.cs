@@ -456,12 +456,10 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         await WheelScroll("bigList", 100_000); // leave it clean for reruns.
     }
 
-    // The node registry checks the snapshot id before the node id, so any later tree/search call
-    // invalidates every earlier (snapshot, node) pair. Reusing a pre-scroll id after a later
-    // search is therefore always a typed stale-snapshot error, never a silent wrong-item read
-    // from a recycled container.
+    // Recent snapshots remain addressable, so a recycled container must be rejected by its
+    // recorded content identity rather than silently reading the new item through the old ref.
     [Fact]
-    public async Task Reusing_A_PreScroll_Node_Id_After_A_Later_Search_Should_Fail_As_Stale_Snapshot()
+    public async Task Reusing_A_Recycled_PreScroll_Node_Should_Fail_As_Stale_Node()
     {
         await SelectTab("scrollTab");
         await WheelScroll("bigList", 100_000); // start from a known top-of-list state.
@@ -470,7 +468,7 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
 
         await WheelScroll("bigList", -100_000);
 
-        // This search is the "later search" that mints a fresh snapshot and invalidates oldSnap.
+        // This search mints a fresh snapshot while oldSnap remains inside the retention window.
         var (newSnap, newNode) = await SearchExact("ListBoxItem", "Item 999");
         Assert.NotEqual(oldSnap, newSnap);
 
@@ -481,7 +479,7 @@ public class LiveControlMatrixTests(SampleAppFixture fixture)
         });
         var text = result.Content.OfType<TextContentBlock>().FirstOrDefault()?.Text ?? "";
         Assert.True(result.IsError == true);
-        Assert.Contains("stale-snapshot", text, StringComparison.Ordinal);
+        Assert.Contains("stale-node", text, StringComparison.Ordinal);
 
         // The fresh ref from the later search resolves fine and reads the recycled container's
         // live (post-scroll) content, not stale data.

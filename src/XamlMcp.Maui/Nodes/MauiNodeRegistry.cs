@@ -3,5 +3,24 @@ using XamlMcp.Agent.Hosting;
 
 namespace XamlMcp.Maui.Nodes;
 
-/// <summary>Stable weak logical-node ids with snapshot-scoped reverse resolution.</summary>
-public sealed class MauiNodeRegistry : NodeRegistry<IVisualTreeElement>;
+/// <summary>Stable weak logical-node ids with bounded historical resolution and root validation.</summary>
+public sealed class MauiNodeRegistry : NodeRegistry<IVisualTreeElement>
+{
+    /// <inheritdoc />
+    protected override object CaptureMetadata(IVisualTreeElement node)
+        => new WeakReference<IVisualTreeElement>(FindTopRoot(node));
+
+    /// <inheritdoc />
+    protected override bool IsValid(IVisualTreeElement node, object? metadata)
+        => metadata is WeakReference<IVisualTreeElement> root
+            && root.TryGetTarget(out var recordedRoot)
+            && ReferenceEquals(FindTopRoot(node), recordedRoot);
+
+    private static IVisualTreeElement FindTopRoot(IVisualTreeElement node)
+    {
+        var top = node;
+        var visited = new HashSet<IVisualTreeElement>(ReferenceEqualityComparer.Instance) { node };
+        while (top.GetVisualParent() is { } parent && visited.Add(parent)) top = parent;
+        return top;
+    }
+}

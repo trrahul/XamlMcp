@@ -33,17 +33,15 @@ public sealed class MauiNodeRegistryTests
     }
 
     [Fact]
-    public void Resolving_A_Previous_Snapshot_Should_Return_Stale_Snapshot()
+    public void Resolving_A_Retained_Previous_Snapshot_Should_Return_The_Node()
     {
         var registry = new MauiNodeRegistry();
         registry.BeginSnapshot();
-        var id = registry.Record(new FakeNode());
+        var node = new FakeNode();
+        var id = registry.Record(node);
         registry.BeginSnapshot();
 
-        var exception = Assert.Throws<InspectorRpcException>(
-            () => registry.Resolve(new NodeRef(1, id)));
-
-        Assert.Equal(InspectorErrorCode.StaleSnapshot, exception.Code);
+        Assert.Same(node, registry.Resolve(new NodeRef(1, id)));
     }
 
     [Fact]
@@ -58,9 +56,28 @@ public sealed class MauiNodeRegistryTests
         Assert.Equal(InspectorErrorCode.StaleNode, exception.Code);
     }
 
+    [Fact]
+    public void Resolving_A_Detached_Node_From_A_Retained_Snapshot_Should_Return_Stale_Node()
+    {
+        var registry = new MauiNodeRegistry();
+        var root = new FakeNode();
+        var node = new FakeNode { Parent = root };
+        var snapshot = registry.BeginSnapshot();
+        var id = registry.Record(node);
+        registry.BeginSnapshot();
+        node.Parent = null;
+
+        var exception = Assert.Throws<InspectorRpcException>(
+            () => registry.Resolve(new NodeRef(snapshot, id)));
+
+        Assert.Equal(InspectorErrorCode.StaleNode, exception.Code);
+    }
+
     private sealed class FakeNode : IVisualTreeElement
     {
+        public IVisualTreeElement? Parent { get; set; }
+
         public IReadOnlyList<IVisualTreeElement> GetVisualChildren() => [];
-        public IVisualTreeElement? GetVisualParent() => null;
+        public IVisualTreeElement? GetVisualParent() => Parent;
     }
 }

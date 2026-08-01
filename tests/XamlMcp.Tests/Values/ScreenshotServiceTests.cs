@@ -159,8 +159,12 @@ public class ScreenshotServiceTests
             return new NodeRef(snapshotId, nodeId);
         });
 
-        // A second BeginSnapshot (as a fresh getTree call would trigger) invalidates staleRef.
-        await HeadlessFixture.Dispatch(() => registry.BeginSnapshot());
+        // The current plus previous three snapshots are retained; four fresh snapshots evict staleRef.
+        await HeadlessFixture.Dispatch(() =>
+        {
+            for (var index = 0; index < 4; index++) registry.BeginSnapshot();
+            return 0;
+        });
 
         var service = new ScreenshotService(registry, new ListRootsProvider());
         var ex = await HeadlessFixture.Dispatch(() => Assert.Throws<InspectorRpcException>(
@@ -182,8 +186,12 @@ public class ScreenshotServiceTests
             return new NodeRef(snapshotId, nodeId);
         });
 
-        // A second BeginSnapshot (as a fresh getTree call would trigger) invalidates staleRef.
-        await HeadlessFixture.Dispatch(() => registry.BeginSnapshot());
+        // The current plus previous three snapshots are retained; four fresh snapshots evict staleRef.
+        await HeadlessFixture.Dispatch(() =>
+        {
+            for (var index = 0; index < 4; index++) registry.BeginSnapshot();
+            return 0;
+        });
 
         var service = new ScreenshotService(registry, new ListRootsProvider());
 

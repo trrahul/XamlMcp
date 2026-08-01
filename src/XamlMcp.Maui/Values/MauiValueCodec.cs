@@ -67,85 +67,36 @@ public static class MauiValueCodec
 
     /// <summary>Converts a supported wire value for a public MAUI property.</summary>
     public static object? ConvertForSet(ValueDto value, Type targetType)
+        => ProtocolValueRules.ConvertForSet(
+            value,
+            targetType,
+            ConvertFrameworkText,
+            static kind => kind == ValueKind.Brush);
+
+    private static object? ConvertFrameworkText(string text, Type targetType)
     {
-        ArgumentNullException.ThrowIfNull(value);
-        ArgumentNullException.ThrowIfNull(targetType);
-        if (value.Kind is ValueKind.Binding or ValueKind.Template or ValueKind.ControlRef
-            or ValueKind.Collection or ValueKind.Complex or ValueKind.Brush)
+        if (targetType == typeof(Color))
         {
-            throw new InspectorRpcException(
-                InspectorErrorCode.NotSettable,
-                $"kind '{value.Kind}' has no MAUI mutation codec");
+            return Color.FromArgb(text);
         }
-        if (value.Kind == ValueKind.Unset)
+        if (targetType == typeof(Thickness))
         {
-            throw new InvalidOperationException("The property service handles Unset through ClearValue.");
+            var values = ParseNumbers(text, 4, targetType);
+            return new Thickness(values[0], values[1], values[2], values[3]);
         }
-        if (value.Kind == ValueKind.Null)
+        if (targetType == typeof(Rect))
         {
-            if (!targetType.IsValueType || Nullable.GetUnderlyingType(targetType) is not null)
-            {
-                return null;
-            }
-            throw Invalid(targetType);
+            var values = ParseNumbers(text, 4, targetType);
+            return new Rect(values[0], values[1], values[2], values[3]);
         }
-
-        var nullable = Nullable.GetUnderlyingType(targetType);
-        if (nullable is not null)
+        if (targetType == typeof(Point))
         {
-            targetType = nullable;
+            var values = ParseNumbers(text, 2, targetType);
+            return new Point(values[0], values[1]);
         }
-        var text = value.Text;
-        if (text is null || (text.Length == 0 && targetType != typeof(string)))
+        if (targetType == typeof(Uri))
         {
-            throw Invalid(targetType);
-        }
-
-        try
-        {
-            if (targetType == typeof(string))
-            {
-                return text;
-            }
-            if (targetType == typeof(bool))
-            {
-                return bool.Parse(text);
-            }
-            if (targetType.IsEnum)
-            {
-                return Enum.Parse(targetType, text, ignoreCase: true);
-            }
-            if (ProtocolValueRules.IsNumericPrimitive(targetType))
-            {
-                return Convert.ChangeType(text, targetType, CultureInfo.InvariantCulture);
-            }
-            if (targetType == typeof(Color))
-            {
-                return Color.FromArgb(text);
-            }
-            if (targetType == typeof(Thickness))
-            {
-                var values = ParseNumbers(text, 4, targetType);
-                return new Thickness(values[0], values[1], values[2], values[3]);
-            }
-            if (targetType == typeof(Rect))
-            {
-                var values = ParseNumbers(text, 4, targetType);
-                return new Rect(values[0], values[1], values[2], values[3]);
-            }
-            if (targetType == typeof(Point))
-            {
-                var values = ParseNumbers(text, 2, targetType);
-                return new Point(values[0], values[1]);
-            }
-        }
-        catch (InspectorRpcException)
-        {
-            throw;
-        }
-        catch (Exception)
-        {
-            throw Invalid(targetType);
+            return new Uri(text, UriKind.RelativeOrAbsolute);
         }
 
         throw new InspectorRpcException(

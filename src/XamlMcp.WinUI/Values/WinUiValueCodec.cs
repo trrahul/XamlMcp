@@ -61,108 +61,46 @@ public static class WinUiValueCodec
 
     /// <summary>Converts a writable wire value using invariant public WinUI shapes.</summary>
     public static object? ConvertForSet(ValueDto value, Type targetType)
+        => ProtocolValueRules.ConvertForSet(value, targetType, ConvertFrameworkText);
+
+    private static object? ConvertFrameworkText(string text, Type targetType)
     {
-        ArgumentNullException.ThrowIfNull(value);
-        ArgumentNullException.ThrowIfNull(targetType);
-        if (value.Kind is ValueKind.Binding or ValueKind.Template or ValueKind.ControlRef
-            or ValueKind.Collection or ValueKind.Complex)
+        if (targetType == typeof(Thickness))
         {
-            throw new InspectorRpcException(
-                InspectorErrorCode.NotSettable,
-                $"kind '{value.Kind}' has no WinUI mutation codec");
-        }
-        if (value.Kind == ValueKind.Unset)
-        {
-            throw new InvalidOperationException("The property service handles Unset through ClearValue.");
-        }
-        if (value.Kind == ValueKind.Null)
-        {
-            if (!targetType.IsValueType || Nullable.GetUnderlyingType(targetType) is not null)
+            var values = Components(text, 1, 2, 4);
+            return values.Length switch
             {
-                return null;
-            }
-            throw Invalid(targetType);
+                1 => new Thickness(values[0]),
+                2 => new Thickness(values[0], values[1], values[0], values[1]),
+                _ => new Thickness(values[0], values[1], values[2], values[3]),
+            };
         }
-
-        var nullableType = Nullable.GetUnderlyingType(targetType);
-        if (nullableType is not null)
+        if (targetType == typeof(Point))
         {
-            if (string.IsNullOrEmpty(value.Text))
-            {
-                return null;
-            }
-            targetType = nullableType;
+            var values = Components(text, 2);
+            return new Point(values[0], values[1]);
         }
-
-        var text = value.Text;
-        if (text is null || (text.Length == 0 && targetType != typeof(string)))
+        if (targetType == typeof(Rect))
         {
-            throw Invalid(targetType);
+            var values = Components(text, 4);
+            return new Rect(values[0], values[1], values[2], values[3]);
+        }
+        if (targetType == typeof(Color))
+        {
+            return ParseColor(text);
+        }
+        if (typeof(Brush).IsAssignableFrom(targetType))
+        {
+            return new SolidColorBrush(ParseColor(text));
+        }
+        if (targetType == typeof(Uri))
+        {
+            return new Uri(text, UriKind.RelativeOrAbsolute);
         }
 
-        try
-        {
-            if (targetType == typeof(string) || targetType == typeof(object))
-            {
-                return text;
-            }
-            if (targetType.IsEnum)
-            {
-                return Enum.Parse(targetType, text, ignoreCase: true);
-            }
-            if (ProtocolValueRules.IsNumericPrimitive(targetType))
-            {
-                return Convert.ChangeType(text, targetType, CultureInfo.InvariantCulture);
-            }
-            if (targetType == typeof(bool))
-            {
-                return bool.Parse(text);
-            }
-            if (targetType == typeof(Thickness))
-            {
-                var values = Components(text, 1, 2, 4);
-                return values.Length switch
-                {
-                    1 => new Thickness(values[0]),
-                    2 => new Thickness(values[0], values[1], values[0], values[1]),
-                    _ => new Thickness(values[0], values[1], values[2], values[3]),
-                };
-            }
-            if (targetType == typeof(Point))
-            {
-                var values = Components(text, 2);
-                return new Point(values[0], values[1]);
-            }
-            if (targetType == typeof(Rect))
-            {
-                var values = Components(text, 4);
-                return new Rect(values[0], values[1], values[2], values[3]);
-            }
-            if (targetType == typeof(Color))
-            {
-                return ParseColor(text);
-            }
-            if (typeof(Brush).IsAssignableFrom(targetType))
-            {
-                return new SolidColorBrush(ParseColor(text));
-            }
-            if (targetType == typeof(Uri))
-            {
-                return new Uri(text, UriKind.RelativeOrAbsolute);
-            }
-
-            throw new InspectorRpcException(
-                InspectorErrorCode.NotSettable,
-                $"{targetType.Name} has no public invariant WinUI codec");
-        }
-        catch (InspectorRpcException)
-        {
-            throw;
-        }
-        catch (Exception)
-        {
-            throw Invalid(targetType);
-        }
+        throw new InspectorRpcException(
+            InspectorErrorCode.NotSettable,
+            $"{targetType.Name} has no public invariant WinUI codec");
     }
 
     private static ValueDto EncodeBrush(Brush brush)
@@ -272,6 +210,4 @@ public static class WinUiValueCodec
 
     private static string Invariant(double value) => value.ToString(CultureInfo.InvariantCulture);
 
-    private static InspectorRpcException Invalid(Type targetType)
-        => new(InspectorErrorCode.InvalidQuery, $"value is not a valid invariant {targetType.Name}");
 }

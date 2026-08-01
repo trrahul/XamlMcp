@@ -3,7 +3,7 @@ namespace XamlMcp.Protocol;
 /// <summary>Application-level JSON-RPC error codes; values are wire contract, never renumber.</summary>
 public enum InspectorErrorCode
 {
-    /// <summary>Request's snapshotId is not the current snapshot - re-query.</summary>
+    /// <summary>Request's snapshotId is outside the retained snapshot window - re-query.</summary>
     StaleSnapshot = 1001,
     /// <summary>Node was collected or detached - re-query.</summary>
     StaleNode = 1002,

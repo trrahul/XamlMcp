@@ -141,10 +141,11 @@ public sealed class LiveWinUiAgentTests
         Assert.True(written.TryGetProperty("digest", out _));
         Assert.True(written.GetProperty("snapshot").GetProperty("tree")
             .GetProperty("snapshotId").GetInt64() > snapshotId);
-        Assert.Contains("stale", (await host.CallErrorAsync("getProps", new
+        var retained = await host.CallResultAsync("getProps", new
         {
             @ref = new { snapshotId, nodeId = counter },
-        })).ToString(), StringComparison.OrdinalIgnoreCase);
+        });
+        Assert.NotEmpty(retained.GetProperty("properties").EnumerateArray());
 
         foreach (var (method, parameters) in new (string, object)[]
                  {

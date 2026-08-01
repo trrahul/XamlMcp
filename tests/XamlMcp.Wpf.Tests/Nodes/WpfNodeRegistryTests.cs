@@ -10,7 +10,7 @@ namespace XamlMcp.Wpf.Tests.Nodes;
 public sealed class WpfNodeRegistryTests
 {
     [Fact]
-    public async Task Node_Ids_Should_Be_Stable_While_Snapshots_Invalidate_Old_Refs()
+    public async Task Node_Ids_Should_Be_Stable_While_Recent_Snapshots_Retain_Old_Refs()
     {
         await using var fixture = new WpfStaFixture();
         var registry = new WpfNodeRegistry();
@@ -26,9 +26,7 @@ public sealed class WpfNodeRegistryTests
             Assert.Equal(firstId, secondId);
             Assert.Same(button, registry.Resolve<Button>(new NodeRef(secondSnapshot, secondId)));
 
-            var stale = Assert.Throws<InspectorRpcException>(() =>
-                registry.Resolve(new NodeRef(firstSnapshot, firstId)));
-            Assert.Equal(InspectorErrorCode.StaleSnapshot, stale.Code);
+            Assert.Same(button, registry.Resolve(new NodeRef(firstSnapshot, firstId)));
             return 0;
         });
     }
@@ -72,6 +70,51 @@ public sealed class WpfNodeRegistryTests
                 registry.Resolve<Button>(new NodeRef(snapshot, id)));
 
             Assert.Equal(InspectorErrorCode.StaleNode, exception.Code);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Recycled_Content_And_Detached_Historical_Nodes_Should_Report_StaleNode()
+    {
+        await using var fixture = new WpfStaFixture();
+        var registry = new WpfNodeRegistry();
+        await fixture.InvokeAsync(() =>
+        {
+            var root = new Grid();
+            var item = new ListBoxItem { Content = "before" };
+            root.Children.Add(item);
+            var snapshot = registry.BeginSnapshot();
+            var id = registry.Record(item);
+            registry.BeginSnapshot();
+
+            item.Content = "after";
+            var recycled = Assert.Throws<InspectorRpcException>(
+                () => registry.Resolve(new NodeRef(snapshot, id)));
+            Assert.Equal(InspectorErrorCode.StaleNode, recycled.Code);
+
+            root.Children.Remove(item);
+            var detached = Assert.Throws<InspectorRpcException>(
+                () => registry.Resolve(new NodeRef(snapshot, id)));
+            Assert.Equal(InspectorErrorCode.StaleNode, detached.Code);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Ordinary_Content_Changes_Should_Not_Invalidate_A_Retained_Node()
+    {
+        await using var fixture = new WpfStaFixture();
+        var registry = new WpfNodeRegistry();
+        await fixture.InvokeAsync(() =>
+        {
+            var button = new Button { Content = "before" };
+            var snapshot = registry.BeginSnapshot();
+            var id = registry.Record(button);
+            registry.BeginSnapshot();
+            button.Content = "after";
+
+            Assert.Same(button, registry.Resolve(new NodeRef(snapshot, id)));
             return 0;
         });
     }
