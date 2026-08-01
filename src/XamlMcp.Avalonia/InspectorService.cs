@@ -27,6 +27,8 @@ public sealed class InspectorService : IAgentEndpoint
     private readonly ActionService _actions;
     private readonly AssetService _assets;
     private readonly ObservationService _observation;
+    private readonly WaitForService _waitFor;
+    private readonly WaitForCoordinator _waitCoordinator = new();
     private readonly UiDispatcher _dispatcher;
     private readonly IReadOnlyDictionary<string, MethodEntry> _methods;
 
@@ -57,6 +59,7 @@ public sealed class InspectorService : IAgentEndpoint
         _actions = new ActionService(nodes);
         _assets = new AssetService();
         _observation = new ObservationService(nodes, roots, journal, _tree);
+        _waitFor = new WaitForService(nodes, roots, _properties);
 
         var compatCapabilities = _compat.Capabilities;
         _methods = new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
@@ -85,6 +88,8 @@ public sealed class InspectorService : IAgentEndpoint
                 () => { var value = JsonRpcParams.Deserialize<ResourcesRequest>(request); return _resources.GetResources(value with { Ref = ResolveOptional(value.Target) }); }, ct)),
             [ProtocolMethods.Screenshot] = new("screenshot", true, (request, ct) => RunOnUiThread<object?>(
                 () => { var value = JsonRpcParams.Deserialize<ScreenshotRequest>(request); return _screenshots.Capture(value with { Ref = ResolveOptional(value.Target) }); }, ct)),
+            [ProtocolMethods.WaitFor] = new("wait-for", true, (request, ct) =>
+                WaitForAsync(JsonRpcParams.Deserialize<WaitForRequest>(request), ct)),
             [ProtocolMethods.PseudoClass] = new("pseudo-class", true, (request, ct) =>
                 RunObserved<PseudoClassRequest, PseudoClassResult>(
                     request, r => r.Observe,
@@ -185,6 +190,15 @@ public sealed class InspectorService : IAgentEndpoint
 
     private NodeRef? ResolveOptional(TargetDto? target)
         => target is null ? null : _tree.Resolve(target);
+
+    private async Task<object?> WaitForAsync(
+        WaitForRequest request,
+        CancellationToken cancellationToken)
+        => await _waitCoordinator.RunAsync(
+            request,
+            probeCancellation => _dispatcher.RunAsync(
+                () => _waitFor.Probe(request), timeout: null, probeCancellation),
+            cancellationToken).ConfigureAwait(false);
 
     /// <summary>Dispatches one mutating method under the observe cycle; settle time adds to the timeout budget.</summary>
     // Settle rides on top of, not within, the budget: otherwise a long settle would eat the

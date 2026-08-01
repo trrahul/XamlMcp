@@ -26,6 +26,8 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
     private readonly WpfInputService _input;
     private readonly WpfActionService _actions;
     private readonly WpfObservationService _observation;
+    private readonly WpfWaitForService _waitFor;
+    private readonly WaitForCoordinator _waitCoordinator = new();
     private readonly IReadOnlyDictionary<string, MethodEntry> _methods;
 
     private sealed record MethodEntry(
@@ -56,6 +58,7 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
             effectiveRoots,
             journal ?? new WpfTopLevelJournal(),
             _tree);
+        _waitFor = new WpfWaitForService(nodes, effectiveRoots, _properties);
         _methods = new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
         {
             [ProtocolMethods.GetTree] = Enabled("tree", (request, cancellationToken) =>
@@ -94,6 +97,8 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
                 _dispatcher.RunAsync<object?>(
                     () => { var value = JsonRpcParams.Deserialize<ScreenshotRequest>(request); return _screenshots.Capture(value with { Ref = ResolveOptional(value.Target) }); },
                     cancellationToken: cancellationToken)),
+            [ProtocolMethods.WaitFor] = Enabled("wait-for", (request, cancellationToken) =>
+                WaitForAsync(JsonRpcParams.Deserialize<WaitForRequest>(request), cancellationToken)),
             [ProtocolMethods.PseudoClass] = Disabled("pseudo-class"),
             [ProtocolMethods.Input] = Enabled("input", (request, cancellationToken) =>
             {
@@ -214,6 +219,15 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
     }
 
     private NodeRef? ResolveOptional(TargetDto? target) => target is null ? null : _tree.Resolve(target);
+
+    private async Task<object?> WaitForAsync(
+        WaitForRequest request,
+        CancellationToken cancellationToken)
+        => await _waitCoordinator.RunAsync(
+            request,
+            probeCancellation => _dispatcher.RunAsync(
+                () => _waitFor.Probe(request), cancellationToken: probeCancellation),
+            cancellationToken).ConfigureAwait(false);
 
     private async Task<object?> RunObserved<TResult>(
         ObserveOptionsDto? options,

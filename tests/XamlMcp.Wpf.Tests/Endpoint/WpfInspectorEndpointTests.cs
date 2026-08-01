@@ -35,7 +35,7 @@ public sealed class WpfInspectorEndpointTests
         Assert.Equal(
             ["action", "action.command", "ancestors", "assets", "input", "input-raw", "input-routed", "observe",
              "open-asset", "props", "pseudo-class", "resources", "screenshot", "search",
-             "search.pseudoClass", "search.styleClass", "set-prop", "styles", "tree"],
+             "search.pseudoClass", "search.styleClass", "set-prop", "styles", "tree", "wait-for"],
             capabilities.Tools.Keys.OrderBy(key => key, StringComparer.Ordinal));
         Assert.True(capabilities.Tools["tree"]);
         Assert.True(capabilities.Tools["search"]);
@@ -52,13 +52,167 @@ public sealed class WpfInspectorEndpointTests
         Assert.True(capabilities.Tools["action"]);
         Assert.True(capabilities.Tools["action.command"]);
         Assert.True(capabilities.Tools["observe"]);
+        Assert.True(capabilities.Tools["wait-for"]);
         Assert.All(
             capabilities.Tools.Where(capability =>
                 capability.Key is not "tree" and not "search" and not "ancestors"
                     and not "props" and not "set-prop" and not "styles" and not "resources"
                     and not "screenshot" and not "assets" and not "open-asset"
-                    and not "input" and not "input-routed" and not "action" and not "action.command" and not "observe"),
+                    and not "input" and not "input-routed" and not "action" and not "action.command" and not "observe"
+                    and not "wait-for"),
             capability => Assert.False(capability.Value));
+    }
+
+    [Fact]
+    public async Task WaitFor_Exists_Should_Observe_A_Dispatcher_Scheduled_Node_After_The_First_Poll()
+    {
+        await using var fixture = new WpfStaFixture();
+        var (panel, roots) = await fixture.InvokeAsync(() =>
+        {
+            var panel = new StackPanel();
+            var roots = new SchedulingRoots(panel)
+            {
+                OnFirstRead = () => fixture.Dispatcher.BeginInvoke(
+                    DispatcherPriority.Background,
+                    () => panel.Children.Add(new Button { Name = "late" }))
+            };
+            return (panel, roots);
+        });
+        var endpoint = new WpfInspectorEndpoint(new WpfDispatcher(fixture.Dispatcher), roots);
+
+        var result = Assert.IsType<WaitForResult>(await endpoint.HandleAsync(
+            Request("waitFor", Wait("late", WaitCondition.Exists)), CancellationToken.None));
+
+        Assert.True(result.Satisfied);
+        Assert.True(result.Observed.Exists);
+        Assert.NotNull(result.Reference);
+        Assert.True(roots.CallCount >= 2);
+        GC.KeepAlive(panel);
+    }
+
+    [Fact]
+    public async Task WaitFor_Visible_Should_Observe_A_Dispatcher_Scheduled_Visibility_Change_After_The_First_Poll()
+    {
+        await using var fixture = new WpfStaFixture();
+        HwndSource? source = null;
+        try
+        {
+            var (button, roots) = await fixture.InvokeAsync(() =>
+            {
+                var button = new Button { Name = "target", Visibility = Visibility.Hidden };
+                source = new HwndSource(new HwndSourceParameters("endpoint-wait-visible")
+                {
+                    Width = 20,
+                    Height = 20,
+                    WindowStyle = 0,
+                }) { RootVisual = button };
+                var roots = new SchedulingRoots(button)
+                {
+                    OnFirstRead = () => fixture.Dispatcher.BeginInvoke(
+                        DispatcherPriority.Background,
+                        () => button.Visibility = Visibility.Visible)
+                };
+                return (button, roots);
+            });
+            var endpoint = new WpfInspectorEndpoint(new WpfDispatcher(fixture.Dispatcher), roots);
+
+            var result = Assert.IsType<WaitForResult>(await endpoint.HandleAsync(
+                Request("waitFor", Wait("target", WaitCondition.Visible)), CancellationToken.None));
+
+            Assert.True(result.Observed.Visible);
+            Assert.True(roots.CallCount >= 2);
+            GC.KeepAlive(button);
+        }
+        finally
+        {
+            await fixture.InvokeAsync(() => { source?.Dispose(); return 0; });
+        }
+    }
+
+    [Fact]
+    public async Task WaitFor_Property_Should_Observe_A_Dispatcher_Scheduled_Value_After_The_First_Poll()
+    {
+        await using var fixture = new WpfStaFixture();
+        var (button, roots) = await fixture.InvokeAsync(() =>
+        {
+            var button = new Button { Name = "target", Width = 20 };
+            var roots = new SchedulingRoots(button)
+            {
+                OnFirstRead = () => fixture.Dispatcher.BeginInvoke(
+                    DispatcherPriority.Background,
+                    () => button.Width = 40)
+            };
+            return (button, roots);
+        });
+        var endpoint = new WpfInspectorEndpoint(new WpfDispatcher(fixture.Dispatcher), roots);
+        var request = Wait("target", WaitCondition.Property) with
+        {
+            Property = new WaitPropertyPredicateDto(
+                null, "Width", WaitPropertyOperator.Equals,
+                new ValueDto(ValueKind.Number, "40", null, null, false))
+        };
+
+        var result = Assert.IsType<WaitForResult>(await endpoint.HandleAsync(
+            Request("waitFor", request), CancellationToken.None));
+
+        Assert.Equal("40", result.Observed.PropertyValue?.Text);
+        Assert.True(roots.CallCount >= 2);
+        GC.KeepAlive(button);
+    }
+
+    [Fact]
+    public async Task WaitFor_Property_Timeout_Should_Report_The_Final_Existing_Value()
+    {
+        await using var fixture = new WpfStaFixture();
+        var button = await fixture.InvokeAsync(() => new Button { Name = "target", Width = 20 });
+        var endpoint = new WpfInspectorEndpoint(
+            new WpfDispatcher(fixture.Dispatcher), new StaticRoots(button));
+        var request = Wait("target", WaitCondition.Property, timeoutMs: 30) with
+        {
+            Property = new WaitPropertyPredicateDto(
+                null, "Width", WaitPropertyOperator.Equals,
+                new ValueDto(ValueKind.Number, "40", null, null, false))
+        };
+
+        var exception = await Assert.ThrowsAsync<InspectorRpcException>(() =>
+            endpoint.HandleAsync(Request("waitFor", request), CancellationToken.None));
+
+        Assert.Equal(InspectorErrorCode.OutcomeIndeterminate, exception.Code);
+        var details = Assert.IsType<WaitTimeoutDetailsDto>(exception.Details);
+        Assert.Equal(30, details.TimeoutMs);
+        Assert.True(details.PollCount >= 2);
+        Assert.True(details.FinalObserved.Exists);
+        Assert.Equal(1, details.FinalObserved.TotalMatches);
+        Assert.Equal("20", details.FinalObserved.PropertyValue?.Text);
+        Assert.Empty(details.FinalObserved.Candidates);
+    }
+
+    [Fact]
+    public async Task WaitFor_Ambiguous_Timeout_Should_Report_Bounded_Final_Candidates()
+    {
+        await using var fixture = new WpfStaFixture();
+        var panel = await fixture.InvokeAsync(() =>
+        {
+            var panel = new StackPanel();
+            panel.Children.Add(new Button { Name = "duplicate", Content = "first" });
+            panel.Children.Add(new Button { Name = "duplicate", Content = "second" });
+            return panel;
+        });
+        var endpoint = new WpfInspectorEndpoint(
+            new WpfDispatcher(fixture.Dispatcher), new StaticRoots(panel));
+
+        var exception = await Assert.ThrowsAsync<InspectorRpcException>(() =>
+            endpoint.HandleAsync(
+                Request("waitFor", Wait("duplicate", WaitCondition.Exists, timeoutMs: 30)),
+                CancellationToken.None));
+
+        var details = Assert.IsType<WaitTimeoutDetailsDto>(exception.Details);
+        Assert.False(details.FinalObserved.Exists);
+        Assert.Equal(2, details.FinalObserved.TotalMatches);
+        Assert.Collection(
+            details.FinalObserved.Candidates,
+            candidate => Assert.Equal("duplicate", candidate.Name),
+            candidate => Assert.Equal("duplicate", candidate.Name));
     }
 
     [Fact]
@@ -310,4 +464,28 @@ public sealed class WpfInspectorEndpointTests
     {
         public IReadOnlyList<DependencyObject> GetRoots() => roots;
     }
+
+    private sealed class SchedulingRoots(params DependencyObject[] roots) : IWpfRootsProvider
+    {
+        public Action? OnFirstRead { get; init; }
+        public int CallCount { get; private set; }
+
+        public IReadOnlyList<DependencyObject> GetRoots()
+        {
+            if (++CallCount == 1) OnFirstRead?.Invoke();
+            return roots;
+        }
+    }
+
+    private static WaitForRequest Wait(
+        string name,
+        WaitCondition condition,
+        int timeoutMs = 500)
+        => new()
+        {
+            Target = new TargetDto { Name = name },
+            Condition = condition,
+            TimeoutMs = timeoutMs,
+            PollIntervalMs = 10,
+        };
 }

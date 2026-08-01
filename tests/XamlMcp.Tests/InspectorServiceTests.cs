@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using XamlMcp.Avalonia;
 using XamlMcp.Avalonia.Compat;
 using XamlMcp.Avalonia.Dispatch;
@@ -67,6 +68,7 @@ public class InspectorServiceTests
             ["getStyles"] = "styles",
             ["getResources"] = "resources",
             ["screenshot"] = "screenshot",
+            ["waitFor"] = "wait-for",
             ["pseudoClass"] = "pseudo-class",
             ["input"] = "input",
             ["invokeAction"] = "action",
@@ -135,6 +137,7 @@ public class InspectorServiceTests
             ["open-asset"] = true,
             ["resources"] = true,
             ["screenshot"] = true,
+            ["wait-for"] = true,
             ["pseudo-class"] = true,
             ["observe"] = true,
         };
@@ -148,6 +151,151 @@ public class InspectorServiceTests
             Assert.Equal(value, actual);
         }
         Assert.True(avaloniaCapabilities.Tools["input-routed"]);
+    }
+
+    [Fact]
+    public async Task WaitFor_Exists_Should_Observe_A_Dispatcher_Scheduled_Node_After_The_First_Poll()
+    {
+        var (service, roots, cleanup) = await HeadlessFixture.Dispatch(() =>
+        {
+            var panel = new StackPanel();
+            var window = new Window { Content = panel };
+            window.Show();
+            var roots = new SchedulingRootsProvider(window)
+            {
+                OnFirstRead = () => Dispatcher.UIThread.Post(
+                    () => panel.Children.Add(new Button { Name = "late" }))
+            };
+            return (CreateService(roots), roots, (Action)window.Close);
+        });
+
+        var result = Assert.IsType<WaitForResult>(await HeadlessFixture.Dispatch(async () =>
+            await service.HandleAsync(
+                Request("waitFor", Wait("late", WaitCondition.Exists)), CancellationToken.None)));
+
+        Assert.True(result.Satisfied);
+        Assert.True(result.Observed.Exists);
+        Assert.NotNull(result.Reference);
+        Assert.True(roots.CallCount >= 2);
+        await HeadlessFixture.Dispatch(() => { cleanup(); return 0; });
+    }
+
+    [Fact]
+    public async Task WaitFor_Visible_Should_Observe_A_Dispatcher_Scheduled_Visibility_Change_After_The_First_Poll()
+    {
+        var (service, roots, cleanup) = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button { Name = "target", IsVisible = false };
+            var window = new Window { Content = button };
+            window.Show();
+            var roots = new SchedulingRootsProvider(window)
+            {
+                OnFirstRead = () => Dispatcher.UIThread.Post(() => button.IsVisible = true)
+            };
+            return (CreateService(roots), roots, (Action)window.Close);
+        });
+
+        var result = Assert.IsType<WaitForResult>(await HeadlessFixture.Dispatch(async () =>
+            await service.HandleAsync(
+                Request("waitFor", Wait("target", WaitCondition.Visible)), CancellationToken.None)));
+
+        Assert.True(result.Observed.Visible);
+        Assert.True(roots.CallCount >= 2);
+        await HeadlessFixture.Dispatch(() => { cleanup(); return 0; });
+    }
+
+    [Fact]
+    public async Task WaitFor_Property_Should_Observe_A_Dispatcher_Scheduled_Value_After_The_First_Poll()
+    {
+        var (service, roots, cleanup) = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button { Name = "target", Width = 20 };
+            var window = new Window { Content = button };
+            window.Show();
+            var roots = new SchedulingRootsProvider(window)
+            {
+                OnFirstRead = () => Dispatcher.UIThread.Post(() => button.Width = 40)
+            };
+            return (CreateService(roots), roots, (Action)window.Close);
+        });
+        var request = Wait("target", WaitCondition.Property) with
+        {
+            Property = new WaitPropertyPredicateDto(
+                null, "Width", WaitPropertyOperator.Equals,
+                new ValueDto(ValueKind.Number, "40", null, null, false))
+        };
+
+        var result = Assert.IsType<WaitForResult>(await HeadlessFixture.Dispatch(async () =>
+            await service.HandleAsync(Request("waitFor", request), CancellationToken.None)));
+
+        Assert.Equal("40", result.Observed.PropertyValue?.Text);
+        Assert.True(roots.CallCount >= 2);
+        await HeadlessFixture.Dispatch(() => { cleanup(); return 0; });
+    }
+
+    [Fact]
+    public async Task WaitFor_Property_Timeout_Should_Report_The_Final_Existing_Value()
+    {
+        var (service, cleanup) = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window { Content = new Button { Name = "target", Width = 20 } };
+            window.Show();
+            return (CreateService(new ListRootsProvider(window)), (Action)window.Close);
+        });
+        var request = Wait("target", WaitCondition.Property, timeoutMs: 30) with
+        {
+            Property = new WaitPropertyPredicateDto(
+                null, "Width", WaitPropertyOperator.Equals,
+                new ValueDto(ValueKind.Number, "40", null, null, false))
+        };
+
+        var exception = await Assert.ThrowsAsync<InspectorRpcException>(() =>
+            HeadlessFixture.Dispatch(async () =>
+                await service.HandleAsync(Request("waitFor", request), CancellationToken.None)));
+
+        Assert.Equal(InspectorErrorCode.OutcomeIndeterminate, exception.Code);
+        var details = Assert.IsType<WaitTimeoutDetailsDto>(exception.Details);
+        Assert.Equal(30, details.TimeoutMs);
+        Assert.True(details.PollCount >= 2);
+        Assert.True(details.FinalObserved.Exists);
+        Assert.Equal(1, details.FinalObserved.TotalMatches);
+        Assert.Equal("20", details.FinalObserved.PropertyValue?.Text);
+        Assert.Empty(details.FinalObserved.Candidates);
+        await HeadlessFixture.Dispatch(() => { cleanup(); return 0; });
+    }
+
+    [Fact]
+    public async Task WaitFor_Ambiguous_Timeout_Should_Report_Bounded_Final_Candidates()
+    {
+        var (service, cleanup) = await HeadlessFixture.Dispatch(() =>
+        {
+            var panel = new StackPanel
+            {
+                Children =
+                {
+                    new Button { Name = "duplicate", Content = "first" },
+                    new Button { Name = "duplicate", Content = "second" },
+                }
+            };
+            var window = new Window { Content = panel };
+            window.Show();
+            return (CreateService(new ListRootsProvider(window)), (Action)window.Close);
+        });
+
+        var exception = await Assert.ThrowsAsync<InspectorRpcException>(() =>
+            HeadlessFixture.Dispatch(async () =>
+                await service.HandleAsync(
+                    Request("waitFor", Wait("duplicate", WaitCondition.Exists, timeoutMs: 30)),
+                    CancellationToken.None)));
+
+        var details = Assert.IsType<WaitTimeoutDetailsDto>(exception.Details);
+        Assert.False(details.FinalObserved.Exists);
+        Assert.Equal(2, details.FinalObserved.TotalMatches);
+        Assert.Collection(
+            details.FinalObserved.Candidates,
+            candidate => Assert.Equal("duplicate", candidate.Name),
+            candidate => Assert.Equal("duplicate", candidate.Name));
+        await HeadlessFixture.Dispatch(() => { cleanup(); return 0; });
     }
 
     [Fact]
@@ -379,4 +527,28 @@ public class InspectorServiceTests
             return roots;
         }
     }
+
+    private sealed class SchedulingRootsProvider(params TopLevel[] roots) : IRootsProvider
+    {
+        public Action? OnFirstRead { get; init; }
+        public int CallCount { get; private set; }
+
+        public IReadOnlyList<TopLevel> GetRoots()
+        {
+            if (++CallCount == 1) OnFirstRead?.Invoke();
+            return roots;
+        }
+    }
+
+    private static WaitForRequest Wait(
+        string name,
+        WaitCondition condition,
+        int timeoutMs = 500)
+        => new()
+        {
+            Target = new TargetDto { Name = name },
+            Condition = condition,
+            TimeoutMs = timeoutMs,
+            PollIntervalMs = 10,
+        };
 }
