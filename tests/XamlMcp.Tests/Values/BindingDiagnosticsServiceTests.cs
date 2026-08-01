@@ -45,6 +45,7 @@ public class BindingDiagnosticsServiceTests
         Assert.Equal("path-error", Assert.Single(Assert.Single(results[1].Bindings).Errors).Category);
         Assert.Equal("converter-error", Assert.Single(Assert.Single(results[2].Bindings).Errors).Category);
         Assert.All(results, result => Assert.Contains(result.Gaps, gap => gap.Field == "bindings.mode"));
+        Assert.All(results, result => Assert.Contains(result.Gaps, gap => gap.Field == "bindings.errors.raw"));
     }
 
     [Fact]
@@ -55,7 +56,7 @@ public class BindingDiagnosticsServiceTests
 
         var results = await HeadlessFixture.Dispatch(() =>
         {
-            var person = new Person("Ada");
+            var person = new ExplosiveEquality();
             var child = new TextBlock();
             var parent = new StackPanel { DataContext = person, Children = { child } };
             var window = new Window { Content = parent };
@@ -69,9 +70,35 @@ public class BindingDiagnosticsServiceTests
         });
 
         Assert.Equal("local", results.parentResult.DataContext.Origin);
+        Assert.False(results.parentResult.Degraded);
+        Assert.Empty(results.parentResult.Gaps);
         Assert.Equal("inherited", results.childResult.DataContext.Origin);
         Assert.NotNull(results.childResult.DataContext.InheritedFrom);
-        Assert.Equal(typeof(Person).FullName, results.childResult.DataContext.Type);
+        Assert.Equal(typeof(ExplosiveEquality).FullName, results.childResult.DataContext.Type);
+    }
+
+    [Fact]
+    public async Task GetBindings_Should_Aggregate_Unavailable_Compat_Fields()
+    {
+        var registry = new NodeRegistry();
+        var fake = CompatMember<Func<BindingExpressionBase, AvaloniaBindingInfo>>.Resolved(
+            "bindingDiagnostics",
+            _ => new AvaloniaBindingInfo(
+                "BindingExpression", "Text", "Name", "Name", null, null, null, null,
+                false, true, "LocalValue", "None", "present", false,
+                new[] { "bindings.converter" }));
+        var service = new BindingDiagnosticsService(registry, fake);
+
+        var result = await HeadlessFixture.Dispatch(() =>
+        {
+            var target = Bound(new Binding("Name"), new Person("Ada"));
+            var snapshot = registry.BeginSnapshot();
+            return service.GetBindings(new NodeRef(snapshot, registry.Record(target)));
+        });
+
+        Assert.True(result.Degraded);
+        Assert.Contains(result.Gaps, gap => gap.Field == "bindings.converter");
+        Assert.Contains(Assert.Single(result.Bindings).Gaps, gap => gap.Field == "bindings.converter");
     }
 
     [Fact]
@@ -117,6 +144,12 @@ public class BindingDiagnosticsServiceTests
     }
 
     private sealed record Person(string Name);
+
+    private sealed class ExplosiveEquality
+    {
+        public override bool Equals(object? obj) => throw new InvalidOperationException("Equals must not run");
+        public override int GetHashCode() => 0;
+    }
 
     private sealed class ThrowingConverter : IValueConverter
     {

@@ -38,12 +38,16 @@ public sealed class BindingDiagnosticsService(
             bindings.Add(Project(node, property, read(expression)));
         }
 
+        var gaps = bindings
+            .SelectMany(binding => binding.Gaps)
+            .Distinct()
+            .ToArray();
         return new BindingsResult(
             bindings,
             DescribeDataContext(node),
             DescribeTemplates(node),
-            Degraded: true,
-            Gaps: new[] { s_modeGap });
+            Degraded: gaps.Length > 0,
+            Gaps: gaps);
     }
 
     private static BindingDiagnosticDto Project(
@@ -55,6 +59,16 @@ public sealed class BindingDiagnosticsService(
         var status = errors.Count > 0
             ? errors[0].Category
             : info.IsRunning ? "active" : "inactive";
+        var gaps = new List<DiagnosticGapDto> { s_modeGap };
+        if (errors.Count > 0)
+        {
+            gaps.Add(new DiagnosticGapDto(
+                "bindings.errors.raw",
+                "Avalonia does not expose the raw binding exception through its public diagnostics API."));
+        }
+        gaps.AddRange(info.UnavailableFields.Select(field => new DiagnosticGapDto(
+            field,
+            $"Avalonia did not expose '{field}' for this runtime binding expression.")));
 
         object? currentValue;
         try
@@ -78,7 +92,7 @@ public sealed class BindingDiagnosticsService(
             ValueCodec.Encode(currentValue),
             status,
             errors,
-            new[] { s_modeGap },
+            gaps,
             Array.Empty<BindingDiagnosticDto>());
     }
 
@@ -154,7 +168,7 @@ public sealed class BindingDiagnosticsService(
         {
             var priority = PriorityOf(parent, StyledElement.DataContextProperty);
             if (priority is not BindingPriority.Inherited and not BindingPriority.Unset
-                && Equals(parent.DataContext, value))
+                && ReferenceEquals(parent.DataContext, value))
             {
                 return new NodeRef(nodes.CurrentSnapshotId, nodes.Record(parent));
             }

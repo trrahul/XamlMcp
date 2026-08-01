@@ -21,12 +21,16 @@ public sealed class WpfBindingDiagnosticsService(WpfNodeRegistry nodes)
             .Select(item => Project(node, item.entry, item.expression!))
             .ToArray();
 
+        var gaps = bindings
+            .SelectMany(binding => binding.Gaps)
+            .Distinct()
+            .ToArray();
         return new BindingsResult(
             bindings,
             DescribeDataContext(node),
             DescribeTemplates(node),
-            Degraded: false,
-            Gaps: Array.Empty<DiagnosticGapDto>());
+            Degraded: gaps.Length > 0,
+            Gaps: gaps);
     }
 
     /// <summary>Maps WPF's status enum to the stable protocol vocabulary.</summary>
@@ -177,7 +181,7 @@ public sealed class WpfBindingDiagnosticsService(WpfNodeRegistry nodes)
                 $"Binding path '{binding.Path?.Path ?? "?"}' could not be resolved on '{source?.GetType().FullName ?? "the source"}'.") };
         }
         if (binding.Converter is not null
-            && (expression.HasError || expression.Status == BindingStatus.UpdateTargetError))
+            && expression.Status == BindingStatus.UpdateTargetError)
         {
             return new[] { new BindingErrorDto(
                 "converter-error",
@@ -230,7 +234,7 @@ public sealed class WpfBindingDiagnosticsService(WpfNodeRegistry nodes)
         {
             var source = DependencyPropertyHelper.GetValueSource(parent, FrameworkElement.DataContextProperty);
             if (source.BaseValueSource is not BaseValueSource.Inherited and not BaseValueSource.Default
-                && Equals(parent.GetValue(FrameworkElement.DataContextProperty), value))
+                && ReferenceEquals(parent.GetValue(FrameworkElement.DataContextProperty), value))
             {
                 return new NodeRef(nodes.CurrentSnapshotId, nodes.Record(parent));
             }

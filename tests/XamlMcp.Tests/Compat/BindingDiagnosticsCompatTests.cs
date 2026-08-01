@@ -32,6 +32,7 @@ public class BindingDiagnosticsCompatTests
 
             Assert.Equal("BindingExpression", info.Kind);
             Assert.Equal("Text", info.TargetProperty);
+            Assert.Equal("Name", info.Path);
             Assert.Contains("Name", info.FrameworkDescription);
             Assert.Equal(typeof(Person).FullName, info.SourceType);
             Assert.Equal("Ada", info.CurrentValue);

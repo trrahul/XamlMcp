@@ -57,7 +57,7 @@ public sealed class WpfBindingDiagnosticsServiceTests
         await using var fixture = new WpfStaFixture();
         await fixture.InvokeAsync(() =>
         {
-            var person = new Person("Ada");
+            var person = new ExplosiveEquality();
             var child = new TextBlock();
             var parent = new Grid { DataContext = person, Children = { child } };
             var templateFactory = new FrameworkElementFactory(typeof(TextBlock));
@@ -133,6 +133,12 @@ public sealed class WpfBindingDiagnosticsServiceTests
     private sealed class Person(string name)
     {
         public string Name { get; set; } = name;
+    }
+
+    private sealed class ExplosiveEquality
+    {
+        public override bool Equals(object? obj) => throw new InvalidOperationException("Equals must not run");
+        public override int GetHashCode() => 0;
     }
 
     private sealed class FailingConverter : IValueConverter

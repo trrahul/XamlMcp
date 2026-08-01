@@ -19,7 +19,8 @@ public sealed record AvaloniaBindingInfo(
     string Priority,
     string ErrorType,
     string LeafSourceState,
-    bool LeafValueIsUnset);
+    bool LeafValueIsUnset,
+    IReadOnlyList<string> UnavailableFields);
 
 /// <summary>Normalizes Avalonia's public-at-runtime binding members behind one compatibility probe.</summary>
 public static class BindingDiagnosticsCompat
@@ -41,19 +42,34 @@ public static class BindingDiagnosticsCompat
 
             return expression =>
             {
+                var unavailable = new List<string>();
                 var runtimeType = expression.GetType();
                 var frameworkDescription = SafeGet(description, expression)?.ToString();
-                var leaf = SafeGet(runtimeType.GetProperty("LeafNode"), expression);
-                var source = SafeGet(leaf?.GetType().GetProperty("Source"), leaf);
-                var leafValue = SafeGet(leaf?.GetType().GetProperty("Value"), leaf);
-                var currentValue = SafeInvoke(getValue, expression);
-                var converter = SafeGet(runtimeType.GetProperty("Converter"), expression);
-                var reportedSourceType = SafeGet(runtimeType.GetProperty("SourceType"), expression) as Type;
+                var leaf = ReadOptional(
+                    runtimeType.GetProperty("LeafNode"), expression, "bindings.source", unavailable);
+                var source = ReadOptional(
+                    leaf?.GetType().GetProperty("Source"), leaf, "bindings.source", unavailable);
+                var leafValue = ReadOptional(
+                    leaf?.GetType().GetProperty("Value"), leaf, "bindings.path", unavailable);
+                var currentValue = SafeInvoke(getValue, expression, out var currentValueAvailable);
+                if (!currentValueAvailable) unavailable.Add("bindings.currentValue");
+                var converter = ReadOptional(
+                    runtimeType.GetProperty("Converter"), expression, "bindings.converter", unavailable);
+                var reportedSourceType = ReadOptional(
+                    runtimeType.GetProperty("SourceType"), expression, "bindings.sourceType", unavailable) as Type;
+                if (source is not null)
+                {
+                    unavailable.Remove("bindings.sourceType");
+                }
+                if (frameworkDescription is null)
+                {
+                    unavailable.Add("bindings.path");
+                }
 
                 return new AvaloniaBindingInfo(
                     runtimeType.Name,
                     (SafeGet(targetProperty, expression) as AvaloniaProperty)?.Name ?? "?",
-                    frameworkDescription,
+                    PathFromDescription(frameworkDescription),
                     frameworkDescription,
                     source,
                     source?.GetType().FullName ?? reportedSourceType?.FullName,
@@ -64,9 +80,13 @@ public static class BindingDiagnosticsCompat
                     SafeGet(priority, expression)?.ToString() ?? "Unknown",
                     SafeGet(errorType, expression)?.ToString() ?? "Unknown",
                     leaf is null ? "unavailable" : source is null ? "null" : "present",
-                    leaf is not null && ReferenceEquals(leafValue, AvaloniaProperty.UnsetValue));
+                    leaf is not null && ReferenceEquals(leafValue, AvaloniaProperty.UnsetValue),
+                    unavailable.Distinct(StringComparer.Ordinal).ToArray());
             };
         });
+
+    private static string? PathFromDescription(string? description)
+        => string.IsNullOrWhiteSpace(description) ? null : description;
 
     private static PropertyInfo RequireProperty(Type type, string name)
         => type.GetProperty(name)
@@ -89,14 +109,39 @@ public static class BindingDiagnosticsCompat
         }
     }
 
-    private static object? SafeInvoke(MethodInfo method, object instance)
+    private static object? ReadOptional(
+        PropertyInfo? property,
+        object? instance,
+        string field,
+        ICollection<string> unavailable)
+    {
+        if (property is null || instance is null)
+        {
+            unavailable.Add(field);
+            return null;
+        }
+
+        try
+        {
+            return property.GetValue(instance);
+        }
+        catch
+        {
+            unavailable.Add(field);
+            return null;
+        }
+    }
+
+    private static object? SafeInvoke(MethodInfo method, object instance, out bool available)
     {
         try
         {
+            available = true;
             return method.Invoke(instance, null);
         }
         catch
         {
+            available = false;
             return AvaloniaProperty.UnsetValue;
         }
     }
