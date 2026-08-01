@@ -25,6 +25,10 @@ public sealed class WpfBindingDiagnosticsServiceTests
         => Assert.Equal(expected, WpfBindingDiagnosticsService.StatusText(input));
 
     [Fact]
+    public void Unknown_Status_Should_Not_Leak_The_Framework_Enum_Value()
+        => Assert.Equal("unknown", WpfBindingDiagnosticsService.StatusText((BindingStatus)int.MaxValue));
+
+    [Fact]
     public async Task GetBindings_Should_Classify_Source_Path_And_Converter_Failures_Distinctly()
     {
         await using var fixture = new WpfStaFixture();
@@ -46,6 +50,7 @@ public sealed class WpfBindingDiagnosticsServiceTests
             Assert.Equal("missing-source", Assert.Single(Assert.Single(results[0].Bindings).Errors).Category);
             Assert.Equal("path-error", Assert.Single(Assert.Single(results[1].Bindings).Errors).Category);
             Assert.Equal("converter-error", Assert.Single(Assert.Single(results[2].Bindings).Errors).Category);
+            Assert.All(results, result => Assert.Equal("binding", Assert.Single(result.Bindings).Kind));
             Assert.All(results, result => Assert.False(result.Degraded));
             return 0;
         });
@@ -104,20 +109,69 @@ public sealed class WpfBindingDiagnosticsServiceTests
             priority.Bindings.Add(new Binding("Missing"));
             priority.Bindings.Add(new Binding("Name"));
             priorityTarget.SetBinding(TextBlock.TextProperty, priority);
+            var failingTarget = new TextBlock { DataContext = new Person("Ada") };
+            var failingMulti = new MultiBinding { Converter = FailingMultiConverter.Instance };
+            failingMulti.Bindings.Add(new Binding("Name"));
+            failingTarget.SetBinding(TextBlock.TextProperty, failingMulti);
 
             var nodes = new WpfNodeRegistry();
             var service = new WpfBindingDiagnosticsService(nodes);
             var snapshot = nodes.BeginSnapshot();
             var result = service.GetBindings(new NodeRef(snapshot, nodes.Record(target)));
             var priorityResult = service.GetBindings(new NodeRef(snapshot, nodes.Record(priorityTarget)));
+            var failingResult = service.GetBindings(new NodeRef(snapshot, nodes.Record(failingTarget)));
 
             var binding = Assert.Single(result.Bindings);
-            Assert.Equal("MultiBinding", binding.Kind);
+            Assert.Equal("multi-binding", binding.Kind);
+            Assert.Equal(BindingMode.Default.ToString(), binding.Mode);
+            Assert.Equal(typeof(JoinConverter).FullName, binding.ConverterType);
+            Assert.Contains(binding.Gaps, gap => gap.Field == "bindings.path");
+            Assert.Contains(binding.Gaps, gap => gap.Field == "bindings.source");
+            Assert.True(result.Degraded);
             Assert.Equal(2, binding.Children.Count);
+            Assert.All(binding.Children, child => Assert.Equal("binding", child.Kind));
             Assert.All(binding.Children, child => Assert.Equal("Name", child.Path));
             var priorityBinding = Assert.Single(priorityResult.Bindings);
-            Assert.Equal("PriorityBinding", priorityBinding.Kind);
+            Assert.Equal("priority-binding", priorityBinding.Kind);
+            Assert.Contains(priorityBinding.Gaps, gap => gap.Field == "bindings.mode");
             Assert.Equal(new[] { "Missing", "Name" }, priorityBinding.Children.Select(child => child.Path));
+            var failingBinding = Assert.Single(failingResult.Bindings);
+            Assert.Equal("converter-error", Assert.Single(failingBinding.Errors).Category);
+            Assert.Equal("converter-error", failingBinding.Status);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Unavailable_DataContext_And_Free_Form_Text_Should_Be_Explicitly_Bounded()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(() =>
+        {
+            var nodes = new WpfNodeRegistry();
+            var service = new WpfBindingDiagnosticsService(nodes);
+            var snapshot = nodes.BeginSnapshot();
+            var plain = new DependencyObject();
+
+            var unsupported = service.GetBindings(new NodeRef(snapshot, nodes.Record(plain)));
+
+            Assert.Equal("unknown", unsupported.DataContext.Origin);
+            Assert.True(unsupported.Degraded);
+            Assert.Contains(unsupported.Gaps, gap => gap.Field == "dataContext");
+
+            var longPath = new string('P', 400);
+            var target = Bound(new Binding(longPath), new Person("Ada"));
+            var expression = BindingOperations.GetBindingExpression(target, TextBlock.TextProperty)!;
+            Validation.MarkInvalid(expression, new ValidationError(
+                new ExceptionValidationRule(), expression.ParentBinding,
+                new string('E', 400), null));
+
+            var diagnostic = Assert.Single(service.GetBindings(
+                new NodeRef(snapshot, nodes.Record(target))).Bindings);
+
+            Assert.Equal(BindingDiagnosticRules.MaxTextLength, diagnostic.Path!.Length);
+            Assert.All(diagnostic.Errors, error =>
+                Assert.InRange(error.Message.Length, 0, BindingDiagnosticRules.MaxTextLength));
             return 0;
         });
     }
@@ -156,6 +210,17 @@ public sealed class WpfBindingDiagnosticsServiceTests
 
         public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
             => string.Join(" ", values);
+
+        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+            => throw new NotSupportedException();
+    }
+
+    private sealed class FailingMultiConverter : IMultiValueConverter
+    {
+        public static FailingMultiConverter Instance { get; } = new();
+
+        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+            => DependencyProperty.UnsetValue;
 
         public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
             => throw new NotSupportedException();

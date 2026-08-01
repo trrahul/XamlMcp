@@ -30,7 +30,7 @@ public class BindingDiagnosticsCompatTests
             Assert.NotNull(expression);
             var info = BindingDiagnosticsCompat.ResolveGetBindingInfo().Require()(expression);
 
-            Assert.Equal("BindingExpression", info.Kind);
+            Assert.Equal("binding", info.Kind);
             Assert.Equal("Text", info.TargetProperty);
             Assert.Equal("Name", info.Path);
             Assert.Contains("Name", info.FrameworkDescription);

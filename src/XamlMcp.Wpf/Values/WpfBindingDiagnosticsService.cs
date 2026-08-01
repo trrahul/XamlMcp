@@ -15,19 +15,28 @@ public sealed class WpfBindingDiagnosticsService(WpfNodeRegistry nodes)
     public BindingsResult GetBindings(NodeRef nodeRef)
     {
         var node = nodes.Resolve(nodeRef);
-        var bindings = WpfPropertyCatalog.Collect(node)
+        var projected = WpfPropertyCatalog.Collect(node)
             .Select(entry => (entry, expression: BindingOperations.GetBindingExpressionBase(node, entry.Property)))
             .Where(item => item.expression is not null)
             .Select(item => Project(node, item.entry, item.expression!))
+            .Take(BindingDiagnosticRules.MaxBindings + 1)
             .ToArray();
+        var bindings = projected.Take(BindingDiagnosticRules.MaxBindings).ToArray();
+        var dataContext = DescribeDataContext(node);
 
         var gaps = bindings
-            .SelectMany(binding => binding.Gaps)
+            .SelectMany(AllGaps)
+            .Concat(projected.Length > BindingDiagnosticRules.MaxBindings
+                ? new[] { new DiagnosticGapDto("bindings", "Binding rows were truncated at the response limit.") }
+                : [])
+            .Concat(dataContext.Origin == "unknown"
+                ? new[] { new DiagnosticGapDto("dataContext", "WPF does not expose DataContext for this target type.") }
+                : [])
             .Distinct()
             .ToArray();
         return new BindingsResult(
             bindings,
-            DescribeDataContext(node),
+            dataContext,
             DescribeTemplates(node),
             Degraded: gaps.Length > 0,
             Gaps: gaps);
@@ -43,7 +52,7 @@ public sealed class WpfBindingDiagnosticsService(WpfNodeRegistry nodes)
         BindingStatus.UpdateSourceError => "update-source-error",
         BindingStatus.AsyncRequestPending => "pending",
         BindingStatus.Detached => "detached",
-        _ => status.ToString().ToLowerInvariant(),
+        _ => "unknown",
     };
 
     private static BindingDiagnosticDto Project(
@@ -53,8 +62,8 @@ public sealed class WpfBindingDiagnosticsService(WpfNodeRegistry nodes)
         => expression switch
         {
             BindingExpression simple => ProjectSimple(node, entry, simple),
-            MultiBindingExpression multi => ProjectComposite(node, entry, multi, "MultiBinding"),
-            PriorityBindingExpression priority => ProjectComposite(node, entry, priority, "PriorityBinding"),
+            MultiBindingExpression multi => ProjectComposite(node, entry, multi, "multi-binding"),
+            PriorityBindingExpression priority => ProjectComposite(node, entry, priority, "priority-binding"),
             _ => ProjectUnknown(node, entry, expression),
         };
 
@@ -68,18 +77,18 @@ public sealed class WpfBindingDiagnosticsService(WpfNodeRegistry nodes)
         var errors = ErrorsFor(expression, binding, source);
         var status = errors.Count == 0 ? StatusText(expression.Status) : errors[0].Category;
         return new BindingDiagnosticDto(
-            "Binding",
+            "binding",
             entry.Property.Name,
-            binding.Path?.Path,
-            SafeText(binding),
+            Bound(binding.Path?.Path),
+            SafeBoundText(binding),
             source is null ? null : WpfValueCodec.Encode(source),
-            source?.GetType().FullName,
-            binding.Mode.ToString(),
-            binding.Converter?.GetType().FullName,
+            Bound(source?.GetType().FullName),
+            Bound(binding.Mode.ToString()),
+            Bound(binding.Converter?.GetType().FullName),
             CurrentValue(node, entry.Property),
             status,
             errors,
-            Array.Empty<DiagnosticGapDto>(),
+            ValidationGaps(expression),
             Array.Empty<BindingDiagnosticDto>());
     }
 
@@ -93,52 +102,79 @@ public sealed class WpfBindingDiagnosticsService(WpfNodeRegistry nodes)
         {
             MultiBindingExpression multi => multi.BindingExpressions
                 .OfType<BindingExpression>()
-                .Select((child, index) => ProjectChild(entry.Property.Name, child.ParentBinding, child, index))
+                .Select(child => ProjectChild(entry.Property.Name, child.ParentBinding, child))
                 .ToArray(),
             PriorityBindingExpression priority => priority.BindingExpressions
                 .OfType<BindingExpression>()
-                .Select((child, index) => ProjectChild(entry.Property.Name, child.ParentBinding, child, index))
+                .Select(child => ProjectChild(entry.Property.Name, child.ParentBinding, child))
                 .ToArray(),
             _ => Array.Empty<BindingDiagnosticDto>(),
         };
         var errors = ValidationErrors(expression);
+        string? mode = null;
+        string? converterType = null;
+        var gaps = new List<DiagnosticGapDto>
+        {
+            new("bindings.path", "A composite binding has no single parent path."),
+            new("bindings.source", "A composite binding has no single parent source."),
+        };
+        if (expression is MultiBindingExpression multiExpression)
+        {
+            mode = Bound(multiExpression.ParentMultiBinding.Mode.ToString());
+            converterType = Bound(multiExpression.ParentMultiBinding.Converter?.GetType().FullName);
+            if (errors.Count == 0
+                && converterType is not null
+                && expression.Status == BindingStatus.UpdateTargetError)
+            {
+                errors = [Error(
+                    "converter-error",
+                    $"Converter '{converterType}' failed while updating '{entry.Property.Name}'.")];
+            }
+        }
+        else
+        {
+            gaps.Add(new DiagnosticGapDto("bindings.mode", "A priority binding has no single parent mode."));
+            gaps.Add(new DiagnosticGapDto("bindings.converter", "A priority binding has no single parent converter."));
+        }
+        gaps.AddRange(ValidationGaps(expression));
         return new BindingDiagnosticDto(
             kind,
             entry.Property.Name,
             null,
-            expression.ToString(),
+            SafeBoundText(expression),
             null,
             null,
-            null,
-            null,
+            mode,
+            converterType,
             CurrentValue(node, entry.Property),
-            errors.Count == 0 ? StatusText(expression.Status) : "validation-error",
+            errors.Count == 0 ? StatusText(expression.Status) : errors[0].Category,
             errors,
-            Array.Empty<DiagnosticGapDto>(),
+            gaps,
             children);
     }
 
     private static BindingDiagnosticDto ProjectChild(
         string targetProperty,
         Binding binding,
-        BindingExpression expression,
-        int index)
+        BindingExpression expression)
     {
         var source = NormalizeSource(expression.ResolvedSource) ?? NormalizeSource(expression.DataItem);
         var errors = ErrorsFor(expression, binding, source);
         return new BindingDiagnosticDto(
-            $"Binding[{index}]",
+            "binding",
             targetProperty,
-            binding.Path?.Path,
-            SafeText(binding),
+            Bound(binding.Path?.Path),
+            SafeBoundText(binding),
             source is null ? null : WpfValueCodec.Encode(source),
-            source?.GetType().FullName,
-            binding.Mode.ToString(),
-            binding.Converter?.GetType().FullName,
-            WpfValueCodec.Encode(expression.Target?.GetValue(expression.TargetProperty)),
+            Bound(source?.GetType().FullName),
+            Bound(binding.Mode.ToString()),
+            Bound(binding.Converter?.GetType().FullName),
+            expression.Target is { } target
+                ? CurrentValue(target, expression.TargetProperty)
+                : WpfValueCodec.Encode(null),
             errors.Count == 0 ? StatusText(expression.Status) : errors[0].Category,
             errors,
-            Array.Empty<DiagnosticGapDto>(),
+            ValidationGaps(expression),
             Array.Empty<BindingDiagnosticDto>());
     }
 
@@ -147,10 +183,10 @@ public sealed class WpfBindingDiagnosticsService(WpfNodeRegistry nodes)
         WpfPropertyEntry entry,
         BindingExpressionBase expression)
         => new(
-            expression.GetType().Name,
+            "unknown",
             entry.Property.Name,
             null,
-            expression.ToString(),
+            SafeBoundText(expression),
             null,
             null,
             null,
@@ -158,7 +194,8 @@ public sealed class WpfBindingDiagnosticsService(WpfNodeRegistry nodes)
             CurrentValue(node, entry.Property),
             StatusText(expression.Status),
             ValidationErrors(expression),
-            new[] { new DiagnosticGapDto("bindings.declaration", "WPF did not expose this binding declaration type.") },
+            new[] { new DiagnosticGapDto("bindings.declaration", "WPF did not expose this binding declaration type.") }
+                .Concat(ValidationGaps(expression)).ToArray(),
             Array.Empty<BindingDiagnosticDto>());
 
     private static IReadOnlyList<BindingErrorDto> ErrorsFor(
@@ -167,33 +204,33 @@ public sealed class WpfBindingDiagnosticsService(WpfNodeRegistry nodes)
         object? source)
     {
         var validation = ValidationErrors(expression);
+        if (validation.Count > 0)
+        {
+            return validation;
+        }
         if (source is null && expression.Status is not BindingStatus.Active and not BindingStatus.Inactive)
         {
-            return new[] { new BindingErrorDto(
+            return new[] { Error(
                 "missing-source",
                 "No binding source is available; set DataContext, Source, RelativeSource, or ElementName.") };
         }
         if (expression.Status == BindingStatus.PathError
             || expression.Status == BindingStatus.UpdateTargetError && binding.Converter is null)
         {
-            return new[] { new BindingErrorDto(
+            return new[] { Error(
                 "path-error",
                 $"Binding path '{binding.Path?.Path ?? "?"}' could not be resolved on '{source?.GetType().FullName ?? "the source"}'.") };
         }
         if (binding.Converter is not null
             && expression.Status == BindingStatus.UpdateTargetError)
         {
-            return new[] { new BindingErrorDto(
+            return new[] { Error(
                 "converter-error",
                 $"Converter '{binding.Converter.GetType().FullName}' failed while updating '{expression.TargetProperty.Name}'.") };
         }
-        if (validation.Count > 0)
-        {
-            return validation;
-        }
         if (expression.Status is not BindingStatus.Active and not BindingStatus.Inactive and not BindingStatus.Unattached)
         {
-            return new[] { new BindingErrorDto(
+            return new[] { Error(
                 StatusText(expression.Status),
                 $"WPF reported binding status '{expression.Status}' for '{expression.TargetProperty.Name}'.") };
         }
@@ -202,16 +239,21 @@ public sealed class WpfBindingDiagnosticsService(WpfNodeRegistry nodes)
 
     private static IReadOnlyList<BindingErrorDto> ValidationErrors(BindingExpressionBase expression)
         => expression.ValidationErrors is { Count: > 0 } errors
-            ? errors.Select(error => new BindingErrorDto(
+            ? errors.Take(BindingDiagnosticRules.MaxErrors).Select(error => new BindingErrorDto(
                 "validation-error",
-                ProtocolValueRules.SafeText(error.ErrorContent))).ToArray()
+                Bound(ProtocolValueRules.SafeText(error.ErrorContent))!)).ToArray()
             : Array.Empty<BindingErrorDto>();
+
+    private static IReadOnlyList<DiagnosticGapDto> ValidationGaps(BindingExpressionBase expression)
+        => expression.ValidationErrors is { Count: > BindingDiagnosticRules.MaxErrors }
+            ? [new DiagnosticGapDto("bindings.errors", "Validation errors were truncated at the response limit.")]
+            : [];
 
     private DataContextDiagnosticDto DescribeDataContext(DependencyObject node)
     {
         if (node is not FrameworkElement and not FrameworkContentElement)
         {
-            return new DataContextDiagnosticDto("unsupported", null, null);
+            return new DataContextDiagnosticDto("unknown", null, null);
         }
         var value = node.GetValue(FrameworkElement.DataContextProperty);
         var source = DependencyPropertyHelper.GetValueSource(node, FrameworkElement.DataContextProperty);
@@ -224,7 +266,7 @@ public sealed class WpfBindingDiagnosticsService(WpfNodeRegistry nodes)
         };
         return new DataContextDiagnosticDto(
             origin,
-            value?.GetType().FullName,
+            Bound(value?.GetType().FullName),
             inherited ? FindDataContextSupplier(node, value) : null);
     }
 
@@ -274,7 +316,7 @@ public sealed class WpfBindingDiagnosticsService(WpfNodeRegistry nodes)
         var type = template.GetType();
         slots.Add(new TemplateSlotDto(
             slot,
-            new TemplateIdentityDto(kind, type.FullName ?? type.Name, type.Name)));
+            new TemplateIdentityDto(kind, Bound(type.FullName ?? type.Name)!, Bound(type.Name))));
     }
 
     private static DependencyObject? ParentOf(DependencyObject node)
@@ -301,5 +343,14 @@ public sealed class WpfBindingDiagnosticsService(WpfNodeRegistry nodes)
         }
     }
 
-    private static string SafeText(object value) => ProtocolValueRules.SafeText(value);
+    private static IEnumerable<DiagnosticGapDto> AllGaps(BindingDiagnosticDto binding)
+        => binding.Gaps.Concat(binding.Children.SelectMany(AllGaps));
+
+    private static BindingErrorDto Error(string category, string message)
+        => new(category, Bound(message)!);
+
+    private static string? Bound(string? value) => BindingDiagnosticRules.BoundText(value);
+
+    private static string SafeBoundText(object value)
+        => Bound(ProtocolValueRules.SafeText(value))!;
 }

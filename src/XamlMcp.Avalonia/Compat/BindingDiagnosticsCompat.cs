@@ -1,6 +1,7 @@
 using System.Reflection;
 using Avalonia;
 using Avalonia.Data;
+using XamlMcp.Protocol;
 
 namespace XamlMcp.Avalonia.Compat;
 
@@ -44,7 +45,10 @@ public static class BindingDiagnosticsCompat
             {
                 var unavailable = new List<string>();
                 var runtimeType = expression.GetType();
-                var frameworkDescription = SafeGet(description, expression)?.ToString();
+                var kind = NormalizeKind(runtimeType.Name);
+                var descriptionValue = SafeGet(description, expression);
+                var frameworkDescription = BindingDiagnosticRules.BoundText(
+                    descriptionValue is null ? null : ProtocolValueRules.SafeText(descriptionValue));
                 var leaf = ReadOptional(
                     runtimeType.GetProperty("LeafNode"), expression, "bindings.source", unavailable);
                 var source = ReadOptional(
@@ -67,13 +71,14 @@ public static class BindingDiagnosticsCompat
                 }
 
                 return new AvaloniaBindingInfo(
-                    runtimeType.Name,
-                    (SafeGet(targetProperty, expression) as AvaloniaProperty)?.Name ?? "?",
-                    PathFromDescription(frameworkDescription),
+                    kind,
+                    BindingDiagnosticRules.BoundText(
+                        (SafeGet(targetProperty, expression) as AvaloniaProperty)?.Name) ?? "?",
+                    PathFromDescription(kind, frameworkDescription),
                     frameworkDescription,
                     source,
-                    source?.GetType().FullName ?? reportedSourceType?.FullName,
-                    converter?.GetType().FullName,
+                    BindingDiagnosticRules.BoundText(source?.GetType().FullName ?? reportedSourceType?.FullName),
+                    BindingDiagnosticRules.BoundText(converter?.GetType().FullName),
                     currentValue,
                     ReferenceEquals(currentValue, AvaloniaProperty.UnsetValue),
                     SafeGet(isRunning, expression) as bool? ?? false,
@@ -85,8 +90,19 @@ public static class BindingDiagnosticsCompat
             };
         });
 
-    private static string? PathFromDescription(string? description)
-        => string.IsNullOrWhiteSpace(description) ? null : description;
+    private static string? PathFromDescription(string kind, string? description)
+        => kind is "binding" or "template-binding" && !string.IsNullOrWhiteSpace(description)
+            ? description
+            : null;
+
+    private static string NormalizeKind(string runtimeName)
+    {
+        if (runtimeName.Contains("MultiBinding", StringComparison.Ordinal)) return "multi-binding";
+        if (runtimeName.Contains("PriorityBinding", StringComparison.Ordinal)) return "priority-binding";
+        if (runtimeName.Contains("TemplateBinding", StringComparison.Ordinal)) return "template-binding";
+        if (runtimeName.Contains("Binding", StringComparison.Ordinal)) return "binding";
+        return "unknown";
+    }
 
     private static PropertyInfo RequireProperty(Type type, string name)
         => type.GetProperty(name)

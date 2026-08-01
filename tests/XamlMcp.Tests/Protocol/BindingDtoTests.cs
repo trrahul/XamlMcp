@@ -7,6 +7,21 @@ namespace XamlMcp.Tests.Protocol;
 public sealed class BindingDtoTests
 {
     [Fact]
+    public void Binding_Diagnostic_Rules_Should_Bound_Text_Without_Splitting_Surrogates()
+    {
+        var text = new string('a', 255) + "🙂tail";
+
+        var bounded = BindingDiagnosticRules.BoundText(text);
+
+        Assert.Equal(255, bounded!.Length);
+        Assert.Equal(new string('a', 255), bounded);
+        Assert.Null(BindingDiagnosticRules.BoundText(null));
+        Assert.Equal(256, BindingDiagnosticRules.MaxTextLength);
+        Assert.Equal(256, BindingDiagnosticRules.MaxBindings);
+        Assert.Equal(32, BindingDiagnosticRules.MaxErrors);
+    }
+
+    [Fact]
     public void Bindings_Result_Should_Distinguish_A_Known_Absence_From_A_Diagnostic_Gap()
     {
         var original = new BindingsResult(

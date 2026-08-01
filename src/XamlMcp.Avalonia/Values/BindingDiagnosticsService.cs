@@ -26,6 +26,7 @@ public sealed class BindingDiagnosticsService(
         var node = nodes.Resolve(nodeRef);
         var read = bindingInfo.Require();
         var bindings = new List<BindingDiagnosticDto>();
+        var bindingsTruncated = false;
 
         foreach (var property in AvaloniaPropertyCollection.CollectAll(node))
         {
@@ -35,26 +36,36 @@ public sealed class BindingDiagnosticsService(
                 continue;
             }
 
-            bindings.Add(Project(node, property, read(expression)));
+            if (bindings.Count == BindingDiagnosticRules.MaxBindings)
+            {
+                bindingsTruncated = true;
+                break;
+            }
+            bindings.Add(Project(read(expression)));
         }
 
+        var dataContext = DescribeDataContext(node);
         var gaps = bindings
-            .SelectMany(binding => binding.Gaps)
+            .SelectMany(AllGaps)
+            .Concat(bindingsTruncated
+                ? new[] { new DiagnosticGapDto("bindings", "Binding rows were truncated at the response limit.") }
+                : [])
+            .Concat(dataContext.Origin == "unknown"
+                ? new[] { new DiagnosticGapDto("dataContext", "Avalonia does not expose DataContext for this target type.") }
+                : [])
             .Distinct()
             .ToArray();
         return new BindingsResult(
             bindings,
-            DescribeDataContext(node),
+            dataContext,
             DescribeTemplates(node),
             Degraded: gaps.Length > 0,
             Gaps: gaps);
     }
 
-    private static BindingDiagnosticDto Project(
-        AvaloniaObject node,
-        AvaloniaProperty property,
-        AvaloniaBindingInfo info)
+    private static BindingDiagnosticDto Project(AvaloniaBindingInfo info)
     {
+        var kind = NormalizeKind(info.Kind);
         var errors = Classify(info);
         var status = errors.Count > 0
             ? errors[0].Category
@@ -69,27 +80,23 @@ public sealed class BindingDiagnosticsService(
         gaps.AddRange(info.UnavailableFields.Select(field => new DiagnosticGapDto(
             field,
             $"Avalonia did not expose '{field}' for this runtime binding expression.")));
-
-        object? currentValue;
-        try
+        if (kind is "multi-binding" or "priority-binding")
         {
-            currentValue = node.GetValue(property);
-        }
-        catch (Exception ex)
-        {
-            currentValue = $"<{ex.GetType().Name} in getter>";
+            gaps.Add(new DiagnosticGapDto(
+                "bindings.children",
+                "Avalonia does not expose composite child expressions through its public diagnostics API."));
         }
 
         return new BindingDiagnosticDto(
-            info.Kind,
-            info.TargetProperty,
-            info.Path,
-            info.FrameworkDescription,
+            kind,
+            Bound(info.TargetProperty) ?? "?",
+            kind is "multi-binding" or "priority-binding" ? null : Bound(info.Path),
+            Bound(info.FrameworkDescription),
             info.LeafSourceState == "present" ? ValueCodec.Encode(info.Source) : null,
-            info.SourceType,
+            Bound(info.SourceType),
             Mode: null,
-            info.ConverterType,
-            ValueCodec.Encode(currentValue),
+            Bound(info.ConverterType),
+            ValueCodec.Encode(info.CurrentValue),
             status,
             errors,
             gaps,
@@ -105,35 +112,35 @@ public sealed class BindingDiagnosticsService(
 
         if (info.LeafSourceState == "null")
         {
-            return new[] { new BindingErrorDto(
+            return new[] { Error(
                 "missing-source",
                 "No binding source is available; set DataContext or Binding.Source.") };
         }
 
         if (info.LeafSourceState == "present" && info.LeafValueIsUnset)
         {
-            return new[] { new BindingErrorDto(
+            return new[] { Error(
                 "path-error",
                 $"Binding path '{info.Path ?? "?"}' could not be resolved on '{info.SourceType ?? "the source"}'.") };
         }
 
         if (info.ConverterType is not null && info.CurrentValueIsUnset)
         {
-            return new[] { new BindingErrorDto(
+            return new[] { Error(
                 "converter-error",
                 $"Converter '{info.ConverterType}' failed while producing '{info.TargetProperty}'.") };
         }
 
         if (info.ErrorType == "DataValidationError")
         {
-            return new[] { new BindingErrorDto(
+            return new[] { Error(
                 "validation-error",
                 $"Binding validation failed for '{info.TargetProperty}'.") };
         }
 
         return info.ErrorType == "None"
             ? Array.Empty<BindingErrorDto>()
-            : new[] { new BindingErrorDto(
+            : new[] { Error(
                 "binding-error",
                 $"Avalonia reported binding error state '{info.ErrorType}' for '{info.TargetProperty}'.") };
     }
@@ -142,7 +149,7 @@ public sealed class BindingDiagnosticsService(
     {
         if (node is not StyledElement element)
         {
-            return new DataContextDiagnosticDto("unsupported", null, null);
+            return new DataContextDiagnosticDto("unknown", null, null);
         }
 
         var value = element.DataContext;
@@ -157,7 +164,7 @@ public sealed class BindingDiagnosticsService(
         var inheritedFrom = priority == BindingPriority.Inherited
             ? FindDataContextSupplier(element, value)
             : null;
-        return new DataContextDiagnosticDto(origin, value?.GetType().FullName, inheritedFrom);
+        return new DataContextDiagnosticDto(origin, Bound(value?.GetType().FullName), inheritedFrom);
     }
 
     private NodeRef? FindDataContextSupplier(StyledElement element, object? value)
@@ -225,7 +232,7 @@ public sealed class BindingDiagnosticsService(
         var type = template.GetType();
         slots.Add(new TemplateSlotDto(
             slot,
-            new TemplateIdentityDto(kind, type.FullName ?? type.Name, type.Name)));
+            new TemplateIdentityDto(kind, Bound(type.FullName ?? type.Name)!, Bound(type.Name))));
     }
 
     private static BindingPriority PriorityOf(AvaloniaObject node, AvaloniaProperty property)
@@ -239,4 +246,25 @@ public sealed class BindingDiagnosticsService(
             return BindingPriority.Unset;
         }
     }
+
+    private static IEnumerable<DiagnosticGapDto> AllGaps(BindingDiagnosticDto binding)
+        => binding.Gaps.Concat(binding.Children.SelectMany(AllGaps));
+
+    private static BindingErrorDto Error(string category, string message)
+        => new(category, Bound(message)!);
+
+    private static string NormalizeKind(string kind)
+    {
+        if (kind is "binding" or "multi-binding" or "priority-binding" or "template-binding" or "unknown")
+        {
+            return kind;
+        }
+        if (kind.Contains("MultiBinding", StringComparison.Ordinal)) return "multi-binding";
+        if (kind.Contains("PriorityBinding", StringComparison.Ordinal)) return "priority-binding";
+        if (kind.Contains("TemplateBinding", StringComparison.Ordinal)) return "template-binding";
+        if (kind.Contains("Binding", StringComparison.Ordinal)) return "binding";
+        return "unknown";
+    }
+
+    private static string? Bound(string? value) => BindingDiagnosticRules.BoundText(value);
 }

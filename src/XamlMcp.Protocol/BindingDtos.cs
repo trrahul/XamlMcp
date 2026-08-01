@@ -43,3 +43,27 @@ public sealed record TemplateIdentityDto(string Kind, string Type, string? Summa
 
 /// <summary>A requested diagnostic field that the framework cannot determine.</summary>
 public sealed record DiagnosticGapDto(string Field, string Reason);
+
+/// <summary>Shared response bounds for binding diagnostics.</summary>
+public static class BindingDiagnosticRules
+{
+    /// <summary>Maximum retained UTF-16 units in free-form diagnostic text.</summary>
+    public const int MaxTextLength = 256;
+
+    /// <summary>Maximum binding rows returned for one target.</summary>
+    public const int MaxBindings = 256;
+
+    /// <summary>Maximum errors returned for one binding expression.</summary>
+    public const int MaxErrors = 32;
+
+    /// <summary>Bounds optional diagnostic text without splitting a UTF-16 surrogate pair.</summary>
+    public static string? BoundText(string? value)
+    {
+        if (value is null || value.Length <= MaxTextLength)
+        {
+            return value;
+        }
+
+        return value[..ProtocolText.SafePrefixLength(value, MaxTextLength)];
+    }
+}
