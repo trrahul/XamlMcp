@@ -84,6 +84,40 @@ public sealed class CoordinateServiceTests
     }
 
     [Fact]
+    public async Task HitTest_Should_Include_A_Disabled_Leaf()
+    {
+        await HeadlessFixture.Dispatch(() =>
+        {
+            var leaf = new Border
+            {
+                Name = "disabled-leaf",
+                Background = Brushes.Red,
+                IsEnabled = false,
+            };
+            var window = new Window { Width = 40, Height = 30, Content = leaf };
+            window.Show();
+            try
+            {
+                global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                global::Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+                var result = new CoordinateService(
+                    new NodeRegistry(),
+                    new ListRootsProvider(window))
+                    .HitTest(new HitTestRequest { X = 5, Y = 5 });
+
+                Assert.Equal("disabled-leaf", result.Entries[0].Name);
+            }
+            finally
+            {
+                window.Close();
+            }
+            return true;
+        });
+    }
+
+    [Fact]
     public async Task HitTest_Should_Reject_Ambiguous_Implicit_Roots_With_Bounded_Candidates()
     {
         await HeadlessFixture.Dispatch(() =>

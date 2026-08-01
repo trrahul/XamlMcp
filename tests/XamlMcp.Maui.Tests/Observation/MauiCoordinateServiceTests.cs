@@ -58,6 +58,30 @@ public sealed class MauiCoordinateServiceTests
     }
 
     [Fact]
+    public void HitTest_Should_Apply_Logical_Translation_And_Scale_When_No_Platform_View_Exists()
+    {
+        var leaf = new Label
+        {
+            AutomationId = "transformed-leaf",
+            AnchorX = 0,
+            AnchorY = 0,
+            TranslationX = 20,
+            TranslationY = 10,
+            Scale = 2,
+        };
+        var root = new Grid { AutomationId = "root" };
+        root.Children.Add(leaf);
+        ((IView)root).Arrange(new Rect(0, 0, 100, 80));
+        ((IView)leaf).Arrange(new Rect(5, 5, 10, 10));
+
+        var result = new MauiCoordinateService(new MauiNodeRegistry(), new Roots(root))
+            .HitTest(new HitTestRequest { X = 35, Y = 25 });
+
+        var hit = Assert.Single(result.Entries, entry => entry.Name == "transformed-leaf");
+        Assert.Equal(new RectDto(25, 15, 20, 20), hit.Bounds);
+    }
+
+    [Fact]
     public void HitTest_Should_Reject_Ambiguous_Implicit_Roots_With_Bounded_Candidates()
     {
         var roots = new Roots(
@@ -104,6 +128,30 @@ public sealed class MauiCoordinateServiceTests
             Request(ProtocolMethods.HitTest, new HitTestRequest { X = 5, Y = 5 }),
             CancellationToken.None));
         Assert.NotEmpty(result.Entries);
+    }
+
+    [Fact]
+    public async Task Maui_Endpoint_Should_Hit_The_Visible_Page_Of_A_Window_Root()
+    {
+        var content = new Grid { AutomationId = "window-content" };
+        var page = new ContentPage
+        {
+            AutomationId = "window-page",
+            Content = content,
+        };
+        var window = new Window(page);
+        ((IView)page).Arrange(new Rect(0, 0, 100, 80));
+        ((IView)content).Arrange(new Rect(0, 0, 100, 80));
+        var endpoint = new MauiInspectorEndpoint(
+            new MauiDispatcher(new InlineDispatcher()),
+            new Roots(window));
+
+        var result = Assert.IsType<HitTestResult>(await endpoint.HandleAsync(
+            Request(ProtocolMethods.HitTest, new HitTestRequest { X = 5, Y = 5 }),
+            CancellationToken.None));
+
+        Assert.Equal("window-content", result.Entries[0].Name);
+        Assert.Equal("window-page", result.Entries[^1].Name);
     }
 
     private static JsonRpcRequest Request<T>(string method, T value)

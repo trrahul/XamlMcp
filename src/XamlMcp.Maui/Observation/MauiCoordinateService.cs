@@ -13,6 +13,7 @@ public sealed class MauiCoordinateService(
     IMauiRootsProvider roots)
 {
     private const int MaxNodes = 10_000;
+    private readonly MauiCoordinateBoundsProvider _bounds = new();
 
     /// <summary>Returns containing visual bounds ordered by depth and then area.</summary>
     public HitTestResult HitTest(HitTestRequest request)
@@ -21,7 +22,7 @@ public sealed class MauiCoordinateService(
         ValidateCoordinates(request);
         var root = ResolveRoot(request.Root);
         var snapshotId = nodes.BeginSnapshot();
-        if (!TryBounds(root, root, out var rootBounds)
+        if (!_bounds.TryGetBounds(root, root, out var rootBounds)
             || !Contains(rootBounds, request.X, request.Y))
         {
             return new HitTestResult(snapshotId, 1d, []);
@@ -39,7 +40,7 @@ public sealed class MauiCoordinateService(
 
             if (pending.Node is IView
                 && pending.Node is not VisualElement { IsVisible: false }
-                && TryBounds(pending.Node, root, out var bounds)
+                && _bounds.TryGetBounds(pending.Node, root, out var bounds)
                 && Contains(bounds, request.X, request.Y))
             {
                 hits.Add(new Hit(pending.Node, bounds, pending.Depth, order));
@@ -68,15 +69,35 @@ public sealed class MauiCoordinateService(
 
     private IVisualTreeElement ResolveRoot(TargetDto? target)
     {
-        if (target is not null) return CreateResolver().Resolve(target);
+        if (target is not null) return ResolveVisualRoot(CreateResolver().Resolve(target));
         var candidates = roots.GetRoots();
         return candidates.Count switch
         {
             0 => throw Invalid("Hit testing requires one application root."),
-            1 => candidates[0],
+            1 => ResolveVisualRoot(candidates[0]),
             _ => throw Ambiguous(candidates),
         };
     }
+
+    private static IVisualTreeElement ResolveVisualRoot(IVisualTreeElement candidate)
+    {
+        if (candidate is not Window window) return candidate;
+        if (window.Page is not VisualElement { IsVisible: true } page)
+        {
+            throw Invalid("The selected MAUI window has no visible page.");
+        }
+        if (HasPositiveFrame(page)) return page;
+        if (page is ContentPage { Content: IVisualTreeElement content }
+            && content is not VisualElement { IsVisible: false })
+        {
+            return content;
+        }
+        return page;
+    }
+
+    private static bool HasPositiveFrame(IView view)
+        => double.IsFinite(view.Frame.Width) && view.Frame.Width > 0
+            && double.IsFinite(view.Frame.Height) && view.Frame.Height > 0;
 
     private CoordinateTargetResolver<IVisualTreeElement> CreateResolver()
         => new(
@@ -109,38 +130,6 @@ public sealed class MauiCoordinateService(
             InspectorErrorCode.AmbiguousTarget,
             $"Hit testing found {candidates.Count} application roots; specify root.",
             new AmbiguousTargetDetails(candidates.Count, details));
-    }
-
-    private static bool TryBounds(
-        IVisualTreeElement node,
-        IVisualTreeElement root,
-        out RectDto bounds)
-    {
-        bounds = default!;
-        if (node is not IView view) return false;
-        var frame = view.Frame;
-        if (!double.IsFinite(frame.Width) || !double.IsFinite(frame.Height)
-            || frame.Width < 0 || frame.Height < 0)
-        {
-            return false;
-        }
-
-        double x = 0;
-        double y = 0;
-        var current = node;
-        var visited = new HashSet<IVisualTreeElement>(ReferenceEqualityComparer.Instance);
-        while (!ReferenceEquals(current, root))
-        {
-            if (!visited.Add(current) || current is not IView currentView) return false;
-            if (!double.IsFinite(currentView.Frame.X) || !double.IsFinite(currentView.Frame.Y)) return false;
-            x += currentView.Frame.X;
-            y += currentView.Frame.Y;
-            current = current.GetVisualParent()!;
-            if (current is null) return false;
-        }
-        if (!double.IsFinite(x) || !double.IsFinite(y)) return false;
-        bounds = new RectDto(x, y, frame.Width, frame.Height);
-        return true;
     }
 
     private static bool Contains(RectDto bounds, double x, double y)

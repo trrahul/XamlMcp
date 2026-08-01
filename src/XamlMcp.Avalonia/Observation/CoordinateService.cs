@@ -34,7 +34,7 @@ public sealed class CoordinateService(
 
         var point = new Point(request.X, request.Y);
         var hit = root is IInputElement input
-            ? input.InputHitTest(point) as Visual
+            ? input.InputHitTest(point, enabledElementsOnly: false) as Visual
             : root.GetVisualAt(point);
         if (hit is null)
         {
