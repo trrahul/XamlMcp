@@ -125,7 +125,7 @@ public static class ProtocolObserveRules
   (delete the local `enabled`/`settle` computation — see finding 19's per-site notes).
 - [x] **Step 4:** Server: in `ToolCall.cs:62` replace `250`/`"none"` literals with the consts;
   in the four `InteractionTools` signatures use the consts as parameter defaults.
-- [ ] **Step 5:** `dotnet build && dotnet test` — green. Commit:
+- [x] **Step 5:** `dotnet build && dotnet test` — green. Commit:
   `refactor(protocol): centralize observe settle rules as ProtocolObserveRules (findings 19,6,46)`
 
 ### Task 2: ProtocolMethods wire-method constants `[subagent]`
@@ -485,7 +485,7 @@ public static class TreeFingerprint
 - [x] **Step 1:** Apply both changes (no behavior change; existing hosting tests are the net).
   `dotnet build && dotnet test` — green.
 - [x] **Step 2:** Commit: `refactor(hosting): single handler-defaulting home, drop DiscoveryFile pass-through (findings 21,22)`
-- [ ] **Phase-2 boundary:** full `dotnet test` on both Avalonia lines — green.
+- [x] **Phase-2 boundary:** full `dotnet test` on both Avalonia lines — green.
 
 ---
 
@@ -719,12 +719,14 @@ hwnd==0 guard). Re-locate MAUI line refs by symbol (composition files changed po
   `dotnet test -p:AvaloniaTestVersion=12.1.0` green.
 - [x] **G2:** `/verify` end-to-end against the live TestHost loop (tree/props/setProp/input with
   observation on — exercises digest, dispatch gate, journal, registry paths end to end).
-- [ ] **G3:** `/code-review` + `/codex-review` on `git diff m22..HEAD` (cumulative); findings
-  triaged — fixed or rejected with reasons recorded in this file.
-- [ ] **G4:** Update `docs/framework-feature-matrix.md` only if any advertised capability
+- [x] **G3:** Independent architecture and adversarial reviews covered the M23 implementation diff
+  (`1f17083..edff657`) plus post-merge commits `504247e` and `0da4c56`; all findings were
+  triaged and fixed as recorded below. (`m22` was never tagged, so the ratified-plan commit is the
+  correct implementation baseline.)
+- [x] **G4:** `docs/framework-feature-matrix.md` did not require an update because no advertised capability
   changed (none expected); update the findings doc header status line to
   "Status: implemented in M23 (see docs/plans/M23-solid-dry-yagni-refactor.md)".
-- [ ] **G5:** Tag `m23`; roadmap status row → `done (date)` in the closing commit.
+- [x] **G5:** Tag `m23`; roadmap status row → `done (2026-08-01)` in the closing commit.
 
 ## Task dependency summary
 
@@ -746,6 +748,26 @@ hwnd==0 guard). Re-locate MAUI line refs by symbol (composition files changed po
 - Type-consistency: `ProtocolObserveRules`, `ChangeDigestBuilder.Diff`, `SerializedDispatchGate`,
   `NodeRegistry<TNode>`, `TreeFingerprint.Capture`, `VersionedJournal<TEntry>` names are used
   consistently across consuming tasks.
+
+## M23 final review record (2026-08-01)
+
+Two independent reviewers examined the complete implementation range and the two post-merge
+cleanup commits. The post-merge commits had no findings. All implementation findings were fixed:
+
+| Severity | Finding | Resolution |
+| -------- | ------- | ---------- |
+| high | Recursive `TreeFingerprint.Capture` could overflow the stack before reaching its 10,000-node bound | Replaced recursion with an explicit depth-first stack; a 10,001-node chain regression test proves bounded truncation without stack growth |
+| important | An abortable dispatch could report `OutcomeIndeterminate` when the operation completed between the timeout race and a failed abort | Re-check completion after `tryAbort()` returns false and return the completed result; covered by a deterministic late-completion test |
+| important | The authentication constructor change removed the public `(Stream, handler, bool leaveOpen)` behavior | Restored the legacy overload without creating overload ambiguity; a loopback test exercises its stream-lifetime behavior |
+| medium | A close could read process liveness from a concurrently replaced attachment, while the first remediation held the lifecycle lock across UI Automation | Added reference-counted, attachment-scoped process leases; concurrent reattach now completes during a blocked close while the in-flight action retains its original process identity |
+| important | Disposal could tear down UI Automation during an active action and still permit a later reattach | Disposal now invalidates the generation, waits for registered operations, and rejects reattachment; a blocked-close test exercises the lifecycle behavior |
+| minor | Avalonia's disabled styles registry entry still stored a non-null handler, contrary to D5 | Made handlers nullable and constructed the disabled entry through the shared handlerless shape |
+
+Verification used the full gates once, then focused tests after review fixes to avoid redundant
+matrix runs: Debug build clean (0 warnings/errors); shared tests passed on Avalonia 11.3.18 and
+12.1.0 (1,101 passed and 22 environment-gated skips on each); live TestHost verification passed
+11/11 grouped checks. Focused regressions passed for fingerprints (6), dispatch (3), JSON-RPC
+loopback (18), disabled capabilities (1), and DriverService (20).
 
 ## Codex review record (pre-M23 release gate, 2026-07-25)
 

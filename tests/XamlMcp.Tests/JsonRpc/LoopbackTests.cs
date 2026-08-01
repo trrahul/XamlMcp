@@ -9,6 +9,21 @@ namespace XamlMcp.Tests.JsonRpc;
 
 public class LoopbackTests
 {
+    [Fact]
+    public async Task Legacy_LeaveOpen_Constructor_Should_Leave_The_Stream_Open()
+    {
+        var (serverSide, clientSide) = CreateDuplexPair();
+        var tracking = new DisposeTrackingStream(serverSide);
+        var connection = new JsonRpcConnection(
+            tracking, (_, _) => Task.FromResult<object?>(null), true);
+        var run = connection.RunAsync(CancellationToken.None);
+
+        clientSide.Dispose();
+        await run;
+
+        Assert.False(tracking.Disposed);
+    }
+
     /// <summary>In-memory duplex pair: what one side writes, the other reads.</summary>
     private static (Stream ServerSide, Stream ClientSide) CreateDuplexPair()
     {
@@ -44,7 +59,7 @@ public class LoopbackTests
         var (serverSide, clientSide) = CreateDuplexPair();
         var connection = new JsonRpcConnection(serverSide,
             (request, _) => Task.FromResult<object?>(new { echoed = request.Method }),
-            startAuthenticated: true);
+            authenticator: null, startAuthenticated: true);
         var run = connection.RunAsync(CancellationToken.None);
 
         var response = await CallAsync(clientSide, "tree");
@@ -122,7 +137,7 @@ public class LoopbackTests
         var (serverSide, clientSide) = CreateDuplexPair();
         var connection = new JsonRpcConnection(serverSide,
             (request, _) => Task.FromResult<object?>(new { len = request.Params!.Value.GetProperty("pad").GetString()!.Length }),
-            startAuthenticated: true);
+            authenticator: null, startAuthenticated: true);
         var run = connection.RunAsync(CancellationToken.None);
 
         var response = await CallAsync(clientSide, "props", new { pad = new string('x', 10_000) });
@@ -140,7 +155,7 @@ public class LoopbackTests
         var (serverSide, clientSide) = CreateDuplexPair();
         var connection = new JsonRpcConnection(serverSide,
             (_, _) => throw new InspectorRpcException(InspectorErrorCode.StaleNode, "Node 42 is gone."),
-            startAuthenticated: true);
+            authenticator: null, startAuthenticated: true);
         var run = connection.RunAsync(CancellationToken.None);
 
         var response = await CallAsync(clientSide, "props");
@@ -159,7 +174,7 @@ public class LoopbackTests
         var (serverSide, clientSide) = CreateDuplexPair();
         var connection = new JsonRpcConnection(serverSide,
             (_, _) => Task.FromResult<object?>(null),
-            startAuthenticated: true);
+            authenticator: null, startAuthenticated: true);
         var run = connection.RunAsync(CancellationToken.None);
 
         await new FrameWriter(clientSide).WriteFrameAsync(Encoding.UTF8.GetBytes("{not json"));
@@ -177,7 +192,7 @@ public class LoopbackTests
         var (serverSide, clientSide) = CreateDuplexPair();
         var connection = new JsonRpcConnection(serverSide,
             (_, _) => Task.FromResult<object?>(null),
-            startAuthenticated: true);
+            authenticator: null, startAuthenticated: true);
         var run = connection.RunAsync(CancellationToken.None);
 
         await new FrameWriter(clientSide).WriteFrameAsync(
@@ -197,7 +212,7 @@ public class LoopbackTests
         var (serverSide, clientSide) = CreateDuplexPair();
         var connection = new JsonRpcConnection(serverSide,
             (_, _) => Task.FromResult<object?>(null),
-            startAuthenticated: true);
+            authenticator: null, startAuthenticated: true);
         var run = connection.RunAsync(CancellationToken.None);
 
         await new FrameWriter(clientSide).WriteFrameAsync(Encoding.UTF8.GetBytes("{not json"));
@@ -218,7 +233,7 @@ public class LoopbackTests
             request.Method == "explode"
                 ? throw new InvalidOperationException("boom")
                 : Task.FromResult<object?>(new { echoed = request.Method }),
-            startAuthenticated: true);
+            authenticator: null, startAuthenticated: true);
         var run = connection.RunAsync(CancellationToken.None);
 
         var error = await CallAsync(clientSide, "explode");
@@ -253,7 +268,8 @@ public class LoopbackTests
         var (serverSide, clientSide) = CreateDuplexPair();
         var tracking = new DisposeTrackingStream(serverSide);
         var connection = new JsonRpcConnection(tracking,
-            (_, _) => Task.FromResult<object?>(null), startAuthenticated: true, leaveOpen: true);
+            (_, _) => Task.FromResult<object?>(null), authenticator: null,
+            startAuthenticated: true, leaveOpen: true);
         var run = connection.RunAsync(CancellationToken.None);
 
         clientSide.Dispose();
@@ -267,7 +283,7 @@ public class LoopbackTests
     {
         var throwing = new ThrowOnReadStream(new IOException("pipe broken"));
         var connection = new JsonRpcConnection(throwing,
-            (_, _) => Task.FromResult<object?>(null), startAuthenticated: true);
+            (_, _) => Task.FromResult<object?>(null), authenticator: null, startAuthenticated: true);
 
         await connection.RunAsync(CancellationToken.None);
     }
@@ -278,7 +294,7 @@ public class LoopbackTests
         var (serverSide, clientSide) = CreateDuplexPair();
         var connection = new JsonRpcConnection(serverSide,
             (request, _) => Task.FromResult<object?>(new { echoed = request.Method }),
-            startAuthenticated: true);
+            authenticator: null, startAuthenticated: true);
         var run = connection.RunAsync(CancellationToken.None);
 
         var writer = new FrameWriter(clientSide);
@@ -301,7 +317,7 @@ public class LoopbackTests
         var (serverSide, clientSide) = CreateDuplexPair();
         var connection = new JsonRpcConnection(serverSide,
             (_, _) => Task.FromResult<object?>(null),
-            startAuthenticated: true);
+            authenticator: null, startAuthenticated: true);
         var run = connection.RunAsync(CancellationToken.None);
 
         await new FrameWriter(clientSide).WriteFrameAsync(

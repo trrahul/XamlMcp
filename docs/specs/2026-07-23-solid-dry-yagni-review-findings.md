@@ -2,7 +2,7 @@
 
 **Date:** 2026-07-23 (post-M18, HEAD 751c618)
 **Revision:** r2 (2026-07-23) — post-generation human review found coherence failures the automated dedup/verify pass missed: one duplicate pair merged with a single ownership decision, two findings withdrawn to Appendix A, the overlapping endpoint trio re-scoped into three separable decisions, one YAGNI reclassified as a design reconciliation, and one non-compiling suggestion corrected. Edited items carry an [r2 ...] note in place.
-**Status:** Findings recorded; no fixes applied.
+**Status:** Implemented in M23 (see [implementation plan](../plans/M23-solid-dry-yagni-refactor.md)).
 
 ## Method
 

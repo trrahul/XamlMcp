@@ -78,6 +78,11 @@ public sealed class SerializedDispatchGate
             // started running, so the gate is not released here - it follows the abandoned operation
             // to completion instead of letting the next request interleave with its UI work.
             var aborted = tryAbort();
+            if (!aborted && task.IsCompleted)
+            {
+                return await task.ConfigureAwait(false);
+            }
+
             releaseDeferred = !aborted;
             ObserveAndRelease(task, releaseDeferred);
             throw TimeoutFailure(effectiveTimeout, neverStarted: aborted);

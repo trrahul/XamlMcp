@@ -23,6 +23,15 @@ public sealed class JsonRpcConnection
     private readonly FrameWriter _writer;
     private volatile bool _isAuthenticated;
 
+    /// <summary>Creates a connection with the legacy leave-open contract and no authenticator.</summary>
+    public JsonRpcConnection(
+        Stream stream,
+        Func<JsonRpcRequest, CancellationToken, Task<object?>> handler,
+        bool leaveOpen = false)
+        : this(stream, handler, authenticator: null, startAuthenticated: false, leaveOpen)
+    {
+    }
+
     /// <summary>
     /// Creates a connection over the stream; dispatches post-auth requests to <paramref name="handler"/>.
     /// When <paramref name="authenticator"/> is supplied the connection intercepts the authenticate
@@ -33,7 +42,7 @@ public sealed class JsonRpcConnection
     public JsonRpcConnection(
         Stream stream,
         Func<JsonRpcRequest, CancellationToken, Task<object?>> handler,
-        Func<JsonRpcRequest, CancellationToken, Task<object?>>? authenticator = null,
+        Func<JsonRpcRequest, CancellationToken, Task<object?>>? authenticator,
         bool startAuthenticated = false,
         bool leaveOpen = false)
     {

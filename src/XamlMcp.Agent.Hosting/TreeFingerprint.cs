@@ -20,48 +20,40 @@ public static class TreeFingerprint
         ArgumentNullException.ThrowIfNull(createFacts);
 
         var facts = new Dictionary<TNode, TFacts>(ReferenceEqualityComparer.Instance);
-        var truncated = false;
-        for (var index = 0; index < roots.Count; index++)
+        var pending = new Stack<(TNode Node, string ParentPath, int SiblingIndex)>();
+        for (var index = roots.Count - 1; index >= 0; index--)
         {
-            Walk(roots[index], "", index, getName, getChildren, createFacts, facts, ref truncated);
+            pending.Push((roots[index], "", index));
+        }
+
+        var truncated = false;
+        while (pending.TryPop(out var item))
+        {
+            if (facts.Count >= MaxNodes)
+            {
+                truncated = true;
+                break;
+            }
+
+            if (facts.ContainsKey(item.Node))
+            {
+                continue;
+            }
+
+            var type = item.Node.GetType().Name;
+            var name = getName(item.Node);
+            var path = item.ParentPath + (string.IsNullOrEmpty(name)
+                ? $"/{type}[{item.SiblingIndex}]"
+                : $"/{type}#{name}");
+            facts[item.Node] = createFacts(item.Node, path, type, name);
+
+            var children = getChildren(item.Node);
+            for (var index = children.Count - 1; index >= 0; index--)
+            {
+                pending.Push((children[index], path, index));
+            }
         }
 
         return (facts, truncated);
-    }
-
-    private static void Walk<TNode, TFacts>(
-        TNode node,
-        string parentPath,
-        int siblingIndex,
-        Func<TNode, string?> getName,
-        Func<TNode, IReadOnlyList<TNode>> getChildren,
-        Func<TNode, string, string, string?, TFacts> createFacts,
-        Dictionary<TNode, TFacts> facts,
-        ref bool truncated)
-        where TNode : class
-    {
-        if (facts.Count >= MaxNodes)
-        {
-            truncated = true;
-            return;
-        }
-
-        if (facts.ContainsKey(node))
-        {
-            return;
-        }
-
-        var type = node.GetType().Name;
-        var name = getName(node);
-        var path = parentPath + (string.IsNullOrEmpty(name)
-            ? $"/{type}[{siblingIndex}]"
-            : $"/{type}#{name}");
-        facts[node] = createFacts(node, path, type, name);
-
-        var children = getChildren(node);
-        for (var index = 0; index < children.Count; index++)
-        {
-            Walk(children[index], path, index, getName, getChildren, createFacts, facts, ref truncated);
-        }
     }
 }

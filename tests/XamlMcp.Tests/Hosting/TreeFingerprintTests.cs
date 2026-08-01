@@ -85,4 +85,25 @@ public sealed class TreeFingerprintTests
         Assert.True(truncated);
         Assert.Equal(TreeFingerprint.MaxNodes, facts.Count);
     }
+
+    [Fact]
+    public void Capture_Should_Walk_A_Deep_Chain_Without_Using_The_Clr_Call_Stack()
+    {
+        const int depth = TreeFingerprint.MaxNodes + 1;
+        var root = new FakeNode();
+        var current = root;
+        for (var i = 1; i < depth; i++)
+        {
+            var child = new FakeNode();
+            current.Children.Add(child);
+            current = child;
+        }
+
+        var (facts, truncated) = TreeFingerprint.Capture(
+            [root], GetName, GetChildren,
+            static (_, _, _, _) => new Facts("", "", null));
+
+        Assert.Equal(TreeFingerprint.MaxNodes, facts.Count);
+        Assert.True(truncated);
+    }
 }

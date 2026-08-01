@@ -21,6 +21,9 @@ public sealed class DriverService : IDriverHost, IDisposable
 
     private int _generation;
     private int _pid;
+    private Attachment? _attachment;
+    private int _activeOperations;
+    private bool _disposed;
     private IReadOnlyList<TopLevelWindow> _baseline = [];
 
     public DriverService(
@@ -41,31 +44,58 @@ public sealed class DriverService : IDriverHost, IDisposable
 
     public void OnAttached(int pid, DateTime processStartedUtc)
     {
+        var process = _monitor.TryOpen(pid, processStartedUtc);
+        var replacement = process is null ? null : new Attachment(process);
+        Attachment? previous = null;
+        var rejected = false;
         lock (_gate)
         {
-            _generation++;
-            _baseline = [];
-            // A failed open (pid gone, or start time disagreeing = recycled pid) leaves the
-            // driver detached: identity could not be pinned, so no ref may ever be minted.
-            _pid = _monitor.TryOpen(pid, processStartedUtc) ? pid : 0;
+            if (_disposed)
+            {
+                rejected = true;
+            }
+            else
+            {
+                _generation++;
+                _baseline = [];
+                // A failed open (pid gone, or start time disagreeing = recycled pid) leaves the
+                // driver detached: identity could not be pinned, so no ref may ever be minted.
+                _pid = replacement is null ? 0 : pid;
+                previous = _attachment;
+                _attachment = replacement;
+            }
         }
+
+        if (rejected)
+        {
+            replacement?.Dispose();
+            throw new ObjectDisposedException(nameof(DriverService));
+        }
+
+        previous?.Dispose();
     }
 
     public void OnDetached()
     {
+        Attachment? previous;
         lock (_gate)
         {
+            ThrowIfDisposed();
             _generation++;
             _pid = 0;
             _baseline = [];
-            _monitor.Release();
+            previous = _attachment;
+            _attachment = null;
         }
+
+        previous?.Dispose();
     }
 
     public void NoteBaseline()
     {
         lock (_gate)
         {
+            ThrowIfDisposed();
             if (_pid != 0)
             {
                 _baseline = _windows.EnumerateTopLevel(_pid);
@@ -77,13 +107,17 @@ public sealed class DriverService : IDriverHost, IDisposable
     {
         int pid, generation;
         IReadOnlyList<TopLevelWindow> baseline;
+        OperationScope operation;
         lock (_gate)
         {
+            ThrowIfDisposed();
             RequireAttached();
             pid = _pid;
             generation = _generation;
             baseline = _baseline;
+            operation = BeginOperationLocked();
         }
+        using var operationScope = operation;
 
         RequirePreflight(pid);
 
@@ -114,9 +148,10 @@ public sealed class DriverService : IDriverHost, IDisposable
 
     public DialogActResult DialogAct(string dialogRef, string action, string? path, string? automationId)
     {
-        var (hwnd, generation, _) = ResolveRef(dialogRef);
+        var (hwnd, generation, _, process) = ResolveRef(dialogRef);
+        using var processLease = process;
         using var _ = AcquireMutex();
-        RequireGeneration(generation);
+        using var operation = BeginOperation(generation);
         var node = _uia.FromHwnd(hwnd)
             ?? throw new DriverException("stale-ref", "the dialog is no longer available");
 
@@ -148,12 +183,16 @@ public sealed class DriverService : IDriverHost, IDisposable
     public IReadOnlyList<WindowInfo> WindowList()
     {
         int pid, generation;
+        OperationScope operation;
         lock (_gate)
         {
+            ThrowIfDisposed();
             RequireAttached();
             pid = _pid;
             generation = _generation;
+            operation = BeginOperationLocked();
         }
+        using var operationScope = operation;
 
         RequirePreflight(pid);
 
@@ -184,9 +223,10 @@ public sealed class DriverService : IDriverHost, IDisposable
     public WindowActResult WindowAct(
         string windowRef, string action, int? x, int? y, int? width, int? height, bool confirm)
     {
-        var (hwnd, generation, pid) = ResolveRef(windowRef);
+        var (hwnd, generation, pid, process) = ResolveRef(windowRef);
+        using var processLease = process;
         using var _ = AcquireMutex();
-        RequireGeneration(generation);
+        using var operation = BeginOperation(generation);
         var node = _uia.FromHwnd(hwnd)
             ?? throw new DriverException("stale-ref", "the window is no longer available");
 
@@ -197,7 +237,7 @@ public sealed class DriverService : IDriverHost, IDisposable
                 throw new DriverException("confirmation-required", "close requires confirm: true");
             }
 
-            return CloseWindow(hwnd, node, pid);
+            return CloseWindow(hwnd, node, pid, process);
         }
 
         Act(() =>
@@ -232,17 +272,37 @@ public sealed class DriverService : IDriverHost, IDisposable
 
     public void Dispose()
     {
-        _monitor.Release();
+        Attachment? previous;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _generation++;
+            previous = _attachment;
+            _attachment = null;
+            _pid = 0;
+            _baseline = [];
+            while (_activeOperations != 0)
+            {
+                Monitor.Wait(_gate);
+            }
+        }
+
+        previous?.Dispose();
         _uia.Dispose();
     }
 
-    private WindowActResult CloseWindow(nint hwnd, IUiaNode node, int pid)
+    private WindowActResult CloseWindow(nint hwnd, IUiaNode node, int pid, Attachment process)
     {
         var before = _windows.EnumerateTopLevel(pid);
         Act(node.CloseWindow, invalidOperationSlug: "act-failed");
         _delay(_options.CloseSettleDelay);
 
-        if (!_monitor.IsAlive())
+        if (!process.IsAlive())
         {
             return new WindowActResult("target-exited", 0, 0, 0, 0);
         }
@@ -279,57 +339,97 @@ public sealed class DriverService : IDriverHost, IDisposable
     private string MakeRef(int generation, nint hwnd)
         => $"d{generation.ToString(CultureInfo.InvariantCulture)}-{hwnd.ToString(CultureInfo.InvariantCulture)}";
 
-    private (nint Hwnd, int Generation, int Pid) ResolveRef(string reference)
+    private (nint Hwnd, int Generation, int Pid, Attachment Process) ResolveRef(string reference)
     {
+        var dash = reference.IndexOf('-');
+        var refGeneration = 0;
+        nint hwnd = 0;
+        var wellFormed = dash > 1 && reference[0] == 'd'
+            && int.TryParse(reference.AsSpan(1, dash - 1), out refGeneration)
+            && nint.TryParse(reference.AsSpan(dash + 1), out hwnd);
+
         int pid, generation;
+        Attachment process;
         lock (_gate)
         {
+            ThrowIfDisposed();
             RequireAttached();
+            if (!wellFormed)
+            {
+                throw new DriverException("stale-ref", "malformed ref");
+            }
+
             pid = _pid;
             generation = _generation;
+            if (refGeneration != generation)
+            {
+                throw new DriverException("stale-ref", "ref belongs to a prior attachment generation");
+            }
+
+            process = _attachment!.Retain();
         }
 
-        var dash = reference.IndexOf('-');
-        if (dash <= 1 || reference[0] != 'd'
-            || !int.TryParse(reference.AsSpan(1, dash - 1), out var refGeneration)
-            || !nint.TryParse(reference.AsSpan(dash + 1), out var hwnd))
+        try
         {
-            throw new DriverException("stale-ref", "malformed ref");
-        }
+            if (!process.IsAlive() || !_windows.IsWindowAlive(hwnd))
+            {
+                throw new DriverException("stale-ref", "the target window or process is gone");
+            }
 
-        if (refGeneration != generation)
+            // An HWND can be destroyed and recycled by ANOTHER process while the app lives on; a
+            // destructive act must never cross the process boundary on a reused handle.
+            if (_windows.GetWindowPid(hwnd) != pid)
+            {
+                throw new DriverException("stale-ref", "the window no longer belongs to the attached app");
+            }
+
+            RequirePreflight(pid);
+            return (hwnd, generation, pid, process);
+        }
+        catch
         {
-            throw new DriverException("stale-ref", "ref belongs to a prior attachment generation");
+            process.Dispose();
+            throw;
         }
-
-        if (!_monitor.IsAlive() || !_windows.IsWindowAlive(hwnd))
-        {
-            throw new DriverException("stale-ref", "the target window or process is gone");
-        }
-
-        // An HWND can be destroyed and recycled by ANOTHER process while the app lives on; a
-        // destructive act must never cross the process boundary on a reused handle.
-        if (_windows.GetWindowPid(hwnd) != pid)
-        {
-            throw new DriverException("stale-ref", "the window no longer belongs to the attached app");
-        }
-
-        RequirePreflight(pid);
-        return (hwnd, generation, pid);
     }
 
     // Re-checked after AcquireMutex: a detach/re-attach may slip between ref validation and the
-    // UIA act, and the act must not run against a prior attachment's window.
-    private void RequireGeneration(int generation)
+    // UIA act. Registering the operation under the same lock also keeps Dispose from tearing down
+    // the UIA surface until the action finishes.
+    private OperationScope BeginOperation(int generation)
     {
         lock (_gate)
         {
+            ThrowIfDisposed();
             if (_generation != generation)
             {
                 throw new DriverException("stale-ref", "ref belongs to a prior attachment generation");
             }
+
+            return BeginOperationLocked();
         }
     }
+
+    private OperationScope BeginOperationLocked()
+    {
+        _activeOperations++;
+        return new OperationScope(this);
+    }
+
+    private void EndOperation()
+    {
+        lock (_gate)
+        {
+            _activeOperations--;
+            if (_activeOperations == 0)
+            {
+                Monitor.PulseAll(_gate);
+            }
+        }
+    }
+
+    private void ThrowIfDisposed()
+        => ObjectDisposedException.ThrowIf(_disposed, this);
 
     // The single place UIA failures become typed: pattern-unsupported surfaces as
     // invalidOperationSlug (a dialog whose structure no adapter handles, for dialog acts;
@@ -383,6 +483,34 @@ public sealed class DriverService : IDriverHost, IDisposable
         {
             mutex.ReleaseMutex();
             mutex.Dispose();
+        }
+    }
+
+    private sealed class OperationScope(DriverService owner) : IDisposable
+    {
+        private DriverService? _owner = owner;
+
+        public void Dispose() => Interlocked.Exchange(ref _owner, null)?.EndOperation();
+    }
+
+    private sealed class Attachment(IProcessLease process) : IDisposable
+    {
+        private int _references = 1;
+
+        public bool IsAlive() => process.IsAlive();
+
+        public Attachment Retain()
+        {
+            Interlocked.Increment(ref _references);
+            return this;
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Decrement(ref _references) == 0)
+            {
+                process.Dispose();
+            }
         }
     }
 }

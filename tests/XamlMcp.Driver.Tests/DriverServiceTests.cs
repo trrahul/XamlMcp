@@ -81,6 +81,17 @@ public class DriverServiceTests
     }
 
     [Fact]
+    public void A_Malformed_Act_Ref_While_Detached_Should_Report_Not_Attached()
+    {
+        var (service, _, _, _, _) = Build();
+
+        var ex = Assert.Throws<DriverException>(
+            () => service.DialogAct("malformed", "cancel", null, null));
+
+        Assert.Equal("not-attached", ex.Slug);
+    }
+
+    [Fact]
     public void An_Act_After_The_Window_Died_Should_Report_Stale()
     {
         var (service, win, _, _, _) = Build();
@@ -268,17 +279,73 @@ public class DriverServiceTests
     // finding 12: CloseWindow must enumerate using the pid captured when the ref was resolved,
     // not the live _pid field, which a concurrent attach/detach can mutate mid-Act.
     [Fact]
-    public void A_Close_Should_Enumerate_Using_The_Pid_Captured_At_Resolve_Time()
+    public async Task A_Close_Should_Keep_The_Captured_Process_Identity_During_A_Concurrent_Reattach()
+    {
+        var (service, win, uia, _, mon) = Build();
+        service.OnAttached(1234, DateTime.UtcNow);
+        mon.AliveByPid[1234] = true;
+        mon.AliveByPid[9999] = false;
+        win.Alive.Add(300);
+        var node = new FakeUiaNode { ControlType = "Window" };
+        var reattachStarted = new ManualResetEventSlim();
+        Task? reattach = null;
+        node.OnClose = () =>
+        {
+            reattach = Task.Run(() =>
+            {
+                reattachStarted.Set();
+                service.OnAttached(9999, DateTime.UtcNow);
+            });
+            Assert.True(reattachStarted.Wait(TimeSpan.FromSeconds(5)));
+            Assert.True(reattach.Wait(TimeSpan.FromSeconds(5)),
+                "reattach must not wait for an in-flight UI Automation call");
+        };
+        uia.Nodes[300] = node;
+
+        var result = service.WindowAct("d1-300", "close", null, null, null, null, confirm: true);
+        await reattach!;
+
+        Assert.Equal("still-open", result.State);
+        Assert.All(win.EnumeratedPids, pid => Assert.Equal(1234, pid));
+        Assert.Equal(9999, mon.OpenedPid);
+    }
+
+    [Fact]
+    public async Task Dispose_Should_Wait_For_An_Active_Action_And_Reject_Reattachment()
     {
         var (service, win, uia, _, _) = Build();
         service.OnAttached(1234, DateTime.UtcNow);
         win.Alive.Add(300);
-        var node = new FakeUiaNode { ControlType = "Window" };
-        node.OnClose = () => service.OnAttached(9999, DateTime.UtcNow); // races the attach mid-close
-        uia.Nodes[300] = node;
+        var closeEntered = new ManualResetEventSlim();
+        var releaseClose = new ManualResetEventSlim();
+        uia.Nodes[300] = new FakeUiaNode
+        {
+            ControlType = "Window",
+            OnClose = () =>
+            {
+                closeEntered.Set();
+                Assert.True(releaseClose.Wait(TimeSpan.FromSeconds(5)));
+            }
+        };
 
-        service.WindowAct("d1-300", "close", null, null, null, null, confirm: true);
+        var action = Task.Run(() =>
+            service.WindowAct("d1-300", "close", null, null, null, null, confirm: true));
+        Assert.True(closeEntered.Wait(TimeSpan.FromSeconds(5)));
+        var disposeStarted = new ManualResetEventSlim();
+        var dispose = Task.Run(() =>
+        {
+            disposeStarted.Set();
+            service.Dispose();
+        });
+        Assert.True(disposeStarted.Wait(TimeSpan.FromSeconds(5)));
+        await Task.Delay(TimeSpan.FromMilliseconds(100));
+        Assert.False(dispose.IsCompleted);
 
-        Assert.All(win.EnumeratedPids, pid => Assert.Equal(1234, pid));
+        releaseClose.Set();
+        await action;
+        await dispose;
+
+        Assert.Equal(1, uia.DisposeCalls);
+        Assert.Throws<ObjectDisposedException>(() => service.OnAttached(9999, DateTime.UtcNow));
     }
 }

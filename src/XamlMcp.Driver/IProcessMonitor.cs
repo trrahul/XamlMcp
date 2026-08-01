@@ -1,58 +1,56 @@
 namespace XamlMcp.Driver;
 
-/// <summary>Holds the attached target process so pid recycling cannot alias a new process.</summary>
+/// <summary>Opens attachment-scoped target-process leases so pid recycling cannot alias a new process.</summary>
 public interface IProcessMonitor
 {
-    /// <summary>Opens the target; false when the pid is gone or its start time disagrees.</summary>
-    bool TryOpen(int pid, DateTime processStartedUtc);
+    /// <summary>Opens the target; null when the pid is gone or its start time disagrees.</summary>
+    IProcessLease? TryOpen(int pid, DateTime processStartedUtc);
+}
 
+/// <summary>A stable handle to one process identity.</summary>
+public interface IProcessLease : IDisposable
+{
     bool IsAlive();
-
-    void Release();
 }
 
 /// <summary>Process-based monitor that tolerates a start-time skew to guard against pid reuse.</summary>
 public sealed class ProcessMonitor : IProcessMonitor
 {
     private static readonly TimeSpan s_startTimeTolerance = TimeSpan.FromSeconds(5);
-    private System.Diagnostics.Process? _process;
 
-    public bool TryOpen(int pid, DateTime processStartedUtc)
+    public IProcessLease? TryOpen(int pid, DateTime processStartedUtc)
     {
-        Release();
         try
         {
             var process = System.Diagnostics.Process.GetProcessById(pid);
             if ((process.StartTime.ToUniversalTime() - processStartedUtc).Duration() > s_startTimeTolerance)
             {
                 process.Dispose();
-                return false;
+                return null;
             }
 
-            _process = process;
-            return true;
+            return new ProcessLease(process);
         }
         catch (Exception)
         {
-            return false;
+            return null;
         }
     }
 
-    public bool IsAlive()
+    private sealed class ProcessLease(System.Diagnostics.Process process) : IProcessLease
     {
-        try
+        public bool IsAlive()
         {
-            return _process is { HasExited: false };
+            try
+            {
+                return !process.HasExited;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
-        catch (Exception)
-        {
-            return false;
-        }
-    }
 
-    public void Release()
-    {
-        _process?.Dispose();
-        _process = null;
+        public void Dispose() => process.Dispose();
     }
 }

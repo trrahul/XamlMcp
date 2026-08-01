@@ -60,16 +60,23 @@ internal sealed class FakePreflight(string? result = null) : IDriverPreflight
 internal sealed class FakeProcessMonitor : IProcessMonitor
 {
     public bool Alive { get; set; } = true;
-    public bool Opened { get; private set; }
     public bool OpenResult { get; set; } = true;
+    public int OpenedPid { get; private set; }
+    public Dictionary<int, bool> AliveByPid { get; } = [];
 
-    public bool TryOpen(int pid, DateTime processStartedUtc)
+    public IProcessLease? TryOpen(int pid, DateTime processStartedUtc)
     {
-        Opened = OpenResult;
-        return OpenResult;
+        OpenedPid = OpenResult ? pid : 0;
+        return OpenResult ? new FakeProcessLease(this, pid) : null;
     }
 
-    public bool IsAlive() => Alive;
+    private sealed class FakeProcessLease(FakeProcessMonitor owner, int pid) : IProcessLease
+    {
+        private bool _disposed;
 
-    public void Release() => Opened = false;
+        public bool IsAlive()
+            => !_disposed && (owner.AliveByPid.TryGetValue(pid, out var alive) ? alive : owner.Alive);
+
+        public void Dispose() => _disposed = true;
+    }
 }

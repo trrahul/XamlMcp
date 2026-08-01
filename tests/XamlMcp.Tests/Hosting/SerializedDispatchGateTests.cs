@@ -208,6 +208,25 @@ public sealed class SerializedDispatchGateTests
         Assert.Equal(42, await operation);
     }
 
+    [Fact]
+    public async Task An_Abortable_Late_Completion_After_A_Failed_Abort_Should_Return_The_Result()
+    {
+        var delay = new FakeDelay();
+        var gate = new SerializedDispatchGate("Test", delay.Create);
+        var completion = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var operation = gate.RunAsync(() =>
+            (completion.Task, (Func<bool>)(() =>
+            {
+                completion.SetResult(42);
+                return false;
+            })));
+
+        delay.Fire();
+
+        Assert.Equal(42, await operation);
+    }
+
     // Runs the gate's entry callback synchronously, modelling an enqueue that is accepted and
     // scheduled immediately.
     private static bool RunInline(Action enter)

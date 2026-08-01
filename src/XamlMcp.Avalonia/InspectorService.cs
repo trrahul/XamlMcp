@@ -34,7 +34,7 @@ public sealed class InspectorService : IAgentEndpoint
     private sealed record MethodEntry(
         string CapabilityKey,
         bool Enabled,
-        Func<JsonRpcRequest, CancellationToken, Task<object?>> Handler);
+        Func<JsonRpcRequest, CancellationToken, Task<object?>>? Handler);
 
     /// <summary>Creates the service.</summary>
     public InspectorService(
@@ -75,9 +75,10 @@ public sealed class InspectorService : IAgentEndpoint
                     r => _properties.SetProp(r),
                     (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
                     ct)),
-            [ProtocolMethods.GetStyles] = new("styles", compatCapabilities.StyleDiagnostics,
-                (request, ct) => RunOnUiThread<object?>(
-                    () => _styles.GetStyles(JsonRpcParams.Deserialize<NodeRef>(request)), ct)),
+            [ProtocolMethods.GetStyles] = compatCapabilities.StyleDiagnostics
+                ? new("styles", true, (request, ct) => RunOnUiThread<object?>(
+                    () => _styles.GetStyles(JsonRpcParams.Deserialize<NodeRef>(request)), ct))
+                : Disabled("styles"),
             [ProtocolMethods.GetResources] = new("resources", true, (request, ct) => RunOnUiThread<object?>(
                 () => _resources.GetResources(JsonRpcParams.Deserialize<ResourcesRequest>(request)), ct)),
             [ProtocolMethods.Screenshot] = new("screenshot", true, (request, ct) => RunOnUiThread<object?>(
@@ -161,12 +162,15 @@ public sealed class InspectorService : IAgentEndpoint
                     $"Capability '{entry.CapabilityKey}' is unavailable.");
             }
 
-            return entry.Handler(request, cancellationToken);
+            return entry.Handler!(request, cancellationToken);
         }
 
         throw new InspectorRpcException(
             InspectorErrorCode.MethodNotFound, $"Unknown method '{request.Method}'.");
     }
+
+    private static MethodEntry Disabled(string capabilityKey)
+        => new(capabilityKey, Enabled: false, Handler: null);
 
     private Task<T> RunOnUiThread<T>(Func<T> operation, CancellationToken cancellationToken)
         => _dispatcher.RunAsync(operation, timeout: null, cancellationToken);
