@@ -16,6 +16,14 @@ public sealed class TargetResolver<TNode> where TNode : class
 {
     /// <summary>Maximum candidates included in an ambiguity payload.</summary>
     public const int MaximumCandidates = 8;
+    /// <summary>Maximum nodes inspected by one locator resolution.</summary>
+    public const int MaximumTraversal = 10_000;
+    /// <summary>Maximum length of candidate type, name, automation id, or text.</summary>
+    public const int MaximumCandidateStringLength = 256;
+    /// <summary>Maximum style classes included for one candidate.</summary>
+    public const int MaximumCandidateStyleClasses = 8;
+    /// <summary>Maximum length of one candidate style class.</summary>
+    public const int MaximumCandidateStyleClassLength = 128;
 
     private readonly NodeRegistry<TNode> _registry;
     private readonly Func<IReadOnlyList<TNode>> _roots;
@@ -51,59 +59,151 @@ public sealed class TargetResolver<TNode> where TNode : class
             return exact;
         }
 
+        return Record(ResolveLocatorNode(target, new TraversalBudget()).Node);
+    }
+
+    private TraversalEntry ResolveNode(TargetDto target, TraversalBudget budget)
+    {
+        if (target.SnapshotId is not null || target.NodeId is not null)
+        {
+            if (target.SnapshotId is not { } snapshotId || target.NodeId is not { } nodeId
+                || HasLocator(target))
+            {
+                throw Invalid("target must contain either snapshotId/nodeId or locator fields, not both");
+            }
+            var node = _registry.Resolve(new NodeRef(snapshotId, nodeId));
+            return new TraversalEntry(node, _describe(node), null);
+        }
+
+        return ResolveLocatorNode(target, budget);
+    }
+
+    private TraversalEntry ResolveLocatorNode(TargetDto target, TraversalBudget budget)
+    {
         if (!HasCriterion(target) || target.Nth < 0)
         {
             throw Invalid("locator needs automationId, name, type, text, or styleClass; nth must be non-negative");
         }
 
         IReadOnlyList<TNode> roots = _roots();
+        TargetDisambiguatorDto? initialAncestor = null;
         if (target.Within is not null)
         {
-            var within = _registry.Resolve(Resolve(target.Within));
-            roots = _children(within);
+            var within = ResolveNode(target.Within, budget);
+            roots = _children(within.Node);
+            initialAncestor = ToDisambiguator(within.Info) ?? within.NearestNamedAncestor;
         }
 
-        var matches = Traverse(roots).Where(node => Matches(_describe(node), target)).ToArray();
         if (target.Nth is { } nth)
         {
-            if (nth >= matches.Length) throw Invalid($"locator nth {nth} exceeds {matches.Length} matches");
-            return Record(matches[nth]);
+            var matchIndex = 0;
+            foreach (var entry in Traverse(roots, budget, initialAncestor))
+            {
+                if (!Matches(entry.Info, target)) continue;
+                if (matchIndex++ == nth) return entry;
+            }
+            throw Invalid($"locator nth {nth} exceeds {matchIndex} matches");
         }
-        if (matches.Length == 0) throw Invalid("locator matched no nodes");
-        if (matches.Length == 1) return Record(matches[0]);
+
+        var matches = new List<TraversalEntry>();
+        var totalMatches = 0;
+        TraversalEntry? unique = null;
+        foreach (var entry in Traverse(roots, budget, initialAncestor))
+        {
+            if (!Matches(entry.Info, target)) continue;
+            totalMatches++;
+            unique ??= entry;
+            if (matches.Count < MaximumCandidates) matches.Add(entry);
+        }
+        if (totalMatches == 0) throw Invalid("locator matched no nodes");
+        if (totalMatches == 1) return unique!;
 
         var ambiguitySnapshotId = _registry.BeginSnapshot();
-        var candidates = matches.Take(MaximumCandidates).Select(node =>
-        {
-            var info = _describe(node);
-            return new TargetCandidateDto(
-                new NodeRef(ambiguitySnapshotId, _registry.Record(node)), info.Type, info.Name,
-                info.AutomationId, info.Text, info.StyleClasses);
-        }).ToArray();
+        var candidates = matches.Select(match =>
+            new TargetCandidateDto(
+                new NodeRef(ambiguitySnapshotId, _registry.Record(match.Node)),
+                Bound(match.Info.Type)!,
+                Bound(match.Info.Name),
+                Bound(match.Info.AutomationId),
+                Bound(match.Info.Text),
+                match.Info.StyleClasses.Take(MaximumCandidateStyleClasses)
+                    .Select(value => Bound(value, MaximumCandidateStyleClassLength)!)
+                    .ToArray(),
+                match.NearestNamedAncestor)).ToArray();
         throw new InspectorRpcException(
             InspectorErrorCode.AmbiguousTarget,
-            $"locator matched {matches.Length} nodes; add within or nth",
-            new AmbiguousTargetDetails(matches.Length, candidates));
+            $"locator matched {totalMatches} nodes; add within or nth",
+            new AmbiguousTargetDetails(totalMatches, candidates));
     }
 
     private NodeRef Record(TNode node)
     {
-        var snapshotId = _registry.BeginSnapshot();
+        var snapshotId = _registry.CurrentSnapshotId;
+        if (snapshotId == 0) snapshotId = _registry.BeginSnapshot();
         return new NodeRef(snapshotId, _registry.Record(node));
     }
 
-    private IEnumerable<TNode> Traverse(IReadOnlyList<TNode> roots)
+    private IEnumerable<TraversalEntry> Traverse(
+        IReadOnlyList<TNode> roots,
+        TraversalBudget budget,
+        TargetDisambiguatorDto? initialAncestor)
     {
         var seen = new HashSet<TNode>(ReferenceEqualityComparer.Instance);
-        var stack = new Stack<TNode>(roots.Reverse());
-        while (stack.TryPop(out var node))
+        var stack = new Stack<TraversalFrame>();
+        stack.Push(new TraversalFrame(roots, 0, initialAncestor));
+        while (stack.TryPop(out var frame))
         {
+            if (frame.Index >= frame.Nodes.Count) continue;
+            var node = frame.Nodes[frame.Index];
+            if (frame.Index + 1 < frame.Nodes.Count)
+            {
+                stack.Push(frame with { Index = frame.Index + 1 });
+            }
             if (!seen.Add(node)) continue;
-            yield return node;
+            budget.Visit();
+            var info = _describe(node);
+            yield return new TraversalEntry(node, info, frame.Ancestor);
+            var childAncestor = ToDisambiguator(info) ?? frame.Ancestor;
             var children = _children(node);
-            for (var index = children.Count - 1; index >= 0; index--) stack.Push(children[index]);
+            if (children.Count > 0)
+            {
+                stack.Push(new TraversalFrame(children, 0, childAncestor));
+            }
         }
     }
+
+    private static TargetDisambiguatorDto? ToDisambiguator(TargetNodeInfo info)
+        => string.IsNullOrEmpty(info.AutomationId) && string.IsNullOrEmpty(info.Name)
+            ? null
+            : new TargetDisambiguatorDto(Bound(info.Type)!, Bound(info.Name), Bound(info.AutomationId));
+
+    private static string? Bound(string? value, int maximumLength = MaximumCandidateStringLength)
+        => value is null || value.Length <= maximumLength
+            ? value
+            : ProtocolText.TruncateDisplay(value, maximumLength - 1);
+
+    private sealed class TraversalBudget
+    {
+        private int _visited;
+
+        public void Visit()
+        {
+            if (++_visited <= MaximumTraversal) return;
+            throw new InspectorRpcException(
+                InspectorErrorCode.TooLarge,
+                $"locator traversal exceeded {MaximumTraversal} visited nodes");
+        }
+    }
+
+    private readonly record struct TraversalFrame(
+        IReadOnlyList<TNode> Nodes,
+        int Index,
+        TargetDisambiguatorDto? Ancestor);
+
+    private sealed record TraversalEntry(
+        TNode Node,
+        TargetNodeInfo Info,
+        TargetDisambiguatorDto? NearestNamedAncestor);
 
     private static bool Matches(TargetNodeInfo node, TargetDto target)
         => (target.AutomationId is null || string.Equals(node.AutomationId, target.AutomationId, StringComparison.Ordinal))

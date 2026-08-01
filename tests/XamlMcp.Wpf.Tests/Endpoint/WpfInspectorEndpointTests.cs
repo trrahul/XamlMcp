@@ -144,16 +144,17 @@ public sealed class WpfInspectorEndpointTests
         var tree = Assert.IsType<TreeResult>(await endpoint.HandleAsync(
             Request("getTree", new TreeRequest()), CancellationToken.None));
         var nodeRef = new NodeRef(tree.SnapshotId, tree.Roots[0].NodeId);
+        var locator = new TargetDto { Name = "target" };
 
         var props = Assert.IsType<PropsResult>(await endpoint.HandleAsync(
-            Request("getProps", new PropsRequest { Target = Target(nodeRef), Filter = "Width" }),
+            Request("getProps", new PropsRequest { Target = locator, Filter = "Width" }),
             CancellationToken.None));
         Assert.Contains(props.Properties, property => property.Name == "Width");
 
         var set = Assert.IsType<SetPropResult>(await endpoint.HandleAsync(
             Request("setProp", new SetPropRequest
             {
-                Target = Target(nodeRef),
+                Target = locator,
                 Name = "Width",
                 Value = new ValueDto(ValueKind.Number, "40", null, null, false),
             }),
@@ -166,6 +167,9 @@ public sealed class WpfInspectorEndpointTests
             Request("getResources", new ResourcesRequest { Target = Target(nodeRef) }),
             CancellationToken.None));
         Assert.Contains(resources.Resources, resource => resource.Key == "accent");
+        var nextTree = Assert.IsType<TreeResult>(await endpoint.HandleAsync(
+            Request("getTree", new TreeRequest()), CancellationToken.None));
+        Assert.Equal(tree.SnapshotId + 1, nextTree.SnapshotId);
     }
 
     [Fact]

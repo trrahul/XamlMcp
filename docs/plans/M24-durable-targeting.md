@@ -15,3 +15,4 @@ children, text, names, automation ids, and style classes, then resolves inside i
 - [x] Add automation-id search and key properties to Avalonia, WPF, WinUI, and MAUI.
 - [x] Cover unique, scoped, indexed, and ambiguous resolution plus framework automation ids.
 - [x] Run live framework and real MCP-client release gates before closing M24.
+- [x] Close review findings: snapshot-neutral resolution, bounded traversal and candidates, ancestor disambiguation, and real locator MCP coverage.

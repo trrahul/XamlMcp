@@ -15,6 +15,7 @@ public sealed class TargetResolverTests
         var panel = new FakeNode("Panel", "panel", null, null, [], [first, second]);
         var other = new FakeNode("Button", "other", "save", "Save", ["primary"]);
         var registry = new NodeRegistry<FakeNode>();
+        var snapshot = registry.BeginSnapshot();
         var resolver = CreateResolver(registry, [panel, other]);
 
         var reference = resolver.Resolve(new TargetDto
@@ -25,6 +26,62 @@ public sealed class TargetResolverTests
         });
 
         Assert.Same(second, registry.Resolve(reference));
+        Assert.Equal(snapshot, registry.CurrentSnapshotId);
+    }
+
+    [Fact]
+    public void Indexed_Locator_Should_Stop_After_The_Requested_Match()
+    {
+        var match = new FakeNode("Button", "save", null, null, []);
+        var poison = new FakeNode("Panel", "poison", null, null, []);
+        var registry = new NodeRegistry<FakeNode>();
+        registry.BeginSnapshot();
+        var resolver = new TargetResolver<FakeNode>(
+            registry,
+            () => new PoisonTailList(match, poison),
+            node => node == poison
+                ? throw new InvalidOperationException("traversal continued after nth")
+                : node.Children,
+            Describe);
+
+        var reference = resolver.Resolve(new TargetDto { Name = "save", Nth = 0 });
+
+        Assert.Same(match, registry.Resolve(reference));
+    }
+
+    [Fact]
+    public void Locator_Should_Reject_Traversal_Above_The_Budget()
+    {
+        FakeNode? root = null;
+        for (var index = 10_001; index >= 0; index--)
+        {
+            root = new FakeNode("Panel", $"node{index}", null, null, [],
+                root is null ? [] : [root]);
+        }
+        var resolver = CreateResolver(new NodeRegistry<FakeNode>(), [root!]);
+
+        var exception = Assert.Throws<InspectorRpcException>(() =>
+            resolver.Resolve(new TargetDto { Name = "missing" }));
+
+        Assert.Equal(InspectorErrorCode.TooLarge, exception.Code);
+    }
+
+    [Fact]
+    public void Nested_Locators_Should_Share_One_Traversal_Budget()
+    {
+        var scopedChildren = Enumerable.Range(0, 10_000)
+            .Select(index => new FakeNode("TextBlock", $"child{index}", null, null, []))
+            .ToArray();
+        var scope = new FakeNode("Panel", "scope", null, null, [], scopedChildren);
+        var resolver = CreateResolver(new NodeRegistry<FakeNode>(), [scope]);
+
+        var exception = Assert.Throws<InspectorRpcException>(() => resolver.Resolve(new TargetDto
+        {
+            Name = "missing",
+            Within = new TargetDto { Name = "scope", Nth = 0 },
+        }));
+
+        Assert.Equal(InspectorErrorCode.TooLarge, exception.Code);
     }
 
     [Fact]
@@ -45,6 +102,63 @@ public sealed class TargetResolverTests
         Assert.All(details.Candidates, candidate => Assert.Equal("Button", candidate.Type));
     }
 
+    [Fact]
+    public void Ambiguity_Candidates_Should_Bound_Fields_And_Include_The_Nearest_Named_Ancestor()
+    {
+        var oversizedClass = new string('c', 300);
+        var surrogateAtBoundary = new string('t', 255) + "🙂tail";
+        var children = Enumerable.Range(0, 12)
+            .Select(index => new FakeNode(
+                "Button",
+                $"button{index}",
+                null,
+                surrogateAtBoundary,
+                Enumerable.Repeat(oversizedClass, 20).ToArray()))
+            .ToArray();
+        var panel = new FakeNode("Panel", "settingsPanel", "settings", null, [], children);
+        var resolver = CreateResolver(new NodeRegistry<FakeNode>(), [panel]);
+
+        var exception = Assert.Throws<InspectorRpcException>(() =>
+            resolver.Resolve(new TargetDto { Type = "Button" }));
+
+        var details = Assert.IsType<AmbiguousTargetDetails>(exception.Details);
+        Assert.All(details.Candidates, candidate =>
+        {
+            Assert.True(candidate.Text!.Length <= 256);
+            Assert.False(char.IsSurrogate(candidate.Text[^1]));
+            Assert.True(candidate.StyleClasses.Count <= 8);
+            Assert.All(candidate.StyleClasses, value => Assert.True(value.Length <= 128));
+            Assert.Equal("Panel", candidate.NearestNamedAncestor!.Type);
+            Assert.Equal("settingsPanel", candidate.NearestNamedAncestor.Name);
+            Assert.Equal("settings", candidate.NearestNamedAncestor.AutomationId);
+        });
+    }
+
+    [Fact]
+    public void Scoped_Ambiguity_Should_Use_The_Within_Node_As_The_Nearest_Named_Ancestor()
+    {
+        var panel = new FakeNode("Panel", "settingsPanel", "settings", null, [],
+        [
+            new FakeNode("Button", "first", null, null, []),
+            new FakeNode("Button", "second", null, null, []),
+        ]);
+        var resolver = CreateResolver(new NodeRegistry<FakeNode>(), [panel]);
+
+        var exception = Assert.Throws<InspectorRpcException>(() => resolver.Resolve(new TargetDto
+        {
+            Type = "Button",
+            Within = new TargetDto { Name = "settingsPanel" },
+        }));
+
+        var details = Assert.IsType<AmbiguousTargetDetails>(exception.Details);
+        Assert.All(details.Candidates, candidate =>
+        {
+            Assert.Equal("Panel", candidate.NearestNamedAncestor!.Type);
+            Assert.Equal("settingsPanel", candidate.NearestNamedAncestor.Name);
+            Assert.Equal("settings", candidate.NearestNamedAncestor.AutomationId);
+        });
+    }
+
     private static TargetResolver<FakeNode> CreateResolver(
         NodeRegistry<FakeNode> registry,
         IReadOnlyList<FakeNode> roots)
@@ -52,8 +166,10 @@ public sealed class TargetResolverTests
             registry,
             () => roots,
             node => node.Children,
-            node => new TargetNodeInfo(
-                node.Type, node.Name, node.AutomationId, node.Text, node.Classes));
+            Describe);
+
+    private static TargetNodeInfo Describe(FakeNode node)
+        => new(node.Type, node.Name, node.AutomationId, node.Text, node.Classes);
 
     private sealed record FakeNode(
         string Type,
@@ -64,5 +180,25 @@ public sealed class TargetResolverTests
         IReadOnlyList<FakeNode>? ChildNodes = null)
     {
         public IReadOnlyList<FakeNode> Children { get; } = ChildNodes ?? [];
+    }
+
+    private sealed class PoisonTailList(FakeNode first, FakeNode poison) : IReadOnlyList<FakeNode>
+    {
+        public int Count => 2;
+
+        public FakeNode this[int index] => index switch
+        {
+            0 => first,
+            1 => throw new InvalidOperationException($"eagerly inspected {poison.Name}"),
+            _ => throw new ArgumentOutOfRangeException(nameof(index)),
+        };
+
+        public IEnumerator<FakeNode> GetEnumerator()
+        {
+            yield return this[0];
+            yield return this[1];
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

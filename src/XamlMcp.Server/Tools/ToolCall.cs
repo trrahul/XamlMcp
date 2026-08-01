@@ -20,10 +20,11 @@ internal static class ToolCall
         }
         catch (InspectorRpcException ex)
         {
-            var details = ex.Details is null
-                ? ""
-                : $" details={JsonSerializer.Serialize(ex.Details, InspectorJson.Options)}";
-            throw new McpException($"{InspectorErrorCodeNames.Name(ex.Code)}: {ex.Message}{details}");
+            var code = InspectorErrorCodeNames.Name(ex.Code);
+            if (ex.Details is null) throw new McpException($"{code}: {ex.Message}");
+            throw new McpException(JsonSerializer.Serialize(
+                new { code, message = ex.Message, details = ex.Details },
+                InspectorJson.Options));
         }
         catch (AgentTimeoutException)
         {

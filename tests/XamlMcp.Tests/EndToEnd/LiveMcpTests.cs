@@ -86,16 +86,36 @@ public class LiveMcpTests : IDisposable
             var caps = await CallText(client, "attach", new() { ["pid"] = testHost.Id });
             Assert.Contains("avalonia", caps, StringComparison.Ordinal);
 
-            // 4. search FIRST — it mints a snapshot of its own, so it must precede the tree
+            // 4. Locator-only read + mutation before any discovery call. The first locator creates
+            //    the registry's initial snapshot; the second must reuse it rather than minting an
+            //    invisible snapshot.
+            var locatorProps = await CallText(client, "props", new()
+            {
+                ["target"] = new { name = "counterText" },
+                ["filter"] = "Text",
+            });
+            Assert.Contains("\"name\":\"Text\"", locatorProps.Replace(" ", ""), StringComparison.Ordinal);
+            await CallText(client, "set-prop", new()
+            {
+                ["target"] = new { name = "counterText" },
+                ["owner"] = "TextBlock",
+                ["name"] = "Text",
+                ["value"] = "locator-ready",
+                ["settleMs"] = 0,
+            });
+
+            // 5. search FIRST — it mints a snapshot of its own, so it must precede the tree
             //    whose refs the rest of the drive uses.
             var search = await CallText(client, "search", new() { ["name"] = "counterText" });
             Assert.Contains("counterText", search, StringComparison.Ordinal);
+            Assert.Equal(2, JsonDocument.Parse(search).RootElement.GetProperty("snapshotId").GetInt64());
 
-            // 5. tree — the LAST snapshot-minting call; all later refs come from it, and
+            // 6. tree — the LAST snapshot-minting call; all later refs come from it, and
             //    every mutating call below uses snapshot:"none" (the default) so the refs
             //    stay valid throughout.
             var tree = JsonDocument.Parse(await CallText(client, "tree")).RootElement;
             var snapshotId = tree.GetProperty("snapshotId").GetInt64();
+            Assert.Equal(3, snapshotId);
             var counterTextId = RequireNodeId(tree, "counterText");
             var incrementButtonId = RequireNodeId(tree, "incrementButton");
             var commandButtonId = RequireNodeId(tree, "commandButton");
@@ -104,7 +124,7 @@ public class LiveMcpTests : IDisposable
             var ancestors = await CallText(client, "ancestors", Ref(snapshotId, counterTextId));
             Assert.Contains("Window", ancestors, StringComparison.Ordinal);
 
-            // 6. props / styles / resources.
+            // 7. props / styles / resources.
             var props = await CallText(client, "props",
                 Ref(snapshotId, counterTextId, new() { ["filter"] = "Text" }));
             Assert.Contains("\"name\":\"Text\"", props.Replace(" ", ""), StringComparison.Ordinal);
@@ -113,7 +133,7 @@ public class LiveMcpTests : IDisposable
             var resources = await CallText(client, "resources");
             Assert.False(string.IsNullOrWhiteSpace(resources));
 
-            // 7. input click → counter increments (settleMs 0: no digest under test here).
+            // 8. input click → counter increments (settleMs 0: no digest under test here).
             await CallText(client, "input", Ref(snapshotId, incrementButtonId, new()
             {
                 ["kind"] = "click",
@@ -123,7 +143,7 @@ public class LiveMcpTests : IDisposable
                 Ref(snapshotId, counterTextId, new() { ["filter"] = "Text" }));
             Assert.Contains("\"text\":\"1\"", counter.Replace(" ", ""), StringComparison.Ordinal);
 
-            // 8. action (command pattern) → commandStatus shows the parameter run.
+            // 9. action (command pattern) → commandStatus shows the parameter run.
             await CallText(client, "action", Ref(snapshotId, commandButtonId, new()
             {
                 ["pattern"] = "command",
@@ -133,7 +153,7 @@ public class LiveMcpTests : IDisposable
                 Ref(snapshotId, commandStatusId, new() { ["filter"] = "Text" }));
             Assert.Contains("ran:42", status, StringComparison.Ordinal);
 
-            // 9. pseudo-class on and off.
+            // 10. pseudo-class on and off.
             await CallText(client, "pseudo-class", Ref(snapshotId, incrementButtonId, new()
             {
                 ["name"] = ":pointerover",
@@ -147,7 +167,7 @@ public class LiveMcpTests : IDisposable
                 ["settleMs"] = 0,
             }));
 
-            // 10. set-prop write + read-back.
+            // 11. set-prop write + read-back.
             await CallText(client, "set-prop", Ref(snapshotId, counterTextId, new()
             {
                 ["owner"] = "TextBlock",
@@ -159,7 +179,7 @@ public class LiveMcpTests : IDisposable
                 Ref(snapshotId, counterTextId, new() { ["filter"] = "Text" }));
             Assert.Contains("mcp-e2e", written, StringComparison.Ordinal);
 
-            // 11. screenshot arrives as an IMAGE content block — the SDK's fallback would have
+            // 12. screenshot arrives as an IMAGE content block — the SDK's fallback would have
             //     base64-text-serialized it otherwise.
             var shot = await client.CallToolAsync("screenshot");
             Assert.NotEqual(true, shot.IsError);
@@ -169,7 +189,7 @@ public class LiveMcpTests : IDisposable
             Assert.True(png.Length > 8);
             Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, png[..4]);
 
-            // 12. assets + open-asset (text decode path).
+            // 13. assets + open-asset (text decode path).
             const string assetUri = "avares://TestHost/Assets/sample.txt";
             var assets = await CallText(client, "assets");
             Assert.Contains(assetUri, assets, StringComparison.Ordinal);

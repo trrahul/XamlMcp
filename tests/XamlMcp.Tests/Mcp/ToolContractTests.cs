@@ -220,6 +220,29 @@ public class ToolContractTests
     }
 
     [Fact]
+    public async Task Ambiguous_Target_Should_Surface_As_A_Parseable_Mcp_Error_Envelope()
+    {
+        using var temp = new TempDiscoveryDirectory();
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Handle("getProps", _ => throw new InspectorRpcException(
+            InspectorErrorCode.AmbiguousTarget,
+            "locator matched 2 nodes",
+            new { totalMatches = 2, candidates = Array.Empty<object>() }));
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+
+        var exception = await Assert.ThrowsAsync<McpException>(() =>
+            new InspectionTools(session).Props(new TargetDto { Name = "duplicate" }));
+
+        using var envelope = JsonDocument.Parse(exception.Message);
+        Assert.Equal("ambiguous-target", envelope.RootElement.GetProperty("code").GetString());
+        Assert.Equal("locator matched 2 nodes", envelope.RootElement.GetProperty("message").GetString());
+        Assert.Equal(2, envelope.RootElement.GetProperty("details").GetProperty("totalMatches").GetInt32());
+    }
+
+    [Fact]
     public async Task A_Dead_Agent_Should_Detach_And_Report_Agent_Disconnected()
     {
         using var temp = new TempDiscoveryDirectory();

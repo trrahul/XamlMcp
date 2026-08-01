@@ -186,16 +186,17 @@ public sealed class WinUiInspectorEndpointTests
                     CancellationToken.None));
                 var match = Assert.Single(search.Matches);
                 var nodeRef = new NodeRef(search.SnapshotId, match.NodeId);
+                var locator = new TargetDto { Name = "endpointValueButton" };
 
                 var props = Assert.IsType<PropsResult>(await endpoint.HandleAsync(
-                    Request("getProps", new PropsRequest { Target = Target(nodeRef), Filter = "Width" }),
+                    Request("getProps", new PropsRequest { Target = locator, Filter = "Width" }),
                     CancellationToken.None));
                 Assert.Contains(props.Properties, row => row.Name == "Width");
 
                 var set = Assert.IsType<SetPropResult>(await endpoint.HandleAsync(
                     Request("setProp", new SetPropRequest
                     {
-                        Target = Target(nodeRef),
+                        Target = locator,
                         Name = "Width",
                         Value = new ValueDto(ValueKind.Number, "72", null, null, false),
                     }),
@@ -223,6 +224,9 @@ public sealed class WinUiInspectorEndpointTests
                 var assets = Assert.IsType<AssetsResult>(await endpoint.HandleAsync(
                     new JsonRpcRequest { Method = "getAssets" }, CancellationToken.None));
                 Assert.NotNull(assets.Assets);
+                var nextTree = Assert.IsType<TreeResult>(await endpoint.HandleAsync(
+                    Request("getTree", new TreeRequest()), CancellationToken.None));
+                Assert.Equal(search.SnapshotId + 1, nextTree.SnapshotId);
             }
             finally
             {

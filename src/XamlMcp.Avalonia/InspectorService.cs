@@ -71,8 +71,10 @@ public sealed class InspectorService : IAgentEndpoint
                 () => { var value = JsonRpcParams.Deserialize<PropsRequest>(request); return _properties.GetProps(value with { Ref = _tree.Resolve(value.Target) }); }, ct)),
             [ProtocolMethods.SetProp] = new("set-prop", true, (request, ct) =>
                 RunObserved<SetPropRequest, SetPropResult>(
-                    request, r => r.Observe, r => _tree.Resolve(r.Target),
-                    r => _properties.SetProp(r with { Ref = _tree.Resolve(r.Target) }),
+                    request, r => r.Observe,
+                    r => r with { Ref = _tree.Resolve(r.Target) },
+                    r => r.Ref,
+                    r => _properties.SetProp(r),
                     (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
                     ct)),
             [ProtocolMethods.GetStyles] = compatCapabilities.StyleDiagnostics
@@ -85,20 +87,26 @@ public sealed class InspectorService : IAgentEndpoint
                 () => { var value = JsonRpcParams.Deserialize<ScreenshotRequest>(request); return _screenshots.Capture(value with { Ref = ResolveOptional(value.Target) }); }, ct)),
             [ProtocolMethods.PseudoClass] = new("pseudo-class", true, (request, ct) =>
                 RunObserved<PseudoClassRequest, PseudoClassResult>(
-                    request, r => r.Observe, r => _tree.Resolve(r.Target),
-                    r => _pseudoClasses.Set(r with { Ref = _tree.Resolve(r.Target) }),
+                    request, r => r.Observe,
+                    r => r with { Ref = _tree.Resolve(r.Target) },
+                    r => r.Ref,
+                    r => _pseudoClasses.Set(r),
                     (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
                     ct)),
             [ProtocolMethods.Input] = new("input", true, (request, ct) =>
                 RunObservedAsync<InputRequest, InputResult>(
-                    request, r => r.Observe, r => ResolveOptional(r.Target),
-                    r => _input.InputAsync(r with { Ref = ResolveOptional(r.Target) }),
+                    request, r => r.Observe,
+                    r => r with { Ref = ResolveOptional(r.Target) },
+                    r => r.Ref,
+                    r => _input.InputAsync(r),
                     (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
                     ct)),
             [ProtocolMethods.InvokeAction] = new("action", true, (request, ct) =>
                 RunObserved<ActionRequest, ActionResult>(
-                    request, r => r.Observe, r => _tree.Resolve(r.Target),
-                    r => _actions.InvokeAction(r with { Ref = _tree.Resolve(r.Target) }),
+                    request, r => r.Observe,
+                    r => r with { Ref = _tree.Resolve(r.Target) },
+                    r => r.Ref,
+                    r => _actions.InvokeAction(r),
                     (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
                     ct)),
             // UI-thread dispatched like everything else: AssetLoader's assembly-name cache is an
@@ -184,16 +192,18 @@ public sealed class InspectorService : IAgentEndpoint
     private Task<object?> RunObserved<TRequest, TResult>(
         JsonRpcRequest request,
         Func<TRequest, ObserveOptionsDto?> observe,
+        Func<TRequest, TRequest> resolve,
         Func<TRequest, NodeRef?> scope,
         Func<TRequest, TResult> mutate,
         Func<TResult, ChangeDigestDto?, ObservedSnapshotDto?, TResult> attach,
         CancellationToken cancellationToken) where TRequest : new()
-        => RunObservedAsync(request, observe, scope,
+        => RunObservedAsync(request, observe, resolve, scope,
             r => Task.FromResult(mutate(r)), attach, cancellationToken);
 
     private Task<object?> RunObservedAsync<TRequest, TResult>(
         JsonRpcRequest request,
         Func<TRequest, ObserveOptionsDto?> observe,
+        Func<TRequest, TRequest> resolve,
         Func<TRequest, NodeRef?> scope,
         Func<TRequest, Task<TResult>> mutate,
         Func<TResult, ChangeDigestDto?, ObservedSnapshotDto?, TResult> attach,
@@ -206,8 +216,9 @@ public sealed class InspectorService : IAgentEndpoint
 
         return _dispatcher.RunAsync<object?>(async () =>
         {
+            var resolved = resolve(typed);
             var (result, digest, snapshot) =
-                await _observation.RunObservedAsync(options, scope(typed), () => mutate(typed));
+                await _observation.RunObservedAsync(options, scope(resolved), () => mutate(resolved));
             return attach(result, digest, snapshot);
         }, timeout, cancellationToken);
     }

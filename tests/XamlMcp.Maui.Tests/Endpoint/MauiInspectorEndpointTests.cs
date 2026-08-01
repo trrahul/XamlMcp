@@ -79,8 +79,9 @@ public sealed class MauiInspectorEndpointTests
             Request("search", new SearchRequest { Name = "run" }),
             CancellationToken.None));
         var reference = new NodeRef(search.SnapshotId, Assert.Single(search.Matches).NodeId);
+        var locator = new TargetDto { AutomationId = "run" };
         var props = Assert.IsType<PropsResult>(await endpoint.HandleAsync(
-            Request("getProps", new PropsRequest { Target = Target(reference), Filter = "Text" }),
+            Request("getProps", new PropsRequest { Target = locator, Filter = "Text" }),
             CancellationToken.None));
         Assert.Contains(props.Properties, row => row.Name == nameof(Button.Text));
         Assert.Contains("command", props.Patterns);
@@ -88,7 +89,7 @@ public sealed class MauiInspectorEndpointTests
         var set = Assert.IsType<SetPropResult>(await endpoint.HandleAsync(
             Request("setProp", new SetPropRequest
             {
-                Target = Target(reference),
+                Target = locator,
                 Name = nameof(Button.Text),
                 Value = new ValueDto(ValueKind.String, "Changed", null, null, false),
                 Observe = new ObserveOptionsDto { Enabled = false },
@@ -115,6 +116,9 @@ public sealed class MauiInspectorEndpointTests
             Request("getStyles", new TargetRequest { Target = Target(reference) }),
             CancellationToken.None));
         Assert.True(styles.Degraded);
+        var nextTree = Assert.IsType<TreeResult>(await endpoint.HandleAsync(
+            Request("getTree", new TreeRequest { Scope = "logical" }), CancellationToken.None));
+        Assert.Equal(search.SnapshotId + 1, nextTree.SnapshotId);
     }
 
     [Theory]

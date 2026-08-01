@@ -232,6 +232,31 @@ public class InspectorServiceTests
     }
 
     [Fact]
+    public async Task Locator_Mutation_Should_Resolve_The_Target_Once()
+    {
+        var (service, roots, cleanup) = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window { Content = new Button { Name = "ok", Width = 20 } };
+            window.Show();
+            var roots = new CountingRootsProvider(window);
+            return (CreateService(roots), roots, (Action)window.Close);
+        });
+
+        var result = await HeadlessFixture.Dispatch(async () =>
+            await service.HandleAsync(Request("setProp", new SetPropRequest
+            {
+                Target = new TargetDto { Name = "ok" },
+                Name = "Width",
+                Value = new ValueDto(ValueKind.Number, "40", null, null, false),
+                Observe = new ObserveOptionsDto { Enabled = false },
+            }), CancellationToken.None));
+
+        Assert.IsType<SetPropResult>(result);
+        Assert.Equal(1, roots.CallCount);
+        await HeadlessFixture.Dispatch(() => { cleanup(); return 0; });
+    }
+
+    [Fact]
     public async Task An_Unknown_Method_Should_Error_Method_Not_Found()
     {
         var service = await HeadlessFixture.Dispatch(
@@ -342,5 +367,16 @@ public class InspectorServiceTests
         });
 
         Assert.Equal(InspectorErrorCode.StaleSnapshot, code);
+    }
+
+    private sealed class CountingRootsProvider(params TopLevel[] roots) : IRootsProvider
+    {
+        public int CallCount { get; private set; }
+
+        public IReadOnlyList<TopLevel> GetRoots()
+        {
+            CallCount++;
+            return roots;
+        }
     }
 }

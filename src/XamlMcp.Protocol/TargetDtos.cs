@@ -30,7 +30,14 @@ public sealed record TargetCandidateDto(
     string? Name,
     string? AutomationId,
     string? Text,
-    IReadOnlyList<string> StyleClasses);
+    IReadOnlyList<string> StyleClasses,
+    TargetDisambiguatorDto? NearestNamedAncestor);
+
+/// <summary>Bounded ancestor metadata suitable for constructing a durable within locator.</summary>
+public sealed record TargetDisambiguatorDto(
+    string Type,
+    string? Name,
+    string? AutomationId);
 
 /// <summary>Structured details for an ambiguous locator.</summary>
 public sealed record AmbiguousTargetDetails(
