@@ -18,11 +18,11 @@ namespace XamlMcp.Tests.Desktop;
 [Trait("Category", "Desktop")]
 public sealed class DriverLiveTests : IDisposable
 {
-    /// <summary>Base 16 tools plus the 4 driver tools gated by --enable-driver.</summary>
+    /// <summary>Base 18 tools plus the 4 driver tools gated by --enable-driver.</summary>
     private static readonly string[] ExpectedTools =
     [
         "list-apps", "attach", "tree", "search", "ancestors", "props", "set-prop",
-        "styles", "bindings", "resources", "pseudo-class", "screenshot", "input", "action",
+        "styles", "bindings", "resources", "pseudo-class", "screenshot", "wait-for", "hit-test", "input", "action",
         "assets", "open-asset",
         "dialog-wait", "dialog-act", "window-list", "window-act",
     ];

@@ -53,6 +53,9 @@ Android discovery reads a per-launch descriptor from app-private storage through
 | `resources` | Supported | Supported | Supported | Limited |
 | `pseudo-class` mutation | Supported | Unsupported | Unsupported | Unsupported |
 | `screenshot` | Supported | Limited | Limited | Limited by platform and API level |
+| `screenshot` same-capture node map | Supported | Supported | Unsupported | Unsupported |
+| `wait-for` deterministic state polling | Supported | Supported | Unsupported | Unsupported |
+| `hit-test` ordered coordinate stack | Supported | Supported | Supported | Limited: logical nodes and bounded geometry |
 | `input` | Supported | Limited: routed | Limited: raw only | Limited by platform |
 | `action` | Limited by node | Limited by provider | Limited by provider | Limited by platform and provider |
 | command actions | Limited by node | Limited by node | Limited by node | Limited by node |

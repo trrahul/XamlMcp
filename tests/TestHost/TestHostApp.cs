@@ -59,6 +59,18 @@ public sealed class TestHostApp : Application
             Command = new DelegateCommand(parameter => commandStatus.Text = $"ran:{parameter}"),
             CommandParameter = "42",
         };
+        var asyncStateText = new TextBlock
+        {
+            Name = "asyncStateText",
+            Text = "ready",
+            IsVisible = false,
+        };
+        var asyncTrigger = new Button { Name = "asyncTrigger", Content = "Schedule state" };
+        asyncTrigger.Click += async (_, _) =>
+        {
+            await Task.Delay(100);
+            asyncStateText.IsVisible = true;
+        };
 
         var bindingSource = new BindingFixture("Ada");
         var bindingHealthy = BoundText("bindingHealthy", new Binding("Name"), bindingSource);
@@ -108,7 +120,8 @@ public sealed class TestHostApp : Application
                 Children =
                 {
                     incrementButton, counterText, flyoutButton,
-                    inputText, optionCheck, commandStatus, commandButton, saveDialogButton,
+                    inputText, optionCheck, commandStatus, commandButton, asyncTrigger, asyncStateText,
+                    saveDialogButton,
                     folderDialogButton, bindingHealthy, bindingMissingSource, bindingWrongPath,
                     bindingConverterFailure,
                 },

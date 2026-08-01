@@ -107,6 +107,7 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
                     async () => await _screenshot!.CaptureAsync(
                         ResolveScreenshot(JsonRpcParams.Deserialize<ScreenshotRequest>(request)), cancellationToken),
                     cancellationToken)),
+            [ProtocolMethods.WaitFor] = Disabled("wait-for"),
             [ProtocolMethods.HitTest] = ServiceMethod(
                 "hit-test",
                 _coordinates,
@@ -184,7 +185,16 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
     private NodeRef? ResolveOptional(TargetDto? target) => target is null ? null : _tree!.Resolve(target);
 
     private ScreenshotRequest ResolveScreenshot(ScreenshotRequest request)
-        => request with { Ref = ResolveOptional(request.Target) };
+    {
+        if (request.IncludeNodeMap)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.UnsupportedCapability,
+                "WinUI capability 'screenshot.nodeMap' is unavailable.");
+        }
+
+        return request with { Ref = ResolveOptional(request.Target) };
+    }
 
     private async Task<object?> RunObserved<TResult>(
         ObserveOptionsDto? options,
@@ -238,6 +248,7 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
         tools["search.styleClass"] = false;
         tools["search.pseudoClass"] = false;
         tools["props.complete"] = false;
+        tools["screenshot.nodeMap"] = false;
         tools["input-raw"] = tools["input"];
         tools["input-routed"] = false;
         tools["action.command"] = tools["action"];

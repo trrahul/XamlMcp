@@ -34,7 +34,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M23 | SOLID/DRY/YAGNI consolidation ([findings r2](specs/2026-07-23-solid-dry-yagni-review-findings.md)) | mixed | done (2026-08-01) |
 | M23.5 | Cross-agent behavioral convergence and shared hosting ([feature program](specs/2026-08-01-feature-program.md#5-phase-0--m235-cross-agent-convergence)) | mixed | done (2026-08-01) |
 | M24 | Durable targeting: locators, automation IDs, typed ambiguity | inline | done (2026-08-01) |
-| M25 | Deterministic `wait-for`, ordered hit-test, screenshot node map | mixed | not started |
+| M25 | Deterministic `wait-for`, ordered hit-test, screenshot node map | mixed | done (2026-08-02) |
 | M26 | Binding, data-context, and template diagnostics | inline | done (2026-08-01) |
 | M29 | Typed action sequences | inline | not started |
 | M30 | Secure-value discipline across writes and captures | subagent | not started |
@@ -459,6 +459,9 @@ other enumerates captured nodes and clipped bounds, including occluded or non-hi
 
 **Tools:** adds `wait-for`, `hit-test`. Changes `screenshot`.
 **Dependencies:** M24's locator.
+**Framework support:** Avalonia and WPF provide all three observation features. WinUI and MAUI
+provide ordered hit-testing and advertise typed `unsupported-capability` gaps for waiting and
+screenshot node maps.
 **Exit:** `wait-for` satisfies and times out deterministically against real asynchronous UI on both
 Avalonia lines and on WPF; timeout payloads carry last-observed state; `hit-test` returns the full
 ordered stack and mutates nothing (asserted against the change digest); the screenshot node map

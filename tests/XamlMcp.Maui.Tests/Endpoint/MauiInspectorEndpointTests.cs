@@ -29,8 +29,8 @@ public sealed class MauiInspectorEndpointTests
         Assert.Equal(ProtocolInfo.ProtocolVersion, capabilities.ProtocolVersion);
         Assert.Equal(
             ["action", "action.command", "ancestors", "assets", "bindings", "hit-test", "input", "input-raw", "input-routed", "observe",
-             "open-asset", "props", "props.complete", "pseudo-class", "resources", "screenshot", "search",
-             "search.pseudoClass", "search.styleClass", "set-prop", "styles", "tree"],
+             "open-asset", "props", "props.complete", "pseudo-class", "resources", "screenshot", "screenshot.nodeMap",
+             "search", "search.pseudoClass", "search.styleClass", "set-prop", "styles", "tree", "wait-for"],
             capabilities.Tools.Keys.OrderBy(key => key, StringComparer.Ordinal));
         Assert.All(
             ["tree", "search", "search.styleClass", "ancestors", "props", "set-prop", "styles", "resources", "hit-test", "action", "action.command", "observe"],
@@ -128,6 +128,7 @@ public sealed class MauiInspectorEndpointTests
     [InlineData("getAssets")]
     [InlineData("openAsset")]
     [InlineData("getBindings")]
+    [InlineData("waitFor")]
     public async Task Calling_A_Disabled_Method_Should_Return_Unsupported_Capability(string method)
     {
         var endpoint = CreateEndpoint(new Button());
@@ -136,6 +137,31 @@ public sealed class MauiInspectorEndpointTests
             () => endpoint.HandleAsync(new JsonRpcRequest { Method = method }, CancellationToken.None));
 
         Assert.Equal(InspectorErrorCode.UnsupportedCapability, exception.Code);
+    }
+
+    [Fact]
+    public async Task Platform_Screenshot_Should_Reject_Node_Map_As_A_Typed_Gap()
+    {
+        var backend = new PlatformBackend();
+        var platform = MauiUnavailablePlatform.Services with
+        {
+            ViewResolver = backend,
+            Screenshot = backend,
+        };
+        var endpoint = new MauiInspectorEndpoint(MauiInspectorComposition.Create(
+            new MauiDispatcher(new InlineDispatcher()),
+            new StaticRoots(new Button()),
+            applicationResources: static () => null,
+            platform));
+
+        var exception = await Assert.ThrowsAsync<InspectorRpcException>(() => endpoint.HandleAsync(
+            Request("screenshot", new ScreenshotRequest { IncludeNodeMap = true }),
+            CancellationToken.None));
+
+        Assert.Equal(InspectorErrorCode.UnsupportedCapability, exception.Code);
+        Assert.False(endpoint.BuildCapabilities().Tools["wait-for"]);
+        Assert.False(endpoint.BuildCapabilities().Tools["screenshot.nodeMap"]);
+        Assert.True(endpoint.BuildCapabilities().Tools["hit-test"]);
     }
 
     [Fact]

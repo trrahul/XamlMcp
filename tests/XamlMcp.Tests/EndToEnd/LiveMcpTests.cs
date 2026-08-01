@@ -18,11 +18,11 @@ namespace XamlMcp.Tests.EndToEnd;
 /// </summary>
 public class LiveMcpTests : IDisposable
 {
-    /// <summary>All 16 tools the server must advertise.</summary>
+    /// <summary>All 18 tools the server must advertise.</summary>
     private static readonly string[] ExpectedTools =
     [
         "list-apps", "attach", "tree", "search", "ancestors", "props", "set-prop",
-        "styles", "bindings", "resources", "pseudo-class", "screenshot", "input", "action",
+        "styles", "bindings", "resources", "pseudo-class", "screenshot", "wait-for", "hit-test", "input", "action",
         "assets", "open-asset",
     ];
 
@@ -103,6 +103,23 @@ public class LiveMcpTests : IDisposable
                 ["value"] = "locator-ready",
                 ["settleMs"] = 0,
             });
+
+            // An invoke schedules a delayed UI change and returns first; wait-for must poll until
+            // the app makes the target visible rather than relying on an arbitrary test delay.
+            await CallText(client, "action", new()
+            {
+                ["target"] = new { name = "asyncTrigger" },
+                ["pattern"] = "invoke",
+                ["settleMs"] = 0,
+            });
+            var waited = await CallText(client, "wait-for", new()
+            {
+                ["target"] = new { name = "asyncStateText" },
+                ["condition"] = "visible",
+                ["timeoutMs"] = 2_000,
+                ["pollIntervalMs"] = 20,
+            });
+            Assert.Contains("\"satisfied\":true", waited.Replace(" ", ""), StringComparison.Ordinal);
 
             // 5. search FIRST — it mints a snapshot of its own, so it must precede the tree
             //    whose refs the rest of the drive uses.
@@ -193,13 +210,51 @@ public class LiveMcpTests : IDisposable
 
             // 12. screenshot arrives as an IMAGE content block — the SDK's fallback would have
             //     base64-text-serialized it otherwise.
-            var shot = await client.CallToolAsync("screenshot");
+            var shot = await client.CallToolAsync(
+                "screenshot", new Dictionary<string, object?> { ["includeNodeMap"] = true });
             Assert.NotEqual(true, shot.IsError);
             var image = Assert.Single(shot.Content.OfType<ImageContentBlock>());
             Assert.Equal("image/png", image.MimeType);
             var png = image.DecodedData.ToArray();
             Assert.True(png.Length > 8);
             Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, png[..4]);
+
+            // The map is a same-capture interaction surface: derive a hit-test point from it, then
+            // use its refs directly for props/action without a tree or search discovery call.
+            var metadata = JsonDocument.Parse(
+                Assert.Single(shot.Content.OfType<TextContentBlock>()).Text).RootElement;
+            var map = metadata.GetProperty("nodeMap").EnumerateArray().ToArray();
+            static bool Named(JsonElement entry, string name)
+                => entry.TryGetProperty("name", out var value) && value.GetString() == name;
+            var mappedIncrement = Assert.Single(map, entry =>
+                Named(entry, "incrementButton"));
+            var mappedCounter = Assert.Single(map, entry =>
+                Named(entry, "counterText"));
+            var bounds = mappedIncrement.GetProperty("bounds");
+            var hit = JsonDocument.Parse(await CallText(client, "hit-test", new()
+            {
+                ["x"] = bounds.GetProperty("x").GetDouble() + (bounds.GetProperty("width").GetDouble() / 2),
+                ["y"] = bounds.GetProperty("y").GetDouble() + (bounds.GetProperty("height").GetDouble() / 2),
+            })).RootElement;
+            Assert.Contains(hit.GetProperty("entries").EnumerateArray(), entry =>
+                Named(entry, "incrementButton"));
+
+            static Dictionary<string, object?> MappedRef(JsonElement entry) => new()
+            {
+                ["target"] = new
+                {
+                    snapshotId = entry.GetProperty("reference").GetProperty("snapshotId").GetInt64(),
+                    nodeId = entry.GetProperty("reference").GetProperty("nodeId").GetInt32(),
+                },
+            };
+
+            var mappedPropsArguments = MappedRef(mappedCounter);
+            mappedPropsArguments["filter"] = "Text";
+            Assert.Contains("mcp-e2e", await CallText(client, "props", mappedPropsArguments));
+            var mappedActionArguments = MappedRef(mappedIncrement);
+            mappedActionArguments["pattern"] = "invoke";
+            mappedActionArguments["settleMs"] = 0;
+            await CallText(client, "action", mappedActionArguments);
 
             // 13. assets + open-asset (text decode path).
             const string assetUri = "avares://TestHost/Assets/sample.txt";

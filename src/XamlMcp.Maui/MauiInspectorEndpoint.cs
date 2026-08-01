@@ -81,6 +81,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
                 () => { var value = JsonRpcParams.Deserialize<ResourcesRequest>(request); return _resources.GetResources(value with { Ref = ResolveOptional(value.Target) }); }, cancellationToken)),
             OptionalRoute("screenshot", ProtocolMethods.Screenshot,
                 _platform.Screenshot is not null ? HandleScreenshot : null),
+            DisabledRoute("wait-for", ProtocolMethods.WaitFor),
             Route("hit-test", ProtocolMethods.HitTest, (request, cancellationToken) => Dispatch(
                 () => _coordinates.HitTest(JsonRpcParams.Deserialize<HitTestRequest>(request)), cancellationToken)),
             DisabledRoute("pseudo-class", ProtocolMethods.PseudoClass),
@@ -91,6 +92,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
             Flag("search.styleClass", enabled: true),
             Flag("search.pseudoClass", enabled: false),
             Flag("props.complete", enabled: false),
+            Flag("screenshot.nodeMap", enabled: false),
             Flag("input-raw", _platform.Input is { SupportsRaw: true }),
             Flag(
                 "input-routed",
@@ -200,6 +202,13 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         CancellationToken cancellationToken)
     {
         var parameters = JsonRpcParams.Deserialize<ScreenshotRequest>(request);
+        if (parameters.IncludeNodeMap)
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.UnsupportedCapability,
+                "MAUI capability 'screenshot.nodeMap' is unavailable.");
+        }
+
         return _dispatcher.RunAsync<object?>(async token =>
         {
             var resolved = parameters with { Ref = ResolveOptional(parameters.Target) };

@@ -11,7 +11,7 @@ public sealed class WinUiInspectorEndpointTests
     private static readonly string[] DisabledMethods =
     [
         "getTree", "search", "getAncestors", "getProps", "setProp", "getStyles", "getBindings",
-        "getResources", "screenshot", "hitTest", "pseudoClass", "input", "invokeAction",
+        "getResources", "screenshot", "waitFor", "hitTest", "pseudoClass", "input", "invokeAction",
         "getAssets", "openAsset",
     ];
 
@@ -23,7 +23,7 @@ public sealed class WinUiInspectorEndpointTests
         Assert.Equal("XamlMcp.WinUI", winUiCapabilities.Product);
         Assert.Equal("winui", winUiCapabilities.FrameworkId);
         Assert.Equal(ProtocolInfo.ProtocolVersion, winUiCapabilities.ProtocolVersion);
-        Assert.Equal(23, winUiCapabilities.Tools.Count);
+        Assert.Equal(25, winUiCapabilities.Tools.Count);
         Assert.All(winUiCapabilities.Tools, pair => Assert.False(pair.Value, pair.Key));
         Assert.False(winUiCapabilities.Tools["input-routed"]);
     }
@@ -89,6 +89,8 @@ public sealed class WinUiInspectorEndpointTests
             Assert.False(capabilities.Tools["bindings"]);
             Assert.True(capabilities.Tools["resources"]);
             Assert.True(capabilities.Tools["screenshot"]);
+            Assert.False(capabilities.Tools["screenshot.nodeMap"]);
+            Assert.False(capabilities.Tools["wait-for"]);
             Assert.True(capabilities.Tools["hit-test"]);
             Assert.True(capabilities.Tools["action"]);
             Assert.True(capabilities.Tools["action.command"]);
@@ -112,6 +114,34 @@ public sealed class WinUiInspectorEndpointTests
                 },
                 CancellationToken.None);
             Assert.NotEmpty(Assert.IsType<TreeResult>(result).Roots);
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task Composed_Endpoint_Should_Reject_Wait_And_Screenshot_Node_Map_As_Typed_Gaps()
+    {
+        await WinUiDispatcherFixture.Shared.InvokeAsync(async window =>
+        {
+            var windows = new WinUiWindowRegistry(window.DispatcherQueue);
+            using var registration = windows.Register(window);
+            var endpoint = new WinUiInspectorEndpoint(
+                new WinUiDispatcher(window.DispatcherQueue),
+                windows);
+
+            var wait = await Assert.ThrowsAsync<InspectorRpcException>(() => endpoint.HandleAsync(
+                Request("waitFor", new WaitForRequest
+                {
+                    Target = new TargetDto { Name = "missing" },
+                    Condition = WaitCondition.Exists,
+                }),
+                CancellationToken.None));
+            var nodeMap = await Assert.ThrowsAsync<InspectorRpcException>(() => endpoint.HandleAsync(
+                Request("screenshot", new ScreenshotRequest { IncludeNodeMap = true }),
+                CancellationToken.None));
+
+            Assert.Equal(InspectorErrorCode.UnsupportedCapability, wait.Code);
+            Assert.Equal(InspectorErrorCode.UnsupportedCapability, nodeMap.Code);
             return true;
         });
     }
