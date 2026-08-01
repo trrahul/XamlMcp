@@ -2,10 +2,14 @@
 
 <!-- mcp-name: io.github.trrahul/xamlmcp -->
 
-An MCP-based AI inspection toolkit for XAML UI frameworks — let an AI assistant inspect and
-drive a running app you build: walk the visual/logical tree, read and write properties, inspect
-styles and resources, take screenshots, synthesize input, invoke commands and automation
-patterns, and observe what changed — over an authenticated local transport.
+[XamlMcp](https://www.rahultr.dev/xamlmcp/) is an open-source XAML MCP server and AI inspection
+toolkit for Avalonia, WPF, WinUI 3, and .NET MAUI. It lets Claude Code, Codex, GitHub Copilot, and
+other MCP clients inspect and drive a running application: walk the visual or logical tree, read
+and write properties, inspect styles and resources, capture screenshots, send input, invoke
+commands and automation patterns, and observe changes over an authenticated local transport.
+
+See the [XamlMcp installation and configuration guide](https://www.rahultr.dev/xamlmcp/) for a
+focused setup path across supported frameworks and AI clients.
 
 The current release is `1.0.0-preview.2`. It supports Avalonia, modern .NET WPF,
 self-contained unpackaged WinUI 3, and .NET MAUI on Windows and Android. Protocol version 1 is

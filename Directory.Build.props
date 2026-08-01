@@ -10,7 +10,7 @@
     <Version>0.1.0-dev</Version>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <Copyright>Copyright (c) 2026 Rahul TR</Copyright>
-    <PackageProjectUrl>https://github.com/trrahul/XamlMcp</PackageProjectUrl>
+    <PackageProjectUrl>https://www.rahultr.dev/xamlmcp/</PackageProjectUrl>
     <RepositoryUrl>https://github.com/trrahul/XamlMcp</RepositoryUrl>
     <PackageTags>xaml;avalonia;wpf;mcp;model-context-protocol;inspector;devtools;ai;agent</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
