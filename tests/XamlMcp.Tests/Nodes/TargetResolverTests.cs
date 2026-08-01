@@ -8,6 +8,135 @@ namespace XamlMcp.Tests.Nodes;
 public sealed class TargetResolverTests
 {
     [Fact]
+    public void ProbeLocator_Should_Return_Zero_Matches_Without_Throwing()
+    {
+        var resolver = CreateResolver(new NodeRegistry<FakeNode>(),
+        [
+            new FakeNode("Button", "cancel", null, "Cancel", []),
+        ]);
+
+        var result = resolver.ProbeLocator(new TargetDto { Name = "save" });
+
+        Assert.Null(result.Node);
+        Assert.Null(result.Reference);
+        Assert.Equal(0, result.TotalMatches);
+        Assert.Empty(result.Candidates);
+    }
+
+    [Fact]
+    public void ProbeLocator_Should_Return_A_Unique_Match_And_Reference()
+    {
+        var match = new FakeNode("Button", "save", null, "Save", []);
+        var registry = new NodeRegistry<FakeNode>();
+        var snapshot = registry.BeginSnapshot();
+        var resolver = CreateResolver(registry, [match]);
+
+        var result = resolver.ProbeLocator(new TargetDto { Name = "save" });
+
+        Assert.Same(match, result.Node);
+        Assert.Equal(new NodeRef(snapshot, 1), result.Reference);
+        Assert.Equal(1, result.TotalMatches);
+        Assert.Empty(result.Candidates);
+    }
+
+    [Fact]
+    public void ProbeLocator_Should_Honor_An_Indexed_Match_Without_Inspecting_The_Tail()
+    {
+        var match = new FakeNode("Button", "save", null, null, []);
+        var poison = new FakeNode("Panel", "poison", null, null, []);
+        var registry = new NodeRegistry<FakeNode>();
+        registry.BeginSnapshot();
+        var resolver = new TargetResolver<FakeNode>(
+            registry,
+            () => new PoisonTailList(match, poison),
+            node => node == poison
+                ? throw new InvalidOperationException("traversal continued after nth")
+                : node.Children,
+            Describe);
+
+        var result = resolver.ProbeLocator(new TargetDto { Name = "save", Nth = 0 });
+
+        Assert.Same(match, result.Node);
+        Assert.NotNull(result.Reference);
+        Assert.Equal(1, result.TotalMatches);
+    }
+
+    [Fact]
+    public void ProbeLocator_Should_Honor_A_Scoped_Locator()
+    {
+        var scoped = new FakeNode("Button", "save", null, null, []);
+        var panel = new FakeNode("Panel", "panel", null, null, [], [scoped]);
+        var outside = new FakeNode("Button", "save", null, null, []);
+        var resolver = CreateResolver(new NodeRegistry<FakeNode>(), [panel, outside]);
+
+        var result = resolver.ProbeLocator(new TargetDto
+        {
+            Name = "save",
+            Within = new TargetDto { Name = "panel" },
+        });
+
+        Assert.Same(scoped, result.Node);
+        Assert.Equal(1, result.TotalMatches);
+    }
+
+    [Fact]
+    public void ProbeLocator_Should_Return_Bounded_Ambiguity_Without_Throwing()
+    {
+        var oversizedText = new string('t', 300);
+        var matches = Enumerable.Range(0, 12)
+            .Select(index => new FakeNode(
+                "Button",
+                $"button{index}",
+                null,
+                oversizedText,
+                Enumerable.Repeat(new string('c', 200), 12).ToArray()))
+            .ToArray();
+        var resolver = CreateResolver(new NodeRegistry<FakeNode>(), matches);
+
+        var result = resolver.ProbeLocator(new TargetDto { Type = "Button" });
+
+        Assert.Null(result.Node);
+        Assert.Null(result.Reference);
+        Assert.Equal(12, result.TotalMatches);
+        Assert.Equal(TargetResolver<FakeNode>.MaximumCandidates, result.Candidates.Count);
+        Assert.All(result.Candidates, candidate =>
+        {
+            Assert.True(candidate.Text!.Length <= TargetResolver<FakeNode>.MaximumCandidateStringLength);
+            Assert.True(candidate.StyleClasses.Count <= TargetResolver<FakeNode>.MaximumCandidateStyleClasses);
+            Assert.All(candidate.StyleClasses, value =>
+                Assert.True(value.Length <= TargetResolver<FakeNode>.MaximumCandidateStyleClassLength));
+        });
+    }
+
+    [Fact]
+    public void ProbeLocator_Should_Share_The_Traversal_Budget_With_Its_Scope()
+    {
+        var scopedChildren = Enumerable.Range(0, 10_000)
+            .Select(index => new FakeNode("TextBlock", $"child{index}", null, null, []))
+            .ToArray();
+        var scope = new FakeNode("Panel", "scope", null, null, [], scopedChildren);
+        var resolver = CreateResolver(new NodeRegistry<FakeNode>(), [scope]);
+
+        var exception = Assert.Throws<InspectorRpcException>(() => resolver.ProbeLocator(new TargetDto
+        {
+            Name = "missing",
+            Within = new TargetDto { Name = "scope", Nth = 0 },
+        }));
+
+        Assert.Equal(InspectorErrorCode.TooLarge, exception.Code);
+    }
+
+    [Fact]
+    public void ProbeLocator_Should_Reject_A_Malformed_Locator()
+    {
+        var resolver = CreateResolver(new NodeRegistry<FakeNode>(), []);
+
+        var exception = Assert.Throws<InspectorRpcException>(() => resolver.ProbeLocator(new TargetDto()));
+
+        Assert.Equal(InspectorErrorCode.InvalidQuery, exception.Code);
+    }
+
+    [Fact]
     public void Locator_Should_Resolve_A_Unique_Match_And_Honor_Within_And_Nth()
     {
         var first = new FakeNode("Button", "first", "save", "Save", ["primary"]);

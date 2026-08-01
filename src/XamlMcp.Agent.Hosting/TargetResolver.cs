@@ -11,6 +11,14 @@ public sealed record TargetNodeInfo(
     string? Text,
     IReadOnlyList<string> StyleClasses);
 
+/// <summary>The non-throwing outcome of probing a live-tree locator.</summary>
+public sealed record TargetProbeResult<TNode>(
+    TNode? Node,
+    NodeRef? Reference,
+    int TotalMatches,
+    IReadOnlyList<TargetCandidateDto> Candidates)
+    where TNode : class;
+
 /// <summary>Resolves exact references and live-tree locators on the caller's UI thread.</summary>
 public sealed class TargetResolver<TNode> where TNode : class
 {
@@ -62,6 +70,21 @@ public sealed class TargetResolver<TNode> where TNode : class
         return Record(ResolveLocatorNode(target, new TraversalBudget()).Node);
     }
 
+    /// <summary>
+    /// Probes a live-tree locator without treating zero or several matches as errors.
+    /// Malformed locators and traversal-limit failures retain normal resolver errors.
+    /// </summary>
+    public TargetProbeResult<TNode> ProbeLocator(TargetDto target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var match = MatchLocator(target, new TraversalBudget());
+        return new TargetProbeResult<TNode>(
+            match.Selected?.Node,
+            match.Selected is null ? null : Record(match.Selected.Node),
+            match.TotalMatches,
+            match.Candidates);
+    }
+
     private TraversalEntry ResolveNode(TargetDto target, TraversalBudget budget)
     {
         if (target.SnapshotId is not null || target.NodeId is not null)
@@ -80,7 +103,24 @@ public sealed class TargetResolver<TNode> where TNode : class
 
     private TraversalEntry ResolveLocatorNode(TargetDto target, TraversalBudget budget)
     {
-        if (!HasCriterion(target) || target.Nth < 0)
+        var match = MatchLocator(target, budget);
+        if (match.Selected is not null) return match.Selected;
+        if (target.Nth is { } nth)
+        {
+            throw Invalid($"locator nth {nth} exceeds {match.AvailableMatches} matches");
+        }
+        if (match.TotalMatches == 0) throw Invalid("locator matched no nodes");
+
+        throw new InspectorRpcException(
+            InspectorErrorCode.AmbiguousTarget,
+            $"locator matched {match.TotalMatches} nodes; add within or nth",
+            new AmbiguousTargetDetails(match.TotalMatches, match.Candidates));
+    }
+
+    private LocatorMatch MatchLocator(TargetDto target, TraversalBudget budget)
+    {
+        if (target.SnapshotId is not null || target.NodeId is not null
+            || !HasCriterion(target) || target.Nth < 0)
         {
             throw Invalid("locator needs automationId, name, type, text, or styleClass; nth must be non-negative");
         }
@@ -100,9 +140,9 @@ public sealed class TargetResolver<TNode> where TNode : class
             foreach (var entry in Traverse(roots, budget, initialAncestor))
             {
                 if (!Matches(entry.Info, target)) continue;
-                if (matchIndex++ == nth) return entry;
+                if (matchIndex++ == nth) return new LocatorMatch(entry, 1, [], matchIndex);
             }
-            throw Invalid($"locator nth {nth} exceeds {matchIndex} matches");
+            return new LocatorMatch(null, 0, [], matchIndex);
         }
 
         var matches = new List<TraversalEntry>();
@@ -115,25 +155,29 @@ public sealed class TargetResolver<TNode> where TNode : class
             unique ??= entry;
             if (matches.Count < MaximumCandidates) matches.Add(entry);
         }
-        if (totalMatches == 0) throw Invalid("locator matched no nodes");
-        if (totalMatches == 1) return unique!;
+        if (totalMatches <= 1)
+        {
+            return new LocatorMatch(unique, totalMatches, [], totalMatches);
+        }
 
+        return new LocatorMatch(null, totalMatches, BuildCandidates(matches), totalMatches);
+    }
+
+    private IReadOnlyList<TargetCandidateDto> BuildCandidates(IEnumerable<TraversalEntry> matches)
+    {
         var ambiguitySnapshotId = _registry.BeginSnapshot();
-        var candidates = matches.Select(match =>
-            new TargetCandidateDto(
-                new NodeRef(ambiguitySnapshotId, _registry.Record(match.Node)),
-                Bound(match.Info.Type)!,
-                Bound(match.Info.Name),
-                Bound(match.Info.AutomationId),
-                Bound(match.Info.Text),
-                match.Info.StyleClasses.Take(MaximumCandidateStyleClasses)
-                    .Select(value => Bound(value, MaximumCandidateStyleClassLength)!)
-                    .ToArray(),
-                match.NearestNamedAncestor)).ToArray();
-        throw new InspectorRpcException(
-            InspectorErrorCode.AmbiguousTarget,
-            $"locator matched {totalMatches} nodes; add within or nth",
-            new AmbiguousTargetDetails(totalMatches, candidates));
+        return matches.Select(match =>
+                new TargetCandidateDto(
+                    new NodeRef(ambiguitySnapshotId, _registry.Record(match.Node)),
+                    Bound(match.Info.Type)!,
+                    Bound(match.Info.Name),
+                    Bound(match.Info.AutomationId),
+                    Bound(match.Info.Text),
+                    match.Info.StyleClasses.Take(MaximumCandidateStyleClasses)
+                        .Select(value => Bound(value, MaximumCandidateStyleClassLength)!)
+                        .ToArray(),
+                    match.NearestNamedAncestor))
+            .ToArray();
     }
 
     private NodeRef Record(TNode node)
@@ -204,6 +248,12 @@ public sealed class TargetResolver<TNode> where TNode : class
         TNode Node,
         TargetNodeInfo Info,
         TargetDisambiguatorDto? NearestNamedAncestor);
+
+    private sealed record LocatorMatch(
+        TraversalEntry? Selected,
+        int TotalMatches,
+        IReadOnlyList<TargetCandidateDto> Candidates,
+        int AvailableMatches);
 
     private static bool Matches(TargetNodeInfo node, TargetDto target)
         => (target.AutomationId is null || string.Equals(node.AutomationId, target.AutomationId, StringComparison.Ordinal))
