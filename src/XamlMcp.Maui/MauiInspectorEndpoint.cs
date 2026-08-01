@@ -28,6 +28,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
     private readonly MauiCommandService _commands;
     private readonly MauiAssetService? _assets;
     private readonly MauiObservationService _observation;
+    private readonly MauiCoordinateService _coordinates;
     private readonly MauiPlatformServices _platform;
     private readonly IReadOnlyList<MauiCapabilityDescriptor> _descriptors;
     private readonly FrozenDictionary<string, MauiCapabilityDescriptor> _methods;
@@ -57,6 +58,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
         _commands = composition.Commands;
         _assets = composition.Assets;
         _observation = composition.Observation;
+        _coordinates = composition.Coordinates;
         _platform = composition.Platform;
 
         _descriptors =
@@ -79,6 +81,8 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
                 () => { var value = JsonRpcParams.Deserialize<ResourcesRequest>(request); return _resources.GetResources(value with { Ref = ResolveOptional(value.Target) }); }, cancellationToken)),
             OptionalRoute("screenshot", ProtocolMethods.Screenshot,
                 _platform.Screenshot is not null ? HandleScreenshot : null),
+            Route("hit-test", ProtocolMethods.HitTest, (request, cancellationToken) => Dispatch(
+                () => _coordinates.HitTest(JsonRpcParams.Deserialize<HitTestRequest>(request)), cancellationToken)),
             DisabledRoute("pseudo-class", ProtocolMethods.PseudoClass),
             OptionalRoute("input", ProtocolMethods.Input, _platform.Input is not null ? HandleInput : null),
             Route("action", ProtocolMethods.InvokeAction, HandleAction),

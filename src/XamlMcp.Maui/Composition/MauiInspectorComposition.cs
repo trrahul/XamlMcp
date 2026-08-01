@@ -21,6 +21,7 @@ internal sealed class MauiInspectorComposition
         MauiCommandService commands,
         MauiAssetService? assets,
         MauiObservationService observation,
+        MauiCoordinateService coordinates,
         MauiPlatformServices platform)
     {
         Dispatcher = dispatcher;
@@ -32,6 +33,7 @@ internal sealed class MauiInspectorComposition
         Commands = commands;
         Assets = assets;
         Observation = observation;
+        Coordinates = coordinates;
         Platform = platform;
     }
 
@@ -44,6 +46,7 @@ internal sealed class MauiInspectorComposition
     public MauiCommandService Commands { get; }
     public MauiAssetService? Assets { get; }
     public MauiObservationService Observation { get; }
+    public MauiCoordinateService Coordinates { get; }
     public MauiPlatformServices Platform { get; }
 
     public static MauiInspectorComposition Create(
@@ -79,6 +82,7 @@ internal sealed class MauiInspectorComposition
                 platform.Journal,
                 platform.ViewResolver,
                 platform.Screenshot),
+            new MauiCoordinateService(nodes, roots),
             platform);
     }
 }

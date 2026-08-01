@@ -150,6 +150,7 @@ public class InspectorServiceTests
             ["resources"] = true,
             ["screenshot"] = true,
             ["wait-for"] = true,
+            ["hit-test"] = true,
             ["pseudo-class"] = true,
             ["observe"] = true,
         };

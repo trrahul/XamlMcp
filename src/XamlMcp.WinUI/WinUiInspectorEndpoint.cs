@@ -30,6 +30,7 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
     private readonly WinUiInputService? _input;
     private readonly WinUiAssetService? _assets;
     private readonly WinUiObservationService? _observation;
+    private readonly WinUiCoordinateService? _coordinates;
     private readonly FrozenDictionary<string, MethodEntry> _methods;
 
     /// <summary>Creates an endpoint with every capability disabled.</summary>
@@ -59,6 +60,7 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
             windows,
             new WinUiTopLevelJournal(),
             _tree);
+        _coordinates = new WinUiCoordinateService(nodes, () => roots.GetRoots());
         _methods = BuildMethods();
     }
 
@@ -104,6 +106,12 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
                 (request, cancellationToken) => DispatchAsync(
                     async () => await _screenshot!.CaptureAsync(
                         ResolveScreenshot(JsonRpcParams.Deserialize<ScreenshotRequest>(request)), cancellationToken),
+                    cancellationToken)),
+            [ProtocolMethods.HitTest] = ServiceMethod(
+                "hit-test",
+                _coordinates,
+                (request, cancellationToken) => Dispatch(
+                    () => _coordinates!.HitTest(JsonRpcParams.Deserialize<HitTestRequest>(request)),
                     cancellationToken)),
             [ProtocolMethods.PseudoClass] = Disabled("pseudo-class"),
             [ProtocolMethods.Input] = ObservedMethod<InputRequest>(

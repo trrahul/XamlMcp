@@ -34,7 +34,7 @@ public sealed class WpfInspectorEndpointTests
         Assert.Equal(2, capabilities.ProtocolVersion);
         Assert.Equal(ProtocolInfo.ProtocolVersion, capabilities.ProtocolVersion);
         Assert.Equal(
-            ["action", "action.command", "ancestors", "assets", "bindings", "input", "input-raw", "input-routed", "observe",
+            ["action", "action.command", "ancestors", "assets", "bindings", "hit-test", "input", "input-raw", "input-routed", "observe",
              "open-asset", "props", "pseudo-class", "resources", "screenshot", "search",
              "search.pseudoClass", "search.styleClass", "set-prop", "styles", "tree", "wait-for"],
             capabilities.Tools.Keys.OrderBy(key => key, StringComparer.Ordinal));
@@ -47,6 +47,7 @@ public sealed class WpfInspectorEndpointTests
         Assert.True(capabilities.Tools["bindings"]);
         Assert.True(capabilities.Tools["resources"]);
         Assert.True(capabilities.Tools["screenshot"]);
+        Assert.True(capabilities.Tools["hit-test"]);
         Assert.True(capabilities.Tools["assets"]);
         Assert.True(capabilities.Tools["open-asset"]);
         Assert.True(capabilities.Tools["input"]);
@@ -59,7 +60,7 @@ public sealed class WpfInspectorEndpointTests
             capabilities.Tools.Where(capability =>
                 capability.Key is not "tree" and not "search" and not "ancestors"
                     and not "props" and not "set-prop" and not "styles" and not "bindings" and not "resources"
-                    and not "screenshot" and not "assets" and not "open-asset"
+                    and not "screenshot" and not "hit-test" and not "assets" and not "open-asset"
                     and not "input" and not "input-routed" and not "action" and not "action.command" and not "observe"
                     and not "wait-for"),
             capability => Assert.False(capability.Value));

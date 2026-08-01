@@ -28,6 +28,7 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
     private readonly WpfActionService _actions;
     private readonly WpfObservationService _observation;
     private readonly WpfWaitForService _waitFor;
+    private readonly WpfCoordinateService _coordinates;
     private readonly WaitForCoordinator _waitCoordinator = new();
     private readonly IReadOnlyDictionary<string, MethodEntry> _methods;
 
@@ -61,6 +62,7 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
             journal ?? new WpfTopLevelJournal(),
             _tree);
         _waitFor = new WpfWaitForService(nodes, effectiveRoots, _properties);
+        _coordinates = new WpfCoordinateService(nodes, effectiveRoots);
         _methods = new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
         {
             [ProtocolMethods.GetTree] = Enabled("tree", (request, cancellationToken) =>
@@ -105,6 +107,10 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
                     cancellationToken: cancellationToken)),
             [ProtocolMethods.WaitFor] = Enabled("wait-for", (request, cancellationToken) =>
                 WaitForAsync(JsonRpcParams.Deserialize<WaitForRequest>(request), cancellationToken)),
+            [ProtocolMethods.HitTest] = Enabled("hit-test", (request, cancellationToken) =>
+                _dispatcher.RunAsync<object?>(
+                    () => _coordinates.HitTest(JsonRpcParams.Deserialize<HitTestRequest>(request)),
+                    cancellationToken: cancellationToken)),
             [ProtocolMethods.PseudoClass] = Disabled("pseudo-class"),
             [ProtocolMethods.Input] = Enabled("input", (request, cancellationToken) =>
             {

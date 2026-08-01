@@ -28,16 +28,16 @@ public sealed class MauiInspectorEndpointTests
         Assert.Equal("maui", capabilities.FrameworkId);
         Assert.Equal(ProtocolInfo.ProtocolVersion, capabilities.ProtocolVersion);
         Assert.Equal(
-            ["action", "action.command", "ancestors", "assets", "bindings", "input", "input-raw", "input-routed", "observe",
+            ["action", "action.command", "ancestors", "assets", "bindings", "hit-test", "input", "input-raw", "input-routed", "observe",
              "open-asset", "props", "props.complete", "pseudo-class", "resources", "screenshot", "search",
              "search.pseudoClass", "search.styleClass", "set-prop", "styles", "tree"],
             capabilities.Tools.Keys.OrderBy(key => key, StringComparer.Ordinal));
         Assert.All(
-            ["tree", "search", "search.styleClass", "ancestors", "props", "set-prop", "styles", "resources", "action", "action.command", "observe"],
+            ["tree", "search", "search.styleClass", "ancestors", "props", "set-prop", "styles", "resources", "hit-test", "action", "action.command", "observe"],
             key => Assert.True(capabilities.Tools[key]));
         Assert.All(
             capabilities.Tools.Where(item => item.Key is not "tree" and not "search"
-                and not "ancestors" and not "props" and not "set-prop" and not "resources"
+                and not "ancestors" and not "props" and not "set-prop" and not "resources" and not "hit-test"
                 and not "action" and not "action.command" and not "search.styleClass" and not "styles"
                 and not "observe"),
             item => Assert.False(item.Value));

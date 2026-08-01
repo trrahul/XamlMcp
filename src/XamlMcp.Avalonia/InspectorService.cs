@@ -29,6 +29,7 @@ public sealed class InspectorService : IAgentEndpoint
     private readonly AssetService _assets;
     private readonly ObservationService _observation;
     private readonly WaitForService _waitFor;
+    private readonly CoordinateService _coordinates;
     private readonly WaitForCoordinator _waitCoordinator = new();
     private readonly UiDispatcher _dispatcher;
     private readonly IReadOnlyDictionary<string, MethodEntry> _methods;
@@ -62,6 +63,7 @@ public sealed class InspectorService : IAgentEndpoint
         _assets = new AssetService();
         _observation = new ObservationService(nodes, roots, journal, _tree);
         _waitFor = new WaitForService(nodes, roots, _properties);
+        _coordinates = new CoordinateService(nodes, roots);
 
         var compatCapabilities = _compat.Capabilities;
         _methods = new Dictionary<string, MethodEntry>(StringComparer.Ordinal)
@@ -96,6 +98,8 @@ public sealed class InspectorService : IAgentEndpoint
                 () => { var value = JsonRpcParams.Deserialize<ScreenshotRequest>(request); return _screenshots.Capture(value with { Ref = ResolveOptional(value.Target) }); }, ct)),
             [ProtocolMethods.WaitFor] = new("wait-for", true, (request, ct) =>
                 WaitForAsync(JsonRpcParams.Deserialize<WaitForRequest>(request), ct)),
+            [ProtocolMethods.HitTest] = new("hit-test", true, (request, ct) => RunOnUiThread<object?>(
+                () => _coordinates.HitTest(JsonRpcParams.Deserialize<HitTestRequest>(request)), ct)),
             [ProtocolMethods.PseudoClass] = new("pseudo-class", true, (request, ct) =>
                 RunObserved<PseudoClassRequest, PseudoClassResult>(
                     request, r => r.Observe,
