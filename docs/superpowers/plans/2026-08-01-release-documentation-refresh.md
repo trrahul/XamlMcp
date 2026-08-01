@@ -38,31 +38,31 @@ in the repository but do not drive public-facing language.
 - Package IDs and version come from `eng/release-packages.json`.
 - Supported frameworks and limitations match the shipping projects and current feature matrix.
 
-- [ ] **Step 1: Rewrite the README opening and installation path**
+- [x] **Step 1: Rewrite the README opening and installation path**
 
 Lead with the product, supported frameworks, and `1.0.0-preview.1`. Replace local-feed commands
 with standard NuGet.org commands. Distinguish the four agent packages, three supporting library
 packages, and `XamlMcp.Server`, the executable MCP server tool.
 
-- [ ] **Step 2: Remove milestone and development-era wording from README usage sections**
+- [x] **Step 2: Remove milestone and development-era wording from README usage sections**
 
 Replace M13/M17 and "development gate/server/capability" wording with current platform facts and
 "diagnostic opt-in" where the security boundary matters. Correct WinUI's compile target to
 `net8.0-windows10.0.19041.0`, MAUI's Android floor to API 24, and keep the API 26 screenshot floor.
 
-- [ ] **Step 3: Replace the local release guide**
+- [x] **Step 3: Replace the local release guide**
 
 Create `docs/preview-release.md` with NuGet installation, package roles, server-tool execution,
 dependency/upload order, preview expectations, and package verification commands. Remove
 `docs/local-preview-release.md` and update its README link.
 
-- [ ] **Step 4: Rewrite the feature matrix as a shipping reference**
+- [x] **Step 4: Rewrite the feature matrix as a shipping reference**
 
 Remove planned/investigative tiers, milestone evidence, reviewer maintenance instructions, and
 roadmap promises. Keep concise tables for framework support, tool availability, transport,
 platform floors, and current limitations.
 
-- [ ] **Step 5: Verify documentation**
+- [x] **Step 5: Verify documentation**
 
 Run a PowerShell check that extracts relative Markdown links from the three public documents and
 requires every target to exist. Run focused searches for `local and unpublished`, `not currently
@@ -72,7 +72,7 @@ published`, `milestone`, `planned`, `future backend`, `development-only`, the ol
 Expected: every link resolves and every stale phrase search returns no matches in the three public
 documents. Preview-version references and explicit diagnostic security language remain.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```powershell
 git add README.md docs/preview-release.md docs/local-preview-release.md `

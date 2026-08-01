@@ -5,16 +5,13 @@ drive a running app you build: walk the visual/logical tree, read and write prop
 styles and resources, take screenshots, synthesize input, invoke commands and automation
 patterns, and observe what changed — over an authenticated local transport.
 
-**Status: early preview.** The current `1.0.0-preview.1` candidate is local and unpublished.
-Avalonia, modern .NET WPF, self-contained unpackaged WinUI 3, and a
-logical .NET MAUI agent for Windows and Android are implemented. Protocol version 1 remains
-stable. MAUI Android has emulator and fresh-package evidence. Its physical-device suite is an
-optional validation lane and is currently unrun. Native MAUI nodes and Apple targets are not
-supported.
+The current release is `1.0.0-preview.1`. It supports Avalonia, modern .NET WPF,
+self-contained unpackaged WinUI 3, and .NET MAUI on Windows and Android. Protocol version 1 is
+stable. Native MAUI nodes, iOS, and Mac Catalyst are unsupported.
 
-See the [framework feature and tool matrix](docs/framework-feature-matrix.md) for per-tool support,
-capability limits, and milestone evidence. Maintainers can build the unpublished candidate with
-the [local preview release guide](docs/local-preview-release.md).
+See the [framework feature and tool matrix](docs/framework-feature-matrix.md) for per-tool support
+and capability limits. The [preview release guide](docs/preview-release.md) explains the package
+roles, installation options, and verification commands.
 
 ## Packages
 
@@ -34,33 +31,35 @@ the [local preview release guide](docs/local-preview-release.md).
 Prerequisite: the app you inspect can target .NET 8 or later, but the `xamlmcp` tool (and
 building this repo or the sample from source) needs the **.NET 10 SDK/runtime**.
 
-These packages are not currently published to NuGet. After producing an accepted local preview,
-add the agent from that run's `packages` directory:
+Add the agent package for your UI framework:
 
 ```
-dotnet add package XamlMcp.Avalonia --version 1.0.0-preview.1 --source <local-feed>
-dotnet add package XamlMcp.Wpf --version 1.0.0-preview.1 --source <local-feed>
-dotnet add package XamlMcp.WinUI --version 1.0.0-preview.1 --source <local-feed>
-dotnet add package XamlMcp.Maui --version 1.0.0-preview.1 --source <local-feed>
+dotnet add package XamlMcp.Avalonia --version 1.0.0-preview.1
+dotnet add package XamlMcp.Wpf --version 1.0.0-preview.1
+dotnet add package XamlMcp.WinUI --version 1.0.0-preview.1
+dotnet add package XamlMcp.Maui --version 1.0.0-preview.1
 ```
 
 The agent's floor is **Avalonia 11.3.18**. If your project pins older references (the
 current `avalonia.app` template pins 11.3.0) restore fails with a NU1605 package-downgrade
 error — bump your `Avalonia.*` package references to at least 11.3.18.
 
-Install the MCP server from the same local feed:
+Install the MCP server tool:
 
 ```
-dotnet tool install --global XamlMcp.Server --version 1.0.0-preview.1 --add-source <local-feed>
+dotnet tool install --global XamlMcp.Server --version 1.0.0-preview.1
 ```
 
-If your NuGet configuration uses package source mapping, map `XamlMcp.*` to the local feed in a
-run-specific `NuGet.Config` instead of relying on source flags.
+You can also run the server without a global installation:
+
+```
+dnx XamlMcp.Server@1.0.0-preview.1
+```
 
 ## Attach the Avalonia agent
 
-Two entry points, both **dev-gated** — nothing listens unless you opt in per build
-(option B) or per launch (option A):
+Two entry points provide explicit diagnostic opt-in. Nothing listens unless you enable the agent
+per build (option B) or per launch (option A):
 
 ```csharp
 using XamlMcp.Avalonia;
@@ -111,14 +110,14 @@ public partial class App : Application
 ```
 
 The WPF method is `[Conditional("DEBUG")]`, so the call site disappears from the consuming app's
-Release build. There is no environment-enabled WPF overload. M13 supports modern .NET WPF and the
+Release build. There is no environment-enabled WPF overload. The agent uses the
 `Application.Dispatcher` that performs attachment. Windows and controls owned by secondary WPF UI
-threads are deliberately excluded.
+threads are excluded.
 
 ## Attach the WinUI agent
 
 Attach on the WinUI UI thread, explicitly register each `Window`, and keep the calls inside the
-consuming application's development gate:
+application's diagnostic build gate:
 
 ```csharp
 using Microsoft.UI.Xaml;
@@ -147,12 +146,12 @@ public partial class App : Application
 }
 ```
 
-`Attach()` is not conditionally compiled: the caller owns the `#if DEBUG` (or equivalent)
-development gate. M17 supports one `DispatcherQueue` per session and explicit windows on that
-queue. The supported floor is Windows App SDK 2.3.1, target framework
-`net8.0-windows10.0.26100.0`, Windows 10 1809 (`10.0.17763.0`), and `win-x64`.
+`Attach()` is not conditionally compiled: the caller owns the `#if DEBUG` or equivalent diagnostic
+gate. One session supports one `DispatcherQueue` and explicitly registered windows on that queue.
+The supported floor is Windows App SDK 2.3.1, target framework
+`net8.0-windows10.0.19041.0`, Windows 10 1809 (`10.0.17763.0`), and `win-x64`.
 
-WinUI development and publishing are unpackaged. Use `WindowsPackageType=None`,
+WinUI support is unpackaged. Use `WindowsPackageType=None`,
 `WindowsAppSDKSelfContained=true`, and publish to a fresh directory:
 
 ```powershell
@@ -160,11 +159,11 @@ dotnet publish MyWinUiApp.csproj -c Release -r win-x64 --self-contained true -o 
 ```
 
 The publish output must retain the generated `.xbf` and `.pri` resources. MSIX/package identity,
-certificates, Store distribution, XAML Islands, and multiple UI threads are outside M17.
+certificates, Store distribution, XAML Islands, and multiple UI threads are unsupported.
 
 ## Attach the .NET MAUI agent
 
-Call `UseXamlMcp()` while building the MAUI app, inside the consuming application's debug gate:
+Call `UseXamlMcp()` while building the MAUI app, inside the application's diagnostic build gate:
 
 ```csharp
 using XamlMcp.Maui;
@@ -184,10 +183,8 @@ public static MauiApp CreateMauiApp()
 
 The same package and `UseXamlMcp()` call work in unpackaged Windows applications and debuggable
 Android applications on MAUI 10.0.80. The package does not inspect the consumer's configuration,
-so the caller must own
-the `#if DEBUG` or equivalent development gate. Android projects must set
-`SupportedOSPlatformVersion` to `26.0` or later; the package's build-transitive target rejects a
-lower floor.
+so the caller must own the `#if DEBUG` or equivalent diagnostic gate. Android projects must set
+`SupportedOSPlatformVersion` to `24.0` or later. Screenshots require API 26 or later.
 
 On Windows, the agent writes a discovery file under `%LOCALAPPDATA%/XamlMcp/instances/`
 (override the directory with `XAML_MCP_DIR`) and serves JSON-RPC 2.0 on a current-user named pipe.
@@ -203,10 +200,9 @@ when more than one authorized device is online:
 claude mcp add xamlmcp -- xamlmcp --android-package dev.example.app --android-device emulator-5554
 ```
 
-The Windows development prerequisites are the .NET 10 SDK and MAUI Windows workload. Android also
-requires the .NET Android workload, Android SDK platform tools (`adb`), and an API 26-or-later
-emulator or device. iOS and Mac Catalyst are not implemented. Building or testing those targets
-requires macOS and Xcode in addition to a future XamlMcp backend.
+The Windows build prerequisites are the .NET 10 SDK and MAUI Windows workload. Android also
+requires the .NET Android workload and Android SDK platform tools (`adb`). iOS and Mac Catalyst
+are unsupported.
 
 ## Connect an AI client
 
@@ -295,7 +291,7 @@ Two things AI-client authors should know:
   `unsupported-capability`. Raw click, move, wheel, key, and type use guarded `SendInput`: the
   registered owner must be the exact foreground root, pointer coordinates must still resolve to
   that HWND, and an explicit keyboard target must accept focus. These checks and injection are not
-  atomic, so the residual foreground/z-order race makes this a development-only capability.
+  atomic, so raw input is intended only for explicitly enabled diagnostic sessions.
 - Pseudo-class mutation and style-class/pseudo-class search remain disabled. Visual states are not
   presented as pseudo-classes.
 - Assets are rooted in the unpackaged application directory, use opaque `xamlmcp-asset:///`
@@ -330,8 +326,7 @@ Two things AI-client authors should know:
   package's manifest target. Only identifiers issued by `assets` can be opened.
 - Observation uses bounded logical fingerprints plus platform lifecycle journals. A scoped
   snapshot mints new refs; optional pixel hashes follow the platform screenshot limits.
-- Android has emulator and package-consumer evidence. Its physical-device suite remains optional
-  and unrun; iOS and Mac Catalyst advertise nothing.
+- Android supports API 24+. Screenshots require API 26+. iOS and Mac Catalyst are unsupported.
 
 ## Native dialogs & window management (Windows, opt-in)
 
@@ -359,8 +354,8 @@ Scope and safety:
 
 ## Security model
 
-- **Dev-gated by default** — each framework section shows the caller-owned build or launch gate;
-  nothing listens unless the application opts in.
+- **Explicit diagnostic opt-in** — each framework section shows the caller-owned build or launch
+  gate; nothing listens unless the application opts in.
 - **Token-first handshake.** Every agent transport must authenticate with its per-launch token
   before any inspection method is dispatched. Unauthenticated calls get a typed error and the
   connection closes.
@@ -368,7 +363,7 @@ Scope and safety:
   Discovery files are written owner-only on Unix (0700 directory, 0600 file) and deleted on
   graceful shutdown; the server prunes entries whose PID is dead or reused.
 - **Android private discovery.** The descriptor stays in app-private storage and is readable by
-  the development server only through debuggable `run-as`. The agent binds device loopback, and
+  the server only through debuggable `run-as`. The agent binds device loopback, and
   the server creates and removes the exact ADB forward it owns. Tokens, private paths, device
   ports, host ports, and raw ADB output never enter MCP results or errors.
 - Tokens and desktop pipe names never appear in MCP output or error messages.
@@ -387,8 +382,8 @@ control-interaction matrix suite drives end-to-end. Run it and drive it:
 XAML_MCP=1 dotnet run --project samples/SampleApp
 ```
 
-[`samples/MauiSampleApp`](samples/MauiSampleApp) is the Windows/Android MAUI fixture. It is
-debug-gated and runs unpackaged on Windows:
+[`samples/MauiSampleApp`](samples/MauiSampleApp) is the Windows/Android MAUI fixture. Agent
+attachment is enabled in Debug builds, and the Windows target runs unpackaged:
 
 ```powershell
 dotnet run --project samples/MauiSampleApp -f net10.0-windows10.0.19041.0
