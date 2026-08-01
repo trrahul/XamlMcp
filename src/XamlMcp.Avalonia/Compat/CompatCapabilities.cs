@@ -5,4 +5,5 @@ public sealed record CompatCapabilities(
     string AvaloniaVersion,
     bool RawInput,
     bool StyleDiagnostics,
-    IReadOnlyList<string> Failures);
+    IReadOnlyList<string> Failures,
+    bool BindingDiagnostics = false);
