@@ -6,6 +6,11 @@ namespace XamlMcp.Agent.Hosting;
 /// <summary>Evaluates framework-neutral wait conditions against coherent probe observations.</summary>
 public static class WaitConditions
 {
+    private const int MinimumTimeoutMs = 1;
+    private const int MaximumTimeoutMs = 30_000;
+    private const int MinimumPollIntervalMs = 10;
+    private const int MaximumPollIntervalMs = 1_000;
+
     /// <summary>Returns whether one observed state satisfies the requested condition.</summary>
     public static bool IsSatisfied(WaitForRequest request, WaitObservedStateDto observed)
     {
@@ -27,6 +32,19 @@ public static class WaitConditions
 
     internal static void Validate(WaitForRequest request)
     {
+        if (request.TimeoutMs is < MinimumTimeoutMs or > MaximumTimeoutMs)
+        {
+            throw Invalid($"timeoutMs must be between {MinimumTimeoutMs} and {MaximumTimeoutMs}");
+        }
+        if (request.PollIntervalMs is < MinimumPollIntervalMs or > MaximumPollIntervalMs)
+        {
+            throw Invalid(
+                $"pollIntervalMs must be between {MinimumPollIntervalMs} and {MaximumPollIntervalMs}");
+        }
+        if (request.PollIntervalMs > request.TimeoutMs)
+        {
+            throw Invalid("pollIntervalMs must not exceed timeoutMs");
+        }
         if (!Enum.IsDefined(request.Condition))
         {
             throw Invalid($"unknown wait condition '{request.Condition}'");
@@ -39,6 +57,42 @@ public static class WaitConditions
         {
             throw Invalid("property predicate is valid only for a property wait");
         }
+        if (request.Property is { } predicate)
+        {
+            ValidatePredicate(predicate);
+        }
+    }
+
+    private static void ValidatePredicate(WaitPropertyPredicateDto predicate)
+    {
+        if (string.IsNullOrWhiteSpace(predicate.Name))
+        {
+            throw Invalid("property predicate name must not be empty");
+        }
+        if (!Enum.IsDefined(predicate.Operator))
+        {
+            throw Invalid($"unknown property operator '{predicate.Operator}'");
+        }
+        if (predicate.Value is not { } value)
+        {
+            throw Invalid("property predicate requires a value");
+        }
+        if (!IsComparableKind(value.Kind))
+        {
+            throw Invalid($"property predicate does not support value kind '{value.Kind}'");
+        }
+        if (value.Truncated)
+        {
+            throw Invalid("property predicate value must not be truncated");
+        }
+        if (value.Kind != ValueKind.Null && value.Text is null)
+        {
+            throw Invalid($"property predicate value kind '{value.Kind}' requires text");
+        }
+        if (predicate.Operator == WaitPropertyOperator.Contains && !IsStringLike(value.Kind))
+        {
+            throw Invalid("contains requires a string-like property value");
+        }
     }
 
     private static bool PropertySatisfied(WaitPropertyPredicateDto? predicate, ValueDto? observed)
@@ -48,8 +102,8 @@ public static class WaitConditions
 
         return predicate.Operator switch
         {
-            WaitPropertyOperator.Equals => observed == predicate.Value,
-            WaitPropertyOperator.NotEquals => observed != predicate.Value,
+            WaitPropertyOperator.Equals => SemanticallyEqual(observed, predicate.Value),
+            WaitPropertyOperator.NotEquals => !SemanticallyEqual(observed, predicate.Value),
             WaitPropertyOperator.Contains => Contains(observed, predicate.Value),
             _ => throw Invalid($"unknown property operator '{predicate.Operator}'"),
         };
@@ -57,13 +111,30 @@ public static class WaitConditions
 
     private static bool Contains(ValueDto observed, ValueDto expected)
     {
-        if (expected.Kind is not (ValueKind.String or ValueKind.Enum or ValueKind.Color))
-        {
-            throw Invalid("contains requires a string-like property value");
-        }
-
         return observed.Text?.Contains(expected.Text ?? string.Empty, StringComparison.Ordinal) == true;
     }
+
+    private static bool SemanticallyEqual(ValueDto observed, ValueDto expected)
+    {
+        if (observed.Kind != expected.Kind || observed.Truncated) return false;
+        return observed.Kind == ValueKind.Null
+            || string.Equals(observed.Text, expected.Text, StringComparison.Ordinal);
+    }
+
+    private static bool IsComparableKind(ValueKind kind)
+        => kind is ValueKind.Null
+            or ValueKind.Boolean
+            or ValueKind.Number
+            or ValueKind.String
+            or ValueKind.Enum
+            or ValueKind.Color
+            or ValueKind.Brush
+            or ValueKind.Thickness
+            or ValueKind.Rect
+            or ValueKind.Point;
+
+    private static bool IsStringLike(ValueKind kind)
+        => kind is ValueKind.String or ValueKind.Enum or ValueKind.Color;
 
     private static InspectorRpcException Invalid(string message)
         => new(InspectorErrorCode.InvalidQuery, message);
