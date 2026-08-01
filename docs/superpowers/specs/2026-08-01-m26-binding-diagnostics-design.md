@@ -58,8 +58,10 @@ public sealed record BindingsResult(
     IReadOnlyList<DiagnosticGapDto> Gaps);
 
 public sealed record BindingDiagnosticDto(
+    string Kind,
     string TargetProperty,
     string? Path,
+    string? FrameworkDescription,
     ValueDto? Source,
     string? SourceType,
     string? Mode,
@@ -67,7 +69,8 @@ public sealed record BindingDiagnosticDto(
     ValueDto CurrentValue,
     string Status,
     IReadOnlyList<BindingErrorDto> Errors,
-    IReadOnlyList<DiagnosticGapDto> Gaps);
+    IReadOnlyList<DiagnosticGapDto> Gaps,
+    IReadOnlyList<BindingDiagnosticDto> Children);
 
 public sealed record BindingErrorDto(string Category, string Message);
 
@@ -78,15 +81,24 @@ public sealed record DataContextDiagnosticDto(
 
 public sealed record TemplateDiagnosticDto(
     NodeRef? TemplatedParent,
-    TemplateIdentityDto? ControlTemplate,
-    TemplateIdentityDto? DataTemplate);
+    IReadOnlyList<TemplateSlotDto> Slots);
 
+public sealed record TemplateSlotDto(string Slot, TemplateIdentityDto Template);
 public sealed record TemplateIdentityDto(string Kind, string Type, string? Summary);
 
 public sealed record DiagnosticGapDto(string Field, string Reason);
 ```
 
-`Origin` is `local`, `inherited`, `default`, `unset`, or `unknown`. `Status` uses stable lowercase values: `active`, `inactive`, `path-error`, `update-target-error`, `update-source-error`, `validation-error`, `detached`, `pending`, `error`, or `unknown`. Framework enum names never become the wire contract.
+`Kind` is `binding`, `multi-binding`, `priority-binding`, `template-binding`, or `unknown`.
+Composite bindings retain their child expressions recursively. `FrameworkDescription` preserves the
+framework's read-only expression text as supporting evidence; normalized fields remain the stable
+contract. `Origin` is `local`, `inherited`, `default`, `unset`, or `unknown`. `Status` uses stable
+lowercase values: `active`, `inactive`, `path-error`, `update-target-error`,
+`update-source-error`, `validation-error`, `detached`, `pending`, `error`, or `unknown`.
+Framework enum names never become the wire contract.
+
+Template slots use stable names: `control`, `content`, `item`, and `header`. A node may return more
+than one slot; the result never collapses distinct templates into one ambiguous data-template field.
 
 `Degraded` is true when any requested fact is unavailable. Result-level gaps describe missing sections or framework-wide limits. Binding-level gaps identify unavailable fields such as Avalonia `mode` or raw error text. Null means a known absence; a gap means the framework cannot determine the value.
 
@@ -98,17 +110,23 @@ Each enabled agent owns a framework-local `BindingDiagnosticsService`. The endpo
 
 ### WPF
 
-The WPF service enumerates dependency properties with locally set or effective values and calls `BindingOperations.GetBindingExpressionBase` for each property. It reads `BindingExpression.ParentBinding`, `DataItem`, `ResolvedSource`, `Status`, validation errors, path, mode, and converter through public APIs. `DependencyPropertyHelper.GetValueSource` and the logical parent chain locate the DataContext origin. Public `FrameworkElement`, `FrameworkContentElement`, `Control`, `ContentControl`, `ContentPresenter`, and `ItemsControl` APIs supply template facts.
+The WPF service enumerates dependency properties with locally set or effective values and calls `BindingOperations.GetBindingExpressionBase` for each property. It reads `BindingExpression.ParentBinding`, `DataItem`, `ResolvedSource`, `Status`, validation errors, path, mode, and converter through public APIs. `MultiBindingExpression` and `PriorityBindingExpression` return their public child binding declarations as recursive diagnostic nodes; each child keeps its own path, mode, converter, and source declaration. `DependencyPropertyHelper.GetValueSource` and the logical parent chain locate the DataContext origin. Public `FrameworkElement`, `FrameworkContentElement`, `Control`, `ContentControl`, `ContentPresenter`, `HeaderedContentControl`, and `ItemsControl` APIs supply named template slots.
 
-The service supports simple `Binding` expressions fully. It reports an explicit binding-level gap for `MultiBinding` or `PriorityBinding` facts that lack a single path, source, mode, or converter, while still returning their status, current value, and errors.
+The service supports simple `Binding` expressions fully. Composite parent nodes report gaps only for facts that have no single value, while their child nodes retain the individual declarations.
 
 ### Avalonia
 
 The Avalonia service enumerates registered properties and uses Tier P `BindingOperations.GetBindingExpressionBase`. A new Compat member normalizes each active expression into an `AvaloniaBindingInfo` record. The Compat layer probes every public-at-runtime property by name once, records probe failures in `CompatCapabilities`, and never leaks `PropertyInfo` or expression instances.
 
-The normalized record contains the target property, description/path, source and source type when available, converter type, current value, running state, priority, error type, leaf-source state, and leaf-value state. The service maps that record to protocol DTOs and error categories. It adds explicit `mode` and raw-error gaps because Avalonia exposes neither through supported runtime members.
+The normalized record contains the target property, framework description/path, expression kind,
+source and source type when available, converter type, current value, running state, priority, error
+type, leaf-source state, and leaf-value state. The service maps that record to protocol DTOs and
+error categories. Avalonia composite expressions return the parent expression plus a child-detail
+gap where the supported runtime surface does not expose child declarations. The service adds
+explicit `mode` and raw-error gaps because Avalonia exposes neither through supported runtime
+members.
 
-The service walks `StyledElement.Parent` to find the nearest non-inherited DataContext value. It records the origin node in the existing registry so the returned reference works with `props` and `action`. Public control properties supply template identities.
+The service walks `StyledElement.Parent` to find the nearest non-inherited DataContext value. It records the origin node in the existing registry so the returned reference works with `props` and `action`. Public control properties supply named control, content, item, and header template slots.
 
 ### WinUI and MAUI
 
@@ -132,7 +150,7 @@ Tool descriptions state that the call is read-only, returns all active bindings 
 
 Protocol tests pin JSON names, null handling, stable status/category vocabulary, and round trips. Server tests pin tool registration, target forwarding, and capability gating.
 
-WPF tests cover a healthy binding, wrong path, missing source, converter exception, validation error, inherited DataContext origin, local DataContext, templated parent, control template, data template, and endpoint capability/routing. Live MCP tests exercise wrong path, missing source, and converter failure through a real client.
+WPF tests cover a healthy binding, wrong path, missing source, converter exception, validation error, inherited DataContext origin, local DataContext, templated parent, every named template slot, recursive multi/priority bindings, and endpoint capability/routing. Live MCP tests exercise wrong path, missing source, and converter failure through a real client.
 
 Avalonia tests first prove the Tier classification and normalized Compat contract on both supported version lines. Service tests cover healthy bindings, the three actionable error categories, explicit mode/raw-error gaps, DataContext origin, templated parent, template identity, and endpoint capability/routing. A real MCP test verifies the combined answer through the sample app.
 
