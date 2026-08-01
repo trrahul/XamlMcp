@@ -92,6 +92,7 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
                 _styles,
                 (request, cancellationToken) => Dispatch(
                     () => _styles!.GetStyles(_tree!.Resolve(JsonRpcParams.Deserialize<TargetRequest>(request).Target)), cancellationToken)),
+            [ProtocolMethods.GetBindings] = Disabled("bindings"),
             [ProtocolMethods.GetResources] = ServiceMethod(
                 "resources",
                 _resources,
