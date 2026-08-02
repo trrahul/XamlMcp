@@ -413,6 +413,76 @@ public class InspectorServiceTests
     }
 
     [Fact]
+    public async Task WaitFor_NotExists_Should_Treat_A_Strongly_Retained_Detached_Exact_Reference_As_Absent()
+    {
+        var (service, button, window) = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button { Name = "target" };
+            var window = new Window { Content = button };
+            window.Show();
+            return (CreateService(new ListRootsProvider(window)), button, window);
+        });
+        var search = Assert.IsType<SearchResult>(await HeadlessFixture.Dispatch(async () =>
+            await service.HandleAsync(
+                Request("search", new SearchRequest { Name = "target" }), CancellationToken.None)));
+        var reference = new NodeRef(search.SnapshotId, Assert.Single(search.Matches).NodeId);
+        await HeadlessFixture.Dispatch(() =>
+        {
+            window.Content = null;
+            return 0;
+        });
+
+        var result = Assert.IsType<WaitForResult>(await HeadlessFixture.Dispatch(async () =>
+            await service.HandleAsync(
+                Request("waitFor", new WaitForRequest
+                {
+                    Target = new TargetDto
+                    {
+                        SnapshotId = reference.SnapshotId,
+                        NodeId = reference.NodeId,
+                    },
+                    Condition = WaitCondition.NotExists,
+                    TimeoutMs = 100,
+                    PollIntervalMs = 10,
+                }),
+                CancellationToken.None)));
+
+        Assert.False(result.Observed.Exists);
+        Assert.Equal(0, result.Observed.TotalMatches);
+        GC.KeepAlive(button);
+        await HeadlessFixture.Dispatch(() => { window.Close(); return 0; });
+    }
+
+    [Fact]
+    public async Task WaitFor_Should_Bound_A_Dispatcher_Queue_Stall_By_The_Wait_Deadline()
+    {
+        var (service, cleanup) = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window { Content = new Button { Name = "target" } };
+            window.Show();
+            return (CreateService(new ListRootsProvider(window)), (Action)window.Close);
+        });
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+        var exception = await Assert.ThrowsAsync<InspectorRpcException>(() =>
+            HeadlessFixture.Dispatch(async () =>
+            {
+                Dispatcher.UIThread.Post(() => Thread.Sleep(250), DispatcherPriority.Send);
+                return await service.HandleAsync(
+                    Request("waitFor", Wait("target", WaitCondition.Exists, timeoutMs: 40)),
+                    CancellationToken.None).ConfigureAwait(false);
+            }));
+
+        stopwatch.Stop();
+        Assert.Equal(InspectorErrorCode.OutcomeIndeterminate, exception.Code);
+        // The headless session itself cannot complete the outer Dispatch until the synthetic UI
+        // stall returns; the typed timeout proves the inner wait deadline won instead of accepting
+        // the late successful probe. Keep a coarse wall bound to catch a leaked 5 s dispatcher cap.
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromMilliseconds(500), stopwatch.Elapsed.ToString());
+        await HeadlessFixture.Dispatch(() => { cleanup(); return 0; });
+    }
+
+    [Fact]
     public async Task WaitFor_Ambiguous_Polls_Should_Not_Evict_A_Previously_Issued_Reference()
     {
         var (service, cleanup) = await HeadlessFixture.Dispatch(() =>

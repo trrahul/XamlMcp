@@ -53,6 +53,28 @@ public sealed class WaitForCoordinatorTests
     }
 
     [Fact]
+    public async Task RunAsync_Should_Not_Accept_A_Probe_That_Completes_After_The_Deadline()
+    {
+        var clock = new FakeClock();
+        var coordinator = new WaitForCoordinator(clock, clock.DelayAsync);
+        var late = State(exists: true, reference: new NodeRef(7, 3));
+
+        var exception = await Assert.ThrowsAsync<InspectorRpcException>(() => coordinator.RunAsync(
+            Request(WaitCondition.Exists, timeoutMs: 100, pollIntervalMs: 50),
+            _ =>
+            {
+                clock.Advance(TimeSpan.FromMilliseconds(101));
+                return Task.FromResult(late);
+            },
+            CancellationToken.None));
+
+        Assert.Equal(InspectorErrorCode.OutcomeIndeterminate, exception.Code);
+        var details = Assert.IsType<WaitTimeoutDetailsDto>(exception.Details);
+        Assert.Equal(1, details.PollCount);
+        Assert.Same(late, details.FinalObserved);
+    }
+
+    [Fact]
     public async Task RunAsync_Should_Delay_Only_Between_Separately_Awaited_Probes()
     {
         var clock = new FakeClock();
@@ -101,8 +123,8 @@ public sealed class WaitForCoordinatorTests
         Assert.Equal(InspectorErrorCode.OutcomeIndeterminate, exception.Code);
         var details = Assert.IsType<WaitTimeoutDetailsDto>(exception.Details);
         Assert.Equal(100, details.TimeoutMs);
-        Assert.Equal(3, details.PollCount);
-        Assert.Same(final, details.FinalObserved);
+        Assert.Equal(2, details.PollCount);
+        Assert.Equal(final, details.FinalObserved);
         Assert.Equal([TimeSpan.FromMilliseconds(50), TimeSpan.FromMilliseconds(50)], clock.Delays);
     }
 
@@ -129,9 +151,74 @@ public sealed class WaitForCoordinatorTests
             _ => Task.FromResult(final)));
 
         var details = Assert.IsType<WaitTimeoutDetailsDto>(exception.Details);
-        Assert.Equal(3, polls);
-        Assert.Same(final, details.FinalObserved);
+        Assert.Equal(1, polls);
+        Assert.Equal(2, details.PollCount);
+        Assert.Equal(final, details.FinalObserved);
         Assert.Single(details.FinalObserved.Candidates);
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_Not_Start_An_Extra_Probe_After_The_Deadline()
+    {
+        var clock = new FakeClock();
+        var coordinator = new WaitForCoordinator(clock, clock.DelayAsync);
+        var finalProbeTimes = new List<TimeSpan>();
+
+        var exception = await Assert.ThrowsAsync<InspectorRpcException>(() => coordinator.RunAsync(
+            Request(WaitCondition.Exists, timeoutMs: 100, pollIntervalMs: 50),
+            _ =>
+            {
+                return Task.FromResult(State(exists: false));
+            },
+            CancellationToken.None,
+            _ =>
+            {
+                finalProbeTimes.Add(clock.Elapsed);
+                return Task.FromResult(State(exists: false));
+            }));
+
+        Assert.Equal(InspectorErrorCode.OutcomeIndeterminate, exception.Code);
+        Assert.All(finalProbeTimes, time => Assert.True(time < TimeSpan.FromMilliseconds(100)));
+        Assert.NotEmpty(finalProbeTimes);
+    }
+
+    [Fact]
+    public async Task RunAsync_Should_Reject_A_Null_Target_Before_Probing()
+    {
+        var clock = new FakeClock();
+        var coordinator = new WaitForCoordinator(clock, clock.DelayAsync);
+        var polls = 0;
+        var request = Request(WaitCondition.Exists) with { Target = null! };
+
+        var exception = await Assert.ThrowsAsync<InspectorRpcException>(() => coordinator.RunAsync(
+            request,
+            _ =>
+            {
+                polls++;
+                return Task.FromResult(State(exists: true));
+            },
+            CancellationToken.None));
+
+        Assert.Equal(InspectorErrorCode.InvalidQuery, exception.Code);
+        Assert.Equal(0, polls);
+    }
+
+    [Fact]
+    public void WaitConditions_Should_Reject_Contains_For_A_Non_String_Observed_Value()
+    {
+        var request = PropertyRequest(
+            WaitPropertyOperator.Contains,
+            new ValueDto(ValueKind.String, "2", null, null, false));
+        var observed = State(exists: true) with
+        {
+            PropertyValue = new ValueDto(ValueKind.Number, "42", null, null, false),
+        };
+
+        var exception = Assert.Throws<InspectorRpcException>(() =>
+            WaitConditions.IsSatisfied(request, observed));
+
+        Assert.Equal(InspectorErrorCode.InvalidQuery, exception.Code);
+        Assert.Contains("string-like", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]

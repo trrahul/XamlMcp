@@ -26,6 +26,14 @@ internal static class ToolCall
                 new { code, message = ex.Message, details = ex.Details },
                 InspectorJson.Options));
         }
+        catch (OperationCanceledException) when (client.IsDead)
+        {
+            // Cancellation after request I/O starts poisons the framed stream. Keep the caller's
+            // cancellation result, but detach immediately so the session never advertises a dead
+            // client as attached.
+            await session.DetachIfCurrentAsync(client).ConfigureAwait(false);
+            throw;
+        }
         catch (AgentTimeoutException)
         {
             // The stream is unsynchronized; this client is dead. Detach only if it is still the

@@ -298,6 +298,37 @@ public class ToolContractTests
     }
 
     [Fact]
+    public async Task Cancelling_A_Wait_MidFlight_Should_Detach_The_Poisoned_Session()
+    {
+        using var temp = new TempDiscoveryDirectory();
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        using var entered = new ManualResetEventSlim();
+        agent.HandleCancelable(ProtocolMethods.WaitFor, (_, connectionCancellation) =>
+        {
+            entered.Set();
+            connectionCancellation.WaitHandle.WaitOne();
+            return null;
+        });
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+        var tools = new InspectionTools(session);
+        using var cancellation = new CancellationTokenSource();
+
+        var pending = tools.WaitFor(
+            new TargetDto { Name = "target" },
+            WaitCondition.Exists,
+            timeoutMs: 5_000,
+            cancellationToken: cancellation.Token);
+        Assert.True(entered.Wait(TimeSpan.FromSeconds(2)));
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
+        Assert.Null(session.Current);
+    }
+
+    [Fact]
     public async Task Calling_Before_Attach_Should_Report_Not_Attached()
     {
         using var temp = new TempDiscoveryDirectory();

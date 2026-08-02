@@ -259,6 +259,64 @@ public sealed class WpfInspectorEndpointTests
     }
 
     [Fact]
+    public async Task WaitFor_NotExists_Should_Treat_A_Strongly_Retained_Detached_Exact_Reference_As_Absent()
+    {
+        await using var fixture = new WpfStaFixture();
+        var (panel, button) = await fixture.InvokeAsync(() =>
+        {
+            var button = new Button { Name = "target" };
+            var panel = new StackPanel { Children = { button } };
+            return (panel, button);
+        });
+        var endpoint = new WpfInspectorEndpoint(
+            new WpfDispatcher(fixture.Dispatcher), new StaticRoots(panel));
+        var search = Assert.IsType<SearchResult>(await endpoint.HandleAsync(
+            Request("search", new SearchRequest { Name = "target" }), CancellationToken.None));
+        var reference = new NodeRef(search.SnapshotId, Assert.Single(search.Matches).NodeId);
+        await fixture.InvokeAsync(() =>
+        {
+            panel.Children.Remove(button);
+            return 0;
+        });
+
+        var result = Assert.IsType<WaitForResult>(await endpoint.HandleAsync(
+            Request("waitFor", new WaitForRequest
+            {
+                Target = Target(reference),
+                Condition = WaitCondition.NotExists,
+                TimeoutMs = 100,
+                PollIntervalMs = 10,
+            }),
+            CancellationToken.None));
+
+        Assert.False(result.Observed.Exists);
+        Assert.Equal(0, result.Observed.TotalMatches);
+        GC.KeepAlive(button);
+    }
+
+    [Fact]
+    public async Task WaitFor_Should_Bound_A_Dispatcher_Queue_Stall_By_The_Wait_Deadline()
+    {
+        await using var fixture = new WpfStaFixture();
+        var button = await fixture.InvokeAsync(() => new Button { Name = "target" });
+        var endpoint = new WpfInspectorEndpoint(
+            new WpfDispatcher(fixture.Dispatcher), new StaticRoots(button));
+        _ = fixture.Dispatcher.BeginInvoke(
+            DispatcherPriority.Send,
+            () => Thread.Sleep(250));
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+        var exception = await Assert.ThrowsAsync<InspectorRpcException>(() => endpoint.HandleAsync(
+            Request("waitFor", Wait("target", WaitCondition.Exists, timeoutMs: 40)),
+            CancellationToken.None));
+
+        stopwatch.Stop();
+        Assert.Equal(InspectorErrorCode.OutcomeIndeterminate, exception.Code);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromMilliseconds(200), stopwatch.Elapsed.ToString());
+        GC.KeepAlive(button);
+    }
+
+    [Fact]
     public async Task GetCapabilities_Should_Return_The_Same_Capability_Table()
     {
         await using var fixture = new WpfStaFixture();

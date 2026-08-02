@@ -74,7 +74,7 @@ public sealed class TargetResolverTests
     }
 
     [Fact]
-    public void ProbeLocator_Should_Observe_An_Absent_Or_Ambiguous_Scope_As_No_Match()
+    public void ProbeLocator_Should_Distinguish_An_Absent_Scope_From_An_Ambiguous_Scope()
     {
         var resolver = CreateResolver(new NodeRegistry<FakeNode>(),
         [
@@ -94,7 +94,35 @@ public sealed class TargetResolverTests
         });
 
         Assert.Equal(0, absent.TotalMatches);
-        Assert.Equal(0, ambiguous.TotalMatches);
+        Assert.Equal(2, ambiguous.TotalMatches);
+        Assert.Equal(2, ambiguous.Candidates.Count);
+    }
+
+    [Fact]
+    public void Probe_Should_Observe_A_Strongly_Retained_Detached_Exact_Node_As_Absent()
+    {
+        var registry = new NodeRegistry<FakeNode>();
+        var detached = new FakeNode("Button", "target", null, null, []);
+        var roots = new List<FakeNode> { detached };
+        var snapshot = registry.BeginSnapshot();
+        var reference = new NodeRef(snapshot, registry.Record(detached));
+        var resolver = new TargetResolver<FakeNode>(
+            registry,
+            () => roots,
+            node => node.Children,
+            Describe);
+        roots.Clear();
+
+        var result = resolver.Probe(new TargetDto
+        {
+            SnapshotId = reference.SnapshotId,
+            NodeId = reference.NodeId,
+        });
+
+        Assert.Null(result.Node);
+        Assert.Null(result.Reference);
+        Assert.Equal(0, result.TotalMatches);
+        GC.KeepAlive(detached);
     }
 
     [Fact]

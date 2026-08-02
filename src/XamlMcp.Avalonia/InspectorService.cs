@@ -207,11 +207,9 @@ public sealed class InspectorService : IAgentEndpoint
         CancellationToken cancellationToken)
         => await _waitCoordinator.RunAsync(
             request,
-            probeCancellation => _dispatcher.RunAsync(
-                () => _waitFor.Probe(request, includeCandidates: false), timeout: null, probeCancellation),
-            cancellationToken,
-            probeCancellation => _dispatcher.RunAsync(
-                () => _waitFor.Probe(request, includeCandidates: true), timeout: null, probeCancellation))
+            (remaining, includeCandidates, probeCancellation) => _dispatcher.RunAsync(
+                () => _waitFor.Probe(request, includeCandidates), remaining, probeCancellation),
+            cancellationToken)
             .ConfigureAwait(false);
 
     /// <summary>Dispatches one mutating method under the observe cycle; settle time adds to the timeout budget.</summary>

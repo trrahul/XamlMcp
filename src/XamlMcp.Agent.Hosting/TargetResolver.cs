@@ -110,7 +110,13 @@ public sealed class TargetResolver<TNode> where TNode : class
         var reference = new NodeRef(snapshotId, nodeId);
         try
         {
-            return new TargetProbeResult<TNode>(_registry.Resolve(reference), reference, 1, []);
+            var budget = new TraversalBudget();
+            var node = _registry.Resolve(reference);
+            if (!IsReachable(node, budget))
+            {
+                return new TargetProbeResult<TNode>(null, null, 0, []);
+            }
+            return new TargetProbeResult<TNode>(node, reference, 1, []);
         }
         catch (InspectorRpcException exception) when (
             exception.Code is InspectorErrorCode.StaleNode or InspectorErrorCode.StaleSnapshot)
@@ -173,12 +179,22 @@ public sealed class TargetResolver<TNode> where TNode : class
         TargetDisambiguatorDto? initialAncestor = null;
         if (target.Within is not null)
         {
-            var within = probeScopes
-                ? ProbeScope(target.Within, budget)
-                : ResolveNode(target.Within, budget);
-            if (within is null) return new LocatorMatch(null, 0, []);
-            roots = _children(within.Node);
-            initialAncestor = ToDisambiguator(within.Info) ?? within.NearestNamedAncestor;
+            TraversalEntry? selectedWithin;
+            if (probeScopes)
+            {
+                var within = ProbeScope(target.Within, budget, includeCandidates);
+                if (within.Selected is null)
+                {
+                    return new LocatorMatch(null, within.TotalMatches, within.Candidates);
+                }
+                selectedWithin = within.Selected;
+            }
+            else
+            {
+                selectedWithin = ResolveNode(target.Within, budget);
+            }
+            roots = _children(selectedWithin.Node);
+            initialAncestor = ToDisambiguator(selectedWithin.Info) ?? selectedWithin.NearestNamedAncestor;
         }
 
         if (target.Nth is { } nth)
@@ -218,7 +234,10 @@ public sealed class TargetResolver<TNode> where TNode : class
             includeCandidates ? BuildCandidates(matches) : []);
     }
 
-    private TraversalEntry? ProbeScope(TargetDto target, TraversalBudget budget)
+    private LocatorMatch ProbeScope(
+        TargetDto target,
+        TraversalBudget budget,
+        bool includeCandidates)
     {
         if (target.SnapshotId is not null || target.NodeId is not null)
         {
@@ -231,12 +250,14 @@ public sealed class TargetResolver<TNode> where TNode : class
             try
             {
                 var node = _registry.Resolve(new NodeRef(snapshotId, nodeId));
-                return new TraversalEntry(node, _describe(node), null);
+                return IsReachable(node, budget)
+                    ? new LocatorMatch(new TraversalEntry(node, _describe(node), null), 1, [])
+                    : new LocatorMatch(null, 0, []);
             }
             catch (InspectorRpcException exception) when (
                 exception.Code is InspectorErrorCode.StaleNode or InspectorErrorCode.StaleSnapshot)
             {
-                return null;
+                return new LocatorMatch(null, 0, []);
             }
         }
 
@@ -244,8 +265,31 @@ public sealed class TargetResolver<TNode> where TNode : class
             target,
             budget,
             probeScopes: true,
-            includeCandidates: false,
-            countAllIndexedMatches: true).Selected;
+            includeCandidates,
+            countAllIndexedMatches: true);
+    }
+
+    private bool IsReachable(TNode target, TraversalBudget budget)
+    {
+        var roots = _roots();
+        var seen = new HashSet<TNode>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<TNode>();
+        for (var index = roots.Count - 1; index >= 0; index--)
+        {
+            stack.Push(roots[index]);
+        }
+        while (stack.TryPop(out var node))
+        {
+            if (!seen.Add(node)) continue;
+            budget.Visit();
+            if (ReferenceEquals(node, target)) return true;
+            var children = _children(node);
+            for (var index = children.Count - 1; index >= 0; index--)
+            {
+                stack.Push(children[index]);
+            }
+        }
+        return false;
     }
 
     private IReadOnlyList<TargetCandidateDto> BuildCandidates(IEnumerable<TraversalEntry> matches)

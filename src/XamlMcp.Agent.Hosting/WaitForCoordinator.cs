@@ -37,6 +37,10 @@ public static class WaitConditions
 
     internal static void Validate(WaitForRequest request)
     {
+        if (request.Target is null)
+        {
+            throw Invalid("wait target must not be null");
+        }
         if (request.TimeoutMs is < MinimumTimeoutMs or > MaximumTimeoutMs)
         {
             throw Invalid($"timeoutMs must be between {MinimumTimeoutMs} and {MaximumTimeoutMs}");
@@ -121,6 +125,10 @@ public static class WaitConditions
 
     private static bool Contains(ValueDto observed, ValueDto expected)
     {
+        if (!IsStringLike(observed.Kind))
+        {
+            throw Invalid("contains requires an observed string-like property value");
+        }
         return observed.Text?.Contains(expected.Text ?? string.Empty, StringComparison.Ordinal) == true;
     }
 
@@ -178,6 +186,29 @@ public sealed class WaitForCoordinator
         Func<CancellationToken, Task<WaitObservedStateDto>> probe,
         CancellationToken cancellationToken,
         Func<CancellationToken, Task<WaitObservedStateDto>>? finalProbe = null)
+        => await RunCoreAsync(
+            request,
+            (_, includeCandidates, probeCancellation) =>
+                includeCandidates && finalProbe is not null
+                    ? finalProbe(probeCancellation)
+                    : probe(probeCancellation),
+            cancellationToken).ConfigureAwait(false);
+
+    /// <summary>
+    /// Polls with one monotonic deadline, exposing the remaining budget and whether ambiguity
+    /// candidates should be materialized so framework dispatchers can bound queue/probe time and
+    /// the coordinator can retain one bounded candidate set for a timeout response.
+    /// </summary>
+    public async Task<WaitForResult> RunAsync(
+        WaitForRequest request,
+        Func<TimeSpan, bool, CancellationToken, Task<WaitObservedStateDto>> probe,
+        CancellationToken cancellationToken)
+        => await RunCoreAsync(request, probe, cancellationToken).ConfigureAwait(false);
+
+    private async Task<WaitForResult> RunCoreAsync(
+        WaitForRequest request,
+        Func<TimeSpan, bool, CancellationToken, Task<WaitObservedStateDto>> probe,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(probe);
@@ -187,34 +218,91 @@ public sealed class WaitForCoordinator
         var interval = TimeSpan.FromMilliseconds(request.PollIntervalMs);
         var started = _clock.GetTimestamp();
         var polls = 0;
+        WaitObservedStateDto? observed = null;
+        IReadOnlyList<TargetCandidateDto> cachedCandidates = [];
+        var cachedCandidateTotal = 0;
+        var candidatesMaterialized = false;
 
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var observed = await probe(cancellationToken).ConfigureAwait(false);
-            polls++;
-            if (WaitConditions.IsSatisfiedValidated(request, observed)) return WaitForResult.Success(observed);
-
             var elapsed = _clock.GetElapsedTime(started, _clock.GetTimestamp());
             if (elapsed >= timeout)
             {
-                if (finalProbe is not null)
-                {
-                    observed = await finalProbe(cancellationToken).ConfigureAwait(false);
-                    polls++;
-                    if (WaitConditions.IsSatisfiedValidated(request, observed))
-                    {
-                        return WaitForResult.Success(observed);
-                    }
-                }
-                throw new InspectorRpcException(
-                    InspectorErrorCode.OutcomeIndeterminate,
-                    $"wait timed out after {request.TimeoutMs} ms",
-                    new WaitTimeoutDetailsDto(request.TimeoutMs, polls, observed));
+                throw Timeout(
+                    request,
+                    polls,
+                    AttachCachedCandidates(
+                        observed ?? UnavailableObservation(),
+                        cachedCandidateTotal,
+                        cachedCandidates));
             }
+
+            var remaining = timeout - elapsed;
+            // Capture ambiguity details on the first poll, then at most once: this guarantees a
+            // bounded timeout payload even for very short waits without creating a snapshot on
+            // every ambiguous poll. The late-window branch covers a target that becomes ambiguous.
+            var includeCandidates = !candidatesMaterialized
+                && (polls == 0 || remaining <= interval + interval);
+            polls++;
+            try
+            {
+                observed = await probe(remaining, includeCandidates, cancellationToken).ConfigureAwait(false);
+            }
+            catch (InspectorRpcException exception) when (
+                exception.Code is InspectorErrorCode.AppUnresponsive
+                    or InspectorErrorCode.OutcomeIndeterminate)
+            {
+                throw Timeout(
+                    request,
+                    polls,
+                    AttachCachedCandidates(
+                        observed ?? UnavailableObservation(),
+                        cachedCandidateTotal,
+                        cachedCandidates));
+            }
+
+            if (observed.Candidates.Count > 0)
+            {
+                cachedCandidates = observed.Candidates;
+                cachedCandidateTotal = observed.TotalMatches;
+                candidatesMaterialized = true;
+            }
+
+            elapsed = _clock.GetElapsedTime(started, _clock.GetTimestamp());
+            if (elapsed >= timeout)
+            {
+                throw Timeout(
+                    request,
+                    polls,
+                    AttachCachedCandidates(observed, cachedCandidateTotal, cachedCandidates));
+            }
+            if (WaitConditions.IsSatisfiedValidated(request, observed)) return WaitForResult.Success(observed);
 
             var nextDelay = interval <= timeout - elapsed ? interval : timeout - elapsed;
             await _delay(nextDelay, cancellationToken).ConfigureAwait(false);
         }
     }
+
+    private static InspectorRpcException Timeout(
+        WaitForRequest request,
+        int polls,
+        WaitObservedStateDto observed)
+        => new(
+            InspectorErrorCode.OutcomeIndeterminate,
+            $"wait timed out after {request.TimeoutMs} ms",
+            new WaitTimeoutDetailsDto(request.TimeoutMs, polls, observed));
+
+    private static WaitObservedStateDto UnavailableObservation()
+        => new(false, null, null, null, null, null, 0, []);
+
+    private static WaitObservedStateDto AttachCachedCandidates(
+        WaitObservedStateDto observed,
+        int cachedTotal,
+        IReadOnlyList<TargetCandidateDto> cachedCandidates)
+        => observed.TotalMatches > 1
+            && observed.Candidates.Count == 0
+            && observed.TotalMatches == cachedTotal
+            ? observed with { Candidates = cachedCandidates }
+            : observed;
 }
