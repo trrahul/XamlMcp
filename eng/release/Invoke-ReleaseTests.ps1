@@ -193,6 +193,15 @@ function Invoke-ReleaseTestMatrix {
             '-c'
             'Release'
         ) -Environment $baseEnvironment -TrxDirectory $trxDirectory
+    # WPF markup compilation leaves configuration-specific generated entry points in obj.
+    # Clear only the Debug graph before switching from the solution-wide Release build.
+    $null = Invoke-ReleaseProcess -Context $Context -Name 'wpf-debug-clean' `
+        -FilePath 'dotnet' -ArgumentList @(
+            'clean'
+            $wpfTests
+            '-c'
+            'Debug'
+        ) -Environment $baseEnvironment -WorkingDirectory $Context.SdkRoot
     $null = Invoke-ReleaseDotnetTestGate -Context $Context `
         -Name 'wpf-debug' -ArgumentList @(
             $wpfTests
