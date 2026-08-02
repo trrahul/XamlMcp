@@ -167,10 +167,11 @@ public class ToolContractTests
         await session.AttachAsync(agent.Instance.Pid);
         var tools = new InspectionTools(session);
 
-        var json = await tools.Tree(scope: "logical", maxNodes: 250);
+        var json = await tools.Tree(scope: "logical", profile: "semantic", maxNodes: 250);
 
         var lastParams = agent.LastParams("getTree")!.Value;
         Assert.Equal("logical", lastParams.GetProperty("scope").GetString());
+        Assert.Equal("semantic", lastParams.GetProperty("profile").GetString());
         Assert.Equal(250, lastParams.GetProperty("maxNodes").GetInt32());
         Assert.False(lastParams.TryGetProperty("root", out _));
 

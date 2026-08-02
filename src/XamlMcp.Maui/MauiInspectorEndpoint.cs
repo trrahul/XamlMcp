@@ -92,6 +92,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
             Flag("search.styleClass", enabled: true),
             Flag("search.pseudoClass", enabled: false),
             Flag("props.complete", enabled: false),
+            Flag("props.sourceLocation", _properties.SourceLocationsEnabled),
             Flag("screenshot.nodeMap", enabled: false),
             Flag("input-raw", _platform.Input is { SupportsRaw: true }),
             Flag(

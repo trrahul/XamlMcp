@@ -12,6 +12,43 @@ namespace XamlMcp.Tests.Nodes;
 public class TreeServiceTests
 {
     [Fact]
+    public async Task GetTree_With_Semantic_Profile_Should_Keep_Named_Control_And_Report_Omissions()
+    {
+        var service = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window { Content = new Border { Child = new Button { Name = "save" } } };
+            window.Show();
+            return new TreeService(new NodeRegistry(), new ListRootsProvider(window));
+        });
+
+        var result = await HeadlessFixture.Dispatch(() => service.GetTree(new TreeRequest
+        {
+            Scope = "logical",
+            Profile = "semantic",
+        }));
+
+        Assert.Equal("semantic", result.Profile);
+        Assert.True(result.OmittedNodes > 0);
+        Assert.NotNull(FindNode(Assert.Single(result.Roots), node => node.Name == "save"));
+    }
+
+    [Fact]
+    public async Task GetTree_With_Unknown_Profile_Should_Error_Invalid_Query()
+    {
+        var service = await HeadlessFixture.Dispatch(() =>
+        {
+            var window = new Window();
+            window.Show();
+            return new TreeService(new NodeRegistry(), new ListRootsProvider(window));
+        });
+
+        var exception = await HeadlessFixture.Dispatch(() => Assert.Throws<InspectorRpcException>(
+            () => service.GetTree(new TreeRequest { Profile = "tiny" })));
+
+        Assert.Equal(InspectorErrorCode.InvalidQuery, exception.Code);
+    }
+
+    [Fact]
     public async Task GetTree_Should_Report_A_Window_With_Its_Children_And_New_SnapshotId()
     {
         var registry = new NodeRegistry();

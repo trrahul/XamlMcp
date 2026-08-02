@@ -9,6 +9,7 @@ using XamlMcp.Maui.Dispatch;
 using XamlMcp.Maui.Nodes;
 using XamlMcp.Maui.Observation;
 using XamlMcp.Maui.Platform;
+using XamlMcp.Maui.Values;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using Xunit;
@@ -29,7 +30,7 @@ public sealed class MauiInspectorEndpointTests
         Assert.Equal(ProtocolInfo.ProtocolVersion, capabilities.ProtocolVersion);
         Assert.Equal(
             ["action", "action.command", "ancestors", "assets", "bindings", "hit-test", "input", "input-raw", "input-routed", "observe",
-             "open-asset", "props", "props.complete", "pseudo-class", "resources", "screenshot", "screenshot.nodeMap",
+             "open-asset", "props", "props.complete", "props.sourceLocation", "pseudo-class", "resources", "screenshot", "screenshot.nodeMap",
              "search", "search.pseudoClass", "search.styleClass", "set-prop", "styles", "tree", "wait-for"],
             capabilities.Tools.Keys.OrderBy(key => key, StringComparer.Ordinal));
         Assert.All(
@@ -39,8 +40,11 @@ public sealed class MauiInspectorEndpointTests
             capabilities.Tools.Where(item => item.Key is not "tree" and not "search"
                 and not "ancestors" and not "props" and not "set-prop" and not "resources" and not "hit-test"
                 and not "action" and not "action.command" and not "search.styleClass" and not "styles"
-                and not "observe"),
+                and not "observe" and not "props.sourceLocation"),
             item => Assert.False(item.Value));
+        Assert.Equal(
+            MauiSourceLocationProvider.DiagnosticsEnabled(),
+            capabilities.Tools["props.sourceLocation"]);
     }
 
     [Fact]

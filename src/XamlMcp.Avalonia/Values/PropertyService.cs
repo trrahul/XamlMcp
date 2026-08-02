@@ -43,7 +43,11 @@ public sealed class PropertyService(NodeRegistry nodes)
             ? DiscoverPatternsAndCommandSlots(control)
             : ([], []);
 
-        return new PropsResult(rows, patterns, commandSlots);
+        return new PropsResult(
+            rows,
+            patterns,
+            commandSlots,
+            AvaloniaSourceLocationProvider.Get(node));
     }
 
     // Per-node automation patterns + command slots, surfaced through props so a caller can

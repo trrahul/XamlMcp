@@ -10,6 +10,48 @@ namespace XamlMcp.Maui.Tests.Values;
 
 public sealed class MauiPropertyServiceTests
 {
+    [Theory]
+    [InlineData(true, null, null, true)]
+    [InlineData(false, true, null, false)]
+    [InlineData(null, true, null, true)]
+    [InlineData(null, false, null, false)]
+    [InlineData(false, false, "1", true)]
+    [InlineData(null, null, "1", true)]
+    [InlineData(null, null, null, false)]
+    public void Diagnostics_Enablement_Should_Follow_Maui_Runtime_And_Environment_Rules(
+        bool? mauiSwitch,
+        bool? generalSwitch,
+        string? environment,
+        bool expected)
+    {
+        bool? ReadSwitch(string name) => name switch
+        {
+            "Microsoft.Maui.RuntimeFeature.EnableMauiDiagnostics" => mauiSwitch,
+            "Microsoft.Maui.RuntimeFeature.EnableDiagnostics" => generalSwitch,
+            _ => null,
+        };
+
+        Assert.Equal(expected, MauiSourceLocationProvider.DiagnosticsEnabled(ReadSwitch, environment));
+    }
+
+    [Fact]
+    public void Calling_GetProps_Should_Include_Enabled_Source_Metadata()
+    {
+        var registry = new MauiNodeRegistry();
+        var snapshot = registry.BeginSnapshot();
+        var view = new FixtureView();
+        var reference = new NodeRef(snapshot, registry.Record(view));
+        var service = new MauiPropertyService(
+            registry,
+            sourceLocationsEnabled: true,
+            _ => new SourceLocationDto("MainPage.xaml", 7, 5, true));
+
+        var result = service.GetProps(new PropsRequest { Ref = reference });
+
+        Assert.Equal(new SourceLocationDto("MainPage.xaml", 7, 5, true), result.SourceLocation);
+        Assert.True(service.SourceLocationsEnabled);
+    }
+
     [Fact]
     public void Calling_GetProps_Should_Include_Public_Inherited_And_Own_Bindable_Properties()
     {

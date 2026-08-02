@@ -248,6 +248,7 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
         tools["search.styleClass"] = false;
         tools["search.pseudoClass"] = false;
         tools["props.complete"] = false;
+        tools["props.sourceLocation"] = false;
         tools["screenshot.nodeMap"] = false;
         tools["input-raw"] = tools["input"];
         tools["input-routed"] = false;

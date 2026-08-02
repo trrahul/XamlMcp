@@ -44,6 +44,12 @@ public sealed partial class TreeService(
                 $"Depth must be between 0 and {TreeRequest.MaximumDepth}.");
         }
 
+        if (request.Profile is not ("raw" or "semantic"))
+        {
+            throw new InspectorRpcException(
+                InspectorErrorCode.InvalidQuery, $"Unknown tree profile '{request.Profile}'.");
+        }
+
         var maxNodes = Math.Min(request.MaxNodes, MaxNodesCeiling);
 
         // Root resolution happens before BeginSnapshot: a stale Root must fail against the
@@ -58,7 +64,8 @@ public sealed partial class TreeService(
         var resultRoots = WalkSiblings(rootObjects, isLogical, depth, maxNodes, ref emitted, ref truncated)
             ?? (IReadOnlyList<TreeNodeDto>)Array.Empty<TreeNodeDto>();
 
-        return new TreeResult(snapshotId, resultRoots, truncated, emitted);
+        var result = new TreeResult(snapshotId, resultRoots, truncated, emitted);
+        return request.Profile == "semantic" ? SemanticTreeCompactor.Compact(result) : result;
     }
 
     /// <summary>Walks an already-resolved root into a fresh retained snapshot.</summary>

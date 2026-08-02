@@ -18,13 +18,15 @@ public class DtoSerializationTests
             [typeof(AuthenticateResult)] = ["capabilities"],
             [typeof(TargetDto)] = ["automationId", "name", "nodeId", "nth", "snapshotId", "styleClass", "text", "type", "within"],
             [typeof(TargetRequest)] = ["target"],
-            [typeof(TreeRequest)] = ["depth", "maxNodes", "scope", "target"],
-            [typeof(TreeResult)] = ["roots", "snapshotId", "totalNodes", "truncated"],
+            [typeof(TreeRequest)] = ["depth", "maxNodes", "profile", "scope", "target"],
+            [typeof(TreeNodeDto)] = ["childCount", "children", "keyProps", "name", "nodeId", "omittedDescendants", "type"],
+            [typeof(TreeResult)] = ["omittedNodes", "profile", "roots", "snapshotId", "totalNodes", "truncated"],
             [typeof(SearchRequest)] = ["automationId", "maxResults", "name", "offset", "pseudoClass", "styleClass", "text", "type", "typeMatch"],
             [typeof(SearchResult)] = ["matches", "offset", "snapshotId", "totalMatches", "truncated"],
             [typeof(AncestorsResult)] = ["ancestors", "snapshotId"],
             [typeof(PropsRequest)] = ["filter", "target"],
-            [typeof(PropsResult)] = ["commandSlots", "patterns", "properties"],
+            [typeof(PropsResult)] = ["commandSlots", "patterns", "properties", "sourceLocation"],
+            [typeof(SourceLocationDto)] = ["column", "line", "pathRedacted", "source"],
             [typeof(SetPropRequest)] = ["name", "observe", "owner", "target", "value"],
             [typeof(SetPropResult)] = ["digest", "effectiveValue", "newPriority", "snapshot"],
             [typeof(PseudoClassRequest)] = ["name", "observe", "on", "target"],
@@ -71,6 +73,23 @@ public class DtoSerializationTests
 
             Assert.Equal(expectedNames, actualNames);
         }
+    }
+
+    [Fact]
+    public void PropsResult_Should_RoundTrip_An_Optional_SourceLocation()
+    {
+        var original = new PropsResult(
+            [], [], [], new SourceLocationDto("Views/MainView.axaml", 12, 9, false));
+
+        var json = JsonSerializer.Serialize(original, InspectorJson.Options);
+        var roundTrip = JsonSerializer.Deserialize<PropsResult>(json, InspectorJson.Options)!;
+
+        Assert.Equal(original.SourceLocation, roundTrip.SourceLocation);
+        Assert.Contains("\"sourceLocation\"", json, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "sourceLocation",
+            JsonSerializer.Serialize(new PropsResult([], [], []), InspectorJson.Options),
+            StringComparison.Ordinal);
     }
 
     [Fact]

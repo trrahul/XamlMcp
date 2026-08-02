@@ -91,6 +91,15 @@ public class LiveSampleAppTests : IDisposable
             var props = await CallText(client, "props",
                 Ref(snapshotId, counterTextId, new() { ["filter"] = "Text" }));
             Assert.Contains("\"text\":\"0\"", props.Replace(" ", ""), StringComparison.Ordinal);
+            using (var sourceProps = JsonDocument.Parse(await CallText(client, "props",
+                Ref(snapshotId, incrementButtonId, new() { ["filter"] = "Content" }))))
+            {
+                var source = sourceProps.RootElement.GetProperty("sourceLocation");
+                Assert.Equal("MainWindow.axaml", Path.GetFileName(
+                    source.GetProperty("source").GetString()));
+                Assert.True(source.GetProperty("line").GetInt32() > 0);
+                Assert.True(source.GetProperty("column").GetInt32() > 0);
+            }
             var styles = await CallText(client, "styles", Ref(snapshotId, headingId));
             Assert.False(string.IsNullOrWhiteSpace(styles));
             var resources = await CallText(client, "resources", Ref(snapshotId, headingId));

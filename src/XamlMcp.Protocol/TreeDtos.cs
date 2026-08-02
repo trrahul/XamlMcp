@@ -9,6 +9,9 @@ public sealed record TreeRequest
     /// <summary>"visual" or "logical".</summary>
     public string Scope { get; init; } = "visual";
 
+    /// <summary>"raw" (default) or "semantic" for a compact, explicitly incomplete projection.</summary>
+    public string Profile { get; init; } = "raw";
+
     /// <summary>Subtree to scope the walk to; null walks every app root.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public NodeRef? Root { get; init; }
@@ -30,14 +33,17 @@ public sealed record TreeNodeDto(
     string? Name,
     int ChildCount,
     IReadOnlyDictionary<string, string>? KeyProps,
-    IReadOnlyList<TreeNodeDto>? Children);
+    IReadOnlyList<TreeNodeDto>? Children,
+    int OmittedDescendants = 0);
 
 /// <summary>Result of the tree RPC; ids are valid for <paramref name="SnapshotId"/> only.</summary>
 public sealed record TreeResult(
     long SnapshotId,
     IReadOnlyList<TreeNodeDto> Roots,
     bool Truncated,
-    int TotalNodes);
+    int TotalNodes,
+    string Profile = "raw",
+    int OmittedNodes = 0);
 
 /// <summary>Request for the search RPC; non-null criteria AND-combine and at least one must be present.</summary>
 public sealed record SearchRequest

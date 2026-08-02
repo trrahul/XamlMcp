@@ -7,10 +7,30 @@ using XamlMcp.Protocol.JsonRpc;
 namespace XamlMcp.Maui.Values;
 
 /// <summary>Public bindable-property enumeration and mutation.</summary>
-public sealed class MauiPropertyService(MauiNodeRegistry nodes)
+public sealed class MauiPropertyService
 {
+    private readonly MauiNodeRegistry nodes;
     private readonly IMauiPlatformViewResolver? _viewResolver;
     private readonly IMauiActionBackend? _action;
+    private readonly Func<object, SourceLocationDto?> _sourceLocation;
+
+    /// <summary>Creates a logical property service with runtime-detected source diagnostics.</summary>
+    public MauiPropertyService(MauiNodeRegistry nodes)
+        : this(nodes, MauiSourceLocationProvider.DiagnosticsEnabled(), MauiSourceLocationProvider.Get)
+    {
+    }
+
+    internal MauiPropertyService(
+        MauiNodeRegistry nodes,
+        bool sourceLocationsEnabled,
+        Func<object, SourceLocationDto?> sourceLocation)
+    {
+        this.nodes = nodes ?? throw new ArgumentNullException(nameof(nodes));
+        SourceLocationsEnabled = sourceLocationsEnabled;
+        _sourceLocation = sourceLocation ?? throw new ArgumentNullException(nameof(sourceLocation));
+    }
+
+    internal bool SourceLocationsEnabled { get; }
 
     internal MauiPropertyService(
         MauiNodeRegistry nodes,
@@ -85,7 +105,8 @@ public sealed class MauiPropertyService(MauiNodeRegistry nodes)
         return new PropsResult(
             rows,
             slots.Length == 0 ? [] : ["command"],
-            slots.Select(slot => MauiCommandSlots.Describe(node, slot)).ToArray());
+            slots.Select(slot => MauiCommandSlots.Describe(node, slot)).ToArray(),
+            SourceLocationsEnabled ? _sourceLocation(node) : null);
     }
 
     /// <summary>Writes or clears one unambiguous public bindable property.</summary>

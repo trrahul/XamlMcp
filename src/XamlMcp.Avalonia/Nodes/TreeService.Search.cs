@@ -9,6 +9,8 @@ namespace XamlMcp.Avalonia.Nodes;
 /// <summary>Searches the visual tree of every app root, recording only matched nodes.</summary>
 public sealed partial class TreeService
 {
+    private const int MaxSearchTraversal = 10_000;
+
     /// <summary>Executes one search. UI thread only.</summary>
     /// <exception cref="InspectorRpcException">No criterion, invalid TypeMatch, or negative MaxResults/Offset.</exception>
     public SearchResult Search(SearchRequest request)
@@ -58,11 +60,8 @@ public sealed partial class TreeService
 
         var snapshotId = nodes.BeginSnapshot();
 
-        var allMatches = new List<AvaloniaObject>();
-        foreach (var root in roots.GetRoots())
-        {
-            CollectMatches(root, request, typeMatches, pseudoClass, allMatches);
-        }
+        var allMatches = CollectMatches(
+            roots.GetRoots(), request, typeMatches, pseudoClass);
 
         var totalMatches = allMatches.Count;
         var page = allMatches.GetRange(
@@ -80,22 +79,42 @@ public sealed partial class TreeService
         return new SearchResult(snapshotId, matches, totalMatches, request.Offset, truncated);
     }
 
-    private void CollectMatches(
-        AvaloniaObject node,
+    private List<AvaloniaObject> CollectMatches(
+        IReadOnlyList<AvaloniaObject> rootNodes,
         SearchRequest request,
         Func<string, bool> typeMatches,
-        string? pseudoClass,
-        List<AvaloniaObject> matches)
+        string? pseudoClass)
     {
-        if (IsMatch(node, request, typeMatches, pseudoClass))
+        var matches = new List<AvaloniaObject>();
+        var visited = new HashSet<AvaloniaObject>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<AvaloniaObject>();
+        for (var index = rootNodes.Count - 1; index >= 0; index--)
         {
-            matches.Add(node);
+            pending.Push(rootNodes[index]);
         }
-
-        foreach (var child in GetChildren(node, isLogical: false))
+        while (pending.TryPop(out var node))
         {
-            CollectMatches(child, request, typeMatches, pseudoClass, matches);
+            if (!visited.Add(node))
+            {
+                continue;
+            }
+            if (visited.Count > MaxSearchTraversal)
+            {
+                throw new InspectorRpcException(
+                    InspectorErrorCode.TooLarge,
+                    $"Avalonia search exceeded {MaxSearchTraversal} visited nodes.");
+            }
+            if (IsMatch(node, request, typeMatches, pseudoClass))
+            {
+                matches.Add(node);
+            }
+            var children = GetChildren(node, isLogical: false);
+            for (var index = children.Count - 1; index >= 0; index--)
+            {
+                pending.Push(children[index]);
+            }
         }
+        return matches;
     }
 
     private static bool IsMatch(

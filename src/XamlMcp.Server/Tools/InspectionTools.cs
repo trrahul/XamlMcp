@@ -31,6 +31,7 @@ public sealed class InspectionTools
     public Task<string> Tree(
         [Description("Root target: exact {snapshotId,nodeId} or locator; omit to walk every app root.")] TargetDto? target = null,
         [Description("\"visual\" or \"logical\".")] string scope = "visual",
+        [Description("\"raw\" (default) or \"semantic\" for a compact, explicitly incomplete projection.")] string profile = "raw",
         [Description("Levels below each root to include; defaults to and cannot exceed 24.")] int? depth = TreeRequest.MaximumDepth,
         [Description("Cap on emitted nodes across the whole walk.")] int maxNodes = 500,
         CancellationToken cancellationToken = default)
@@ -38,6 +39,7 @@ public sealed class InspectionTools
         var request = new TreeRequest
         {
             Scope = scope,
+            Profile = profile,
             Target = target is null ? null : ToolCall.ValidateTarget(target),
             Depth = depth,
             MaxNodes = maxNodes,

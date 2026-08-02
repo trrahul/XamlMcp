@@ -12,6 +12,27 @@ namespace XamlMcp.Tests.Nodes;
 public class SearchTests
 {
     [Fact]
+    public async Task Search_Should_Stop_After_Ten_Thousand_Visited_Nodes()
+    {
+        var service = await HeadlessFixture.Dispatch(() =>
+        {
+            var panel = new StackPanel();
+            for (var index = 0; index < 10_001; index++)
+            {
+                panel.Children.Add(new Border());
+            }
+            var window = new Window { Content = panel };
+            window.Show();
+            return new TreeService(new NodeRegistry(), new ListRootsProvider(window));
+        });
+
+        var exception = await Assert.ThrowsAsync<InspectorRpcException>(() =>
+            HeadlessFixture.Dispatch(() => service.Search(new SearchRequest { Name = "missing" })));
+
+        Assert.Equal(InspectorErrorCode.TooLarge, exception.Code);
+    }
+
+    [Fact]
     public async Task Search_By_Exact_Type_Should_Match_Only_That_Type()
     {
         var service = await BuildService();

@@ -43,16 +43,21 @@ public sealed class WpfTreeService
         {
             throw Invalid($"Depth must be between 0 and {TreeRequest.MaximumDepth}.");
         }
+        if (request.Profile is not ("raw" or "semantic"))
+        {
+            throw Invalid($"Unknown tree profile '{request.Profile}'.");
+        }
 
         var effectiveRoot = request.Target is null ? request.Root : Resolve(request.Target);
         var roots = effectiveRoot is { } nodeRef
             ? new[] { _nodes.Resolve(nodeRef) }
             : _roots.GetRoots();
-        return BuildTree(
+        var result = BuildTree(
             roots,
             logical,
             request.Depth ?? TreeRequest.MaximumDepth,
             Math.Min(request.MaxNodes, MaxNodesCeiling));
+        return request.Profile == "semantic" ? SemanticTreeCompactor.Compact(result) : result;
     }
 
     /// <summary>Walks an already-resolved subtree and mints a fresh visual snapshot.</summary>

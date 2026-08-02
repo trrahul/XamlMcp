@@ -23,11 +23,19 @@ public sealed record PropertyInfoDto(
     string Priority,
     bool IsReadOnly);
 
+/// <summary>A privacy-bounded XAML source location for one runtime node.</summary>
+public sealed record SourceLocationDto(
+    string Source,
+    int Line,
+    int Column,
+    bool PathRedacted);
+
 /// <summary>Result of the props RPC: rows sorted by OwnerType then Name, with patterns and command slots.</summary>
 public sealed record PropsResult(
     IReadOnlyList<PropertyInfoDto> Properties,
     IReadOnlyList<string> Patterns,
-    IReadOnlyList<CommandSlotDto> CommandSlots);
+    IReadOnlyList<CommandSlotDto> CommandSlots,
+    SourceLocationDto? SourceLocation = null);
 
 /// <summary>Result of set-prop: value and priority right after the write, before the settle window.</summary>
 public sealed record SetPropResult(ValueDto EffectiveValue, string NewPriority,

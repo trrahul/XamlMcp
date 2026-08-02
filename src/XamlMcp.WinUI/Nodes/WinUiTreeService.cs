@@ -43,15 +43,20 @@ public sealed class WinUiTreeService
         {
             throw Invalid($"Depth must be between 0 and {TreeRequest.MaximumDepth}.");
         }
+        if (request.Profile is not ("raw" or "semantic"))
+        {
+            throw Invalid($"Unknown tree profile '{request.Profile}'.");
+        }
 
         var effectiveRoot = request.Target is null ? request.Root : Resolve(request.Target);
         IReadOnlyList<DependencyObject> roots = effectiveRoot is { } nodeRef
             ? [_nodes.Resolve(nodeRef)]
             : _roots.GetRoots();
-        return BuildTree(
+        var result = BuildTree(
             roots,
             request.Depth ?? TreeRequest.MaximumDepth,
             Math.Min(request.MaxNodes, MaxNodesCeiling));
+        return request.Profile == "semantic" ? SemanticTreeCompactor.Compact(result) : result;
     }
 
     /// <summary>Searches the visual forest and records the returned page in a new snapshot.</summary>

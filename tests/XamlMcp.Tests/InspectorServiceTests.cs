@@ -165,6 +165,7 @@ public class InspectorServiceTests
             ["search.pseudoClass"] = true,
             ["ancestors"] = true,
             ["props"] = true,
+            ["props.sourceLocation"] = true,
             ["set-prop"] = true,
             ["styles"] = tools["styles"],
             ["bindings"] = tools["bindings"],

@@ -23,7 +23,7 @@ public sealed class WinUiInspectorEndpointTests
         Assert.Equal("XamlMcp.WinUI", winUiCapabilities.Product);
         Assert.Equal("winui", winUiCapabilities.FrameworkId);
         Assert.Equal(ProtocolInfo.ProtocolVersion, winUiCapabilities.ProtocolVersion);
-        Assert.Equal(25, winUiCapabilities.Tools.Count);
+        Assert.Equal(26, winUiCapabilities.Tools.Count);
         Assert.All(winUiCapabilities.Tools, pair => Assert.False(pair.Value, pair.Key));
         Assert.False(winUiCapabilities.Tools["input-routed"]);
     }
@@ -102,6 +102,7 @@ public sealed class WinUiInspectorEndpointTests
             Assert.False(capabilities.Tools["input-routed"]);
             Assert.False(capabilities.Tools["tree.logical"]);
             Assert.False(capabilities.Tools["props.complete"]);
+            Assert.False(capabilities.Tools["props.sourceLocation"]);
             Assert.False(capabilities.Tools["search.styleClass"]);
 
             var result = await endpoint.HandleAsync(

@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Markup.Xaml.Diagnostics;
 using XamlMcp.Avalonia.Nodes;
 using XamlMcp.Avalonia.Values;
 using XamlMcp.Protocol;
@@ -11,6 +12,29 @@ namespace XamlMcp.Tests.Values;
 
 public class PropertyServiceTests
 {
+    [Fact]
+    public async Task GetProps_Should_Expose_A_Redacted_Xaml_Source_Location()
+    {
+        var registry = new NodeRegistry();
+        var service = new PropertyService(registry);
+
+        var result = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button();
+            XamlSourceInfo.SetXamlSourceInfo(
+                button,
+                new XamlSourceInfo(12, 9, Path.Combine(Path.GetTempPath(), "private", "MainView.axaml")));
+            var snapshotId = registry.BeginSnapshot();
+            var nodeId = registry.Record(button);
+            return service.GetProps(new PropsRequest { Ref = new NodeRef(snapshotId, nodeId) });
+        });
+
+        Assert.Equal("MainView.axaml", result.SourceLocation?.Source);
+        Assert.Equal(12, result.SourceLocation?.Line);
+        Assert.Equal(9, result.SourceLocation?.Column);
+        Assert.True(result.SourceLocation?.PathRedacted);
+    }
+
     // A direct AvaloniaProperty whose getter throws - regression coverage for BuildRow's
     // node.GetValue(property) call, which (unlike GetPriority's GetDiagnostic call two lines
     // below it) used to be unguarded.
