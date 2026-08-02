@@ -253,7 +253,9 @@ public sealed class DriverLiveTests : IDisposable
 
             var markerPath = Path.Combine(pickedFolder, "folder-live.txt");
             await PollForFileAsync(markerPath, TimeSpan.FromSeconds(10));
-            Assert.Equal("folder-live", await File.ReadAllTextAsync(markerPath));
+            Assert.Equal(
+                "folder-live",
+                await ReadAllTextWhenReadyAsync(markerPath, TimeSpan.FromSeconds(10)));
         }
         finally
         {
@@ -300,6 +302,25 @@ public sealed class DriverLiveTests : IDisposable
 
         kind = "";
         return false;
+    }
+
+    private static async Task<string> ReadAllTextWhenReadyAsync(string path, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        IOException? lastError = null;
+        while (DateTime.UtcNow < deadline)
+        {
+            try
+            {
+                return await File.ReadAllTextAsync(path);
+            }
+            catch (IOException exception)
+            {
+                lastError = exception;
+                await Task.Delay(50);
+            }
+        }
+        throw new TimeoutException($"File '{path}' did not become readable.", lastError);
     }
 
 }
