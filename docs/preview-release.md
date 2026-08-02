@@ -68,12 +68,12 @@ The server also provides repeatable setup and diagnosis commands:
 ```powershell
 xamlmcp init --client claude --scope user --transport global
 xamlmcp init --client codex --scope user --transport dnx
-xamlmcp doctor --json
-xamlmcp doctor --pid 1234 --json
+xamlmcp check --json
+xamlmcp check --pid 1234 --json
 ```
 
 Use `--dry-run` with `init` to inspect the registration command without changing client state.
-`doctor` returns warnings when no app is running and failures for broken runtime, discovery, or
+`check` returns warnings when no app is running and failures for broken runtime, discovery, or
 attachment checks. Its JSON output is suitable for support bundles and does not expose discovery
 paths or credentials.
 
@@ -128,7 +128,7 @@ Launch the instrumented application, then call `list-apps`, `attach`, and `tree`
 client. A successful `tree` response proves the package, server tool, discovery transport, and
 authentication path work together.
 
-For a reproducible proof, run `doctor --pid <pid> --json` followed by the appropriate checked-in
+For a reproducible proof, run `check --pid <pid> --json` followed by the appropriate checked-in
 scenario. Release proof means preserving the exact package version and commit, install command,
 scenario report, and artifacts that demonstrate a clean consumer can install, attach, inspect,
 mutate, wait for the observable result, and capture evidence.

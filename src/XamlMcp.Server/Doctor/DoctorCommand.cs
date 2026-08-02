@@ -62,7 +62,7 @@ internal sealed class DoctorCommand : ICommandHandler
 
         if (pid is not null && instanceId is not null)
         {
-            await error.WriteLineAsync("doctor accepts either --pid or --instance, not both")
+            await error.WriteLineAsync("check accepts either --pid or --instance, not both")
                 .ConfigureAwait(false);
             return ExitCodes.Usage;
         }

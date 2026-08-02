@@ -64,7 +64,8 @@ public sealed class ReleaseInventoryTests
             root, "tests", "AvaloniaAttachProbe", "MainWindow.axaml")));
         var proof = File.ReadAllText(Path.Combine(
             root, "tests", "AvaloniaAttachProbe", "run-consumer-proof.ps1"));
-        Assert.Contains("doctor.json", proof, StringComparison.Ordinal);
+        Assert.Contains("check.json", proof, StringComparison.Ordinal);
+        Assert.Contains("'check', '--pid'", proof, StringComparison.Ordinal);
         Assert.Contains("avalonia-package-release.json", proof, StringComparison.Ordinal);
         Assert.Contains("scenario.json", proof, StringComparison.Ordinal);
     }

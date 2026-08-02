@@ -115,7 +115,7 @@ APIs cannot supply equivalent facts.
 
 ### FD5 — Release infrastructure precedes feedback-selected depth
 
-CI, `doctor`, `init`, and a public-protocol scenario runner follow M26's stable committed contract
+CI, `check`, `init`, and a public-protocol scenario runner follow M26's stable committed contract
 and land before feedback-selected depth. They make installation, failure diagnosis, reproducible
 use, and feedback possible. Automated publishing still waits until the package identities and
 release set are stable. Local verification remains mandatory throughout feature implementation;
@@ -379,7 +379,7 @@ capability or reports the gap, and the feature matrix describes the outcome.
 ### M28 — Release readiness and public scenario runner
 
 After M26 closes the committed feature contract, add GitHub Actions for both Avalonia lines and the
-WPF, WinUI, and MAUI legs; tag-driven publishing for the stable package set; `xamlmcp doctor` for
+WPF, WinUI, and MAUI legs; tag-driven publishing for the stable package set; `xamlmcp check` for
 runtime, versions, reachability, protocol, Driver, and ADB diagnosis; `xamlmcp init` for MCP client
 configuration; and `xamlmcp run` for authored public-tool scenarios.
 
@@ -389,7 +389,7 @@ screenshots requested by the scenario, typed failures, and a process exit status
 It does not depend on recording or a future journal.
 
 Exit requires green pull-request and `master` CI, tag artifacts matching the final local release,
-`doctor` diagnosing a deliberately broken host with actionable output, `init` configuring a real
+`check` diagnosing a deliberately broken host with actionable output, `init` configuring a real
 client that attaches successfully, and `run` executing the same scenario successfully through both
 the CLI and a real MCP client.
 

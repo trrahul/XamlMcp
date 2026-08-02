@@ -3,7 +3,7 @@ namespace XamlMcp.Server.Cli;
 internal enum ServerCommandKind
 {
     Serve,
-    Doctor,
+    Check,
     Init,
     Run,
     Version,
@@ -26,7 +26,7 @@ internal static class CommandLine
         return args[0] switch
         {
             "serve" => Command(ServerCommandKind.Serve, args),
-            "doctor" => Command(ServerCommandKind.Doctor, args),
+            "check" => Command(ServerCommandKind.Check, args),
             "init" => Command(ServerCommandKind.Init, args),
             "run" => Command(ServerCommandKind.Run, args),
             "--version" => new(ServerCommandKind.Version, args[1..]),

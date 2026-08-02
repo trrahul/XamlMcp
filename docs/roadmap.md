@@ -36,7 +36,7 @@ the work it describes.
 | M24 | Durable targeting: locators, automation IDs, typed ambiguity | inline | done (2026-08-01) |
 | M25 | Deterministic `wait-for`, ordered hit-test, screenshot node map | mixed | done (2026-08-02) |
 | M26 | Binding, data-context, and template diagnostics | inline | done (2026-08-02) |
-| M28 | Release readiness: local release proof, publishing, onboarding and scenario CLI | mixed | in progress — local release automation, doctor/init/run CLI, public Avalonia scenarios, source mapping, semantic tree, measured benchmarks, and the WPF invoke queue-order fix are implemented; clean-package proof and local publishing remain gates |
+| M28 | Release readiness: local release proof, publishing, onboarding and scenario CLI | mixed | in progress — local release automation, check/init/run CLI, public Avalonia scenarios, source mapping, semantic tree, measured benchmarks, and the WPF invoke queue-order fix are implemented; clean-package proof and local publishing remain gates |
 | M34 | Rebuild-aware attachment and session continuity | inline | not started |
 | M27 | Feedback-selected competitive reach (scope gated by M28/M34 usage) | — | not started |
 
@@ -498,7 +498,7 @@ exception that escapes directly into application code is not retained by WPF for
 
 Runs after M26 closes the primary feature surface and before feedback-selected M27 depth. Adds
 GitHub Actions covering both Avalonia lines plus the WPF, WinUI, and MAUI legs; a tag-driven
-publishing workflow for the stable `eng/release-packages.json` set; `xamlmcp doctor` for runtime,
+publishing workflow for the stable `eng/release-packages.json` set; `xamlmcp check` for runtime,
 package versions, agent reachability, protocol version, Driver availability, and ADB state;
 `xamlmcp init` for MCP client configuration; and `xamlmcp run` for authored scenarios expressed as
 ordered public tool names and arguments.
@@ -515,7 +515,7 @@ that use. Local verification remains mandatory throughout feature implementation
 **Dependencies:** M24–M26 are complete; package identities and the release set are stable. M27 is
 explicitly not a dependency.
 **Exit:** CI is green on a pull request and on `master` for every leg the local matrix covers; a tag
-produces the same artifacts as the final local release run; `doctor` diagnoses a deliberately broken
+produces the same artifacts as the final local release run; `check` diagnoses a deliberately broken
 host with actionable output; `init` configures a real MCP client that then attaches successfully;
 `run` executes one authored scenario through the same public path as a real MCP client.
 

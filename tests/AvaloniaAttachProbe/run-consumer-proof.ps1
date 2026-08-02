@@ -131,17 +131,17 @@ try {
         startTimeUtcTicks = $process.StartTime.ToUniversalTime().Ticks
     }
 
-    $doctorPath = Join-Path $evidence 'doctor.json'
+    $checkPath = Join-Path $evidence 'check.json'
     Invoke-PackagedServerCommand -CommandArguments @(
-        'doctor', '--pid', [string]$process.Id, '--source-name', 'runButton', '--json'
-    ) -OutputPath $doctorPath
-    $doctor = Get-Content -Raw -LiteralPath $doctorPath | ConvertFrom-Json
-    if ($doctor.schemaVersion -ne 1 -or
-        @($doctor.checks | Where-Object { $_.state -eq 'fail' }).Count -ne 0 -or
-        @($doctor.checks | Where-Object {
+        'check', '--pid', [string]$process.Id, '--source-name', 'runButton', '--json'
+    ) -OutputPath $checkPath
+    $check = Get-Content -Raw -LiteralPath $checkPath | ConvertFrom-Json
+    if ($check.schemaVersion -ne 1 -or
+        @($check.checks | Where-Object { $_.state -eq 'fail' }).Count -ne 0 -or
+        @($check.checks | Where-Object {
             $_.name -eq 'source-location' -and $_.state -eq 'pass'
         }).Count -ne 1) {
-        throw 'Packaged doctor evidence did not prove a healthy source-enabled attachment.'
+        throw 'Packaged check evidence did not prove a healthy source-enabled attachment.'
     }
 
     $scenarioPath = Join-Path $repoRoot 'scenarios\avalonia-package-release.json'

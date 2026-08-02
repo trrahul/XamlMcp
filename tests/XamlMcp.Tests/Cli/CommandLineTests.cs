@@ -9,7 +9,7 @@ public sealed class CommandLineTests
     [InlineData("Serve")]
     [InlineData("Serve", "--enable-driver")]
     [InlineData("Serve", "serve", "--enable-driver")]
-    [InlineData("Doctor", "doctor", "--json")]
+    [InlineData("Check", "check", "--json")]
     [InlineData("Init", "init", "--client", "codex")]
     [InlineData("Run", "run", "scenario.json")]
     [InlineData("Version", "--version")]
@@ -22,7 +22,7 @@ public sealed class CommandLineTests
 
         Assert.Equal(expected, result.Kind.ToString());
         var expectedArguments = args.Length > 0
-            && args[0] is "serve" or "doctor" or "init" or "run" or "--version" or "--help" or "-h"
+            && args[0] is "serve" or "check" or "init" or "run" or "--version" or "--help" or "-h"
             ? args[1..]
             : args;
         Assert.Equal(expectedArguments, result.Arguments);
@@ -33,5 +33,12 @@ public sealed class CommandLineTests
     {
         var exception = Assert.Throws<ArgumentException>(() => CommandLine.Parse(["unknown"]));
         Assert.Contains("unknown command", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Parse_Should_Reject_The_Retired_Doctor_Name()
+    {
+        var exception = Assert.Throws<ArgumentException>(() => CommandLine.Parse(["doctor"]));
+        Assert.Contains("unknown command 'doctor'", exception.Message, StringComparison.Ordinal);
     }
 }

@@ -36,7 +36,7 @@ internal sealed class ServerApplication(
         return new ServerApplication(version, new Dictionary<ServerCommandKind, ICommandHandler>
         {
             [ServerCommandKind.Serve] = new McpHostRunner(version),
-            [ServerCommandKind.Doctor] = new DoctorCommand(version, directoryOverride: null),
+            [ServerCommandKind.Check] = new DoctorCommand(version, directoryOverride: null),
             [ServerCommandKind.Init] = new InitCommand(version, new ProcessRunner()),
             [ServerCommandKind.Run] = new RunCommand(),
         });
@@ -66,7 +66,7 @@ internal sealed class ServerApplication(
         }
         if (invocation.Kind == ServerCommandKind.Help)
         {
-            await output.WriteLineAsync("xamlmcp [serve|doctor|init|run] [options]").ConfigureAwait(false);
+            await output.WriteLineAsync("xamlmcp [serve|check|init|run] [options]").ConfigureAwait(false);
             return ExitCodes.Success;
         }
         if (!handlers.TryGetValue(invocation.Kind, out var handler))

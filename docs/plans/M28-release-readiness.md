@@ -4,7 +4,7 @@
 
 **Goal:** Turn the shipped preview into a reproducible release: verify package installation, diagnose setup, configure an MCP client, run public scenarios, expose XAML source locations, measure the inspection path, and publish the same artifacts CI proves.
 
-**Architecture:** Keep `XamlMcp.Server` as one global tool with four commands: the existing stdio server remains the default, while `doctor`, `init`, and `run` use testable command services. The scenario runner launches a child copy of the packaged server and calls only its public MCP tools. Framework agents add source location to `props`; a shared formatter prevents absolute-path disclosure. Local release scripts build, test, prove, and publish the exact packages.
+**Architecture:** Keep `XamlMcp.Server` as one global tool with four commands: the existing stdio server remains the default, while `check`, `init`, and `run` use testable command services. The scenario runner launches a child copy of the packaged server and calls only its public MCP tools. Framework agents add source location to `props`; a shared formatter prevents absolute-path disclosure. Local release scripts build, test, prove, and publish the exact packages.
 
 **Tech Stack:** .NET 10, C# 14, ModelContextProtocol 1.4.1, System.Text.Json, xUnit 2.9.3, PowerShell 7, BenchmarkDotNet 0.14.0, Avalonia 11.3.18/12.1, WPF, WinUI, and .NET MAUI.
 
@@ -28,7 +28,7 @@
 
 Release proof is the evidence bundle from a clean, package-only run. It proves that a user can install the documented packages and server, register a real MCP client, discover and attach to an instrumented app, execute the public scenario, and reproduce the exact NuGet artifacts identified by checksums. A green test run from this checkout is necessary but is not release proof.
 
-The accepted bundle contains `result.json`, redacted `doctor.json`, scenario reports and requested images, TRX/test logs, all eight `.nupkg` files, `SHA256SUMS`, and the rendered MCP registry manifest. `result.json` records the commit, tag, SDK/runtime, OS image, package version, scenario schema, each consumer leg, and relative artifact paths.
+The accepted bundle contains `result.json`, redacted `check.json`, scenario reports and requested images, TRX/test logs, all eight `.nupkg` files, `SHA256SUMS`, and the rendered MCP registry manifest. `result.json` records the commit, tag, SDK/runtime, OS image, package version, scenario schema, each consumer leg, and relative artifact paths.
 
 ## File map
 
@@ -44,7 +44,7 @@ The accepted bundle contains `result.json`, redacted `doctor.json`, scenario rep
 
 ## Execution status — 2026-08-02
 
-Implemented in the current worktree: the CLI seam and `doctor`/`init`/`run` commands; the public
+Implemented in the current worktree: the CLI seam and `check`/`init`/`run` commands; the public
 Avalonia release scenario; safe Avalonia and opt-in MAUI source mapping; explicit WPF/WinUI
 capability gaps; semantic trees across all agents; a bounded 10,000-node Avalonia search; a
 BenchmarkDotNet inspection-path project; generic SemVer consumer validation; and an evidence-backed
@@ -214,7 +214,7 @@ git commit -m "fix(wpf): synchronize invoke postconditions"
 - Modify: `src/XamlMcp.Server/Program.cs`
 
 **Interfaces:**
-- Produces: `internal enum ServerCommandKind { Serve, Doctor, Init, Run, Version, Help }`.
+- Produces: `internal enum ServerCommandKind { Serve, Check, Init, Run, Version, Help }`.
 - Produces: `internal sealed record ServerCommandInvocation(ServerCommandKind Kind, string[] Arguments)`.
 - Produces: `internal static ServerCommandInvocation CommandLine.Parse(string[] args)`.
 - Produces: `internal interface ICommandHandler { Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken cancellationToken); }`.
@@ -222,13 +222,13 @@ git commit -m "fix(wpf): synchronize invoke postconditions"
 
 - [x] **Step 1: Write parser tests**
 
-Cover empty arguments, existing server options, explicit `serve`, `doctor`, `init`, `run`, `--version`, `--help`, and an unknown command. Empty arguments and a leading server option such as `--enable-driver` must select `Serve` and preserve every argument.
+Cover empty arguments, existing server options, explicit `serve`, `check`, `init`, `run`, `--version`, `--help`, and an unknown command. Empty arguments and a leading server option such as `--enable-driver` must select `Serve` and preserve every argument.
 
 ```csharp
 [Theory]
 [InlineData(ServerCommandKind.Serve)]
 [InlineData(ServerCommandKind.Serve, "--enable-driver")]
-[InlineData(ServerCommandKind.Doctor, "doctor", "--json")]
+[InlineData(ServerCommandKind.Check, "check", "--json")]
 [InlineData(ServerCommandKind.Run, "run", "scenario.json")]
 public void Parse_Should_Select_The_Command(ServerCommandKind expected, params string[] args)
     => Assert.Equal(expected, CommandLine.Parse(args).Kind);
@@ -286,7 +286,7 @@ git add src/XamlMcp.Server/Program.cs src/XamlMcp.Server/Cli tests/XamlMcp.Tests
 git commit -m "refactor(server): add testable command host"
 ```
 
-### Task 4: Add deterministic `xamlmcp doctor` diagnostics `[inline]`
+### Task 4: Add deterministic `xamlmcp check` diagnostics `[inline]`
 
 **Files:**
 - Create: `src/XamlMcp.Server/Doctor/DoctorModels.cs`
@@ -301,7 +301,7 @@ git commit -m "refactor(server): add testable command host"
 - Produces: `internal enum DoctorState { Pass, Warning, Fail }`.
 - Produces: `internal sealed record DoctorCheck(string Id, DoctorState State, string Message, string? Remediation = null)`.
 - Produces: `internal sealed record DoctorReport(int SchemaVersion, string ServerVersion, IReadOnlyList<DoctorCheck> Checks)`.
-- Produces: `doctor [--json] [--instance <id>|--pid <pid>] [--android] [--source-name <name>]`.
+- Produces: `check [--json] [--instance <id>|--pid <pid>] [--android] [--source-name <name>]`.
 
 - [x] **Step 1: Write deterministic unit cases**
 
@@ -324,7 +324,7 @@ source flag false                           warning + framework-specific enablem
 dotnet test tests/XamlMcp.Tests/XamlMcp.Tests.csproj --filter "FullyQualifiedName~Doctor"
 ```
 
-Expected: FAIL because the doctor command does not exist.
+Expected: FAIL because the diagnostic command does not exist.
 
 - [x] **Step 3: Implement the check pipeline**
 
@@ -346,7 +346,7 @@ WPF/WinUI: source mapping is not supported by this release.
 
 - [x] **Step 6: Add a broken-host live test**
 
-Create a discovery entry for a live test process with an invalid token or unreachable pipe. Run `doctor --json --pid <pid>` and assert `attachment` is `fail`, the output contains remediation, and the output omits the token and pipe name.
+Create a discovery entry for a live test process with an invalid token or unreachable pipe. Run `check --json --pid <pid>` and assert `attachment` is `fail`, the output contains remediation, and the output omits the token and pipe name.
 
 - [x] **Step 7: Run unit and live tests**
 
@@ -360,7 +360,7 @@ Expected: PASS. JSON reports with warnings return 0; any failed check returns 1;
 
 ```powershell
 git add src/XamlMcp.Server/Doctor src/XamlMcp.Server/Cli/ServerApplication.cs tests/XamlMcp.Tests/Doctor
-git commit -m "feat(cli): add doctor diagnostics"
+git commit -m "feat(cli): add check diagnostics"
 ```
 
 ### Task 5: Add explicit, non-shelling `xamlmcp init` client registration `[inline]`
@@ -483,7 +483,7 @@ For file URIs, canonicalize the candidate and approved root with `Path.GetFullPa
 
 - [x] **Step 5: Read the approved root without leaking it**
 
-Framework adapters pass `Environment.GetEnvironmentVariable("XAML_MCP_SOURCE_ROOT")` and `Environment.CurrentDirectory` to the formatter. The formatter never returns either root itself. `doctor` may report that the override is set and valid, but never its value.
+Framework adapters pass `Environment.GetEnvironmentVariable("XAML_MCP_SOURCE_ROOT")` and `Environment.CurrentDirectory` to the formatter. The formatter never returns either root itself. `check` may report that the override is set and valid, but never its value.
 
 - [x] **Step 6: Run protocol and formatter tests**
 
@@ -674,7 +674,7 @@ git commit -m "feat(maui): expose diagnostic XAML source locations"
 ### Task 13: Produce release proof and close M28 `[inline]`
 
 - [ ] Install all packages into clean consumers from the candidate feed.
-- [ ] Run `doctor` and public scenarios against each supported consumer leg.
+- [ ] Run `check` and public scenarios against each supported consumer leg.
 - [ ] Preserve redacted reports, hashes, manifests, and exact commit/package identity.
 - [ ] Perform a no-publish tag dry run, review the artifact bundle, then run local NuGet publication.
 - [ ] Update the roadmap and feature matrix and tag M28 only after every gate above passes.

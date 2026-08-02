@@ -14,14 +14,29 @@ public sealed class ServerApplicationTests
             new Dictionary<ServerCommandKind, ICommandHandler>
             {
                 [ServerCommandKind.Serve] = new RecordingHandler("serve", called),
-                [ServerCommandKind.Doctor] = new RecordingHandler("doctor", called, 7),
+                [ServerCommandKind.Check] = new RecordingHandler("check", called, 7),
             });
 
         var exitCode = await application.RunAsync(
-            ["doctor", "--json"], TextWriter.Null, TextWriter.Null, default);
+            ["check", "--json"], TextWriter.Null, TextWriter.Null, default);
 
         Assert.Equal(7, exitCode);
-        Assert.Equal(["doctor:--json"], called);
+        Assert.Equal(["check:--json"], called);
+    }
+
+    [Fact]
+    public async Task Help_Should_Advertise_Check_Without_The_Retired_Name()
+    {
+        var output = new StringWriter();
+        var application = new ServerApplication(
+            "1.2.3", new Dictionary<ServerCommandKind, ICommandHandler>());
+
+        var exitCode = await application.RunAsync(
+            ["--help"], output, TextWriter.Null, default);
+
+        Assert.Equal(0, exitCode);
+        Assert.Contains("check", output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("doctor", output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
