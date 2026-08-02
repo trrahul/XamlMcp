@@ -4,6 +4,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <AvaloniaVersion Condition="'$(AvaloniaVersion)' == ''">11.3.18</AvaloniaVersion>
     <XamlMcpPackageVersion Condition="'$(XamlMcpPackageVersion)' == ''">0.1.0-dev</XamlMcpPackageVersion>
+    <AvaloniaXamlCreateSourceInfo>true</AvaloniaXamlCreateSourceInfo>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />

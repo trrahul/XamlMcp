@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$PackageFeed,
-    [Parameter(Mandatory)][ValidatePattern('^1\.0\.0-preview\.1$')][string]$PackageVersion,
+    [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$')][string]$PackageVersion,
     [Parameter(Mandatory)][string]$AvaloniaVersion,
     [Parameter(Mandatory)][string]$RunDirectory
 )
@@ -17,6 +17,7 @@ $packages = Join-Path (Join-Path (Split-Path $runRoot -Parent) 'nuget-packages')
 $output = Join-Path $consumerRoot 'build'
 $discovery = Join-Path $consumerRoot 'discovery'
 $results = Join-Path $consumerRoot 'test-results'
+$evidence = Join-Path $consumerRoot 'evidence'
 $config = Join-Path $consumerRoot 'NuGet.Config'
 $module = Join-Path $repoRoot 'eng\release\Release.Common.psm1'
 Import-Module $module -Force
@@ -28,9 +29,44 @@ function Invoke-DotNet {
     }
 }
 
+function Invoke-PackagedServerCommand {
+    param(
+        [Parameter(Mandatory)][string[]]$CommandArguments,
+        [Parameter(Mandatory)][string]$OutputPath
+    )
+
+    $start = [Diagnostics.ProcessStartInfo]::new('dnx')
+    $start.UseShellExecute = $false
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.Environment['XAML_MCP_DIR'] = $discovery
+    [void]$start.ArgumentList.Add("XamlMcp.Server@$PackageVersion")
+    [void]$start.ArgumentList.Add('--configfile')
+    [void]$start.ArgumentList.Add($config)
+    foreach ($argument in $CommandArguments) {
+        [void]$start.ArgumentList.Add($argument)
+    }
+
+    $command = [Diagnostics.Process]::Start($start)
+    if ($null -eq $command) { throw 'Failed to launch the packaged XamlMcp.Server command.' }
+    $stdoutTask = $command.StandardOutput.ReadToEndAsync()
+    $stderrTask = $command.StandardError.ReadToEndAsync()
+    if (-not $command.WaitForExit(60000)) {
+        $command.Kill($true)
+        throw "Packaged XamlMcp.Server command timed out: $($CommandArguments[0])"
+    }
+    $stdout = $stdoutTask.GetAwaiter().GetResult()
+    $stderr = $stderrTask.GetAwaiter().GetResult()
+    if ($command.ExitCode -ne 0) {
+        throw "Packaged XamlMcp.Server command failed ($($CommandArguments[0])): $stderr"
+    }
+    [IO.File]::WriteAllText($OutputPath, $stdout, [Text.UTF8Encoding]::new($false))
+}
+
 function Assert-LocalPackageSources {
+    $versionPattern = [regex]::Escape($PackageVersion)
     $metadataFiles = @(Get-ChildItem -LiteralPath $packages -Recurse -Filter '.nupkg.metadata' |
-        Where-Object { $_.FullName -match '[\\/]xamlmcp\.[^\\/]+[\\/]1\.0\.0-preview\.1[\\/]' })
+        Where-Object { $_.FullName -match "[\\/]xamlmcp\.[^\\/]+[\\/]$versionPattern[\\/]" })
     if ($metadataFiles.Count -eq 0) { throw 'No restored XamlMcp package metadata was found.' }
     foreach ($metadataFile in $metadataFiles) {
         $source = [string](Get-Content -Raw $metadataFile.FullName | ConvertFrom-Json).source
@@ -44,7 +80,7 @@ function Assert-LocalPackageSources {
 }
 
 New-Item -ItemType Directory -Path `
-    $consumerRoot, $packages, $output, $discovery, $results -Force | Out-Null
+    $consumerRoot, $packages, $output, $discovery, $results, $evidence -Force | Out-Null
 $escapedFeed = [Security.SecurityElement]::Escape($feed)
 @"
 <?xml version="1.0" encoding="utf-8"?>
@@ -93,6 +129,32 @@ try {
     Register-ReleaseOwnership -RunDirectory $consumerRoot -Kind Process -Identity @{
         processId = $process.Id
         startTimeUtcTicks = $process.StartTime.ToUniversalTime().Ticks
+    }
+
+    $doctorPath = Join-Path $evidence 'doctor.json'
+    Invoke-PackagedServerCommand -CommandArguments @(
+        'doctor', '--pid', [string]$process.Id, '--source-name', 'runButton', '--json'
+    ) -OutputPath $doctorPath
+    $doctor = Get-Content -Raw -LiteralPath $doctorPath | ConvertFrom-Json
+    if ($doctor.schemaVersion -ne 1 -or
+        @($doctor.checks | Where-Object { $_.state -eq 'fail' }).Count -ne 0 -or
+        @($doctor.checks | Where-Object {
+            $_.name -eq 'source-location' -and $_.state -eq 'pass'
+        }).Count -ne 1) {
+        throw 'Packaged doctor evidence did not prove a healthy source-enabled attachment.'
+    }
+
+    $scenarioPath = Join-Path $repoRoot 'scenarios\avalonia-package-release.json'
+    $scenarioReport = Join-Path $evidence 'scenario.json'
+    $scenarioArtifacts = Join-Path $evidence 'scenario-artifacts'
+    Invoke-PackagedServerCommand -CommandArguments @(
+        'run', $scenarioPath, '--pid', [string]$process.Id,
+        '--output', $scenarioReport, '--artifacts', $scenarioArtifacts
+    ) -OutputPath (Join-Path $evidence 'scenario-command.txt')
+    $scenario = Get-Content -Raw -LiteralPath $scenarioReport | ConvertFrom-Json
+    if ($scenario.schemaVersion -ne 1 -or $scenario.succeeded -ne $true -or
+        @($scenario.steps).Count -ne 6) {
+        throw 'Packaged scenario evidence did not complete all six release steps.'
     }
 
     $prior = @{}

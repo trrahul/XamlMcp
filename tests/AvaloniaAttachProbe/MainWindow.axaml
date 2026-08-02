@@ -1,0 +1,11 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="AvaloniaAttachProbe.MainWindow"
+        Title="Avalonia package consumer"
+        Width="360"
+        Height="180">
+  <StackPanel>
+    <TextBlock Name="statusLabel" Text="ready" />
+    <Button Name="runButton" Content="Run" Click="OnRunClick" />
+  </StackPanel>
+</Window>

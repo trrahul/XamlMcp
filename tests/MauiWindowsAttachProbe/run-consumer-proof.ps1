@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$PackageFeed,
-    [Parameter(Mandatory)][ValidatePattern('^1\.0\.0-preview\.1$')][string]$PackageVersion,
+    [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$')][string]$PackageVersion,
     [Parameter(Mandatory)][string]$RunDirectory
 )
 
@@ -27,8 +27,9 @@ function Invoke-DotNet {
 }
 
 function Assert-LocalPackageSources {
+    $versionPattern = [regex]::Escape($PackageVersion)
     $metadataFiles = @(Get-ChildItem -LiteralPath $packages -Recurse -Filter '.nupkg.metadata' |
-        Where-Object { $_.FullName -match '[\\/]xamlmcp\.[^\\/]+[\\/]1\.0\.0-preview\.1[\\/]' })
+        Where-Object { $_.FullName -match "[\\/]xamlmcp\.[^\\/]+[\\/]$versionPattern[\\/]" })
     if ($metadataFiles.Count -eq 0) { throw 'No restored XamlMcp package metadata was found.' }
     foreach ($metadataFile in $metadataFiles) {
         $source = [string](Get-Content -Raw $metadataFile.FullName | ConvertFrom-Json).source

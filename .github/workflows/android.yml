@@ -1,0 +1,61 @@
+name: Android live
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master, main, preview-3]
+  schedule:
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}-${{ matrix.api-level }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android API ${{ matrix.api-level }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: [24, 35]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Install Android workloads
+        run: dotnet workload install maui-android android --skip-manifest-update
+      - name: Run live transport and MCP proof
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          XAMLMCP_ANDROID_LIVE: "1"
+          XAMLMCP_ANDROID_DEVICE: emulator-5554
+          XAMLMCP_ANDROID_EXPECT_SCREENSHOT: ${{ matrix.api-level >= 26 && '1' || '0' }}
+        with:
+          api-level: ${{ matrix.api-level }}
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: >-
+            dotnet test tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj
+            -c Release -f net10.0
+            --filter "FullyQualifiedName~LiveMauiAndroidTransportTests|FullyQualifiedName~LiveMauiAndroidCapabilityTests|FullyQualifiedName~LiveMauiAndroidMcpTests"
+            --logger "trx;LogFileName=android-api-${{ matrix.api-level }}.trx"
+            --results-directory artifacts/android-${{ matrix.api-level }}
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-api-${{ matrix.api-level }}-${{ github.run_attempt }}
+          path: artifacts/android-${{ matrix.api-level }}
+          if-no-files-found: ignore
+          retention-days: 7

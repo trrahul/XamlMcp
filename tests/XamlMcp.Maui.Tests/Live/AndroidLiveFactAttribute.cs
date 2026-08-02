@@ -22,9 +22,9 @@ internal static class AndroidLivePrerequisites
         {
             return "Set XAMLMCP_ANDROID_PHYSICAL=1 to run physical-device tests.";
         }
-        if (!OperatingSystem.IsWindows())
+        if (!IsSupportedHost(CurrentHost()))
         {
-            return "The host-side MAUI Android live workflow currently requires Windows.";
+            return "The host-side MAUI Android live workflow requires Windows, Linux, or macOS.";
         }
 
         var adb = AndroidAdbFixture.TryResolveAdbPath();
@@ -93,10 +93,33 @@ internal static class AndroidLivePrerequisites
         if (process.ExitCode != 0) { throw new InvalidOperationException(); }
         return output;
     }
+
+    internal static bool IsSupportedHost(AndroidHostPlatform platform)
+        => platform is AndroidHostPlatform.Windows
+            or AndroidHostPlatform.Linux
+            or AndroidHostPlatform.MacOS;
+
+    private static AndroidHostPlatform CurrentHost()
+        => OperatingSystem.IsWindows() ? AndroidHostPlatform.Windows
+            : OperatingSystem.IsLinux() ? AndroidHostPlatform.Linux
+            : OperatingSystem.IsMacOS() ? AndroidHostPlatform.MacOS
+            : AndroidHostPlatform.Other;
 }
 
 public sealed class AndroidScreenshotExpectationTests
 {
+    [Theory]
+    [InlineData(AndroidHostPlatform.Windows, true)]
+    [InlineData(AndroidHostPlatform.Linux, true)]
+    [InlineData(AndroidHostPlatform.MacOS, true)]
+    [InlineData(AndroidHostPlatform.Other, false)]
+    public void Live_Android_Host_Support_Should_Include_Hosted_Linux_Runners(
+        AndroidHostPlatform platform,
+        bool expected)
+    {
+        Assert.Equal(expected, AndroidLivePrerequisites.IsSupportedHost(platform));
+    }
+
     [Theory]
     [InlineData("0", false)]
     [InlineData("1", true)]
@@ -114,4 +137,12 @@ public sealed class AndroidScreenshotExpectationTests
         Assert.Throws<InvalidOperationException>(
             () => AndroidScreenshotExpectation.Parse(value));
     }
+}
+
+public enum AndroidHostPlatform
+{
+    Windows,
+    Linux,
+    MacOS,
+    Other,
 }

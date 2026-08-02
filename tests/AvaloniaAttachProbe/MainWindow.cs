@@ -1,39 +1,27 @@
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Interactivity;
 
 namespace AvaloniaAttachProbe;
 
-public sealed class MainWindow : Window
+public sealed partial class MainWindow : Window
 {
     public MainWindow()
     {
-        Title = "Avalonia package consumer";
-        Width = 360;
-        Height = 180;
+        InitializeComponent();
+    }
 
-        var status = new TextBlock { Name = "statusLabel", Text = "ready" };
-        var run = new Button { Name = "runButton", Content = "Run" };
-        run.Click += (_, _) =>
+    private void OnRunClick(object? sender, RoutedEventArgs args)
+    {
+        var status = this.FindControl<TextBlock>("statusLabel")!;
+        if (string.Equals(status.Text, "close", StringComparison.Ordinal))
         {
-            if (string.Equals(status.Text, "close", StringComparison.Ordinal))
-            {
-                (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)
-                    ?.Shutdown();
-            }
-            else
-            {
-                status.Text = "ran";
-            }
-        };
-
-        Content = new StackPanel
+            (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)
+                ?.Shutdown();
+        }
+        else
         {
-            Children =
-            {
-                status,
-                run,
-            },
-        };
+            status.Text = "ran";
+        }
     }
 }

@@ -31,6 +31,14 @@ public sealed class AvaloniaPackageConsumerTests
         var status = RequireNodeId(tree, "statusLabel");
         var button = RequireNodeId(tree, "runButton");
         Assert.Equal("ready", await ReadTextAsync(mcp, snapshotId, status));
+        using (var props = JsonDocument.Parse(await mcp.CallTextAsync(
+            "props", Ref(snapshotId, button, new() { ["filter"] = "Content" }))))
+        {
+            var source = props.RootElement.GetProperty("sourceLocation");
+            Assert.Equal("MainWindow.axaml", Path.GetFileName(
+                source.GetProperty("source").GetString()));
+            Assert.True(source.GetProperty("line").GetInt32() > 0);
+        }
 
         await mcp.CallTextAsync("set-prop", Ref(snapshotId, status, new()
         {
