@@ -125,12 +125,12 @@ while (true)
 **Interfaces:**
 - Produces: `HitTestResult HitTest(HitTestRequest request)` and shared map helpers per framework.
 
-- [ ] Add failing tests for deepest-first stacks, out-of-bounds empty results, locator roots, multi-root ambiguity, finite-coordinate validation, one snapshot, and unchanged observation digest on all four frameworks.
-- [ ] Run all four focused coordinate test classes and confirm failures.
-- [ ] Implement root selection and local coordinate validation. Avalonia/WPF use native hit-testing and parent walks; WinUI/MAUI enumerate containing visual bounds with a 10,000-node cap and order by depth then area, following the local Ailoha 0.2.4 reference.
-- [ ] Begin one snapshot after root resolution and record every returned node into it.
-- [ ] Add endpoint routes and advertise `hit-test: true` on all four frameworks.
-- [ ] Rerun coordinate and endpoint tests.
+- [x] Add failing tests for deepest-first stacks, out-of-bounds empty results, locator roots, multi-root ambiguity, finite-coordinate validation, one snapshot, and unchanged observation digest on all four frameworks.
+- [x] Run all four focused coordinate test classes and confirm failures.
+- [x] Implement root selection and local coordinate validation. Avalonia/WPF use native hit-testing and parent walks; WinUI/MAUI enumerate containing visual bounds with a 10,000-node cap and order by depth then area, following the local Ailoha 0.2.4 reference.
+- [x] Begin one snapshot after root resolution and record every returned node into it.
+- [x] Add endpoint routes and advertise `hit-test: true` on all four frameworks.
+- [x] Rerun coordinate and endpoint tests.
 
 ### Task 5: Same-capture screenshot node maps
 
@@ -144,12 +144,12 @@ while (true)
 - Consumes: framework coordinate/map helpers from Task 4.
 - Produces: `ScreenshotResult.NodeMap`, `SnapshotId`, and `Gaps` when requested.
 
-- [ ] Add failing tests that map clipped descendant bounds, preserve front-to-back order, reuse one snapshot, and report native-host gaps while retaining PNG data.
-- [ ] Add a mapped-reference round-trip assertion through `props` and `action` without `tree` or `search`.
-- [ ] Run both screenshot test classes and confirm failures.
-- [ ] Resolve one capture root, begin one snapshot, collect map/gaps, and render the existing PNG from that same root.
-- [ ] Detect Avalonia `NativeControlHost` and WPF `HwndHost` as `native-surface` gaps. Report transform/render failures per node and continue.
-- [ ] Advertise `screenshot.nodeMap: true` on Avalonia/WPF and rerun screenshot tests.
+- [x] Add failing tests that map clipped descendant bounds, preserve front-to-back order, reuse one snapshot, and report native-host gaps while retaining PNG data.
+- [x] Add a mapped-reference round-trip assertion through `props` and `action` without `tree` or `search`.
+- [x] Run both screenshot test classes and confirm failures.
+- [x] Resolve one capture root, begin one snapshot, collect map/gaps, and render the existing PNG from that same root.
+- [x] Detect Avalonia `NativeControlHost` and WPF `HwndHost` as `native-surface` gaps. Report transform/render failures per node and continue.
+- [x] Advertise `screenshot.nodeMap: true` on Avalonia/WPF and rerun screenshot tests.
 
 ### Task 6: Capability gaps, live MCP gate, and closeout
 
@@ -165,10 +165,17 @@ while (true)
 - Produces: false wait/node-map capability flags and typed `unsupported-capability` routes on WinUI/MAUI.
 - Produces: one real MCP flow using wait, hit-test, and mapped screenshot references.
 
-- [ ] Add failing WinUI/MAUI tests for enabled hit-test, false wait/node-map flags, and typed direct-call rejections for the unsupported features.
-- [ ] Add a real MCP test that waits for asynchronous state, hit-tests a point, captures a node map, and calls `props`/`action` with returned references without discovery calls.
-- [ ] Implement the disabled routes and finish MCP wiring.
-- [ ] Run focused protocol, resolver, wait, coordinate, screenshot, endpoint, and live MCP tests.
-- [ ] Run the default Avalonia and Avalonia 12.1.0 suites, then WPF, WinUI, and both MAUI targets serially.
-- [ ] Request code review, fix every Critical/Important finding, and rerun affected tests.
-- [ ] Update M25 to done in `docs/roadmap.md`, run `git diff --check`, audit every design requirement, and commit with `feat: implement M25 deterministic observation`.
+- [x] Add failing WinUI/MAUI tests for enabled hit-test, false wait/node-map flags, and typed direct-call rejections for the unsupported features.
+- [x] Add a real MCP test that waits for asynchronous state, hit-tests a point, captures a node map, and calls `props`/`action` with returned references without discovery calls.
+- [x] Implement the disabled routes and finish MCP wiring.
+- [x] Run focused protocol, resolver, wait, coordinate, screenshot, endpoint, and live MCP tests.
+- [x] Run the default Avalonia and Avalonia 12.1.0 suites, then WPF, WinUI, and both MAUI targets serially.
+- [x] Request code review, fix every Critical/Important finding, and rerun affected tests.
+- [x] Update M25 to done in `docs/roadmap.md`, run `git diff --check`, audit every design requirement, and commit with `feat: implement M25 deterministic observation`.
+
+### Closeout evidence
+
+- Full post-review matrix: Avalonia 11.3.18 and 12.1.0 each 692 passed / 3 environment-gated skips; WPF 166 / 2; WinUI 153 / 6; MAUI `net10.0` 223 / 11; MAUI Windows 15 / 0.
+- Real MCP coverage waits for asynchronous state, hit-tests a logical point, captures a mapped screenshot, and round-trips returned references through `props` and `action` without discovery calls.
+- Both final reviews reported no Critical findings. Every Important finding was fixed and scoped re-review passed: bounded dispatcher-inclusive deadlines, exact-ref live detachment, scoped ambiguity, session cancellation, MAUI scale/root identity, hidden-subtree pruning, single-snapshot screenshot roots, ancestor clipping, and atomic-render gaps.
+- Deferred Minor refactors: framework resolver/child-enumeration wiring remains duplicated, and coordinate/screenshot collectors share root resolution but retain framework-specific transform and clipping code. The behaviors are pinned by cross-framework regression tests; consolidating them now would add integration risk without changing the M25 wire contract or user-visible semantics.
