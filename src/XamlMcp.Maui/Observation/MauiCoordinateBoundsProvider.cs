@@ -3,8 +3,14 @@ using XamlMcp.Protocol;
 
 namespace XamlMcp.Maui.Observation;
 
+internal interface IMauiCoordinateBoundsProvider
+{
+    bool TryGetBounds(IVisualTreeElement node, IVisualTreeElement root, out RectDto bounds);
+    bool TryGetScaling(IVisualTreeElement root, out double scaling);
+}
+
 /// <summary>Resolves transformed root-logical bounds from native views or MAUI logical geometry.</summary>
-internal sealed class MauiCoordinateBoundsProvider
+internal sealed class MauiCoordinateBoundsProvider : IMauiCoordinateBoundsProvider
 {
     public bool TryGetBounds(
         IVisualTreeElement node,
@@ -16,6 +22,18 @@ internal sealed class MauiCoordinateBoundsProvider
             return true;
         }
         return TryGetLogicalBounds(node, root, out bounds);
+    }
+
+    public bool TryGetScaling(IVisualTreeElement root, out double scaling)
+    {
+        if (MauiPlatformCoordinateBoundsProvider.TryGetScaling(root, out scaling)
+            && double.IsFinite(scaling)
+            && scaling > 0)
+        {
+            return true;
+        }
+        scaling = default;
+        return false;
     }
 
     private static bool TryGetLogicalBounds(

@@ -48,9 +48,9 @@ public sealed class WinUiCoordinateService
         {
             if (!visited.Add(pending.Node)) continue;
             if (visited.Count > MaxNodes) throw TooLarge();
+            if (pending.Node is UIElement { Visibility: not Visibility.Visible }) continue;
 
             if (pending.Node is FrameworkElement element
-                && element.Visibility == Visibility.Visible
                 && TryBounds(element, root, out var bounds)
                 && Contains(bounds, request.X, request.Y))
             {

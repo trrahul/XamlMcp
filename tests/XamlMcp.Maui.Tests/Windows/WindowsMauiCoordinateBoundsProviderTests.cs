@@ -12,6 +12,36 @@ namespace XamlMcp.Maui.Tests.Windows;
 public sealed class WindowsMauiCoordinateBoundsProviderTests
 {
     [Fact]
+    public async Task Scaling_Should_Use_The_Root_XamlRoot_RasterizationScale()
+    {
+        await WinUiDispatcherFixture.Shared.InvokeAsync(async window =>
+        {
+            var host = Assert.IsType<NativeGrid>(window.Content);
+            var nativeRoot = new NativeBorder { Width = 100, Height = 80 };
+            host.Children.Add(nativeRoot);
+            var root = new TestLogicalElement();
+            root.Handler = new TestElementHandler(root, nativeRoot);
+            try
+            {
+                await Task.Yield();
+                host.UpdateLayout();
+
+                var found = new MauiCoordinateBoundsProvider()
+                    .TryGetScaling(root, out var scaling);
+
+                Assert.True(found);
+                Assert.Equal(nativeRoot.XamlRoot.RasterizationScale, scaling, 6);
+            }
+            finally
+            {
+                root.Handler.DisconnectHandler();
+                host.Children.Remove(nativeRoot);
+            }
+            return true;
+        });
+    }
+
+    [Fact]
     public async Task Bounds_Should_Use_The_Platform_Transform()
     {
         await WinUiDispatcherFixture.Shared.InvokeAsync(async window =>

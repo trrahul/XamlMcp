@@ -88,6 +88,49 @@ public sealed class WinUiCoordinateServiceTests
     }
 
     [Fact]
+    public async Task HitTest_Should_Prune_Children_Of_A_Collapsed_Ancestor()
+    {
+        await WinUiDispatcherFixture.Shared.InvokeAsync(window =>
+        {
+            var host = Assert.IsType<Grid>(window.Content);
+            var hidden = new Grid
+            {
+                Visibility = Visibility.Collapsed,
+                Width = 100,
+                Height = 80,
+            };
+            for (var index = 0; index < 10_001; index++)
+            {
+                hidden.Children.Add(new Border { Width = 20, Height = 20 });
+            }
+            var scope = new Grid
+            {
+                Width = 100,
+                Height = 80,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top,
+                Children = { hidden },
+            };
+            host.Children.Add(scope);
+            try
+            {
+                host.UpdateLayout();
+                var result = new WinUiCoordinateService(
+                        new WinUiNodeRegistry(window.DispatcherQueue),
+                        () => [scope])
+                    .HitTest(new HitTestRequest { X = 5, Y = 5 });
+
+                Assert.Single(result.Entries);
+            }
+            finally
+            {
+                host.Children.Remove(scope);
+            }
+            return true;
+        });
+    }
+
+    [Fact]
     public async Task HitTest_Should_Reject_Ambiguous_Implicit_Roots_With_Bounded_Candidates()
     {
         await WinUiDispatcherFixture.Shared.InvokeAsync(window =>

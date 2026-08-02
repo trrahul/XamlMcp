@@ -81,6 +81,28 @@ public sealed class MauiCoordinateServiceTests
         Assert.Equal(new RectDto(25, 15, 20, 20), hit.Bounds);
     }
 
+    [Theory]
+    [InlineData(2.5, 2.5)]
+    [InlineData(double.NaN, 1)]
+    [InlineData(double.PositiveInfinity, 1)]
+    [InlineData(0, 1)]
+    [InlineData(-1, 1)]
+    public void HitTest_Should_Return_Only_Positive_Finite_Provider_Scaling(
+        double providerScaling,
+        double expectedScaling)
+    {
+        var root = new Grid();
+        ((IView)root).Arrange(new Rect(0, 0, 40, 30));
+
+        var result = new MauiCoordinateService(
+                new MauiNodeRegistry(),
+                new Roots(root),
+                new ScaledBoundsProvider(providerScaling))
+            .HitTest(new HitTestRequest { X = 5, Y = 5 });
+
+        Assert.Equal(expectedScaling, result.Scaling);
+    }
+
     [Fact]
     public void HitTest_Should_Reject_Ambiguous_Implicit_Roots_With_Bounded_Candidates()
     {
@@ -151,7 +173,55 @@ public sealed class MauiCoordinateServiceTests
             CancellationToken.None));
 
         Assert.Equal("window-content", result.Entries[0].Name);
-        Assert.Equal("window-page", result.Entries[^1].Name);
+        Assert.Equal(nameof(Window), result.Entries[^1].Type);
+    }
+
+    [Fact]
+    public void HitTest_Should_Preserve_An_Exact_Window_As_The_Returned_Root()
+    {
+        var content = new Grid { AutomationId = "exact-window-content" };
+        var page = new ContentPage { Content = content };
+        var window = new Window(page);
+        ((IView)page).Arrange(new Rect(0, 0, 100, 80));
+        ((IView)content).Arrange(new Rect(0, 0, 100, 80));
+        var nodes = new MauiNodeRegistry();
+        var referenceSnapshot = nodes.BeginSnapshot();
+        var windowNodeId = nodes.Record(window);
+
+        var result = new MauiCoordinateService(nodes, new Roots(window)).HitTest(
+            new HitTestRequest
+            {
+                Root = new TargetDto
+                {
+                    SnapshotId = referenceSnapshot,
+                    NodeId = windowNodeId,
+                },
+                X = 5,
+                Y = 5,
+            });
+
+        var returnedRoot = result.Entries[^1];
+        Assert.Equal(nameof(Window), returnedRoot.Type);
+        Assert.Equal(windowNodeId, returnedRoot.Reference.NodeId);
+        Assert.Equal(result.SnapshotId, returnedRoot.Reference.SnapshotId);
+    }
+
+    [Fact]
+    public void HitTest_Should_Prune_Children_Of_An_Invisible_Ancestor()
+    {
+        var leaf = new Label { AutomationId = "hidden-descendant" };
+        var hidden = new Grid { IsVisible = false };
+        hidden.Children.Add(leaf);
+        var root = new Grid { AutomationId = "visible-root" };
+        root.Children.Add(hidden);
+        ((IView)root).Arrange(new Rect(0, 0, 100, 80));
+        ((IView)hidden).Arrange(new Rect(0, 0, 100, 80));
+        ((IView)leaf).Arrange(new Rect(0, 0, 20, 20));
+
+        var result = new MauiCoordinateService(new MauiNodeRegistry(), new Roots(root))
+            .HitTest(new HitTestRequest { X = 5, Y = 5 });
+
+        Assert.DoesNotContain(result.Entries, entry => entry.Name == "hidden-descendant");
     }
 
     private static JsonRpcRequest Request<T>(string method, T value)
@@ -180,6 +250,23 @@ public sealed class MauiCoordinateServiceTests
     private sealed class Roots(params IVisualTreeElement[] roots) : IMauiRootsProvider
     {
         public IReadOnlyList<IVisualTreeElement> GetRoots() => roots;
+    }
+
+    private sealed class ScaledBoundsProvider(double scaling) : IMauiCoordinateBoundsProvider
+    {
+        private readonly MauiCoordinateBoundsProvider _bounds = new();
+
+        public bool TryGetBounds(
+            IVisualTreeElement node,
+            IVisualTreeElement root,
+            out RectDto bounds)
+            => _bounds.TryGetBounds(node, root, out bounds);
+
+        public bool TryGetScaling(IVisualTreeElement root, out double result)
+        {
+            result = scaling;
+            return true;
+        }
     }
 
     private sealed class InlineDispatcher : IDispatcher

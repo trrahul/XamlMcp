@@ -8,12 +8,28 @@ using XamlMcp.Maui.Nodes;
 namespace XamlMcp.Maui.Observation;
 
 /// <summary>Bounded root-relative geometry hit testing for MAUI logical visuals.</summary>
-public sealed class MauiCoordinateService(
-    MauiNodeRegistry nodes,
-    IMauiRootsProvider roots)
+public sealed class MauiCoordinateService
 {
     private const int MaxNodes = 10_000;
-    private readonly MauiCoordinateBoundsProvider _bounds = new();
+    private readonly MauiNodeRegistry nodes;
+    private readonly IMauiRootsProvider roots;
+    private readonly IMauiCoordinateBoundsProvider _bounds;
+
+    /// <summary>Creates a coordinate service over the current MAUI roots.</summary>
+    public MauiCoordinateService(MauiNodeRegistry nodes, IMauiRootsProvider roots)
+        : this(nodes, roots, new MauiCoordinateBoundsProvider())
+    {
+    }
+
+    internal MauiCoordinateService(
+        MauiNodeRegistry nodes,
+        IMauiRootsProvider roots,
+        IMauiCoordinateBoundsProvider bounds)
+    {
+        this.nodes = nodes ?? throw new ArgumentNullException(nameof(nodes));
+        this.roots = roots ?? throw new ArgumentNullException(nameof(roots));
+        _bounds = bounds ?? throw new ArgumentNullException(nameof(bounds));
+    }
 
     /// <summary>Returns containing visual bounds ordered by depth and then area.</summary>
     public HitTestResult HitTest(HitTestRequest request)
@@ -21,11 +37,17 @@ public sealed class MauiCoordinateService(
         ArgumentNullException.ThrowIfNull(request);
         ValidateCoordinates(request);
         var root = ResolveRoot(request.Root);
+        var boundsRoot = ResolveBoundsRoot(root);
+        var scaling = _bounds.TryGetScaling(boundsRoot, out var platformScaling)
+            && double.IsFinite(platformScaling)
+            && platformScaling > 0
+                ? platformScaling
+                : 1d;
         var snapshotId = nodes.BeginSnapshot();
-        if (!_bounds.TryGetBounds(root, root, out var rootBounds)
+        if (!_bounds.TryGetBounds(boundsRoot, boundsRoot, out var rootBounds)
             || !Contains(rootBounds, request.X, request.Y))
         {
-            return new HitTestResult(snapshotId, 1d, []);
+            return new HitTestResult(snapshotId, scaling, []);
         }
 
         var hits = new List<Hit>();
@@ -37,17 +59,23 @@ public sealed class MauiCoordinateService(
         {
             if (!visited.Add(pending.Node)) continue;
             if (visited.Count > MaxNodes) throw TooLarge();
+            if (pending.Node is VisualElement { IsVisible: false }) continue;
 
-            if (pending.Node is IView
-                && pending.Node is not VisualElement { IsVisible: false }
-                && _bounds.TryGetBounds(pending.Node, root, out var bounds)
-                && Contains(bounds, request.X, request.Y))
+            var hasBounds = ReferenceEquals(pending.Node, root)
+                ? (bounds: rootBounds, found: true)
+                : (_bounds.TryGetBounds(pending.Node, boundsRoot, out var nodeBounds)
+                    ? (bounds: nodeBounds, found: true)
+                    : (bounds: default(RectDto)!, found: false));
+            if (hasBounds.found
+                && Contains(hasBounds.bounds, request.X, request.Y))
             {
-                hits.Add(new Hit(pending.Node, bounds, pending.Depth, order));
+                hits.Add(new Hit(pending.Node, hasBounds.bounds, pending.Depth, order));
             }
             order++;
 
-            var children = pending.Node.GetVisualChildren();
+            var children = ReferenceEquals(pending.Node, root) && root is Window
+                ? new[] { boundsRoot }
+                : pending.Node.GetVisualChildren();
             for (var index = children.Count - 1; index >= 0; index--)
             {
                 stack.Push((children[index], pending.Depth + 1));
@@ -64,22 +92,22 @@ public sealed class MauiCoordinateService(
                 (hit.Node as Element)?.AutomationId,
                 hit.Bounds))
             .ToArray();
-        return new HitTestResult(snapshotId, 1d, entries);
+        return new HitTestResult(snapshotId, scaling, entries);
     }
 
     private IVisualTreeElement ResolveRoot(TargetDto? target)
     {
-        if (target is not null) return ResolveVisualRoot(CreateResolver().Resolve(target));
+        if (target is not null) return CreateResolver().Resolve(target);
         var candidates = roots.GetRoots();
         return candidates.Count switch
         {
             0 => throw Invalid("Hit testing requires one application root."),
-            1 => ResolveVisualRoot(candidates[0]),
+            1 => candidates[0],
             _ => throw Ambiguous(candidates),
         };
     }
 
-    private static IVisualTreeElement ResolveVisualRoot(IVisualTreeElement candidate)
+    private static IVisualTreeElement ResolveBoundsRoot(IVisualTreeElement candidate)
     {
         if (candidate is not Window window) return candidate;
         if (window.Page is not VisualElement { IsVisible: true } page)

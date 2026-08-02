@@ -6,6 +6,21 @@ namespace XamlMcp.Maui.Observation;
 
 internal static class MauiPlatformCoordinateBoundsProvider
 {
+    public static bool TryGetScaling(IVisualTreeElement root, out double scaling)
+    {
+        scaling = default;
+        if (root is not IElement rootElement
+            || rootElement.Handler?.PlatformView is not FrameworkElement nativeRoot
+            || nativeRoot.XamlRoot is not { } xamlRoot
+            || !double.IsFinite(xamlRoot.RasterizationScale)
+            || xamlRoot.RasterizationScale <= 0)
+        {
+            return false;
+        }
+        scaling = xamlRoot.RasterizationScale;
+        return true;
+    }
+
     public static bool TryGetBounds(
         IVisualTreeElement node,
         IVisualTreeElement root,
