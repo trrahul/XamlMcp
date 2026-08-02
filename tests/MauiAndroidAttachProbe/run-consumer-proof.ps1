@@ -137,7 +137,10 @@ try {
     $apk = @(Get-ChildItem -LiteralPath $build -Recurse -Filter "$packageId-Signed.apk")
     if ($apk.Count -ne 1) { throw 'Exactly one API-24-minimum package consumer APK is required.' }
 
-    Invoke-Adb -s $DeviceSerial install --no-incremental -r -t $apk[0].FullName
+    # API 24 can leave ADB's streaming install session unsealed indefinitely after
+    # transferring the entire APK. Push first so the package manager owns the
+    # bounded install operation on every supported emulator API level.
+    Invoke-Adb -s $DeviceSerial install --no-streaming --no-incremental -r -t $apk[0].FullName
     Invoke-Adb -s $DeviceSerial shell pm clear $packageId
     $component = (Read-Adb -s $DeviceSerial shell cmd package resolve-activity --brief `
         -c android.intent.category.LAUNCHER $packageId) -split '\r?\n' | Select-Object -Last 1
@@ -176,9 +179,11 @@ finally {
     if ($leakedForwards.Count -ne 0) {
         throw "The Android package consumer left ADB forwards: $($leakedForwards -join ', ')"
     }
-    $credential = & $script:adb -s $DeviceSerial exec-out run-as $packageId `
-        cat files/xamlmcp/android-agent.json 2>$null
-    if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace(($credential -join ''))) {
+    # API 24's `adb exec-out` reports exit code zero when the remote `cat`
+    # fails, turning its "No such file" diagnostic into a false credential.
+    & $script:adb -s $DeviceSerial shell run-as $packageId `
+        test -s files/xamlmcp/android-agent.json 2>$null
+    if ($LASTEXITCODE -eq 0) {
         throw 'The Android package consumer left a private discovery credential.'
     }
 }
