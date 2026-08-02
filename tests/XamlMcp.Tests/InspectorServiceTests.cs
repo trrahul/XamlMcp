@@ -177,6 +177,7 @@ public class InspectorServiceTests
             ["open-asset"] = true,
             ["resources"] = true,
             ["screenshot"] = true,
+            ["screenshot.nodeMap"] = true,
             ["wait-for"] = true,
             ["hit-test"] = true,
             ["pseudo-class"] = true,
