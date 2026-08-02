@@ -144,3 +144,15 @@ Maintainers publish dependencies before consumers:
 5. `XamlMcp.Server`
 
 All eight packages use the same version.
+
+After a clean local proof and review, tag its exact commit and dry-run the local publisher:
+
+```powershell
+git tag v1.0.0-preview.2
+pwsh eng/release/Publish-LocalPreview.ps1 `
+  -ProofDirectory artifacts/releases/1.0.0-preview.2/<run-id> -WhatIf
+```
+
+For the actual push, set `NUGET_API_KEY` in the current process and rerun without `-WhatIf`.
+The publisher rejects a dirty checkout, a mismatched tag or commit, changed package hashes, an
+incomplete consumer matrix, and package names outside the release inventory.

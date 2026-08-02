@@ -669,7 +669,7 @@ git commit -m "feat(maui): expose diagnostic XAML source locations"
 - [x] Keep build, test, package proof, and publishing automation local; this repository does not use hosted CI.
 - [ ] Run MAUI Android live fixtures locally on API 24 and API 26+ emulators.
 - [x] Preserve bounded diagnostics below the ignored local release artifact directory.
-- [ ] Add a local tag publishing command that accepts only the exact previously proved packages.
+- [x] Add a local tag publishing command that accepts only the exact previously proved packages.
 
 ### Task 13: Produce release proof and close M28 `[inline]`
 
