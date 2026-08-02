@@ -10,6 +10,11 @@ public sealed class WpfSampleMcpFixture : IAsyncLifetime
     private WpfProcessFixture? _host;
 
     public McpClient Client { get; private set; } = null!;
+    public int ProcessId => _host?.Process.Id
+        ?? throw new InvalidOperationException("The WPF sample is not running.");
+    public IReadOnlyList<string> SensitiveValues => _host is null
+        ? []
+        : [_host.Instance.Token, _host.Instance.PipeName, _host.DiscoveryDirectory];
 
     public async Task InitializeAsync()
     {

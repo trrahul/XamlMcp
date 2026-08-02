@@ -57,7 +57,11 @@ public sealed class WpfObservationService(
         {
             await Task.Delay(settleMs);
         }
-        await Dispatcher.Yield(DispatcherPriority.Loaded);
+        // WPF automation invoke providers queue their public Click at Input priority. A Loaded
+        // sentinel can run before that work, allowing a following props call to observe stale
+        // state when settleMs is zero. Background sits below Input and forms the required
+        // completion boundary without a timing delay.
+        await Dispatcher.Yield(DispatcherPriority.Background);
 
         var rootsAfter = roots.GetRoots();
         var after = WpfTreeFingerprint.Capture(rootsAfter);

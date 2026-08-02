@@ -21,6 +21,44 @@ namespace XamlMcp.Wpf.Tests.Endpoint;
 public sealed class WpfInspectorEndpointTests
 {
     [Fact]
+    public async Task Invoke_With_Zero_Settle_Should_Complete_Provider_Queued_Click_Before_Returning()
+    {
+        await using var fixture = new WpfStaFixture();
+        HwndSource? source = null;
+        var clicked = false;
+        try
+        {
+            var button = await fixture.InvokeAsync(() =>
+            {
+                var control = new Button { Name = "incrementButton", Content = "Increment" };
+                control.Click += (_, _) => clicked = true;
+                source = new HwndSource(new HwndSourceParameters("invoke-order")
+                {
+                    Width = 100,
+                    Height = 40,
+                    WindowStyle = 0,
+                }) { RootVisual = control };
+                return control;
+            });
+            var endpoint = new WpfInspectorEndpoint(
+                new WpfDispatcher(fixture.Dispatcher), new StaticRoots(button));
+
+            await endpoint.HandleAsync(Request(ProtocolMethods.InvokeAction, new ActionRequest
+            {
+                Target = new TargetDto { Name = "incrementButton" },
+                Pattern = "invoke",
+                Observe = new ObserveOptionsDto { SettleMs = 0 },
+            }), default);
+
+            Assert.True(clicked);
+        }
+        finally
+        {
+            await fixture.InvokeAsync(() => { source?.Dispose(); return 0; });
+        }
+    }
+
+    [Fact]
     public async Task Screenshot_With_Locator_NodeMap_Should_Own_Exactly_One_Fresh_Snapshot()
     {
         await using var fixture = new WpfStaFixture();
@@ -74,13 +112,14 @@ public sealed class WpfInspectorEndpointTests
         Assert.Equal(ProtocolInfo.ProtocolVersion, capabilities.ProtocolVersion);
         Assert.Equal(
             ["action", "action.command", "ancestors", "assets", "bindings", "hit-test", "input", "input-raw", "input-routed", "observe",
-             "open-asset", "props", "pseudo-class", "resources", "screenshot", "screenshot.nodeMap", "search",
+             "open-asset", "props", "props.sourceLocation", "pseudo-class", "resources", "screenshot", "screenshot.nodeMap", "search",
              "search.pseudoClass", "search.styleClass", "set-prop", "styles", "tree", "wait-for"],
             capabilities.Tools.Keys.OrderBy(key => key, StringComparer.Ordinal));
         Assert.True(capabilities.Tools["tree"]);
         Assert.True(capabilities.Tools["search"]);
         Assert.True(capabilities.Tools["ancestors"]);
         Assert.True(capabilities.Tools["props"]);
+        Assert.False(capabilities.Tools["props.sourceLocation"]);
         Assert.True(capabilities.Tools["set-prop"]);
         Assert.True(capabilities.Tools["styles"]);
         Assert.True(capabilities.Tools["bindings"]);

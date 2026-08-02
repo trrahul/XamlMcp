@@ -99,10 +99,9 @@ public partial class MainWindow : Window
     private void InputTarget_TextInput(object sender, TextCompositionEventArgs e)
         => inputStatus.Text = $"input:type:{e.Text}";
 
-    private async void TransientPopup_Click(object sender, RoutedEventArgs e)
+    private void TransientPopup_Click(object sender, RoutedEventArgs e)
     {
         transientPopup.IsOpen = true;
-        await Task.Delay(25);
         transientPopup.IsOpen = false;
         popupStatus.Text = "popup:transient-closed";
     }

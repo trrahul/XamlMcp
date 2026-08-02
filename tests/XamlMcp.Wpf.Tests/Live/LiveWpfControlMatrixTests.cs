@@ -114,9 +114,26 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
 
         var counterBefore = int.Parse(await Prop("counterText", "Text"),
             System.Globalization.CultureInfo.InvariantCulture);
-        await Action("incrementButton", "invoke");
-        Assert.Equal((counterBefore + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
-            await Prop("counterText", "Text"));
+        var (actionJson, snapshotId, nodeId, startedUtc, completedUtc) =
+            await InvokeWithEvidence("incrementButton");
+        var counterAfter = await Prop("counterText", "Text");
+        var expectedCounter = (counterBefore + 1).ToString(
+            System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(
+            string.Equals(expectedCounter, counterAfter, StringComparison.Ordinal),
+            new WpfInvokeEvidence(
+                Environment.GetEnvironmentVariable("XAMLMCP_WPF_STRESS_RUN_ID")
+                    ?? Guid.NewGuid().ToString("N"),
+                _fixture.ProcessId,
+                Environment.CurrentManagedThreadId,
+                "1:before-props;2:action;3:after-props",
+                snapshotId,
+                nodeId,
+                startedUtc,
+                completedUtc,
+                actionJson,
+                counterBefore.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                counterAfter).Format(_fixture.SensitiveValues));
 
         var repeatBefore = int.Parse((await Prop("repeatStatus", "Text"))["repeat:".Length..],
             System.Globalization.CultureInfo.InvariantCulture);
@@ -346,10 +363,11 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
         await SelectTab("popupsTab");
 
         var result = await ObservedAction("transientPopupButton", "invoke", settleMs: 100);
+        var status = await Prop("popupStatus", "Text");
 
-        Assert.True(HasTopLevelChange(result, "popup-opened"));
-        Assert.True(HasTopLevelChange(result, "popup-closed"));
-        Assert.Equal("popup:transient-closed", await Prop("popupStatus", "Text"));
+        Assert.True(HasTopLevelChange(result, "popup-opened"), $"status={status}; {result.GetRawText()}");
+        Assert.True(HasTopLevelChange(result, "popup-closed"), $"status={status}; {result.GetRawText()}");
+        Assert.Equal("popup:transient-closed", status);
         Assert.Equal(0, await CountExactType("PopupRoot"));
     }
 
@@ -617,6 +635,26 @@ public sealed class LiveWpfControlMatrixTests(WpfSampleMcpFixture fixture)
         var (snapshotId, nodeId) = await Find(name);
         await CallText(_fixture.Client, "action",
             ActionArguments(snapshotId, nodeId, pattern, args, horizontal, vertical, commandProperty));
+    }
+
+    private async Task<(string Json, long SnapshotId, int NodeId, DateTime StartedUtc, DateTime CompletedUtc)>
+        InvokeWithEvidence(string name)
+    {
+        var (snapshotId, nodeId) = await Find(name);
+        var arguments = ActionArguments(snapshotId, nodeId, "invoke", null, null, null, null);
+        var configuredSettle = Environment.GetEnvironmentVariable("XAMLMCP_WPF_INVOKE_SETTLE_MS");
+        if (configuredSettle is not null)
+        {
+            if (!int.TryParse(configuredSettle, out var settleMs) || settleMs is not (0 or 100))
+            {
+                throw new InvalidOperationException(
+                    "XAMLMCP_WPF_INVOKE_SETTLE_MS must be 0 or 100.");
+            }
+            arguments["settleMs"] = settleMs;
+        }
+        var startedUtc = DateTime.UtcNow;
+        var json = await CallText(_fixture.Client, "action", arguments);
+        return (json, snapshotId, nodeId, startedUtc, DateTime.UtcNow);
     }
 
     private async Task<(bool IsError, string Text)> TryAction(
