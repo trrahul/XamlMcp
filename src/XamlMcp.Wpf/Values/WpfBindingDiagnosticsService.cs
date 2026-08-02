@@ -30,7 +30,7 @@ public sealed class WpfBindingDiagnosticsService(WpfNodeRegistry nodes)
                 ? new[] { new DiagnosticGapDto("bindings", "Binding rows were truncated at the response limit.") }
                 : [])
             .Concat(dataContext.Origin == "unknown"
-                ? new[] { new DiagnosticGapDto("dataContext", "WPF does not expose DataContext for this target type.") }
+                ? new[] { new DiagnosticGapDto("dataContext", "WPF cannot express this DataContext origin in the stable protocol vocabulary.") }
                 : [])
             .Distinct()
             .ToArray();
@@ -75,7 +75,7 @@ public sealed class WpfBindingDiagnosticsService(WpfNodeRegistry nodes)
         var binding = expression.ParentBinding;
         var source = NormalizeSource(expression.ResolvedSource) ?? NormalizeSource(expression.DataItem);
         var errors = ErrorsFor(expression, binding, source);
-        var status = errors.Count == 0 ? StatusText(expression.Status) : errors[0].Category;
+        var status = BindingDiagnosticRules.Status(StatusText(expression.Status), errors);
         return new BindingDiagnosticDto(
             "binding",
             entry.Property.Name,
@@ -147,7 +147,7 @@ public sealed class WpfBindingDiagnosticsService(WpfNodeRegistry nodes)
             mode,
             converterType,
             CurrentValue(node, entry.Property),
-            errors.Count == 0 ? StatusText(expression.Status) : errors[0].Category,
+            BindingDiagnosticRules.Status(StatusText(expression.Status), errors),
             errors,
             gaps,
             children);
@@ -172,7 +172,7 @@ public sealed class WpfBindingDiagnosticsService(WpfNodeRegistry nodes)
             expression.Target is { } target
                 ? CurrentValue(target, expression.TargetProperty)
                 : WpfValueCodec.Encode(null),
-            errors.Count == 0 ? StatusText(expression.Status) : errors[0].Category,
+            BindingDiagnosticRules.Status(StatusText(expression.Status), errors),
             errors,
             ValidationGaps(expression),
             Array.Empty<BindingDiagnosticDto>());
@@ -192,7 +192,7 @@ public sealed class WpfBindingDiagnosticsService(WpfNodeRegistry nodes)
             null,
             null,
             CurrentValue(node, entry.Property),
-            StatusText(expression.Status),
+            BindingDiagnosticRules.Status(StatusText(expression.Status), ValidationErrors(expression)),
             ValidationErrors(expression),
             new[] { new DiagnosticGapDto("bindings.declaration", "WPF did not expose this binding declaration type.") }
                 .Concat(ValidationGaps(expression)).ToArray(),
@@ -261,8 +261,8 @@ public sealed class WpfBindingDiagnosticsService(WpfNodeRegistry nodes)
         var origin = inherited ? "inherited" : source.BaseValueSource switch
         {
             BaseValueSource.Local => "local",
-            BaseValueSource.Default => "unset",
-            _ => source.BaseValueSource.ToString().ToLowerInvariant(),
+            BaseValueSource.Default => "default",
+            _ => "unknown",
         };
         return new DataContextDiagnosticDto(
             origin,

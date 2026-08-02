@@ -20,7 +20,9 @@
 ### Task 1: Eliminate live tool-list drift
 
 **Files:**
-- Modify: `tests/XamlMcp.Tests/Mcp/McpTestSupport.cs`
+- Create: `tests/Shared/McpToolSurface.cs`
+- Modify: `tests/XamlMcp.Tests/XamlMcp.Tests.csproj`
+- Modify: `tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj`
 - Modify: `tests/XamlMcp.Tests/EndToEnd/LiveMcpTests.cs`
 - Modify: `tests/XamlMcp.Wpf.Tests/Live/LiveWpfMcpTests.cs`
 - Test: `tests/XamlMcp.Tests/Mcp/ToolContractTests.cs`
@@ -58,9 +60,9 @@
 
 **Files:**
 - Modify: `docs/roadmap.md`
-- Do not modify or delete concurrent M25 implementation files.
+- Do not modify completed M25 implementation files.
 
-- [ ] Change M25 from `not started` to `in progress`; leave M26 complete.
+- [ ] Confirm M25 remains complete and update M26's completion date to the green gate date.
 - [ ] Run the exact full suites reported by the review:
 
 ```powershell

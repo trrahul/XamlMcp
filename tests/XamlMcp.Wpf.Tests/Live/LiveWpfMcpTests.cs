@@ -1,18 +1,14 @@
 using System.Text.Json;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
+using XamlMcp.Tests.Shared;
 using Xunit;
 
 namespace XamlMcp.Wpf.Tests.Live;
 
 public sealed class LiveWpfMcpTests
 {
-    private static readonly string[] ExpectedTools =
-    [
-        "list-apps", "attach", "tree", "search", "ancestors", "props", "set-prop",
-        "styles", "bindings", "resources", "pseudo-class", "screenshot", "wait-for", "hit-test", "input", "action",
-        "assets", "open-asset",
-    ];
+    private static IReadOnlyList<string> ExpectedTools => McpToolSurface.Names;
 
     [Fact]
     public async Task Real_Mcp_Client_Should_Drive_Every_Wpf_Tool()

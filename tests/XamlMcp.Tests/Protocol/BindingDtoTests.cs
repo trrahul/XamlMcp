@@ -13,8 +13,8 @@ public sealed class BindingDtoTests
 
         var bounded = BindingDiagnosticRules.BoundText(text);
 
-        Assert.Equal(255, bounded!.Length);
-        Assert.Equal(new string('a', 255), bounded);
+        Assert.Equal(BindingDiagnosticRules.MaxTextLength, bounded!.Length);
+        Assert.Equal(new string('a', 255) + "…", bounded);
         Assert.Null(BindingDiagnosticRules.BoundText(null));
         Assert.Equal(256, BindingDiagnosticRules.MaxTextLength);
         Assert.Equal(256, BindingDiagnosticRules.MaxBindings);

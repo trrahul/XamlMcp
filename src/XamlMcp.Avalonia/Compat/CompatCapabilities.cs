@@ -6,4 +6,4 @@ public sealed record CompatCapabilities(
     bool RawInput,
     bool StyleDiagnostics,
     IReadOnlyList<string> Failures,
-    bool BindingDiagnostics = false);
+    bool BindingDiagnostics);

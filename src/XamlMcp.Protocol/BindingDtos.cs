@@ -64,6 +64,25 @@ public static class BindingDiagnosticRules
             return value;
         }
 
-        return value[..ProtocolText.SafePrefixLength(value, MaxTextLength)];
+        var contentLimit = MaxTextLength - 1;
+        return value[..ProtocolText.SafePrefixLength(value, contentLimit)] + "…";
+    }
+
+    /// <summary>Combines framework activity with the stable status vocabulary.</summary>
+    public static string Status(string frameworkStatus, IReadOnlyList<BindingErrorDto> errors)
+    {
+        if (errors.Count == 0)
+        {
+            return frameworkStatus;
+        }
+
+        return errors[0].Category switch
+        {
+            "path-error" => "path-error",
+            "validation-error" => "validation-error",
+            "update-target-error" => "update-target-error",
+            "update-source-error" => "update-source-error",
+            _ => "error",
+        };
     }
 }

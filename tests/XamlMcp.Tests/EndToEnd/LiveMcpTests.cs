@@ -5,6 +5,7 @@ using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using XamlMcp.Protocol;
 using XamlMcp.Tests.Mcp;
+using XamlMcp.Tests.Shared;
 using Xunit;
 using static XamlMcp.Tests.Mcp.LiveMcpSupport;
 
@@ -18,13 +19,8 @@ namespace XamlMcp.Tests.EndToEnd;
 /// </summary>
 public class LiveMcpTests : IDisposable
 {
-    /// <summary>All 18 tools the server must advertise.</summary>
-    private static readonly string[] ExpectedTools =
-    [
-        "list-apps", "attach", "tree", "search", "ancestors", "props", "set-prop",
-        "styles", "bindings", "resources", "pseudo-class", "screenshot", "wait-for", "hit-test", "input", "action",
-        "assets", "open-asset",
-    ];
+    /// <summary>Every tool declared by the server must cross the live MCP boundary.</summary>
+    private static IReadOnlyList<string> ExpectedTools => McpToolSurface.Names;
 
     private readonly TempDiscoveryDirectory _discovery = new();
 

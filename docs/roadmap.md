@@ -35,7 +35,7 @@ done*. Update the status table in the same commit that completes the work it des
 | M23.5 | Cross-agent behavioral convergence and shared hosting ([feature program](specs/2026-08-01-feature-program.md#5-phase-0--m235-cross-agent-convergence)) | mixed | done (2026-08-01) |
 | M24 | Durable targeting: locators, automation IDs, typed ambiguity | inline | done (2026-08-01) |
 | M25 | Deterministic `wait-for`, ordered hit-test, screenshot node map | mixed | done (2026-08-02) |
-| M26 | Binding, data-context, and template diagnostics | inline | done (2026-08-01) |
+| M26 | Binding, data-context, and template diagnostics | inline | done (2026-08-02) |
 | M29 | Typed action sequences | inline | not started |
 | M30 | Secure-value discipline across writes and captures | subagent | not started |
 | M31 | Foreign top-level windows as typed tree roots | inline | not started |
