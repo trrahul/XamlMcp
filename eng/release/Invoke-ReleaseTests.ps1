@@ -221,6 +221,9 @@ function Invoke-ReleaseTestMatrix {
     # Sample-backed tests skip unconditionally in Release; a mandatory gate requires notExecuted=0.
     $winUiDebugOnlyFilter = @(
         'FullyQualifiedName!~WinUiDriverLiveTests'
+        # Raw SendInput coverage already runs as a mandatory interactive Debug gate. Repeating
+        # the same OS choreography immediately in Release adds foreground flakiness, not coverage.
+        'FullyQualifiedName!~LiveWinUiInputTests'
         'FullyQualifiedName!~LiveWinUiSampleTests'
         'FullyQualifiedName!~WinUiSampleAgentDiagnostics'
     ) -join '&'
