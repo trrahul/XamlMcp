@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "name": "avalonia-release",
+  "steps": [
+    {
+      "id": "source-location",
+      "tool": "props",
+      "arguments": {
+        "target": { "name": "incrementButton" },
+        "filter": "Content"
+      },
+      "expect": {
+        "isError": false,
+        "contains": "MainWindow.axaml"
+      }
+    },
+    {
+      "id": "reset-toggle",
+      "tool": "set-prop",
+      "arguments": {
+        "target": { "name": "optionCheck" },
+        "owner": "ToggleButton",
+        "name": "IsChecked",
+        "value": "false",
+        "valueKind": "boolean",
+        "settleMs": 0
+      },
+      "expect": { "isError": false }
+    },
+    {
+      "id": "toggle",
+      "tool": "action",
+      "arguments": {
+        "target": { "name": "optionCheck" },
+        "pattern": "toggle",
+        "settleMs": 100
+      },
+      "expect": { "isError": false }
+    },
+    {
+      "id": "wait-for-toggle",
+      "tool": "wait-for",
+      "arguments": {
+        "target": { "name": "optionCheck" },
+        "condition": "property",
+        "property": {
+          "owner": "ToggleButton",
+          "name": "IsChecked",
+          "operator": "equals",
+          "value": { "kind": "boolean", "text": "True", "isLossy": false }
+        },
+        "timeoutMs": 2000,
+        "pollIntervalMs": 20
+      },
+      "expect": {
+        "isError": false,
+        "contains": "\"satisfied\":true"
+      }
+    },
+    {
+      "id": "screenshot",
+      "tool": "screenshot",
+      "arguments": {
+        "target": { "name": "basicsTab" },
+        "includeNodeMap": true
+      },
+      "expect": { "isError": false }
+    }
+  ]
+}

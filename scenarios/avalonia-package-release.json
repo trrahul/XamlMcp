@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "name": "avalonia-package-release",
+  "steps": [
+    {
+      "id": "source-location",
+      "tool": "props",
+      "arguments": { "target": { "name": "runButton" }, "filter": "Content" },
+      "expect": { "isError": false, "contains": "MainWindow.axaml" }
+    },
+    {
+      "id": "reset-status",
+      "tool": "set-prop",
+      "arguments": {
+        "target": { "name": "statusLabel" },
+        "owner": "TextBlock",
+        "name": "Text",
+        "value": "ready",
+        "settleMs": 0
+      },
+      "expect": { "isError": false }
+    },
+    {
+      "id": "invoke",
+      "tool": "action",
+      "arguments": {
+        "target": { "name": "runButton" },
+        "pattern": "invoke",
+        "settleMs": 0
+      },
+      "expect": { "isError": false }
+    },
+    {
+      "id": "wait-for-result",
+      "tool": "wait-for",
+      "arguments": {
+        "target": { "name": "statusLabel" },
+        "condition": "property",
+        "property": {
+          "owner": "TextBlock",
+          "name": "Text",
+          "operator": "equals",
+          "value": { "kind": "string", "text": "ran", "isLossy": false }
+        },
+        "timeoutMs": 2000,
+        "pollIntervalMs": 20
+      },
+      "expect": { "isError": false, "contains": "\"satisfied\":true" }
+    },
+    {
+      "id": "screenshot",
+      "tool": "screenshot",
+      "arguments": {
+        "target": { "name": "runButton" },
+        "includeNodeMap": true
+      },
+      "expect": { "isError": false }
+    },
+    {
+      "id": "restore-status",
+      "tool": "set-prop",
+      "arguments": {
+        "target": { "name": "statusLabel" },
+        "owner": "TextBlock",
+        "name": "Text",
+        "value": "ready",
+        "settleMs": 0
+      },
+      "expect": { "isError": false }
+    }
+  ]
+}
