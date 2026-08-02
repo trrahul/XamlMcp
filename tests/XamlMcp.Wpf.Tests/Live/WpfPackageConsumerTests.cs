@@ -40,12 +40,12 @@ public sealed class WpfPackageConsumerTests
         Assert.Equal("image/png",
             Assert.Single(screenshot.Content.OfType<ImageContentBlock>()).MimeType);
 
-        // Asserted separately with a reset between: both mutations produce the same "ran" text.
+        // Routed input raises the public mouse events but does not claim a real Button.Click.
         await mcp.CallTextAsync("input", Ref(snapshotId, button, new()
         {
             ["kind"] = "click", ["settleMs"] = 0,
         }));
-        Assert.Equal("ran", await ReadTextAsync(mcp, snapshotId, status));
+        Assert.Equal("package-set", await ReadTextAsync(mcp, snapshotId, status));
         await mcp.CallTextAsync("set-prop", Ref(snapshotId, status, new()
         {
             ["owner"] = "TextBlock", ["name"] = "Text", ["value"] = "ready",
@@ -73,10 +73,15 @@ public sealed class WpfPackageConsumerTests
             ["owner"] = "TextBlock", ["name"] = "Text", ["value"] = "close",
             ["settleMs"] = 0,
         }));
-        await mcp.CallTextAsync("action", Ref(snapshotId, button, new()
+        var close = await mcp.CallAsync("action", Ref(snapshotId, button, new()
         {
             ["pattern"] = "invoke", ["settleMs"] = 0,
         }));
+        if (close.IsError == true)
+        {
+            Assert.Contains(close.Content.OfType<TextContentBlock>(), block =>
+                block.Text.Contains("agent-disconnected", StringComparison.Ordinal));
+        }
         await Process.GetProcessById(pid).WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
         await PollForCleanupAsync(discoveryDirectory);
     }

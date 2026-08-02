@@ -33,9 +33,12 @@ public sealed class PackagedServerMcp : IAsyncDisposable
         var transport = new StdioClientTransport(new StdioClientTransportOptions
         {
             Name = "xamlmcp-package-consumer",
-            Command = "dnx",
+            // Launch dotnet directly instead of the Windows dnx.cmd shim. The MCP transport
+            // can then own and stop the real process tree rather than orphaning the dnx host.
+            Command = "dotnet",
             Arguments =
             [
+                "dnx",
                 $"XamlMcp.Server@{version}",
                 "--configfile", config,
                 ..serverArguments,
@@ -69,7 +72,20 @@ public sealed class PackagedServerMcp : IAsyncDisposable
             result.Content.OfType<TextContentBlock>().Select(block => block.Text));
     }
 
-    public ValueTask DisposeAsync() => _client.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            // Stdio transports may terminate the server after a bounded wait. Explicitly detach
+            // first so external resources such as ADB forwards are released deterministically.
+            await _client.CallToolAsync("detach");
+        }
+        catch (Exception)
+        {
+            // Disposal must still stop the package process if initialization or transport failed.
+        }
+        await _client.DisposeAsync();
+    }
 
     private static string RequireEnvironment(string name)
     {

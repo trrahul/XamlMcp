@@ -256,6 +256,7 @@ Integer PID attach remains a Windows desktop compatibility path.
 |---|---|
 | `list-apps` | Running instrumented apps (opaque instance id, platform, and sanitized metadata; desktop entries also include pid) |
 | `attach` | Connect to one app; reports its per-tool capability flags |
+| `detach` | Release the current app connection and its transport resources |
 | `tree` | Visual/logical tree snapshot; the source of node ids |
 | `search` | Find nodes by automation id / type / name / style class / pseudo-class / text |
 | `ancestors` | Ancestor chain of a node |

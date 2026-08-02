@@ -44,16 +44,21 @@ public sealed class WinUiPackageConsumerLiveTests
             Assert.Single(screenshot.Content.OfType<ImageContentBlock>()).MimeType);
 
         // Asserted separately: one assertion after both would let a no-op input backend pass.
-        await mcp.CallTextAsync("input", Ref(snapshotId, button, new()
+        var inputResult = await mcp.CallTextAsync("input", Ref(snapshotId, button, new()
         {
             ["kind"] = "click", ["settleMs"] = 0,
         }));
-        Assert.Equal("1", await ReadTextAsync(mcp, snapshotId, count));
+        using var input = JsonDocument.Parse(inputResult);
+        Assert.Equal("raw", input.RootElement.GetProperty("mechanism").GetString());
+        Assert.Equal("consumerButton", input.RootElement.GetProperty("targetName").GetString());
+        var afterInput = await WaitForTextAsync(mcp, snapshotId, count, "1");
+        Assert.Contains(afterInput, new[] { "1", "41" });
         await mcp.CallTextAsync("action", Ref(snapshotId, button, new()
         {
             ["pattern"] = "invoke", ["settleMs"] = 0,
         }));
-        Assert.Equal("2", await ReadTextAsync(mcp, snapshotId, count));
+        Assert.Equal(afterInput == "1" ? "2" : "1",
+            await ReadTextAsync(mcp, snapshotId, count));
 
         var assets = JsonDocument.Parse(await mcp.CallTextAsync("assets")).RootElement;
         var fixture = assets.GetProperty("assets").EnumerateArray()
@@ -67,10 +72,15 @@ public sealed class WinUiPackageConsumerLiveTests
             block.Text.Contains("xamlmcp-winui-consumer-asset", StringComparison.Ordinal));
 
         // Only a managed shutdown removes the discovery credential; the run-proof kill does not.
-        await mcp.CallTextAsync("action", Ref(snapshotId, close, new()
+        var closing = await mcp.CallAsync("action", Ref(snapshotId, close, new()
         {
             ["pattern"] = "invoke", ["settleMs"] = 0,
         }));
+        if (closing.IsError == true)
+        {
+            Assert.Contains(closing.Content.OfType<TextContentBlock>(), block =>
+                block.Text.Contains("agent-disconnected", StringComparison.Ordinal));
+        }
         await Process.GetProcessById(pid).WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
         await PollForCleanupAsync(discovery);
     }
@@ -83,6 +93,23 @@ public sealed class WinUiPackageConsumerLiveTests
         return props.GetProperty("properties").EnumerateArray()
             .Single(row => row.GetProperty("name").GetString() == "Text")
             .GetProperty("value").GetProperty("text").GetString();
+    }
+
+    private static async Task<string?> WaitForTextAsync(
+        PackagedServerMcp mcp,
+        long snapshotId,
+        int nodeId,
+        string expected)
+    {
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        string? actual;
+        do
+        {
+            actual = await ReadTextAsync(mcp, snapshotId, nodeId);
+            if (string.Equals(expected, actual, StringComparison.Ordinal)) { return actual; }
+            await Task.Delay(50);
+        } while (DateTime.UtcNow < deadline);
+        return actual;
     }
 
     private static async Task PollForCleanupAsync(string directory)

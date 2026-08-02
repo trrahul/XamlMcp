@@ -63,6 +63,17 @@ public sealed class AppTools
         return JsonSerializer.Serialize(capabilities, InspectorJson.Options);
     }
 
+    /// <summary>Releases the current app connection and its transport resources.</summary>
+    [McpServerTool(Name = "detach")]
+    [Description(
+        "Detaches from the current app and releases its connection resources. " +
+        "Call attach again before using inspection or interaction tools.")]
+    public async Task<string> Detach()
+    {
+        await _session.DetachAsync().ConfigureAwait(false);
+        return JsonSerializer.Serialize(new DetachResult(true), InspectorJson.Options);
+    }
+
     /// <summary>The sanitized fields of a running app - never <c>PipeName</c> or <c>Token</c>.</summary>
     private sealed record SanitizedAppInfo(
         string InstanceId,
@@ -77,4 +88,6 @@ public sealed class AppTools
         string? Package);
 
     private sealed record AppListResult(IReadOnlyList<SanitizedAppInfo> Apps);
+
+    private sealed record DetachResult(bool Detached);
 }

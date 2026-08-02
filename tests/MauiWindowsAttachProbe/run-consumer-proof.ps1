@@ -78,7 +78,7 @@ try {
     Assert-LocalPackageSources
     Invoke-DotNet publish $probe -c Debug -f net10.0-windows10.0.19041.0 `
         -r win-x64 --self-contained false --no-restore -o $publish @properties
-    Invoke-DotNet restore $tests -f net10.0 --configfile $config --packages $packages `
+    Invoke-DotNet restore $tests --configfile $config --packages $packages `
         "-p:RestorePackagesPath=$packages"
     $exe = Join-Path $publish 'MauiWindowsAttachProbe.exe'
     if (-not (Test-Path -LiteralPath $exe -PathType Leaf) -or

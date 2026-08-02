@@ -112,6 +112,22 @@ public class ToolContractTests
     }
 
     [Fact]
+    public async Task Detach_Should_Release_The_Current_Agent()
+    {
+        using var temp = new TempDiscoveryDirectory();
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+
+        var json = await new AppTools(session).Detach();
+
+        Assert.Null(session.Current);
+        Assert.True(JsonDocument.Parse(json).RootElement.GetProperty("detached").GetBoolean());
+    }
+
+    [Fact]
     public async Task Attach_Should_Accept_The_Opaque_Instance_Id_From_ListApps()
     {
         using var temp = new TempDiscoveryDirectory();
@@ -674,7 +690,7 @@ public class ToolContractTests
     {
         var expected = new[]
         {
-            "list-apps", "attach", "tree", "search", "ancestors", "props", "set-prop", "styles", "bindings",
+            "list-apps", "attach", "detach", "tree", "search", "ancestors", "props", "set-prop", "styles", "bindings",
             "resources", "pseudo-class", "screenshot", "wait-for", "hit-test", "input", "action", "assets", "open-asset",
         };
 

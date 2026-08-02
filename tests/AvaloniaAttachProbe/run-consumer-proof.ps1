@@ -35,11 +35,12 @@ function Invoke-PackagedServerCommand {
         [Parameter(Mandatory)][string]$OutputPath
     )
 
-    $start = [Diagnostics.ProcessStartInfo]::new('dnx')
+    $start = [Diagnostics.ProcessStartInfo]::new('dotnet')
     $start.UseShellExecute = $false
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
     $start.Environment['XAML_MCP_DIR'] = $discovery
+    [void]$start.ArgumentList.Add('dnx')
     [void]$start.ArgumentList.Add("XamlMcp.Server@$PackageVersion")
     [void]$start.ArgumentList.Add('--configfile')
     [void]$start.ArgumentList.Add($config)
@@ -58,7 +59,7 @@ function Invoke-PackagedServerCommand {
     $stdout = $stdoutTask.GetAwaiter().GetResult()
     $stderr = $stderrTask.GetAwaiter().GetResult()
     if ($command.ExitCode -ne 0) {
-        throw "Packaged XamlMcp.Server command failed ($($CommandArguments[0])): $stderr"
+        throw "Packaged XamlMcp.Server command failed ($($CommandArguments[0])): $stdout$stderr"
     }
     [IO.File]::WriteAllText($OutputPath, $stdout, [Text.UTF8Encoding]::new($false))
 }
@@ -131,6 +132,29 @@ try {
         startTimeUtcTicks = $process.StartTime.ToUniversalTime().Ticks
     }
 
+    $discoveryDeadline = [DateTime]::UtcNow.AddSeconds(15)
+    $instanceReady = $false
+    while ([DateTime]::UtcNow -lt $discoveryDeadline) {
+        if ($process.HasExited) {
+            throw "The Avalonia package consumer exited before publishing discovery (exit code $($process.ExitCode))."
+        }
+        foreach ($instanceFile in @(Get-ChildItem -LiteralPath $discovery -Filter '*.json' -File)) {
+            try {
+                $instance = Get-Content -Raw -LiteralPath $instanceFile.FullName | ConvertFrom-Json
+                if ($instance.pid -eq $process.Id) {
+                    $instanceReady = $true
+                    break
+                }
+            }
+            catch { }
+        }
+        if ($instanceReady) { break }
+        Start-Sleep -Milliseconds 100
+    }
+    if (-not $instanceReady) {
+        throw 'The Avalonia package consumer did not publish discovery within 15 seconds.'
+    }
+
     $checkPath = Join-Path $evidence 'check.json'
     Invoke-PackagedServerCommand -CommandArguments @(
         'check', '--pid', [string]$process.Id, '--source-name', 'runButton', '--json'
@@ -139,7 +163,7 @@ try {
     if ($check.schemaVersion -ne 1 -or
         @($check.checks | Where-Object { $_.state -eq 'fail' }).Count -ne 0 -or
         @($check.checks | Where-Object {
-            $_.name -eq 'source-location' -and $_.state -eq 'pass'
+            $_.id -eq 'source-location' -and $_.state -eq 'pass'
         }).Count -ne 1) {
         throw 'Packaged check evidence did not prove a healthy source-enabled attachment.'
     }

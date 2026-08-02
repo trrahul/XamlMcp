@@ -85,10 +85,15 @@ public sealed class AvaloniaPackageConsumerTests
             ["owner"] = "TextBlock", ["name"] = "Text", ["value"] = "close",
             ["settleMs"] = 0,
         }));
-        await mcp.CallTextAsync("action", Ref(snapshotId, button, new()
+        var close = await mcp.CallAsync("action", Ref(snapshotId, button, new()
         {
             ["pattern"] = "invoke", ["settleMs"] = 0,
         }));
+        if (close.IsError == true)
+        {
+            Assert.Contains(close.Content.OfType<TextContentBlock>(), block =>
+                block.Text.Contains("agent-disconnected", StringComparison.Ordinal));
+        }
         await Process.GetProcessById(pid).WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
         await PollForCleanupAsync(discoveryDirectory);
     }

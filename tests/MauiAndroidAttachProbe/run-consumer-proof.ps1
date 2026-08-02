@@ -132,7 +132,7 @@ try {
     Assert-LocalPackageSources
     Invoke-DotNet build $probe -c Debug -f net10.0-android --no-restore `
         -o $build @properties
-    Invoke-DotNet restore $tests -f net10.0 --configfile $config --packages $packages `
+    Invoke-DotNet restore $tests --configfile $config --packages $packages `
         "-p:RestorePackagesPath=$packages"
     $apk = @(Get-ChildItem -LiteralPath $build -Recurse -Filter "$packageId-Signed.apk")
     if ($apk.Count -ne 1) { throw 'Exactly one API-24-minimum package consumer APK is required.' }
