@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using XamlMcp.Avalonia.Interaction;
 using XamlMcp.Avalonia.Nodes;
@@ -13,6 +14,78 @@ namespace XamlMcp.Tests.Values;
 
 public class ScreenshotServiceTests
 {
+    [Fact]
+    public async Task Capture_NodeMap_Should_Return_A_Valid_Fallback_And_Unrenderable_Gap_When_Render_Is_Atomic()
+    {
+        var result = await HeadlessFixture.Dispatch(() =>
+        {
+            var bad = new ThrowingRenderControl { Name = "Bad", Width = 20, Height = 20 };
+            var root = new Canvas
+            {
+                Name = "Root",
+                Width = 40,
+                Height = 30,
+                Children = { bad },
+            };
+            root.Measure(new global::Avalonia.Size(40, 30));
+            root.Arrange(new global::Avalonia.Rect(0, 0, 40, 30));
+            var nodes = new NodeRegistry();
+            var snapshot = nodes.BeginSnapshot();
+            var rootRef = new NodeRef(snapshot, nodes.Record(root));
+
+            return new ScreenshotService(nodes, new ListRootsProvider()).Capture(
+                new ScreenshotRequest { Ref = rootRef, IncludeNodeMap = true });
+        });
+
+        AssertPngSignature(result.Data);
+        var rootEntry = Assert.Single(result.NodeMap!, entry => entry.Name == "Root");
+        var gap = Assert.Single(result.Gaps!, item => item.Reason == CaptureGapReason.Unrenderable);
+        Assert.Equal(rootEntry.Reference, gap.Reference);
+        Assert.Equal(rootEntry.Bounds, gap.Bounds);
+    }
+
+    [Fact]
+    public async Task Capture_NodeMap_Should_Intersect_All_Ancestor_Bounds_And_Explicit_Clips()
+    {
+        var result = await HeadlessFixture.Dispatch(() =>
+        {
+            var child = new Border { Name = "Clipped", Width = 30, Height = 20 };
+            Canvas.SetLeft(child, 10);
+            var inner = new Canvas
+            {
+                Width = 30,
+                Height = 30,
+                Clip = new global::Avalonia.Media.RectangleGeometry(
+                    new global::Avalonia.Rect(0, 0, 15, 30)),
+                Children = { child },
+            };
+            Canvas.SetLeft(inner, 5);
+            var outer = new Canvas
+            {
+                Width = 50,
+                Height = 40,
+                ClipToBounds = true,
+                Children = { inner },
+            };
+            Canvas.SetLeft(outer, 10);
+            var root = new Canvas { Width = 100, Height = 60, Children = { outer } };
+            var window = new Window { Width = 100, Height = 60, Content = root };
+            window.Show();
+            try
+            {
+                return new ScreenshotService(new NodeRegistry(), new ListRootsProvider(window))
+                    .Capture(new ScreenshotRequest { IncludeNodeMap = true });
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
+        var entry = Assert.Single(result.NodeMap!, item => item.Name == "Clipped");
+        Assert.Equal(new RectDto(25, 0, 5, 20), entry.Bounds);
+    }
+
     [Fact]
     public async Task Capture_With_NodeMap_Should_Return_Clipped_FrontToBack_RoundTrippable_Entries_And_Native_Gaps()
     {
@@ -112,6 +185,12 @@ public class ScreenshotServiceTests
         Assert.Equal((byte)'P', bytes[1]);
         Assert.Equal((byte)'N', bytes[2]);
         Assert.Equal((byte)'G', bytes[3]);
+    }
+
+    private sealed class ThrowingRenderControl : Control
+    {
+        public override void Render(DrawingContext context)
+            => throw new InvalidOperationException("deliberate render failure");
     }
 
     [Fact]

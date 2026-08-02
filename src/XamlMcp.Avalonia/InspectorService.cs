@@ -95,7 +95,7 @@ public sealed class InspectorService : IAgentEndpoint
             [ProtocolMethods.GetResources] = new("resources", true, (request, ct) => RunOnUiThread<object?>(
                 () => { var value = JsonRpcParams.Deserialize<ResourcesRequest>(request); return _resources.GetResources(value with { Ref = ResolveOptional(value.Target) }); }, ct)),
             [ProtocolMethods.Screenshot] = new("screenshot", true, (request, ct) => RunOnUiThread<object?>(
-                () => { var value = JsonRpcParams.Deserialize<ScreenshotRequest>(request); return _screenshots.Capture(value with { Ref = ResolveOptional(value.Target) }); }, ct)),
+                () => _screenshots.Capture(JsonRpcParams.Deserialize<ScreenshotRequest>(request)), ct)),
             [ProtocolMethods.WaitFor] = new("wait-for", true, (request, ct) =>
                 WaitForAsync(JsonRpcParams.Deserialize<WaitForRequest>(request), ct)),
             [ProtocolMethods.HitTest] = new("hit-test", true, (request, ct) => RunOnUiThread<object?>(

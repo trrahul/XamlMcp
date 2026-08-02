@@ -103,7 +103,7 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
                     cancellationToken: cancellationToken)),
             [ProtocolMethods.Screenshot] = Enabled("screenshot", (request, cancellationToken) =>
                 _dispatcher.RunAsync<object?>(
-                    () => { var value = JsonRpcParams.Deserialize<ScreenshotRequest>(request); return _screenshots.Capture(value with { Ref = ResolveOptional(value.Target) }); },
+                    () => _screenshots.Capture(JsonRpcParams.Deserialize<ScreenshotRequest>(request)),
                     cancellationToken: cancellationToken)),
             [ProtocolMethods.WaitFor] = Enabled("wait-for", (request, cancellationToken) =>
                 WaitForAsync(JsonRpcParams.Deserialize<WaitForRequest>(request), cancellationToken)),

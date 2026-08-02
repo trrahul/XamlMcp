@@ -17,6 +17,34 @@ namespace XamlMcp.Tests;
 
 public class InspectorServiceTests
 {
+    [Fact]
+    public async Task Screenshot_With_Locator_NodeMap_Should_Own_Exactly_One_Fresh_Snapshot()
+    {
+        var result = await HeadlessFixture.Dispatch(async () =>
+        {
+            var root = new Border { Name = "CaptureRoot", Width = 40, Height = 30 };
+            var window = new Window { Width = 40, Height = 30, Content = root };
+            window.Show();
+            try
+            {
+                var service = CreateService(new ListRootsProvider(window));
+                return Assert.IsType<ScreenshotResult>(await service.HandleAsync(
+                    Request(ProtocolMethods.Screenshot, new ScreenshotRequest
+                    {
+                        Target = new TargetDto { Name = "CaptureRoot" },
+                        IncludeNodeMap = true,
+                    }), CancellationToken.None));
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
+        Assert.Equal(1, result.SnapshotId);
+        Assert.All(result.NodeMap!, entry => Assert.Equal(1, entry.Reference.SnapshotId));
+    }
+
     private static JsonRpcRequest Request(string method, object? @params = null)
         => new()
         {

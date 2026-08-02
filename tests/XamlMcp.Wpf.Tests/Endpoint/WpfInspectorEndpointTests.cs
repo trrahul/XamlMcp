@@ -21,6 +21,45 @@ namespace XamlMcp.Wpf.Tests.Endpoint;
 public sealed class WpfInspectorEndpointTests
 {
     [Fact]
+    public async Task Screenshot_With_Locator_NodeMap_Should_Own_Exactly_One_Fresh_Snapshot()
+    {
+        await using var fixture = new WpfStaFixture();
+        HwndSource? source = null;
+        try
+        {
+            var root = await fixture.InvokeAsync(() =>
+            {
+                source = new HwndSource(new HwndSourceParameters("mapped-screenshot")
+                {
+                    Width = 40,
+                    Height = 30,
+                    WindowStyle = 0,
+                })
+                {
+                    RootVisual = new Border { Name = "CaptureRoot", Width = 40, Height = 30 },
+                };
+                return (Border)source.RootVisual;
+            });
+            var endpoint = new WpfInspectorEndpoint(
+                new WpfDispatcher(fixture.Dispatcher), new StaticRoots(root));
+
+            var result = Assert.IsType<ScreenshotResult>(await endpoint.HandleAsync(
+                Request(ProtocolMethods.Screenshot, new ScreenshotRequest
+                {
+                    Target = new TargetDto { Name = "CaptureRoot" },
+                    IncludeNodeMap = true,
+                }), CancellationToken.None));
+
+            Assert.Equal(1, result.SnapshotId);
+            Assert.All(result.NodeMap!, entry => Assert.Equal(1, entry.Reference.SnapshotId));
+        }
+        finally
+        {
+            await fixture.InvokeAsync(() => { source?.Dispose(); return 0; });
+        }
+    }
+
+    [Fact]
     public async Task Interaction_Slice_Capabilities_Should_Enable_Input_And_Action_Routes()
     {
         await using var fixture = new WpfStaFixture();

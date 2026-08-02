@@ -5,13 +5,17 @@ using Avalonia.Media.Imaging;
 using Avalonia.Media.Immutable;
 using Avalonia.VisualTree;
 using XamlMcp.Avalonia.Nodes;
+using XamlMcp.Avalonia.Observation;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 
 namespace XamlMcp.Avalonia.Values;
 
 /// <summary>Renders one node, or the app root, to a PNG with an optional background fill and byte cap.</summary>
-public sealed class ScreenshotService(NodeRegistry nodes, IRootsProvider roots)
+public sealed class ScreenshotService(
+    NodeRegistry nodes,
+    IRootsProvider roots,
+    Func<Visual, double, RenderTargetBitmap>? renderer = null)
 {
     private const int MaxMappedNodes = 10_000;
     // Ceilings enforced before any RenderTargetBitmap allocation (shared ResponseLimits).
@@ -63,41 +67,68 @@ public sealed class ScreenshotService(NodeRegistry nodes, IRootsProvider roots)
             (nodeMap, gaps) = CollectNodeMap(visual, snapshotId.Value);
         }
 
-        using var rendered = PngRender.RenderToPngBitmap(visual, scaling);
-
-        using var stream = new MemoryStream();
-        if (background is { } color)
+        RenderTargetBitmap rendered;
+        try
         {
-            // Render always clears the target first, so a background fill cannot precede Render on
-            // the same bitmap - composite instead: fill a second bitmap, then draw the rendered content over it.
-            using var composited = new RenderTargetBitmap(pixelSize, dpi);
-            using (var ctx = composited.CreateDrawingContext(true))
+            rendered = (renderer ?? PngRender.RenderToPngBitmap)(visual, scaling);
+        }
+        catch (Exception exception) when (request.IncludeNodeMap && exception is not OutOfMemoryException)
+        {
+            // Avalonia renders a visual subtree atomically. A descendant render failure does not
+            // expose trustworthy partial pixels, so return a transparent fallback and mark the
+            // whole capture root unrenderable rather than fabricating content.
+            gaps = AddAtomicRenderGap(nodeMap!, gaps!, visual);
+            rendered = new RenderTargetBitmap(pixelSize, dpi);
+        }
+        using (rendered)
+        {
+            return Encode(rendered);
+        }
+
+        ScreenshotResult Encode(RenderTargetBitmap renderedBitmap)
+        {
+            using var stream = new MemoryStream();
+            if (background is { } color)
             {
-                // Fill/dest use the composited bitmap's own logical size, not the source `size` from
-                // Bounds - PixelSize.FromSize rounds up, so a fractional-size visual would otherwise leave the rounded-up edge transparent.
-                var destRect = new Rect(composited.Size);
-                ctx.FillRectangle(new ImmutableSolidColorBrush(color), destRect);
-                ctx.DrawImage(rendered, destRect);
+                using var composited = new RenderTargetBitmap(pixelSize, dpi);
+                using (var ctx = composited.CreateDrawingContext(true))
+                {
+                    var destRect = new Rect(composited.Size);
+                    ctx.FillRectangle(new ImmutableSolidColorBrush(color), destRect);
+                    ctx.DrawImage(renderedBitmap, destRect);
+                }
+
+                PngRender.SavePng(composited, stream);
+            }
+            else
+            {
+                PngRender.SavePng(renderedBitmap, stream);
             }
 
-            PngRender.SavePng(composited, stream);
-        }
-        else
-        {
-            PngRender.SavePng(rendered, stream);
-        }
+            var bytes = stream.ToArray();
+            if (bytes.Length > effectiveMaxBytes)
+            {
+                throw new InspectorRpcException(
+                    InspectorErrorCode.TooLarge,
+                    $"screenshot is {bytes.Length} bytes, exceeding maxBytes {effectiveMaxBytes}");
+            }
 
-        var bytes = stream.ToArray();
-        if (bytes.Length > effectiveMaxBytes)
-        {
-            throw new InspectorRpcException(
-                InspectorErrorCode.TooLarge,
-                $"screenshot is {bytes.Length} bytes, exceeding maxBytes {effectiveMaxBytes}");
+            return new ScreenshotResult(
+                "png", pixelSize.Width, pixelSize.Height, scaling, bytes,
+                snapshotId, nodeMap, gaps);
         }
+    }
 
-        return new ScreenshotResult(
-            "png", pixelSize.Width, pixelSize.Height, scaling, bytes,
-            snapshotId, nodeMap, gaps);
+    private static IReadOnlyList<CaptureGapDto> AddAtomicRenderGap(
+        IReadOnlyList<VisualMapEntryDto> map,
+        IReadOnlyList<CaptureGapDto> gaps,
+        Visual root)
+    {
+        var rootEntry = map.LastOrDefault();
+        return [.. gaps, new CaptureGapDto(
+            rootEntry?.Reference,
+            rootEntry?.Bounds ?? new RectDto(0, 0, root.Bounds.Width, root.Bounds.Height),
+            CaptureGapReason.Unrenderable)];
     }
 
     private (IReadOnlyList<VisualMapEntryDto> Map, IReadOnlyList<CaptureGapDto> Gaps)
@@ -160,39 +191,52 @@ public sealed class ScreenshotService(NodeRegistry nodes, IRootsProvider roots)
     private static RectDto? TryMapBounds(Visual visual, Visual root, Rect rootBounds)
     {
         var localBounds = new Rect(0, 0, visual.Bounds.Width, visual.Bounds.Height);
-        Rect transformed;
-        if (ReferenceEquals(visual, root))
+        var transformed = TransformBounds(localBounds, visual, root);
+        var clipped = transformed.Intersect(rootBounds);
+
+        for (var current = visual; current is not null; current = current.GetVisualParent())
         {
-            transformed = localBounds;
-        }
-        else
-        {
-            var transform = visual.TransformToVisual(root)
-                ?? throw new InvalidOperationException("visual is not transformable to root");
-            var points = new[]
+            if (current.ClipToBounds)
             {
-                transform.Transform(localBounds.TopLeft),
-                transform.Transform(localBounds.TopRight),
-                transform.Transform(localBounds.BottomLeft),
-                transform.Transform(localBounds.BottomRight),
-            };
-            var left = points.Min(point => point.X);
-            var top = points.Min(point => point.Y);
-            var right = points.Max(point => point.X);
-            var bottom = points.Max(point => point.Y);
-            transformed = new Rect(left, top, right - left, bottom - top);
+                clipped = clipped.Intersect(TransformBounds(
+                    new Rect(0, 0, current.Bounds.Width, current.Bounds.Height), current, root));
+            }
+            if (current.Clip is { } geometry)
+            {
+                clipped = clipped.Intersect(TransformBounds(geometry.Bounds, current, root));
+            }
+            if (ReferenceEquals(current, root)) break;
         }
+
+        return clipped.Width > 0 && clipped.Height > 0
+            ? new RectDto(clipped.X, clipped.Y, clipped.Width, clipped.Height)
+            : null;
+    }
+
+    private static Rect TransformBounds(Rect bounds, Visual visual, Visual root)
+    {
+        if (ReferenceEquals(visual, root)) return bounds;
+        var transform = visual.TransformToVisual(root)
+            ?? throw new InvalidOperationException("visual is not transformable to root");
+        var points = new[]
+        {
+            transform.Transform(bounds.TopLeft),
+            transform.Transform(bounds.TopRight),
+            transform.Transform(bounds.BottomLeft),
+            transform.Transform(bounds.BottomRight),
+        };
+        var left = points.Min(point => point.X);
+        var top = points.Min(point => point.Y);
+        var right = points.Max(point => point.X);
+        var bottom = points.Max(point => point.Y);
+        var transformed = new Rect(left, top, right - left, bottom - top);
 
         if (!new[] { transformed.X, transformed.Y, transformed.Width, transformed.Height }
             .All(double.IsFinite))
         {
-            return null;
+            throw new InvalidOperationException("visual has non-finite transformed bounds");
         }
-
-        var clipped = transformed.Intersect(rootBounds);
-        return clipped.Width > 0 && clipped.Height > 0
-            ? new RectDto(clipped.X, clipped.Y, clipped.Width, clipped.Height)
-            : null;
+        return transformed;
     }
 
     // Rejects an oversized target before any bitmap allocation.
@@ -218,6 +262,13 @@ public sealed class ScreenshotService(NodeRegistry nodes, IRootsProvider roots)
     // since RenderTargetBitmap.Render only accepts one. MaxBytes is checked after ref resolution so a stale Ref reports StaleSnapshot even when MaxBytes is also invalid.
     private Visual ResolveVisual(ScreenshotRequest request)
     {
+        if (request.Target is { } target)
+        {
+            var visual = new CoordinateService(nodes, roots).ResolveTarget(target);
+            RequirePositiveMaxBytes(request.MaxBytes);
+            return visual;
+        }
+
         if (request.Ref is { } reference)
         {
             var node = nodes.Resolve(reference);

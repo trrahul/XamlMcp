@@ -18,6 +18,78 @@ namespace XamlMcp.Wpf.Tests.Values;
 public sealed class WpfScreenshotServiceTests
 {
     [Fact]
+    public async Task Capture_NodeMap_Should_Return_A_Valid_Fallback_And_Unrenderable_Gap_When_Render_Is_Atomic()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(() =>
+        {
+            var bad = new Border { Name = "Bad", Width = 20, Height = 20 };
+            var root = new Canvas
+            {
+                Name = "Root",
+                Width = 40,
+                Height = 30,
+                Children = { bad },
+            };
+            using var source = Host(root, 40, 30);
+            root.UpdateLayout();
+            var nodes = new WpfNodeRegistry();
+            var snapshot = nodes.BeginSnapshot();
+            var rootRef = new NodeRef(snapshot, nodes.Record(root));
+
+            var result = new WpfScreenshotService(
+                nodes,
+                new StaticRoots(),
+                static (_, _) => throw new InvalidOperationException("deliberate render failure")).Capture(
+                new ScreenshotRequest { Ref = rootRef, IncludeNodeMap = true });
+
+            Assert.Equal([137, 80, 78, 71, 13, 10, 26, 10], result.Data[..8]);
+            var rootEntry = Assert.Single(result.NodeMap!, entry => entry.Name == "Root");
+            var gap = Assert.Single(result.Gaps!, item => item.Reason == CaptureGapReason.Unrenderable);
+            Assert.Equal(rootEntry.Reference, gap.Reference);
+            Assert.Equal(rootEntry.Bounds, gap.Bounds);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task Capture_NodeMap_Should_Intersect_All_Ancestor_Bounds_And_Explicit_Clips()
+    {
+        await using var fixture = new WpfStaFixture();
+        await fixture.InvokeAsync(() =>
+        {
+            var child = new Border { Name = "Clipped", Width = 30, Height = 20 };
+            Canvas.SetLeft(child, 10);
+            var inner = new Canvas
+            {
+                Width = 30,
+                Height = 30,
+                Clip = new RectangleGeometry(new Rect(0, 0, 15, 30)),
+                Children = { child },
+            };
+            Canvas.SetLeft(inner, 5);
+            var outer = new Canvas
+            {
+                Width = 50,
+                Height = 40,
+                ClipToBounds = true,
+                Children = { inner },
+            };
+            Canvas.SetLeft(outer, 10);
+            var root = new Canvas { Width = 100, Height = 60, Children = { outer } };
+            using var source = Host(root, 100, 60);
+            root.UpdateLayout();
+
+            var result = new WpfScreenshotService(new WpfNodeRegistry(), new StaticRoots(root))
+                .Capture(new ScreenshotRequest { IncludeNodeMap = true });
+
+            var entry = Assert.Single(result.NodeMap!, item => item.Name == "Clipped");
+            Assert.Equal(new RectDto(25, 0, 5, 20), entry.Bounds);
+            return 0;
+        });
+    }
+
+    [Fact]
     public async Task Capture_With_NodeMap_Should_Return_Clipped_FrontToBack_RoundTrippable_Entries_And_Native_Gaps()
     {
         await using var fixture = new WpfStaFixture();
@@ -243,4 +315,5 @@ public sealed class WpfScreenshotServiceTests
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool DestroyWindow(IntPtr hwnd);
     }
+
 }

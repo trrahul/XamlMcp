@@ -9,6 +9,7 @@ using System.Windows.Media.Imaging;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Wpf.Nodes;
+using XamlMcp.Wpf.Observation;
 
 namespace XamlMcp.Wpf.Values;
 
@@ -16,7 +17,10 @@ namespace XamlMcp.Wpf.Values;
 /// Captures one WPF visual. Separate popup HWNDs and native child HWND content require their own
 /// root capture and are never silently composited into the requested visual.
 /// </summary>
-public sealed class WpfScreenshotService(WpfNodeRegistry nodes, IWpfRootsProvider roots)
+public sealed class WpfScreenshotService(
+    WpfNodeRegistry nodes,
+    IWpfRootsProvider roots,
+    Action<RenderTargetBitmap, Visual>? renderer = null)
 {
     private const int MaxMappedNodes = 10_000;
 
@@ -58,7 +62,19 @@ public sealed class WpfScreenshotService(WpfNodeRegistry nodes, IWpfRootsProvide
             dpi,
             dpi,
             PixelFormats.Pbgra32);
-        rendered.Render(visual);
+        try
+        {
+            if (renderer is null) rendered.Render(visual);
+            else renderer(rendered, visual);
+        }
+        catch (Exception exception) when (request.IncludeNodeMap && exception is not OutOfMemoryException)
+        {
+            // WPF's RenderTargetBitmap renders a subtree atomically and supplies no trustworthy
+            // partial frame. Keep the map, return a transparent fallback, and gap the full root.
+            gaps = AddAtomicRenderGap(nodeMap!, gaps!, visual, size);
+            rendered = new RenderTargetBitmap(
+                pixelWidth, pixelHeight, dpi, dpi, PixelFormats.Pbgra32);
+        }
 
         BitmapSource encodedSource = rendered;
         if (background is { } color)
@@ -96,6 +112,19 @@ public sealed class WpfScreenshotService(WpfNodeRegistry nodes, IWpfRootsProvide
         return new ScreenshotResult(
             "png", pixelWidth, pixelHeight, scaling, data,
             snapshotId, nodeMap, gaps);
+    }
+
+    private static IReadOnlyList<CaptureGapDto> AddAtomicRenderGap(
+        IReadOnlyList<VisualMapEntryDto> map,
+        IReadOnlyList<CaptureGapDto> gaps,
+        Visual root,
+        Size size)
+    {
+        var rootEntry = map.LastOrDefault();
+        return [.. gaps, new CaptureGapDto(
+            rootEntry?.Reference,
+            rootEntry?.Bounds ?? new RectDto(0, 0, size.Width, size.Height),
+            CaptureGapReason.Unrenderable)];
     }
 
     private (IReadOnlyList<VisualMapEntryDto> Map, IReadOnlyList<CaptureGapDto> Gaps)
@@ -170,23 +199,50 @@ public sealed class WpfScreenshotService(WpfNodeRegistry nodes, IWpfRootsProvide
     private static RectDto? TryMapBounds(Visual visual, Size size, Visual root, Rect rootBounds)
     {
         var localBounds = new Rect(new Point(), size);
-        var transformed = ReferenceEquals(visual, root)
-            ? localBounds
-            : visual.TransformToAncestor(root).TransformBounds(localBounds);
+        var transformed = TransformBounds(localBounds, visual, root);
         if (!new[] { transformed.X, transformed.Y, transformed.Width, transformed.Height }
             .All(double.IsFinite))
         {
             return null;
         }
 
-        transformed.Intersect(rootBounds);
-        return transformed.Width > 0 && transformed.Height > 0
-            ? new RectDto(transformed.X, transformed.Y, transformed.Width, transformed.Height)
+        var clipped = Rect.Intersect(transformed, rootBounds);
+        for (DependencyObject? current = visual; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (current is UIElement element)
+            {
+                if (element.ClipToBounds)
+                {
+                    clipped.Intersect(TransformBounds(
+                        new Rect(new Point(), element.RenderSize), (Visual)current, root));
+                }
+                if (element.Clip is { } geometry)
+                {
+                    clipped.Intersect(TransformBounds(geometry.Bounds, (Visual)current, root));
+                }
+            }
+            if (ReferenceEquals(current, root)) break;
+        }
+
+        return clipped.Width > 0 && clipped.Height > 0
+            ? new RectDto(clipped.X, clipped.Y, clipped.Width, clipped.Height)
             : null;
     }
 
+    private static Rect TransformBounds(Rect bounds, Visual visual, Visual root)
+        => ReferenceEquals(visual, root)
+            ? bounds
+            : visual.TransformToAncestor(root).TransformBounds(bounds);
+
     private Visual Resolve(ScreenshotRequest request)
     {
+        if (request.Target is { } target)
+        {
+            var visual = new WpfCoordinateService(nodes, roots).ResolveTarget(target);
+            RequirePositiveMaxBytes(request.MaxBytes);
+            return visual;
+        }
+
         if (request.Ref is { } nodeRef)
         {
             var node = nodes.Resolve(nodeRef);

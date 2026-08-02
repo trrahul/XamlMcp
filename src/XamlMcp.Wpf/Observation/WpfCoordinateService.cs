@@ -56,6 +56,9 @@ public sealed class WpfCoordinateService(
         return new XamlMcp.Protocol.HitTestResult(snapshotId, scaling, entries);
     }
 
+    /// <summary>Resolves one exact or locator target without creating a successful-match snapshot.</summary>
+    internal Visual ResolveTarget(TargetDto target) => ResolveRoot(target);
+
     private Visual ResolveRoot(TargetDto? target)
     {
         if (target is not null)
