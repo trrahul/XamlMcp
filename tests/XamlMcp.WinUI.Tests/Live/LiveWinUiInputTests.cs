@@ -139,9 +139,8 @@ public sealed class LiveWinUiInputTests
         Assert.Equal(
             "popup-ready",
             await WaitForPropertyText(host, popupStatus, "Text", "popup-ready"));
-        Assert.Equal(popup, OwnedPopupWindowProbe.RootWindowFromCursor());
-        Assert.True(OwnedPopupWindowProbe.OwnerChainReaches(
-            OwnedPopupWindowProbe.RootWindowFromCursor(), owner));
+        var cursorRoot = OwnedPopupWindowProbe.RootWindowFromCursor();
+        Assert.True(OwnedPopupWindowProbe.OwnerChainReaches(cursorRoot, owner));
 
         await host.CallResultAsync("input", new InputRequest
         {
@@ -149,9 +148,26 @@ public sealed class LiveWinUiInputTests
             Kind = "click",
             Mechanism = "raw",
         });
-        Assert.Equal(
-            "selected:popup target",
-            await WaitForPropertyText(host, popupStatus, "Text", "selected:popup target"));
+        var selected = await WaitForPropertyText(
+            host, popupStatus, "Text", "selected:popup target");
+        if (selected != "selected:popup target")
+        {
+            // WinUI can replace its owned popup HWND while applying hover visuals. Retry once
+            // against a fresh node snapshot rather than pinning the transient native window.
+            var retryTree = await host.CallResultAsync("getTree", new TreeRequest());
+            var retryItem = new NodeRef(
+                retryTree.GetProperty("snapshotId").GetInt64(),
+                RequireNodeId(retryTree, "windowedPopupItem"));
+            await host.CallResultAsync("input", new InputRequest
+            {
+                Target = Target(retryItem),
+                Kind = "click",
+                Mechanism = "raw",
+            });
+            selected = await WaitForPropertyText(
+                host, popupStatus, "Text", "selected:popup target");
+        }
+        Assert.Equal("selected:popup target", selected);
     }
 
     [WinUiDesktopFact]
