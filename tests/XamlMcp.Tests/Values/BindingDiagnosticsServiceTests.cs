@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
 using Avalonia.Controls.Templates;
+using Avalonia.Styling;
 using Avalonia.VisualTree;
 using XamlMcp.Avalonia.Compat;
 using XamlMcp.Avalonia.Nodes;
@@ -45,6 +46,9 @@ public class BindingDiagnosticsServiceTests
         Assert.Equal("missing-source", Assert.Single(Assert.Single(results[0].Bindings).Errors).Category);
         Assert.Equal("path-error", Assert.Single(Assert.Single(results[1].Bindings).Errors).Category);
         Assert.Equal("converter-error", Assert.Single(Assert.Single(results[2].Bindings).Errors).Category);
+        Assert.Equal("error", Assert.Single(results[0].Bindings).Status);
+        Assert.Equal("path-error", Assert.Single(results[1].Bindings).Status);
+        Assert.Equal("error", Assert.Single(results[2].Bindings).Status);
         Assert.All(results, result => Assert.Equal("binding", Assert.Single(result.Bindings).Kind));
         Assert.All(results, result => Assert.Contains(result.Gaps, gap => gap.Field == "bindings.mode"));
         Assert.All(results, result => Assert.Contains(result.Gaps, gap => gap.Field == "bindings.errors.raw"));
@@ -77,6 +81,30 @@ public class BindingDiagnosticsServiceTests
         Assert.Equal("inherited", results.childResult.DataContext.Origin);
         Assert.NotNull(results.childResult.DataContext.InheritedFrom);
         Assert.Equal(typeof(ExplosiveEquality).FullName, results.childResult.DataContext.Type);
+    }
+
+    [Fact]
+    public async Task GetBindings_Should_Not_Leak_Styled_DataContext_Priority()
+    {
+        var registry = new NodeRegistry();
+        var service = new BindingDiagnosticsService(registry, AvaloniaCompat.Create().GetBindingInfo);
+
+        var result = await HeadlessFixture.Dispatch(() =>
+        {
+            var target = new TextBlock();
+            target.Styles.Add(new Style(selector => selector.OfType<TextBlock>())
+            {
+                Setters = { new Setter(StyledElement.DataContextProperty, new Person("Styled")) },
+            });
+            var window = new Window { Content = target };
+            window.Show();
+            var snapshot = registry.BeginSnapshot();
+            var diagnostics = service.GetBindings(new NodeRef(snapshot, registry.Record(target)));
+            window.Close();
+            return diagnostics;
+        });
+
+        Assert.Equal("unknown", result.DataContext.Origin);
     }
 
     [Fact]
@@ -135,6 +163,8 @@ public class BindingDiagnosticsServiceTests
         Assert.Equal("captured", binding.CurrentValue.Text);
         Assert.Equal(BindingDiagnosticRules.MaxTextLength, binding.FrameworkDescription!.Length);
         Assert.Contains(binding.Gaps, gap => gap.Field == "bindings.children");
+        Assert.Contains(binding.Gaps, gap => gap.Field == "bindings.path");
+        Assert.Contains(binding.Gaps, gap => gap.Field == "bindings.source");
     }
 
     [Fact]

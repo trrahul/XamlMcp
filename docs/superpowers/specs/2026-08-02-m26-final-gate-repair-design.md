@@ -36,10 +36,10 @@ carries the fully qualified runtime name.
 
 ## Milestone state
 
-M25 changes from `not started` to `in progress`; its untracked coordinate implementation remains
-outside this repair. M26 remains complete only after its full Avalonia 11.3.18, Avalonia 12.1.0, and
-WPF milestone suites pass. The green closing commit receives the local `m26` tag. This repair does not
-create or infer M24/M25 completion tags.
+Concurrent M25 work completed in `1c33a98` before this repair branch started, so its `done` roadmap
+state remains unchanged. M26 remains complete only after its full Avalonia 11.3.18, Avalonia 12.1.0,
+and WPF milestone suites pass. The green closing commit receives the local `m26` tag. This repair does
+not create or infer M24/M25 completion tags.
 
 ## Verification
 

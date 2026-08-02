@@ -50,6 +50,9 @@ public sealed class WpfBindingDiagnosticsServiceTests
             Assert.Equal("missing-source", Assert.Single(Assert.Single(results[0].Bindings).Errors).Category);
             Assert.Equal("path-error", Assert.Single(Assert.Single(results[1].Bindings).Errors).Category);
             Assert.Equal("converter-error", Assert.Single(Assert.Single(results[2].Bindings).Errors).Category);
+            Assert.Equal("error", Assert.Single(results[0].Bindings).Status);
+            Assert.Equal("path-error", Assert.Single(results[1].Bindings).Status);
+            Assert.Equal("error", Assert.Single(results[2].Bindings).Status);
             Assert.All(results, result => Assert.Equal("binding", Assert.Single(result.Bindings).Kind));
             Assert.All(results, result => Assert.False(result.Degraded));
             return 0;
@@ -74,6 +77,14 @@ public sealed class WpfBindingDiagnosticsServiceTests
             parent.Children.Add(button);
             button.ApplyTemplate();
             var templateChild = Assert.IsType<TextBlock>(VisualTreeHelper.GetChild(button, 0));
+            var styled = new TextBlock
+            {
+                Style = new Style(typeof(TextBlock))
+                {
+                    Setters = { new Setter(FrameworkElement.DataContextProperty, new Person("Styled")) },
+                },
+            };
+            var defaulted = new TextBlock();
 
             var nodes = new WpfNodeRegistry();
             var service = new WpfBindingDiagnosticsService(nodes);
@@ -82,6 +93,8 @@ public sealed class WpfBindingDiagnosticsServiceTests
             var childResult = service.GetBindings(new NodeRef(snapshot, nodes.Record(child)));
             var buttonResult = service.GetBindings(new NodeRef(snapshot, nodes.Record(button)));
             var templateChildResult = service.GetBindings(new NodeRef(snapshot, nodes.Record(templateChild)));
+            var styledResult = service.GetBindings(new NodeRef(snapshot, nodes.Record(styled)));
+            var defaultedResult = service.GetBindings(new NodeRef(snapshot, nodes.Record(defaulted)));
 
             Assert.Equal("local", parentResult.DataContext.Origin);
             Assert.Equal("inherited", childResult.DataContext.Origin);
@@ -89,6 +102,8 @@ public sealed class WpfBindingDiagnosticsServiceTests
             Assert.Contains(buttonResult.Template.Slots, slot => slot.Slot == "control");
             Assert.Contains(buttonResult.Template.Slots, slot => slot.Slot == "content");
             Assert.NotNull(templateChildResult.Template.TemplatedParent);
+            Assert.Equal("unknown", styledResult.DataContext.Origin);
+            Assert.Equal("default", defaultedResult.DataContext.Origin);
             return 0;
         });
     }
@@ -137,7 +152,7 @@ public sealed class WpfBindingDiagnosticsServiceTests
             Assert.Equal(new[] { "Missing", "Name" }, priorityBinding.Children.Select(child => child.Path));
             var failingBinding = Assert.Single(failingResult.Bindings);
             Assert.Equal("converter-error", Assert.Single(failingBinding.Errors).Category);
-            Assert.Equal("converter-error", failingBinding.Status);
+            Assert.Equal("error", failingBinding.Status);
             return 0;
         });
     }

@@ -465,7 +465,8 @@ public class InputServiceTests
     public void Calling_Raw_Input_When_The_Shim_Is_Unresolved_Should_Report_Unsupported_Capability()
     {
         var unavailable = new CompatCapabilities(
-            AvaloniaVersion: "11.3.18.0", RawInput: false, StyleDiagnostics: true, Failures: []);
+            AvaloniaVersion: "11.3.18.0", RawInput: false, StyleDiagnostics: true,
+            Failures: [], BindingDiagnostics: false);
 
         var exception = Record.Exception(() => InputService.EnsureRawInputAvailable(unavailable));
 

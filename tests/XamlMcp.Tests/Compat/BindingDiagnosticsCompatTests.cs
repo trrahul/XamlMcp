@@ -10,6 +10,15 @@ namespace XamlMcp.Tests.Compat;
 public class BindingDiagnosticsCompatTests
 {
     [Fact]
+    public void Binding_Diagnostics_Capability_Should_Be_Required_At_Construction()
+    {
+        var parameter = typeof(CompatCapabilities).GetConstructors().Single()
+            .GetParameters().Single(candidate => candidate.Name == "BindingDiagnostics");
+
+        Assert.False(parameter.HasDefaultValue);
+    }
+
+    [Fact]
     public void Binding_Diagnostics_Should_Resolve_On_This_Avalonia_Line()
     {
         var compat = AvaloniaCompat.Create();

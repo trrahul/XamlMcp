@@ -51,7 +51,7 @@ public sealed class BindingDiagnosticsService(
                 ? new[] { new DiagnosticGapDto("bindings", "Binding rows were truncated at the response limit.") }
                 : [])
             .Concat(dataContext.Origin == "unknown"
-                ? new[] { new DiagnosticGapDto("dataContext", "Avalonia does not expose DataContext for this target type.") }
+                ? new[] { new DiagnosticGapDto("dataContext", "Avalonia cannot express this DataContext origin in the stable protocol vocabulary.") }
                 : [])
             .Distinct()
             .ToArray();
@@ -67,9 +67,7 @@ public sealed class BindingDiagnosticsService(
     {
         var kind = NormalizeKind(info.Kind);
         var errors = Classify(info);
-        var status = errors.Count > 0
-            ? errors[0].Category
-            : info.IsRunning ? "active" : "inactive";
+        var status = BindingDiagnosticRules.Status(info.IsRunning ? "active" : "inactive", errors);
         var gaps = new List<DiagnosticGapDto> { s_modeGap };
         if (errors.Count > 0)
         {
@@ -82,6 +80,12 @@ public sealed class BindingDiagnosticsService(
             $"Avalonia did not expose '{field}' for this runtime binding expression.")));
         if (kind is "multi-binding" or "priority-binding")
         {
+            gaps.Add(new DiagnosticGapDto(
+                "bindings.path",
+                "A composite binding has no single parent path."));
+            gaps.Add(new DiagnosticGapDto(
+                "bindings.source",
+                "A composite binding has no single parent source."));
             gaps.Add(new DiagnosticGapDto(
                 "bindings.children",
                 "Avalonia does not expose composite child expressions through its public diagnostics API."));
@@ -159,7 +163,7 @@ public sealed class BindingDiagnosticsService(
             BindingPriority.LocalValue => "local",
             BindingPriority.Inherited => "inherited",
             BindingPriority.Unset => "unset",
-            _ => priority.ToString().ToLowerInvariant(),
+            _ => "unknown",
         };
         var inheritedFrom = priority == BindingPriority.Inherited
             ? FindDataContextSupplier(element, value)

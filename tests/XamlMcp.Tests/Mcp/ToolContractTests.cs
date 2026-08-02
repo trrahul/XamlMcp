@@ -9,6 +9,7 @@ using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Server;
 using XamlMcp.Server.Tools;
+using XamlMcp.Tests.Shared;
 using Xunit;
 
 namespace XamlMcp.Tests.Mcp;
@@ -649,6 +650,12 @@ public class ToolContractTests
             expected.OrderBy(n => n, StringComparer.Ordinal),
             ToolNames().OrderBy(n => n, StringComparer.Ordinal));
     }
+
+    [Fact]
+    public void Shared_Live_Tool_Surface_Should_Reflect_The_Server_Declarations()
+        => Assert.Equal(
+            ToolNames().OrderBy(name => name, StringComparer.Ordinal),
+            McpToolSurface.Names.OrderBy(name => name, StringComparer.Ordinal));
 
     [Fact]
     public void Every_Mutating_Tool_Description_Should_Carry_The_Section_Caveats()
