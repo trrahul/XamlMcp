@@ -20,7 +20,7 @@ public sealed class LiveWinUiInputTests
 
         var click = await host.CallResultAsync("input", new InputRequest
         {
-            Ref = Ref("incrementButton"),
+            Target = Target(Ref("incrementButton")),
             Kind = "click",
             Mechanism = "raw",
         });
@@ -29,21 +29,21 @@ public sealed class LiveWinUiInputTests
 
         await host.CallResultAsync("input", new InputRequest
         {
-            Ref = Ref("inputText"),
+            Target = Target(Ref("inputText")),
             Kind = "move",
             Mechanism = "raw",
             Observe = DisabledObservation,
         });
         await host.CallResultAsync("setProp", new SetPropRequest
         {
-            Ref = Ref("pointerStatus"),
+            Target = Target(Ref("pointerStatus")),
             Name = "Text",
             Value = new ValueDto(ValueKind.String, "pointer-idle", null, null, false),
             Observe = DisabledObservation,
         });
         await host.CallResultAsync("input", new InputRequest
         {
-            Ref = Ref("incrementButton"),
+            Target = Target(Ref("incrementButton")),
             Kind = "move",
             Mechanism = "raw",
         });
@@ -52,7 +52,7 @@ public sealed class LiveWinUiInputTests
 
         await host.CallResultAsync("input", new InputRequest
         {
-            Ref = Ref("rootScroll"),
+            Target = Target(Ref("rootScroll")),
             Kind = "wheel",
             DeltaY = -120,
             Mechanism = "raw",
@@ -62,7 +62,7 @@ public sealed class LiveWinUiInputTests
 
         await host.CallResultAsync("input", new InputRequest
         {
-            Ref = Ref("incrementButton"),
+            Target = Target(Ref("incrementButton")),
             Kind = "key",
             Key = "A",
             Mechanism = "raw",
@@ -72,14 +72,14 @@ public sealed class LiveWinUiInputTests
 
         await host.CallResultAsync("setProp", new SetPropRequest
         {
-            Ref = Ref("inputText"),
+            Target = Target(Ref("inputText")),
             Name = "Text",
             Value = new ValueDto(ValueKind.String, "", null, null, false),
             Observe = DisabledObservation,
         });
         var typed = await host.CallResultAsync("input", new InputRequest
         {
-            Ref = Ref("inputText"),
+            Target = Target(Ref("inputText")),
             Kind = "type",
             Text = "winui-input😀",
             Mechanism = "raw",
@@ -100,7 +100,7 @@ public sealed class LiveWinUiInputTests
 
         await host.CallResultAsync("input", new InputRequest
         {
-            Ref = combo,
+            Target = Target(combo),
             Kind = "click",
             Mechanism = "raw",
             Observe = DisabledObservation,
@@ -131,7 +131,7 @@ public sealed class LiveWinUiInputTests
 
         await host.CallResultAsync("input", new InputRequest
         {
-            Ref = popupItem,
+            Target = Target(popupItem),
             Kind = "move",
             Mechanism = "raw",
             Observe = DisabledObservation,
@@ -145,7 +145,7 @@ public sealed class LiveWinUiInputTests
 
         await host.CallResultAsync("input", new InputRequest
         {
-            Ref = popupItem,
+            Target = Target(popupItem),
             Kind = "click",
             Mechanism = "raw",
         });
@@ -164,7 +164,7 @@ public sealed class LiveWinUiInputTests
 
         var focusError = await host.CallErrorAsync("input", new InputRequest
         {
-            Ref = renderProbe,
+            Target = Target(renderProbe),
             Kind = "key",
             Key = "A",
             Mechanism = "raw",
@@ -197,13 +197,16 @@ public sealed class LiveWinUiInputTests
     {
         var result = await host.CallResultAsync("getProps", new PropsRequest
         {
-            Ref = nodeRef,
+            Target = Target(nodeRef),
             Filter = propertyName,
         });
         var property = result.GetProperty("properties").EnumerateArray().Single(row =>
             string.Equals(row.GetProperty("name").GetString(), propertyName, StringComparison.Ordinal));
         return property.GetProperty("value").GetProperty("text").GetString();
     }
+
+    private static TargetDto Target(NodeRef reference)
+        => new() { SnapshotId = reference.SnapshotId, NodeId = reference.NodeId };
 
     private static Task<string?> WaitForPropertyText(
         WinUiProcessFixture host,
