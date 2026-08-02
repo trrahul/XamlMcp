@@ -12,7 +12,7 @@ See the [XamlMcp installation and configuration guide](https://www.rahultr.dev/x
 focused setup path across supported frameworks and AI clients.
 
 The current release is `1.0.0-preview.2`. It supports Avalonia, modern .NET WPF,
-self-contained unpackaged WinUI 3, and .NET MAUI on Windows and Android. Protocol version 1 is
+self-contained unpackaged WinUI 3, and .NET MAUI on Windows and Android. Protocol version 2 is
 stable. Native MAUI nodes, iOS, and Mac Catalyst are unsupported.
 
 See the [framework feature and tool matrix](docs/framework-feature-matrix.md) for per-tool support
@@ -257,7 +257,7 @@ Integer PID attach remains a Windows desktop compatibility path.
 | `list-apps` | Running instrumented apps (opaque instance id, platform, and sanitized metadata; desktop entries also include pid) |
 | `attach` | Connect to one app; reports its per-tool capability flags |
 | `tree` | Visual/logical tree snapshot; the source of node ids |
-| `search` | Find nodes by type / name / style class / pseudo-class / text |
+| `search` | Find nodes by automation id / type / name / style class / pseudo-class / text |
 | `ancestors` | Ancestor chain of a node |
 | `props` | Properties with value, source/priority, automation patterns, command slots |
 | `set-prop` | Write a property, or clear a local value (`unset`) |
@@ -265,7 +265,9 @@ Integer PID attach remains a Windows desktop compatibility path.
 | `bindings` | Active bindings, source/path/status/errors, DataContext origin, and template identity |
 | `resources` | Resolved resources visible at a node or app scope |
 | `pseudo-class` | Toggle `:pointerover`, `:pressed`, … |
-| `screenshot` | PNG of a window or node — returned as a real MCP image |
+| `screenshot` | PNG of a window or node, with an optional same-capture node map — returned as a real MCP image |
+| `wait-for` | Bounded polling for existence, visibility, enabled/focused state, or a property predicate |
+| `hit-test` | Deepest-first visual stack at logical coordinates, with node references and scaling |
 | `input` | Synthesized clicks, keys, text, wheel |
 | `action` | Automation patterns (invoke/toggle/select/…) and bound `ICommand`s |
 | `assets` | Enumerate opaque framework asset identifiers (`avares://`, WPF pack, `xamlmcp-asset:///`, or `maui-asset:///`) |
@@ -275,14 +277,19 @@ Integer PID attach remains a Windows desktop compatibility path.
 | `window-list` | Driver, opt-in: the app's top-level windows with state and bounds |
 | `window-act` | Driver, opt-in: `activate` / `move` / `resize` / `close` a window |
 
-Two things AI-client authors should know:
+Three things AI-client authors should know:
+
+- **Targeting:** node tools accept either an exact `{snapshotId, nodeId}` target or a locator using
+  `automationId`, `name`, `type`, `text`, or `styleClass`, optionally scoped by `within`. A locator
+  must resolve uniquely unless `nth` is explicit; ambiguity returns typed candidates instead of
+  selecting a node silently.
 
 - **Observation:** every mutating tool (`set-prop`, `pseudo-class`, `input`, `action`)
   waits a settle window (default 250 ms) and returns a digest of what changed. For rapid
   sequences pass `settleMs: 0` or `observe: false`.
-- **Snapshots:** node ids are valid for the snapshot that issued them. `tree`, `search`,
-  and any call requesting a non-`"none"` snapshot mint a new one and invalidate all
-  earlier ids — a `stale-snapshot` error means re-query, not retry.
+- **Snapshots:** exact node references remain usable across the current and previous three snapshots
+  while the node stays live. Use locators for workflows that must survive re-querying; a
+  `stale-snapshot` or `stale-node` error means resolve the target again.
 
 ### WPF capability notes
 
