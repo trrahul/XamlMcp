@@ -7,23 +7,21 @@ namespace XamlMcp.Tests.Packaging;
 public sealed class ReleaseInventoryTests
 {
     [Fact]
-    public void Hosted_Release_Workflows_Should_Cover_Android_Diagnostics_And_Protected_Publish()
+    public void Release_Automation_Should_Remain_Local()
     {
         var root = RepoRoot();
-        var ci = File.ReadAllText(Path.Combine(root, ".github", "workflows", "ci.yml"));
-        var android = File.ReadAllText(Path.Combine(root, ".github", "workflows", "android.yml"));
-        var publish = File.ReadAllText(Path.Combine(root, ".github", "workflows", "publish.yml"));
-
-        Assert.Contains("actions/upload-artifact@v4", ci, StringComparison.Ordinal);
-        Assert.Contains("api-level: [24, 35]", android, StringComparison.Ordinal);
-        Assert.Contains("reactivecircus/android-emulator-runner@v2", android, StringComparison.Ordinal);
-        Assert.Contains("XAMLMCP_ANDROID_LIVE", android, StringComparison.Ordinal);
-        Assert.Contains("actions/upload-artifact@v4", android, StringComparison.Ordinal);
-        Assert.Contains("proof_run_id:", publish, StringComparison.Ordinal);
-        Assert.Contains("actions: read", publish, StringComparison.Ordinal);
-        Assert.Contains("environment: nuget", publish, StringComparison.Ordinal);
-        Assert.Contains("Assert-PublishProof.ps1", publish, StringComparison.Ordinal);
-        Assert.Contains("dotnet nuget push", publish, StringComparison.Ordinal);
+        var workflows = Path.Combine(root, ".github", "workflows");
+        if (Directory.Exists(workflows))
+        {
+            Assert.Empty(Directory.EnumerateFiles(
+                workflows, "*", SearchOption.AllDirectories));
+        }
+        var release = File.ReadAllText(Path.Combine(
+            root, "eng", "release", "Invoke-LocalPreview.ps1"));
+        Assert.Contains("Invoke-ReleaseTestMatrix", release, StringComparison.Ordinal);
+        Assert.Contains("Invoke-ReleasePack", release, StringComparison.Ordinal);
+        Assert.Contains("Invoke-ReleaseConsumers", release, StringComparison.Ordinal);
+        Assert.Contains("Write-ReleaseChecksums", release, StringComparison.Ordinal);
     }
 
     [Fact]
