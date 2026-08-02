@@ -89,10 +89,18 @@ public sealed class LiveMauiAndroidMcpTests(AndroidAdbFixture fixture)
                 ["name"] = "Text",
                 ["value"] = "mcp-android",
                 ["settleMs"] = 0,
-                ["pixelHash"] = true,
+                ["pixelHash"] = AndroidScreenshotExpectation.Current,
             }))).RootElement;
         Assert.True(set.GetProperty("digest").GetProperty("propertyChangesTotal").GetInt32() > 0);
-        Assert.NotEmpty(set.GetProperty("digest").GetProperty("renderChanged").EnumerateArray());
+        var setDigest = set.GetProperty("digest");
+        if (AndroidScreenshotExpectation.Current)
+        {
+            Assert.NotEmpty(setDigest.GetProperty("renderChanged").EnumerateArray());
+        }
+        else
+        {
+            Assert.False(setDigest.TryGetProperty("renderChanged", out _));
+        }
         Assert.Contains("mcp-android", await CallText(
             client, "props", Ref(snapshot, entry, new() { ["filter"] = "Text" })),
             StringComparison.Ordinal);

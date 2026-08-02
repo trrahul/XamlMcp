@@ -44,27 +44,29 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
             var tree = await fixture.CallResultAsync(
                 "getTree", new TreeRequest { Scope = "logical" });
             var snapshot = tree.GetProperty("snapshotId").GetInt64();
-            var status = Ref(snapshot, RequireNodeId(tree, "statusLabel"));
-            var entry = Ref(snapshot, RequireNodeId(tree, "nameEntry"));
-            var button = Ref(snapshot, RequireNodeId(tree, "runButton"));
-            var toggle = Ref(snapshot, RequireNodeId(tree, "toggleCheck"));
-            var slider = Ref(snapshot, RequireNodeId(tree, "rangeSlider"));
-            var picker = Ref(snapshot, RequireNodeId(tree, "expandPicker"));
-            var scroll = Ref(snapshot, RequireNodeId(tree, "fixtureScroll"));
-            var mutation = Ref(snapshot, RequireNodeId(tree, "mutationButton"));
-            var transient = Ref(snapshot, RequireNodeId(tree, "transientButton"));
-            var marker = Ref(snapshot, RequireNodeId(tree, "renderMarker"));
+            var status = Target(snapshot, RequireNodeId(tree, "statusLabel"));
+            var entry = Target(snapshot, RequireNodeId(tree, "nameEntry"));
+            var button = Target(snapshot, RequireNodeId(tree, "runButton"));
+            var toggle = Target(snapshot, RequireNodeId(tree, "toggleCheck"));
+            var slider = Target(snapshot, RequireNodeId(tree, "rangeSlider"));
+            var picker = Target(snapshot, RequireNodeId(tree, "expandPicker"));
+            var scroll = Target(snapshot, RequireNodeId(tree, "fixtureScroll"));
+            var mutation = Target(snapshot, RequireNodeId(tree, "mutationButton"));
+            var transient = Target(snapshot, RequireNodeId(tree, "transientButton"));
+            var marker = Target(snapshot, RequireNodeId(tree, "renderMarker"));
 
-            Assert.NotEmpty((await fixture.CallResultAsync("getAncestors", entry))
+            Assert.NotEmpty((await fixture.CallResultAsync(
+                    "getAncestors", new TargetRequest { Target = entry }))
                 .GetProperty("ancestors").EnumerateArray());
-            var styles = await fixture.CallResultAsync("getStyles", status);
+            var styles = await fixture.CallResultAsync(
+                "getStyles", new TargetRequest { Target = status });
             Assert.True(styles.GetProperty("degraded").GetBoolean());
             Assert.Contains(styles.GetProperty("frames").EnumerateArray(), frame =>
                 frame.GetProperty("frameType").GetString() == "StyleClass");
             Assert.Contains(styles.GetProperty("frames").EnumerateArray(), frame =>
                 frame.GetProperty("frameType").GetString() == "VisualState");
             var resources = await fixture.CallResultAsync("getResources",
-                new ResourcesRequest { Ref = status });
+                new ResourcesRequest { Target = status });
             Assert.Contains(resources.GetProperty("resources").EnumerateArray(), row =>
                 row.GetProperty("key").GetString() == "FixturePadding");
             Assert.Contains(resources.GetProperty("resources").EnumerateArray(), row =>
@@ -83,7 +85,7 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
                 AssertPng(await fixture.CallResultAsync(
                     "screenshot", new ScreenshotRequest()));
                 AssertPng(await fixture.CallResultAsync(
-                    "screenshot", new ScreenshotRequest { Ref = marker }));
+                    "screenshot", new ScreenshotRequest { Target = marker }));
                 await AssertError(
                     "screenshot", new ScreenshotRequest { MaxBytes = 1 }, "too-large");
             }
@@ -92,13 +94,13 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
                 await AssertError(
                     "screenshot", new ScreenshotRequest(), "unsupported-capability");
                 await AssertError(
-                    "screenshot", new ScreenshotRequest { Ref = marker },
+                    "screenshot", new ScreenshotRequest { Target = marker },
                     "unsupported-capability");
             }
 
             var propertyObservation = await fixture.CallResultAsync("setProp", new SetPropRequest
             {
-                Ref = status,
+                Target = status,
                 Name = "Text",
                 Value = new ValueDto(ValueKind.String, "Observed", null, null, false),
                 Observe = new ObserveOptionsDto
@@ -111,21 +113,28 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
 
             var renderObservation = await fixture.CallResultAsync("setProp", new SetPropRequest
             {
-                Ref = status,
+                Target = status,
                 Name = "TextColor",
                 Value = new ValueDto(ValueKind.Color, "#FFFF0000", null, null, false),
                 Observe = new ObserveOptionsDto
                 {
                     SettleMs = 100,
-                    PixelHash = true,
+                    PixelHash = screenshotExpected,
                 },
             });
-            Assert.NotEmpty(renderObservation.GetProperty("digest")
-                .GetProperty("renderChanged").EnumerateArray());
+            var renderDigest = renderObservation.GetProperty("digest");
+            if (screenshotExpected)
+            {
+                Assert.NotEmpty(renderDigest.GetProperty("renderChanged").EnumerateArray());
+            }
+            else
+            {
+                Assert.False(renderDigest.TryGetProperty("renderChanged", out _));
+            }
 
             var click = await fixture.CallResultAsync("input", new InputRequest
             {
-                Ref = button,
+                Target = button,
                 Kind = "click",
                 Mechanism = "routed",
                 Observe = new ObserveOptionsDto { Enabled = false },
@@ -136,7 +145,7 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
 
             var move = await fixture.CallResultAsync("input", new InputRequest
             {
-                Ref = button,
+                Target = button,
                 Kind = "move",
                 Mechanism = "routed",
                 Observe = new ObserveOptionsDto { Enabled = false },
@@ -144,7 +153,7 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
             Assert.Equal("runButton", move.GetProperty("targetName").GetString());
             var wheel = await fixture.CallResultAsync("input", new InputRequest
             {
-                Ref = scroll,
+                Target = scroll,
                 Kind = "wheel",
                 DeltaY = -1,
                 Mechanism = "routed",
@@ -154,21 +163,21 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
 
             await fixture.CallResultAsync("input", new InputRequest
             {
-                Ref = entry,
+                Target = entry,
                 Kind = "click",
                 Mechanism = "routed",
                 Observe = new ObserveOptionsDto { Enabled = false },
             });
             await fixture.CallResultAsync("invokeAction", new ActionRequest
             {
-                Ref = entry,
+                Target = entry,
                 Pattern = "value",
                 Args = new ValueDto(ValueKind.String, "android-input", null, null, false),
                 Observe = new ObserveOptionsDto { Enabled = false },
             });
             var key = await fixture.CallResultAsync("input", new InputRequest
             {
-                Ref = entry,
+                Target = entry,
                 Kind = "key",
                 Key = "home",
                 Mechanism = "routed",
@@ -177,7 +186,7 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
             Assert.Equal("nameEntry", key.GetProperty("targetName").GetString());
             var typed = await fixture.CallResultAsync("input", new InputRequest
             {
-                Ref = entry,
+                Target = entry,
                 Kind = "type",
                 Text = "!",
                 Mechanism = "routed",
@@ -188,14 +197,14 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
 
             await AssertError("invokeAction", new ActionRequest
             {
-                Ref = button,
+                Target = button,
                 Pattern = "invoke",
                 Observe = new ObserveOptionsDto { Enabled = false },
             }, "cannot-execute");
 
             await fixture.CallResultAsync("invokeAction", new ActionRequest
             {
-                Ref = button,
+                Target = button,
                 Pattern = "command",
                 Observe = new ObserveOptionsDto { Enabled = false },
             });
@@ -203,14 +212,14 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
 
             await AssertError("invokeAction", new ActionRequest
             {
-                Ref = toggle,
+                Target = toggle,
                 Pattern = "invoke",
                 Observe = new ObserveOptionsDto { Enabled = false },
             }, "cannot-execute");
 
             await fixture.CallResultAsync("invokeAction", new ActionRequest
             {
-                Ref = slider,
+                Target = slider,
                 Pattern = "rangeValue",
                 Args = new ValueDto(ValueKind.String, "7", null, null, false),
                 Observe = new ObserveOptionsDto { Enabled = false },
@@ -223,7 +232,7 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
 
             await fixture.CallResultAsync("invokeAction", new ActionRequest
             {
-                Ref = entry,
+                Target = entry,
                 Pattern = "value",
                 Args = new ValueDto(ValueKind.String, "android-live", null, null, false),
                 Observe = new ObserveOptionsDto { Enabled = false },
@@ -232,7 +241,7 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
 
             await AssertError("invokeAction", new ActionRequest
             {
-                Ref = scroll,
+                Target = scroll,
                 Pattern = "scroll",
                 ScrollVertical = 0,
                 Observe = new ObserveOptionsDto { Enabled = false },
@@ -240,22 +249,15 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
 
             await AssertError("invokeAction", new ActionRequest
             {
-                Ref = picker,
+                Target = picker,
                 Pattern = "invoke",
                 Observe = new ObserveOptionsDto { Enabled = false },
             }, "cannot-execute");
-            await fixture.CallResultAsync("input", new InputRequest
-            {
-                Kind = "key",
-                Key = "escape",
-                Mechanism = "routed",
-                Observe = new ObserveOptionsDto { Enabled = false },
-            });
 
             var transientObservation = await fixture.CallResultAsync(
                 "invokeAction", new ActionRequest
                 {
-                    Ref = transient,
+                    Target = transient,
                     Pattern = "command",
                     Observe = new ObserveOptionsDto { SettleMs = 100 },
                 });
@@ -265,7 +267,7 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
             var structuralObservation = await fixture.CallResultAsync(
                 "invokeAction", new ActionRequest
                 {
-                    Ref = mutation,
+                    Target = mutation,
                     Pattern = "command",
                     Observe = new ObserveOptionsDto
                     {
@@ -278,7 +280,7 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
             Assert.Equal("dynamicChild", FindName(
                 structuralObservation.GetProperty("snapshot")));
             var currentTree = structuralObservation.GetProperty("snapshot").GetProperty("tree");
-            entry = Ref(
+            entry = Target(
                 currentTree.GetProperty("snapshotId").GetInt64(),
                 RequireNodeId(currentTree, "nameEntry"));
 
@@ -306,7 +308,7 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
 
             await AssertError("input", new InputRequest
             {
-                Ref = entry,
+                Target = entry,
                 Kind = "click",
                 Mechanism = "raw",
                 Observe = new ObserveOptionsDto { Enabled = false },
@@ -322,17 +324,17 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
         }
     }
 
-    private async Task<string?> PropertyText(NodeRef reference, string name)
+    private async Task<string?> PropertyText(TargetDto target, string name)
         => (await fixture.CallResultAsync("getProps", new PropsRequest
             {
-                Ref = reference,
+                Target = target,
                 Filter = name,
             })).GetProperty("properties").EnumerateArray()
             .Single(row => row.GetProperty("name").GetString() == name)
             .GetProperty("value").GetProperty("text").GetString();
 
-    private async Task<string[]> Patterns(NodeRef reference)
-        => (await fixture.CallResultAsync("getProps", new PropsRequest { Ref = reference }))
+    private async Task<string[]> Patterns(TargetDto target)
+        => (await fixture.CallResultAsync("getProps", new PropsRequest { Target = target }))
             .GetProperty("patterns").EnumerateArray()
             .Select(value => value.GetString()!)
             .ToArray();
@@ -351,7 +353,8 @@ public sealed class LiveMauiAndroidCapabilityTests(AndroidAdbFixture fixture)
             image.GetProperty("data").GetBytesFromBase64()[..4]);
     }
 
-    private static NodeRef Ref(long snapshot, int node) => new(snapshot, node);
+    private static TargetDto Target(long snapshot, int node)
+        => new() { SnapshotId = snapshot, NodeId = node };
 
     private static string? FindName(JsonElement value)
     {

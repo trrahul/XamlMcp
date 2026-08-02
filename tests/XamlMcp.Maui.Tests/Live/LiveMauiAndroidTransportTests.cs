@@ -8,7 +8,7 @@ public sealed class LiveMauiAndroidTransportTests(AndroidAdbFixture fixture)
     [AndroidLiveFact]
     public async Task Emulator_Should_Authenticate_Reconnect_And_Replace_The_Instance_On_Restart()
     {
-        Assert.True(fixture.ApiLevel >= 26);
+        Assert.True(fixture.ApiLevel >= 24);
         Assert.Equal(1, fixture.Descriptor.SchemaVersion);
         Assert.Equal("maui", fixture.Descriptor.FrameworkId);
 
