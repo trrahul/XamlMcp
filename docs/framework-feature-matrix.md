@@ -141,3 +141,13 @@ for Avalonia, WPF, WinUI, and MAUI Windows processes.
 
 The Driver accepts only windows owned by the attached process. It rejects elevated applications,
 non-interactive sessions, stale references, and file paths outside configured roots.
+
+## Release and automation surface
+
+| Capability | Status |
+|---|---|
+| `xamlmcp check` setup and reachability diagnostics | Supported |
+| `xamlmcp init` explicit MCP client registration | Supported |
+| `xamlmcp run` schema-versioned public-tool scenarios | Supported |
+| Local package-only release proof | Supported for all seven consumer legs |
+| Repeatable inspection benchmarks | Supported locally; no regression budget is enforced yet |

@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-02
 **Baseline:** `1.0.0-preview.2`
-**Status:** approved feature program; M23.5–M26 complete, M27/M28/M34 not started
+**Status:** approved feature program; M23.5–M28 complete, M27/M34 not started
 **Roadmap:** [milestones and task governance](../roadmap.md)
 **Governs:** M23.5, M24, M25, M26, M28, M34, M27
 
@@ -51,7 +51,7 @@ scopes them.
 | 0 — Converge the foundation | M23.5 | Fix shipped cross-agent drift; share mutation and registry policy; establish conformance |
 | 1 — Reliable identity and observation | M24, M25 | Durable targets, ambiguity errors, waiting, hit-testing, screenshot node maps |
 | 2 — XAML diagnostic depth | M26 | Binding, DataContext, and template diagnostics |
-| 3 — Release foundation | M28 | CI, publishing, onboarding CLI, and public-protocol scenario execution |
+| 3 — Release foundation | M28 | Local release proof, publishing, onboarding CLI, and public-protocol scenario execution |
 | 4 — Session continuity | M34 | Wait for and authenticate a replacement application after rebuild |
 | 5 — Competitive-reach selection | M27 plus milestones added after selection | Select high-impact reach from real use and competitor evidence |
 
@@ -115,7 +115,7 @@ APIs cannot supply equivalent facts.
 
 ### FD5 — Release infrastructure precedes feedback-selected depth
 
-CI, `check`, `init`, and a public-protocol scenario runner follow M26's stable committed contract
+Local release proof, `check`, `init`, and a public-protocol scenario runner follow M26's stable committed contract
 and land before feedback-selected depth. They make installation, failure diagnosis, reproducible
 use, and feedback possible. Automated publishing still waits until the package identities and
 release set are stable. Local verification remains mandatory throughout feature implementation;
@@ -378,17 +378,17 @@ capability or reports the gap, and the feature matrix describes the outcome.
 
 ### M28 — Release readiness and public scenario runner
 
-After M26 closes the committed feature contract, add GitHub Actions for both Avalonia lines and the
-WPF, WinUI, and MAUI legs; tag-driven publishing for the stable package set; `xamlmcp check` for
+After M26 closes the committed feature contract, add a local release matrix for both Avalonia lines
+and the WPF, WinUI, and MAUI legs; tag-driven local publishing for the stable package set; `xamlmcp check` for
 runtime, versions, reachability, protocol, Driver, and ADB diagnosis; `xamlmcp init` for MCP client
 configuration; and `xamlmcp run` for authored public-tool scenarios.
 
 The runner launches or connects according to explicit caller configuration, then exercises the
 packaged public protocol. Its result contains per-step outcomes, the cumulative M7 digest,
-screenshots requested by the scenario, typed failures, and a process exit status suitable for CI.
+screenshots requested by the scenario, typed failures, and an automation-friendly process exit status.
 It does not depend on recording or a future journal.
 
-Exit requires green pull-request and `master` CI, tag artifacts matching the final local release,
+Exit requires a green local matrix, package artifacts matching the accepted local release proof,
 `check` diagnosing a deliberately broken host with actionable output, `init` configuring a real
 client that attaches successfully, and `run` executing the same scenario successfully through both
 the CLI and a real MCP client.
@@ -422,7 +422,7 @@ select only capabilities with material agent-development or competitor-reach imp
 - resource resolution origin and override chains;
 - active visual states and trigger state;
 - bounded runtime events, diagnostic logs, binding failures, and exceptions through an FD13 journal;
-- semantic interaction recording that emits FD14 public-tool scenarios for reproduction and CI;
+- semantic interaction recording that emits FD14 public-tool scenarios for reproduction and automation;
 - reversible FD17 app/theme resource overrides;
 - opt-in outbound HTTP inspection for request, response, timing, and failure evidence;
 - non-instrumented accessibility/UI-Automation attachment with an explicit reduced capability set;

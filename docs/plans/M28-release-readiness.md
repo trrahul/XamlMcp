@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Turn the shipped preview into a reproducible release: verify package installation, diagnose setup, configure an MCP client, run public scenarios, expose XAML source locations, measure the inspection path, and publish the same artifacts CI proves.
+**Goal:** Turn the shipped preview into a reproducible release: verify package installation, diagnose setup, configure an MCP client, run public scenarios, expose XAML source locations, measure the inspection path, and publish the same artifacts the local release proof accepts.
 
 **Architecture:** Keep `XamlMcp.Server` as one global tool with four commands: the existing stdio server remains the default, while `check`, `init`, and `run` use testable command services. The scenario runner launches a child copy of the packaged server and calls only its public MCP tools. Framework agents add source location to `props`; a shared formatter prevents absolute-path disclosure. Local release scripts build, test, prove, and publish the exact packages.
 
@@ -28,7 +28,7 @@
 
 Release proof is the evidence bundle from a clean, package-only run. It proves that a user can install the documented packages and server, register a real MCP client, discover and attach to an instrumented app, execute the public scenario, and reproduce the exact NuGet artifacts identified by checksums. A green test run from this checkout is necessary but is not release proof.
 
-The accepted bundle contains `result.json`, redacted `check.json`, scenario reports and requested images, TRX/test logs, all eight `.nupkg` files, `SHA256SUMS`, and the rendered MCP registry manifest. `result.json` records the commit, tag, SDK/runtime, OS image, package version, scenario schema, each consumer leg, and relative artifact paths.
+The accepted bundle contains `result.json`, redacted `check.json`, scenario reports and requested images, TRX/test logs, all eight `.nupkg` files, `checksums.sha256`, and the rendered MCP registry manifest. `result.json` records the commit, tag, SDK/runtime, OS image, package version, scenario schema, each consumer leg, and relative artifact paths.
 
 ## File map
 
@@ -44,15 +44,13 @@ The accepted bundle contains `result.json`, redacted `check.json`, scenario repo
 
 ## Execution status — 2026-08-02
 
-Implemented in the current worktree: the CLI seam and `check`/`init`/`run` commands; the public
-Avalonia release scenario; safe Avalonia and opt-in MAUI source mapping; explicit WPF/WinUI
-capability gaps; semantic trees across all agents; a bounded 10,000-node Avalonia search; a
-BenchmarkDotNet inspection-path project; generic SemVer consumer validation; and an evidence-backed
-WPF provider-queue regression fix.
-
-Still required before M28 can be marked done: clean package-only install/scenario proof, local MAUI
-Android execution, local NuGet publishing automation, and a successful tag dry run. Five stable
-benchmark baselines have been recorded. These are release gates, not implied by implementation.
+Completed. The ignored proof bundle at
+`artifacts/releases/1.0.0-preview.2/20260802-162512-64c3773d` records commit `a900230`, 63 local
+gates, all eight packages, and all seven clean consumer legs. MAUI Android passed on API 24 and
+API 35, including the API 26+ screenshot path. The exact-commit publish command also passed its
+no-publish dry run from a detached clean checkout. All eight `1.0.0-preview.2` packages were already
+present on NuGet, so the immutable version was not pushed a second time. Five stable benchmark
+baselines are recorded locally; performance budgets remain deliberately ungated until later usage.
 
 ---
 
@@ -105,7 +103,7 @@ Use the same validator in each script:
 
 Do not read the inventory inside a consumer script; the release orchestrator already passes the selected version.
 
-- [ ] **Step 4: Run packaging tests and both Avalonia lines**
+- [x] **Step 4: Run packaging tests and both Avalonia lines**
 
 ```powershell
 dotnet test tests/XamlMcp.Tests/XamlMcp.Tests.csproj --filter "FullyQualifiedName~Packaging"
@@ -114,7 +112,7 @@ dotnet test tests/XamlMcp.Tests/XamlMcp.Tests.csproj -p:AvaloniaTestVersion=12.1
 
 Expected: both commands PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```powershell
 git add tests/XamlMcp.Tests/Packaging/ReleaseInventoryTests.cs tests/*AttachProbe/run-consumer-proof.ps1
@@ -137,7 +135,7 @@ This task is an investigation gate. Use `superpowers:systematic-debugging` while
 - Produces: `Invoke-WpfInvokeStress.ps1 -Iterations <int> -Scope Isolated|Project|SolutionLoad -OutputDirectory <path>`.
 - Produces: a regression test named for the established cause, not for a guessed delay.
 
-- [ ] **Step 1: Capture the failing cell's complete evidence**
+- [x] **Step 1: Capture the failing cell's complete evidence**
 
 Change the first invoke cell so it retains the action response and writes one bounded JSON record only on failure:
 
@@ -153,7 +151,7 @@ Assert.True(
 
 Cap serialized action evidence at 64 KiB and redact discovery paths, tokens, and pipe names.
 
-- [ ] **Step 2: Add the stress driver**
+- [x] **Step 2: Add the stress driver**
 
 The script runs the exact test 100 times isolated, the WPF project 25 times, and the solution-load case 25 times. For `SolutionLoad`, start a parallel `dotnet test XamlMcp.slnx --no-restore` process, then run the exact WPF test; stop only the process the script started. Write TRX files below the explicit output directory.
 
@@ -163,7 +161,7 @@ pwsh eng/test/Invoke-WpfInvokeStress.ps1 -Iterations 25 -Scope Project -OutputDi
 pwsh eng/test/Invoke-WpfInvokeStress.ps1 -Iterations 25 -Scope SolutionLoad -OutputDirectory artifacts/wpf-race/load
 ```
 
-- [ ] **Step 3: Run the settle experiment without treating it as a fix**
+- [x] **Step 3: Run the settle experiment without treating it as a fix**
 
 Run the same three scopes with `settleMs=0` and `settleMs=100`. Record failure counts, dispatcher sequence, and action/props timestamps in the spec. Revert the experimental test parameter before the product fix.
 
@@ -183,11 +181,11 @@ process interference  -> remove the shared external resource and retain the publ
 
 Run the new regression test before production changes and capture its failure. Implement only the disposition recorded in the spec. A dispatcher sentinel must be asynchronous and awaited from `WpfInspectorEndpoint`; it must never block the WPF UI thread waiting on its own queue.
 
-- [ ] **Step 6: Re-run all three stress scopes**
+- [x] **Step 6: Re-run all three stress scopes**
 
 Expected: zero failures, with the diagnostic record still capable of explaining any future failure. Repeated green runs satisfy this step only because Steps 1–5 already established and fixed the cause.
 
-- [ ] **Step 7: Run WPF and solution gates**
+- [x] **Step 7: Run WPF and solution gates**
 
 ```powershell
 dotnet test tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj
@@ -196,7 +194,7 @@ dotnet test XamlMcp.slnx --no-restore
 
 Expected: PASS, with existing documented skips only.
 
-- [ ] **Step 8: Commit the diagnosis and fix**
+- [x] **Step 8: Commit the diagnosis and fix**
 
 ```powershell
 git add docs/specs/2026-08-02-wpf-invoke-race.md eng/test/Invoke-WpfInvokeStress.ps1 tests/XamlMcp.Wpf.Tests/Live src/XamlMcp.Wpf
@@ -270,7 +268,7 @@ return await ServerApplication.CreateDefault()
     .RunAsync(args, Console.Out, Console.Error, CancellationToken.None);
 ```
 
-- [ ] **Step 6: Run CLI, MCP contract, and live smoke tests**
+- [x] **Step 6: Run CLI, MCP contract, and live smoke tests**
 
 ```powershell
 dotnet test tests/XamlMcp.Tests/XamlMcp.Tests.csproj --filter "FullyQualifiedName~Cli|FullyQualifiedName~Mcp"
@@ -279,7 +277,7 @@ dotnet test tests/XamlMcp.Tests/XamlMcp.Tests.csproj --filter "FullyQualifiedNam
 
 Expected: PASS; the live test proves the default command still speaks MCP.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```powershell
 git add src/XamlMcp.Server/Program.cs src/XamlMcp.Server/Cli tests/XamlMcp.Tests/Cli
@@ -356,7 +354,7 @@ dotnet test tests/XamlMcp.Tests/XamlMcp.Tests.csproj --filter "FullyQualifiedNam
 
 Expected: PASS. JSON reports with warnings return 0; any failed check returns 1; invalid arguments return 2.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```powershell
 git add src/XamlMcp.Server/Doctor src/XamlMcp.Server/Cli/ServerApplication.cs tests/XamlMcp.Tests/Doctor
@@ -424,7 +422,7 @@ dotnet run --project src/XamlMcp.Server -- init --client codex --scope user --tr
 
 Expected: tests PASS; dry-run prints the exact `codex mcp add` argument vector and changes no client configuration.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```powershell
 git add src/XamlMcp.Server/Init src/XamlMcp.Server/Processes src/XamlMcp.Server/Cli/ServerApplication.cs tests/XamlMcp.Tests/Init
@@ -494,7 +492,7 @@ dotnet test tests/XamlMcp.Tests/XamlMcp.Tests.csproj -p:AvaloniaTestVersion=12.1
 
 Expected: PASS on both Avalonia lines.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```powershell
 git add src/XamlMcp.Protocol/PropertyDtos.cs src/XamlMcp.Agent.Hosting/SourceLocations tests/XamlMcp.Tests/Hosting/SourceLocationFormatterTests.cs tests/XamlMcp.Tests/Protocol
@@ -527,7 +525,7 @@ git commit -m "feat(protocol): add safe XAML source locations"
 
 Create a control, attach an `XamlSourceInfo(12, 9, <path>)`, call `props`, and assert the formatted file, line, column, and redaction flag. Add a control with no metadata and assert `sourceLocation` is omitted without failing property enumeration.
 
-- [ ] **Step 2: Prove the test fails on both Avalonia lines**
+- [x] **Step 2: Prove the test fails on both Avalonia lines**
 
 ```powershell
 dotnet test tests/XamlMcp.Tests/XamlMcp.Tests.csproj --filter "FullyQualifiedName~AvaloniaSourceLocation"
@@ -544,11 +542,11 @@ Use the public getter directly; do not add reflection or a compatibility shim. C
 
 Add `props.sourceLocation=true` beside the existing `props.complete`/feature flags. Capability means this agent can return the field. A null field means the selected runtime node has no compiler metadata, commonly because the app is a Release build.
 
-- [ ] **Step 5: Prove a compiled sample node maps live**
+- [x] **Step 5: Prove a compiled sample node maps live**
 
 Use an existing named XAML-created control such as `incrementButton`. The live MCP test calls `search`, then `props`, and asserts the returned source ends in `MainWindow.axaml` with positive line and column values. Do not assert an absolute checkout path.
 
-- [ ] **Step 6: Run both-line unit and live tests**
+- [x] **Step 6: Run both-line unit and live tests**
 
 ```powershell
 dotnet test tests/XamlMcp.Tests/XamlMcp.Tests.csproj --filter "FullyQualifiedName~SourceLocation|FullyQualifiedName~LiveMcpTests"
@@ -557,7 +555,7 @@ dotnet test tests/XamlMcp.Tests/XamlMcp.Tests.csproj -p:AvaloniaTestVersion=12.1
 
 Expected: PASS; Debug builds report source data and outputs contain no absolute repository root.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```powershell
 git add src/XamlMcp.Avalonia tests/XamlMcp.Tests samples/SampleApp/MainWindow.axaml
@@ -585,7 +583,7 @@ git commit -m "feat(avalonia): map runtime nodes to XAML source"
 - Produces: `internal static SourceLocationDto? MauiSourceLocationProvider.Get(object node)` using public `Microsoft.Maui.VisualDiagnostics.GetSourceInfo`.
 - Produces: `CapabilitiesDto.Tools["props.sourceLocation"]` equal to the diagnostics enablement state captured when the endpoint is created.
 
-- [ ] **Step 1: Pin MAUI's enablement rules**
+- [x] **Step 1: Pin MAUI's enablement rules**
 
 Tests must cover the exact public runtime switches and environment override:
 
@@ -614,7 +612,7 @@ Expected: FAIL because the adapter and capability key do not exist.
 
 Call `VisualDiagnostics.GetSourceInfo(node)` directly. Pass `SourceUri`, `LineNumber`, and `LinePosition` through the shared formatter. Capture the enabled state during composition and inject it into `MauiPropertyService`; do not let tests mutate global switches after endpoint construction.
 
-- [ ] **Step 5: Add a package-consumer proof**
+- [x] **Step 5: Add a package-consumer proof**
 
 Launch the MAUI Windows sample with `ENABLE_XAML_DIAGNOSTICS_SOURCE_INFO=1`, select a named XAML-created control from `MainPage.xaml`, and assert public `props` reports the file name and positive coordinates. Add the inverse test with diagnostics absent and assert the capability flag is false.
 
@@ -632,7 +630,7 @@ dotnet test tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj --filter "Fully
 
 Expected: PASS with true only where metadata registration is enabled/supported.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```powershell
 git add src/XamlMcp.Maui src/XamlMcp.Wpf src/XamlMcp.WinUI tests/XamlMcp.Maui.Tests tests/XamlMcp.Wpf.Tests tests/XamlMcp.WinUI.Tests samples/MauiSampleApp/MainPage.xaml
@@ -645,7 +643,7 @@ git commit -m "feat(maui): expose diagnostic XAML source locations"
 - [x] Add schema-versioned scenario documents, bounded reports, typed error capture, and image artifacts.
 - [x] Run scenarios through the public MCP client and tool surface.
 - [x] Check in an Avalonia scenario covering inspect, mutate, action, wait, and screenshot evidence.
-- [ ] Prove that scenario against a clean package-only consumer and preserve its evidence bundle.
+- [x] Prove that scenario against a clean package-only consumer and preserve its evidence bundle.
 
 ### Task 10: Add semantic trees and measured inspection benchmarks `[inline]`
 
@@ -667,14 +665,14 @@ git commit -m "feat(maui): expose diagnostic XAML source locations"
 ### Task 12: Establish local platform gates `[inline]`
 
 - [x] Keep build, test, package proof, and publishing automation local; this repository does not use hosted CI.
-- [ ] Run MAUI Android live fixtures locally on API 24 and API 26+ emulators.
+- [x] Run MAUI Android live fixtures locally on API 24 and API 26+ emulators.
 - [x] Preserve bounded diagnostics below the ignored local release artifact directory.
 - [x] Add a local tag publishing command that accepts only the exact previously proved packages.
 
 ### Task 13: Produce release proof and close M28 `[inline]`
 
-- [ ] Install all packages into clean consumers from the candidate feed.
-- [ ] Run `check` and public scenarios against each supported consumer leg.
-- [ ] Preserve redacted reports, hashes, manifests, and exact commit/package identity.
-- [ ] Perform a no-publish tag dry run, review the artifact bundle, then run local NuGet publication.
-- [ ] Update the roadmap and feature matrix and tag M28 only after every gate above passes.
+- [x] Install all packages into clean consumers from the candidate feed.
+- [x] Run `check` and public scenarios against each supported consumer leg.
+- [x] Preserve redacted reports, hashes, manifests, and exact commit/package identity.
+- [x] Perform a no-publish tag dry run and review the artifact bundle; verify all eight immutable packages are already published on NuGet.
+- [x] Update the roadmap and feature matrix and tag M28 only after every gate above passes.

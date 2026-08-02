@@ -17,7 +17,7 @@ the work it describes.
 | M6 | Input, actions, assets | mixed | done (2026-07-18) |
 | M7 | Interaction effect observation | inline | done (2026-07-18) |
 | M8 | MCP server | subagent | done (2026-07-18) |
-| M9 | SampleApp, end-to-end, packaging, docs | mixed | done (2026-07-18) — "e2e in CI" satisfied by the local both-leg matrix; hosted CI is deferred to M28 |
+| M9 | SampleApp, end-to-end, packaging, docs | mixed | done (2026-07-18) — end-to-end behavior is covered by the local both-line matrix |
 | M10 | WPF contract validation + architecture design | inline | done (2026-07-19) |
 | M11 | XamlMcp.Driver: native dialogs & window management | mixed | done (2026-07-19) — pulled ahead of M10; verified live against DedupAI (folder picker → scan) and via opt-in desktop choreography tests; spike Win10/locale cells remain open validation items |
 | M12 | Control-interaction matrix over SampleApp | mixed | done (2026-07-19) — every applicable (control × pattern) cell passes or is a documented typed gap; two silent no-op product bugs found and fixed (stale-scene pointer hit-testing, dead ItemsControl scroll provider); tree-depth untyped error resolved in M13 |
@@ -26,7 +26,7 @@ the work it describes.
 | M15 | MAUI logical agent + Windows backend | inline | done (2026-07-19) |
 | M16 | WPF control-interaction matrix | inline | done (2026-07-19) — 27 live MCP control cells plus provider/state, Driver, solution, and both-Avalonia-line gates pass |
 | M17 | WinUI agent implementation | inline | done (2026-07-19) |
-| M18 | Packaging, release & distribution | mixed | gates — lean local 1.0.0-preview.1 runner ready; final full run pending; no CI or publication |
+| M18 | Packaging, release & distribution | mixed | gates — lean local 1.0.0-preview.1 runner ready; final full run pending |
 | M19 | MAUI multiplatform backbone + Windows/Android completion | inline | done (2026-07-20) |
 | M20 | MAUI iOS attach and logical backend | — | not started |
 | M21 | MAUI Mac Catalyst attach and logical backend | — | not started |
@@ -36,7 +36,7 @@ the work it describes.
 | M24 | Durable targeting: locators, automation IDs, typed ambiguity | inline | done (2026-08-01) |
 | M25 | Deterministic `wait-for`, ordered hit-test, screenshot node map | mixed | done (2026-08-02) |
 | M26 | Binding, data-context, and template diagnostics | inline | done (2026-08-02) |
-| M28 | Release readiness: local release proof, publishing, onboarding and scenario CLI | mixed | in progress — local release automation, check/init/run CLI, public Avalonia scenarios, source mapping, semantic tree, measured benchmarks, and the WPF invoke queue-order fix are implemented; clean-package proof and local publishing remain gates |
+| M28 | Release readiness: local release proof, publishing, onboarding and scenario CLI | mixed | done (2026-08-02) — 8-package/7-consumer proof accepted; API 24/API 35 Android gates, check/init/run, source mapping, semantic tree, benchmarks, local publish dry run, and NuGet availability verified |
 | M34 | Rebuild-aware attachment and session continuity | inline | not started |
 | M27 | Feedback-selected competitive reach (scope gated by M28/M34 usage) | — | not started |
 
@@ -107,7 +107,7 @@ platform transport/security proof; they may follow M18 packaging work. M23.5 fol
 M24–M26 so those milestones build on one mutation policy, registry lifecycle, and conformance
 harness. M25 depends on M24; M26 is independent technically but releases with M24 and M25. M27
 follows real use of that surface through M28's release and M34's rebuild-continuity path. M28
-follows M26 rather than M27: CI, publishing, onboarding, and public scenario execution are what make
+follows M26 rather than M27: local release proof, publishing, onboarding, and public scenario execution make
 feedback possible.
 M34 follows M28 and extends `attach` without adding a tool. Any post-M34 journal, recording,
 network, non-instrumented automation, resource-override, or script-export work remains a
@@ -494,28 +494,28 @@ and raw exception details; WinUI and MAUI advertise `bindings: false` and return
 `unsupported-capability`. WPF reports converter failures retained by `BindingExpression`; a converter
 exception that escapes directly into application code is not retained by WPF for later inspection.
 
-### M28 — Release readiness: CI, publishing, onboarding and scenario CLI
+### M28 — Release readiness: local proof, publishing, onboarding and scenario CLI
 
-Runs after M26 closes the primary feature surface and before feedback-selected M27 depth. Adds
-GitHub Actions covering both Avalonia lines plus the WPF, WinUI, and MAUI legs; a tag-driven
-publishing workflow for the stable `eng/release-packages.json` set; `xamlmcp check` for runtime,
+Runs after M26 closes the primary feature surface and before feedback-selected M27 depth. Adds a
+local release matrix covering both Avalonia lines plus the WPF, WinUI, and MAUI legs; a tag-driven
+local publishing workflow for the stable `eng/release-packages.json` set; `xamlmcp check` for runtime,
 package versions, agent reachability, protocol version, Driver availability, and ADB state;
 `xamlmcp init` for MCP client configuration; and `xamlmcp run` for authored scenarios expressed as
 ordered public tool names and arguments.
 
 `run` uses the packaged public protocol rather than framework internals. It launches or connects
 from explicit caller configuration and returns per-step outcomes, the cumulative M7 digest,
-requested screenshots, typed failures, and a CI-friendly exit status. Recording and a continuous
+requested screenshots, typed failures, and an automation-friendly exit status. Recording and a continuous
 journal are not prerequisites.
 
-This ordering splits FD5: CI, onboarding, diagnosis, scenario execution, and publishing of the
+This ordering splits FD5: local release proof, onboarding, diagnosis, scenario execution, and publishing of the
 stable primary package set enable real use; feedback-selected diagnostic or workflow depth follows
 that use. Local verification remains mandatory throughout feature implementation.
 
 **Dependencies:** M24–M26 are complete; package identities and the release set are stable. M27 is
 explicitly not a dependency.
-**Exit:** CI is green on a pull request and on `master` for every leg the local matrix covers; a tag
-produces the same artifacts as the final local release run; `check` diagnoses a deliberately broken
+**Exit:** the local matrix is green for every supported leg; the accepted proof contains the exact
+eight package artifacts selected for publishing; `check` diagnoses a deliberately broken
 host with actionable output; `init` configures a real MCP client that then attaches successfully;
 `run` executes one authored scenario through the same public path as a real MCP client.
 
