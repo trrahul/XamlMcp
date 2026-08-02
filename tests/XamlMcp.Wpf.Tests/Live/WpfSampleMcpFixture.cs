@@ -1,4 +1,5 @@
 using ModelContextProtocol.Client;
+using System.Text.Json;
 using Xunit;
 using static XamlMcp.Wpf.Tests.Live.LiveWpfMcpTests;
 
@@ -32,13 +33,46 @@ public sealed class WpfSampleMcpFixture : IAsyncLifetime
                 },
             });
             Client = await McpClient.CreateAsync(transport);
-            await CallText(Client, "attach", new() { ["pid"] = _host.Process.Id });
+            await AttachWhenDiscoverableAsync();
         }
         catch
         {
             await DisposeAsync();
             throw;
         }
+    }
+
+    private async Task AttachWhenDiscoverableAsync()
+    {
+        var host = _host ?? throw new InvalidOperationException("The WPF sample is not running.");
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        string lastApps = "";
+        while (DateTime.UtcNow < deadline)
+        {
+            if (host.Process.HasExited)
+            {
+                throw new InvalidOperationException(
+                    $"The WPF sample exited with code {host.Process.ExitCode} before discovery.");
+            }
+
+            lastApps = await CallText(Client, "list-apps");
+            using var document = JsonDocument.Parse(lastApps);
+            var match = document.RootElement.GetProperty("apps").EnumerateArray()
+                .FirstOrDefault(app => app.TryGetProperty("pid", out var pid)
+                    && pid.GetInt32() == host.Process.Id);
+            if (match.ValueKind != JsonValueKind.Undefined)
+            {
+                await CallText(Client, "attach", new()
+                {
+                    ["instanceId"] = match.GetProperty("instanceId").GetString(),
+                });
+                return;
+            }
+            await Task.Delay(100);
+        }
+
+        throw new TimeoutException(
+            $"The WPF sample pid {host.Process.Id} was not discoverable. Last list-apps: {lastApps}");
     }
 
     public async Task DisposeAsync()
