@@ -1,10 +1,10 @@
 # Reliable XAML agent feature program
 
-**Date:** 2026-08-01
+**Date:** 2026-08-02
 **Baseline:** `1.0.0-preview.2`
-**Status:** approved feature batch; M23.5 complete, later phases not started
+**Status:** approved feature program; M23.5–M26 complete, M29–M34 not started
 **Roadmap:** [milestones and task governance](../roadmap.md)
-**Governs:** M23.5, M24, M25, M26, M29, M30, M31, M32, M33, M27, M28
+**Governs:** M23.5, M24, M25, M26, M29, M30, M31, M32, M33, M28, M34, M27
 
 ## 1. Purpose
 
@@ -12,7 +12,7 @@ This program makes XamlMcp easier to target, safer to automate, and deeper to di
 Avalonia, WPF, WinUI 3, and MAUI. It replaces separate planning documents with one implementation
 contract.
 
-The batch has five outcomes:
+The program has six committed outcomes:
 
 1. A client can name and act on elements without refreshing snapshot references before every call.
 2. Multi-step automation can wait, inspect coordinates, and return evidence in bounded calls.
@@ -20,6 +20,8 @@ The batch has five outcomes:
    layout/binding churn.
 4. Secure values, framework capability gaps, and partial captures are explicit rather than silent.
 5. One cross-agent conformance harness prevents framework-local implementations from drifting.
+6. A client can follow the same application across a rebuild without reusing process identity,
+   credentials, snapshots, or node references from the previous launch.
 
 The primary product contract remains precise and capability-aware: one authenticated, local,
 Debug-gated interface across four XAML frameworks, with exact feature and platform limits. Framework
@@ -36,10 +38,11 @@ breadth is useful only when shared behavior is enforced and differences are repo
 | [InteractionTools](../../src/XamlMcp.Server/Tools/InteractionTools.cs) | `set-prop`, `pseudo-class`, `input`, `action` |
 | [DriverTools](../../src/XamlMcp.Server/Tools/DriverTools.cs) | `dialog-wait`, `dialog-act`, `window-list`, `window-act` |
 
-The batch adds five tools: `wait-for`, `hit-test`, `bindings`, `sequence`, and `focus-order`. It
+The primary feature batch adds five tools: `wait-for`, `hit-test`, `bindings`, `sequence`, and `focus-order`. It
 ships 24 tools if M31 retains `window-list`, or 23 if M31 retires it. Tool count is a recurring schema
 cost for AI clients, so new depth belongs in results and shared contracts rather than a separate tool
-for every operation.
+for every operation. M34 extends `attach` and adds no tool. Later feedback-gated candidates do not
+change this count until usage selects and scopes them.
 
 ## 3. Phases and milestones
 
@@ -51,13 +54,16 @@ for every operation.
 | 3 — Workflows and trust | M29, M30 | Typed action sequences, secure-write flags, default screenshot redaction |
 | 4 — UI coverage and accessibility | M31, M32 | Foreign top-level roots and focus-order inspection |
 | 5 — Contract closure | M33 | Capability reasons and conformance across the final tool surface |
-| 6 — Feedback depth and release | M27, M28 | Selected diagnostic backlog, CI, publishing, `doctor`, and `init` |
+| 6 — Release foundation | M28 | CI, publishing, onboarding CLI, and public-protocol scenario execution |
+| 7 — Session continuity | M34 | Wait for and authenticate a replacement application after rebuild |
+| 8 — Usage-gated selection | M27 plus milestones added after selection | Select diagnostic and workflow depth from real use |
 
 M23.5 blocks M24–M33. Within the feature batch, M25 depends on M24; M29 depends on M24 and M25;
 M31 also depends on the shipped Driver from M11. M26, M30, and M32 can proceed independently after
-M23.5 where staffing permits. M33 closes the completed feature surface. M27 follows real use of that
-surface, and M28 cuts the release after features, protocol, packages, and selected diagnostics stop
-moving.
+M23.5 where staffing permits. M33 closes the primary feature surface. M28 then releases that surface
+and supplies the CLI needed to gather feedback. M34 adds the one known workflow blocker that cannot
+wait for feedback: continuity across rebuilds. Only after M28 and M34 ship does M27 select diagnostic
+depth and any additional workflow milestone from observed use.
 
 ## 4. Feature decisions
 
@@ -112,12 +118,13 @@ the `GetStoreDiagnostic` frame list used by the existing styles shim. M26 must s
 Tier-S outcome as a documented capability gap. WinUI and MAUI degrade explicitly where their public
 APIs cannot supply equivalent facts.
 
-### FD5 — Distribution follows the stable feature surface
+### FD5 — Release infrastructure precedes feedback-selected depth
 
-CI, automated publishing, `doctor`, and `init` are release work. Building them while package names,
-protocol contracts, and capability checks are changing creates avoidable rework. Local verification
-remains mandatory throughout feature implementation; M28 adds public automation after the surface
-stabilizes.
+CI, `doctor`, `init`, and a public-protocol scenario runner follow M33's stable primary contract and
+land before feedback-selected depth. They make installation, failure diagnosis, reproducible use,
+and feedback possible. Automated publishing still waits until the package identities and release set
+are stable. Local verification remains mandatory throughout feature implementation; M28 turns that
+verification into public automation without waiting on M27.
 
 ### FD6 — Product claims match verified behavior
 
@@ -184,6 +191,50 @@ be either a failing test or a matching entry in the
 Secure-input nodes are redacted in screenshots by default and reported as redacted. The opt-out is
 explicit. `set-prop`, `input`, and `action` results flag mutations targeting secure-input nodes. The
 existing masked-read discipline remains in force.
+
+### FD13 — A future journal is M7's asynchronous sibling
+
+M7 remains the authoritative observation for one mutating call: fingerprint before, settle, diff,
+and attribute the bounded result to that call. If post-M34 usage selects a journal, it covers
+asynchronous changes between cursor positions and reuses M7's normalized structural change shapes;
+it does not introduce a competing diff model.
+
+A cursor is independent of snapshot lifetime and scoped to one authenticated attachment generation.
+Detach, process exit, or rebuild invalidates it. A cursor never resumes against a replacement
+process, and journal entries never carry snapshot-scoped node references.
+
+### FD14 — A future recording compiles to M29 sequences
+
+If usage selects interaction recording, its output uses M29 step types, M24 locators, M25 wait
+semantics, and the existing typed failure contract. Recording does not create a second replay format.
+It records semantic events only, never video. Selector synthesis, semantic inference, and assertion
+inference remain explicit implementation costs and require per-framework live evidence.
+
+### FD15 — Application continuity does not preserve process identity
+
+M34 extends `attach` so a client can wait boundedly for a replacement of the most recently attached
+application. The server matches against its retained, sanitized application metadata; it exposes no
+new durable identity or credential. Every replacement gets a new process identity, instance id,
+transport endpoint, authentication token, attachment generation, snapshots, and node references.
+Multiple candidates return typed ambiguity, and timeout returns the last observed candidates.
+
+### FD16 — Diagnostic logs remain bounded and opt-in
+
+General log aggregation remains out of scope. If a feedback-selected journal includes diagnostic
+logs, binding failures, or exceptions, the caller explicitly selects categories and bounds. Secure
+values, credentials, private paths, and unrestricted exception payloads remain redacted.
+
+### FD17 — Resource experiments mean reversible temporary overrides
+
+Existing property observation already reports old/new transitions, and `props` reports value origin
+and priority. The feedback-gated resource candidate is narrower: typed temporary overrides at app or
+theme scope, with the replaced value and origin recorded so the override can be removed exactly.
+
+### FD18 — Scenario execution uses the public protocol
+
+M28 adds a CLI runner that consumes authored M29 sequences and drives the packaged public protocol.
+It cannot call framework internals or a privileged test-only path. Later recording, journal, or
+artifact work may enrich the same runner, but does not create a separate execution engine.
 
 ## 5. Phase 0 — M23.5 cross-agent convergence
 
