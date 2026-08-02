@@ -12,6 +12,7 @@
     <Project Path="src/XamlMcp.Driver.Contracts/XamlMcp.Driver.Contracts.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/XamlMcp.Benchmarks/XamlMcp.Benchmarks.csproj" />
     <Project Path="tests/MauiAndroidTestHost/MauiAndroidTestHost.csproj" />
     <Project Path="tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj" />
     <Project Path="tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj" />
