@@ -340,9 +340,8 @@ not deduplicate schema across tools: MCP publishes a separate input schema per t
 the pinned SDK emits the DTO as a nested object schema. Keep flat `snapshotId`/`nodeId` working,
 deprecated, for one release.
 
-OPEN-2 is closed as a v1-compatible additive change for FD1, FD7, FD8, and FD11. New DTO members
-remain optional and existing wire shapes retain their meaning, so agents and servers can roll
-forward together without a major-version fork.
+OPEN-2 is closed with one protocol-v2 contract for FD1's structured target and FD7's coordinate and
+node-map additions. Existing exact-reference semantics remain available inside that contract.
 
 M24 exits when every listed tool accepts both target forms on all four frameworks, ambiguous
 locators return bounded candidates, automation-id search and exposure work live, and a real MCP
@@ -391,7 +390,7 @@ It does not depend on recording or a future journal.
 
 Exit requires green pull-request and `master` CI, tag artifacts matching the final local release,
 `doctor` diagnosing a deliberately broken host with actionable output, `init` configuring a real
-client that attaches successfully, and `run` executing the same sequence successfully through both
+client that attaches successfully, and `run` executing the same scenario successfully through both
 the CLI and a real MCP client.
 
 ## 9. Phase 4 — session continuity
