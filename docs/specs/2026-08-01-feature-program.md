@@ -464,11 +464,51 @@ Exit requires every unavailable path to carry the correct reason, a deliberately
 or verb divergence to fail the suite, and the feature matrix to be generated from or checked against
 the same source as conformance.
 
-## 11. Phase 6 — feedback depth and release
+## 11. Phase 6 — release foundation
 
-### M27 — Diagnostic depth backlog
+### M28 — Release readiness and public scenario runner
 
-Select scope from real use after the primary surface ships:
+After M33 closes the primary feature contract, add GitHub Actions for both Avalonia lines and the
+WPF, WinUI, and MAUI legs; tag-driven publishing for the stable package set; `xamlmcp doctor` for
+runtime, versions, reachability, protocol, Driver, and ADB diagnosis; `xamlmcp init` for MCP client
+configuration; and `xamlmcp run` for authored M29 sequences.
+
+The runner launches or connects according to explicit caller configuration, then exercises the
+packaged public protocol. Its result contains per-step outcomes, the cumulative M7 digest,
+screenshots requested by the scenario, typed failures, and a process exit status suitable for CI.
+It does not depend on recording or a future journal.
+
+Exit requires green pull-request and `master` CI, tag artifacts matching the final local release,
+`doctor` diagnosing a deliberately broken host with actionable output, `init` configuring a real
+client that attaches successfully, and `run` executing the same sequence successfully through both
+the CLI and a real MCP client.
+
+## 12. Phase 7 — session continuity
+
+### M34 — Rebuild-aware attachment
+
+M34 implements FD15 without adding an MCP tool. After the attached process exits, `attach` can wait
+boundedly for a replacement of the most recently attached application, authenticate it with its new
+per-launch token, and return its new capabilities and attachment generation. It never reuses the old
+instance id, token, snapshots, node references, or future journal cursors.
+
+Matching uses server-retained sanitized discovery metadata. Zero candidates continue waiting;
+multiple candidates return typed ambiguity; timeout reports bounded last-observed candidates.
+Readiness means the replacement has completed authentication and can satisfy a bounded probe—not
+that a particular application screen exists, which remains `wait-for`'s job.
+
+Exit requires a real build/restart loop for Avalonia and WPF: attach, capture an exact reference,
+replace the process, reject the old reference and credentials, attach the intended replacement,
+then resolve a durable locator and complete a sequence. WinUI and MAUI either pass the same contract
+or report a documented lifecycle limitation through capabilities.
+
+## 13. Phase 8 — usage-gated selection
+
+### M27 — Feedback-selected diagnostic depth
+
+M27 remains unscoped until the M28 release and M34 continuity path produce real usage. At that gate,
+select a bounded diagnostic slice and decide whether evidence justifies any new workflow milestone.
+Candidates are:
 
 - resource resolution origin and override chains;
 - active visual states and trigger state;
@@ -477,44 +517,46 @@ Select scope from real use after the primary surface ships:
 - before/after diffs for bindings and styles;
 - schema-described, app-defined Debug-only diagnostics;
 - XAML-specific performance evidence: measure/arrange counts per subtree, binding re-evaluation
-  storms, and template re-instantiation churn.
+  storms, and template re-instantiation churn;
+- one coherent observable-reproduction phase: an FD13 journal plus optional FD14 semantic
+  recording, with replay and CI execution remaining M29/M28 surfaces;
+- FD17 reversible temporary resource overrides;
+- a developer-facing highlight overlay, ranked after machine-readable M25 screenshot node maps and
+  required to prove that it does not contaminate trees, digests, hit-tests, or verification images.
 
-This is not a general sampling profiler. Typed sequences moved to M29 and focus/accessibility moved
-to M32.
+This list is not a commitment to implement every candidate. The selection records user evidence,
+chooses the smallest useful slice, and adds separate milestone rows for any scope outside M27. This
+is not a general sampling profiler, log platform, video recorder, or browser-automation program.
 
-### M28 — Release readiness
-
-After the feature and selected diagnostic scope stabilizes, add GitHub Actions for both Avalonia
-lines and the WPF, WinUI, and MAUI legs; tag-driven publishing for the final package set;
-`xamlmcp doctor` for runtime, versions, reachability, protocol, Driver, and ADB diagnosis; and
-`xamlmcp init` for MCP client configuration.
-
-Exit requires green pull-request and `master` CI, tag artifacts matching the final local release,
-`doctor` diagnosing a deliberately broken host with actionable output, and `init` configuring a real
-client that attaches successfully.
-
-## 12. Existing tools that otherwise stay stable
+## 14. Existing tools that otherwise stay stable
 
 - `props` already returns owner-typed identity, value, priority, read-only state, automation
   patterns, and command slots. `bindings` is its diagnostic companion, not an overlap.
 - `action` retains nine verbs plus `command`.
-- `list-apps`, `assets`, and `open-asset` do not change.
-- `resources` and `styles` change only by accepting the FD1 target union.
+- `list-apps`, `assets`, and `open-asset` do not change. `attach` changes only through M33 and M34.
+- `resources` and `styles` change only by accepting the FD1 target union unless post-M34 feedback
+  selects FD17 under a new milestone.
 - `dialog-wait`, `dialog-act`, and `window-act` stay stable unless OPEN-3 changes `window-act`'s
   accepted identity.
 
-## 13. Explicit exclusions
+## 15. Explicit exclusions
 
-This batch does not add network, logs, storage, preferences, sensors, geolocation, BLE, arbitrary
-files, platform jobs, WebView/DOM inspection, browser inspection, video recording, gestures, or a
-general profiler.
+The committed program does not add network inspection, general logs, storage, preferences, sensors,
+geolocation, BLE, arbitrary files, platform jobs, WebView/DOM inspection, browser inspection, video
+recording, gestures, or a general profiler. FD16 permits only feedback-selected, bounded diagnostic
+events—not a general log service. FD14 permits semantic interaction recording—not video.
 
 It also does not add a large one-tool-per-operation catalog, replace the authenticated transport
 with a local HTTP broker, or claim Apple MAUI support without hardware and automated verification.
 These features widen security, platform, or maintenance scope without improving the core XAML
 inspection contract. M27's XAML-specific performance evidence is the only profiler-adjacent work.
 
-## 14. Open decisions
+Chrome DevTools domain emulation remains outside this program because DOM/CSS projection loses XAML
+semantics and would create a second protocol contract. A future exporter may serialize an M29
+sequence into a Playwright- or Appium-shaped script without adding CDP domains or changing the
+authenticated transport; semantic gaps must remain explicit in that output.
+
+## 16. Open decisions
 
 | # | Question | Recommendation | Owner |
 |---|---|---|---|
@@ -523,7 +565,7 @@ inspection contract. M27's XAML-specific performance evidence is the only profil
 | OPEN-3 | Retire `window-list` or keep it as the physical-geometry path | Either; define one relationship between discovery and actuation | M31 |
 | OPEN-4 | Keep binding/DataContext/template diagnostics in one tool | One tool unless capability gates require a split | M26 |
 
-## 15. Risks and mitigations
+## 17. Risks and mitigations
 
 - **Avalonia binding diagnostics require Tier S.** Classify first; preserve a documented capability
   gap rather than depending on an unavailable runtime member.
@@ -538,3 +580,13 @@ inspection contract. M27's XAML-specific performance evidence is the only profil
   framework metadata/root validation on every resolve.
 - **Sequence waiting blocks UI progress.** Yield between probes while holding serialized operation
   ownership; test asynchronous dialog creation and cancellation.
+- **Replacement matching attaches to the wrong process.** Retain only sanitized metadata from the
+  most recent attachment, fail on ambiguity, authenticate the new instance independently, and never
+  carry credentials or snapshot identities across attachment generations.
+- **A future journal competes with M7.** Keep M7 mutation-scoped and attributable; make journal
+  cursors attachment-scoped, asynchronous, bounded, and structurally compatible with M7 changes.
+- **Recording is mistaken for cheap input capture.** Treat semantic inference, locator synthesis,
+  assertions, and four-framework interception as separate proof obligations; add the milestone only
+  after usage demonstrates the workflow.
+- **Highlighting contaminates its own evidence.** Keep it feedback-gated and require exclusion from
+  trees, fingerprints, hit-tests, and screenshots before it can ship.

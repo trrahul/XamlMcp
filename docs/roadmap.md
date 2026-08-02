@@ -41,8 +41,9 @@ done*. Update the status table in the same commit that completes the work it des
 | M31 | Foreign top-level windows as typed tree roots | inline | not started |
 | M32 | Focus and tab-order inspection | mixed | not started |
 | M33 | Capability reasons and feature-batch conformance expansion | mixed | not started |
-| M27 | Diagnostic depth backlog | — | not started |
-| M28 | Release readiness: CI, publishing, `doctor` and `init` | subagent | not started |
+| M28 | Release readiness: CI, publishing, onboarding and scenario CLI | mixed | not started |
+| M34 | Rebuild-aware attachment and session continuity | inline | not started |
+| M27 | Feedback-selected diagnostic depth | — | not started — scope gated by M28/M34 usage |
 
 Status values: `not started` → `plan written` → `in progress` → `gates` → `done (YYYY-MM-DD)`.
 
@@ -113,10 +114,15 @@ harness. M25 depends on M24, and M29 depends on both (its `wait` step reuses M25
 semantics). M26 is independent technically but is released with M24, M25, and M29. M31 also depends
 on M11's shipped Driver. M30 and M32 are independent of each other and of the targeting work after
 M23.5; M33 extends M23.5's harness across the completed feature surface. M27 follows real use of
-that surface, and M28 follows all of it.
+that surface through M28's release and M34's rebuild-continuity path. M28 follows M33 rather than
+M27: CI, publishing, onboarding, and public scenario execution are what make feedback possible.
+M34 follows M28 and extends `attach` without adding a tool. Any post-M34 journal, recording,
+resource-override, or highlight work remains a feedback-gated candidate; selection adds a milestone
+row instead of silently widening M27.
 
-The next feature batch is M23.5, M24–M26, and M29–M33; the numbering is not the order. M29–M33 were
-added after M27 and M28 already existed, and renumbering approved milestones would break references
+The committed sequence is M23.5, M24–M26, M29–M33, M28, and M34; the numbering is not the order.
+M29–M33 were added after M27 and M28 already existed, and M34 was added after review exposed rebuild
+continuity as the remaining workflow blocker. Renumbering approved milestones would break references
 in shipped plan files. The [feature program](specs/2026-08-01-feature-program.md#3-phases-and-milestones)
 is authoritative for phase order.
 
@@ -399,15 +405,16 @@ is a build/package gate, not a live-agent test run.
 
 ---
 
-M23.5–M33 implement the phased
+M23.5–M34 implement the committed phases of the
 [feature program](specs/2026-08-01-feature-program.md), which governs feature scope, tool contracts,
 exclusions, and open decisions where these milestones disagree with older planning notes. Its
-feature-decision IDs (FD1–FD12) are cited below. M27 is the post-feedback depth backlog; M28 hardens
-and cuts the release after that surface is stable.
+feature-decision IDs (FD1–FD18) are cited below. M28 releases the stable primary surface before
+feedback-selected depth, M34 adds rebuild continuity, and M27 follows real use of both.
 
-The program settles the five new tools, the ten that change shape, the stable tools, and four open
-questions with milestone-specific closure points. Each milestone below names the tools it owns; a
-milestone plan that disagrees with the program amends it first.
+The primary batch settles five new tools, the ten that change shape, the stable tools, and four open
+questions with milestone-specific closure points. M34 changes `attach` without adding a tool.
+Feedback-gated candidates do not alter the tool count until selected. Each milestone below names the
+tools it owns; a milestone plan that disagrees with the program amends it first.
 
 ### M24 — Durable targeting: locators, automation IDs, typed ambiguity
 
@@ -598,31 +605,63 @@ map; control-specific gaps carry `control-does-not` in typed errors; the expande
 deliberately introduced divergence and passes on the shipped surface; the feature matrix is generated
 from or checked against the same source the suite reads, so the two cannot drift apart silently.
 
-### M27 — Diagnostic depth backlog
+### M28 — Release readiness: CI, publishing, onboarding and scenario CLI
 
-Deferred deliberately until the feature surface has real usage behind it: resource resolution
-origin and override chains, active visual states and trigger state, logical/visual tree correlation,
-runtime node to source XAML file and line where debug metadata permits, before-and-after diffs for
-bindings and styles, schema-described app-defined Debug-only diagnostics, and XAML-specific
-performance diagnostics from the feature program — measure/arrange pass counts per subtree,
-binding re-evaluation storms, template re-instantiation churn, explicitly not a general sampling
-profiler. Typed action sequences moved to M29 and the accessibility audit to M32. Scope is chosen
-from feedback, not settled here.
+Runs after M33 closes the primary feature surface and before feedback-selected M27 depth. Adds
+GitHub Actions covering both Avalonia lines plus the WPF, WinUI, and MAUI legs; a tag-driven
+publishing workflow for the stable `eng/release-packages.json` set; `xamlmcp doctor` for runtime,
+package versions, agent reachability, protocol version, Driver availability, and ADB state;
+`xamlmcp init` for MCP client configuration; and `xamlmcp run` for authored M29 sequences.
 
-### M28 — Release readiness: CI, publishing, `doctor` and `init`
+`run` uses the packaged public protocol rather than framework internals. It launches or connects
+from explicit caller configuration and returns per-step outcomes, the cumulative M7 digest,
+requested screenshots, typed failures, and a CI-friendly exit status. Recording and a continuous
+journal are not prerequisites.
 
-Runs after the feature surface and protocol shape are stable. Adds GitHub Actions covering
-both Avalonia lines plus the WPF, WinUI, and MAUI legs; a tag-driven publishing workflow for the
-current `eng/release-packages.json` set; and the two onboarding commands: `xamlmcp doctor` (runtime,
-package versions, agent reachability, protocol version, driver availability, ADB state) and
-`xamlmcp init` (MCP client configuration).
+This ordering splits FD5: CI, onboarding, diagnosis, scenario execution, and publishing of the
+stable primary package set enable real use; feedback-selected diagnostic or workflow depth follows
+that use. Local verification remains mandatory throughout feature implementation.
 
-Deferring this work avoids rebuilding workflows and diagnostics while package names, protocol
-contracts, and capability checks are still changing. Local verification remains mandatory
-throughout the feature milestones.
-
-**Dependencies:** the M24–M26, M29–M33, and M27 feature scope is complete and the release package
-set is final.
+**Dependencies:** M24–M26 and M29–M33 are complete; package identities and the release set are
+stable. M27 is explicitly not a dependency.
 **Exit:** CI is green on a pull request and on `master` for every leg the local matrix covers; a tag
 produces the same artifacts as the final local release run; `doctor` diagnoses a deliberately broken
-host with actionable output; `init` configures a real MCP client that then attaches successfully.
+host with actionable output; `init` configures a real MCP client that then attaches successfully;
+`run` executes one authored sequence through the same public path as a real MCP client.
+
+### M34 — Rebuild-aware attachment and session continuity
+
+Implements FD15 after M28. Extends `attach` so a client can wait boundedly for a replacement of the
+most recently attached application after a build/restart. The server matches against retained,
+sanitized discovery metadata and independently authenticates the new instance. It adds no tool and
+no durable public application identity.
+
+The replacement receives a new process identity, instance id, transport endpoint, token, attachment
+generation, snapshots, and node references. Zero matches continue waiting; multiple candidates
+return typed ambiguity; timeout returns bounded last-observed candidates. Readiness proves an
+authenticated bounded probe, while application-screen readiness remains `wait-for`'s responsibility.
+
+**Tools:** changes `attach`; adds none.
+**Dependencies:** M28's packaged server and public verification path.
+**Exit:** a real Avalonia and WPF build/restart loop attaches, captures an exact reference, replaces
+the process, rejects the old reference and credentials, attaches the intended replacement, resolves
+a durable locator, and completes an M29 sequence. WinUI and MAUI pass the same contract or expose a
+documented lifecycle limitation through capabilities.
+
+### M27 — Feedback-selected diagnostic depth
+
+Deferred until M28 and M34 produce real usage. At that gate, select a bounded diagnostic slice and
+decide whether evidence justifies a separate workflow milestone. Diagnostic candidates remain:
+resource origin and overrides, active visual states and triggers, logical/visual correlation,
+runtime-node source locations, binding/style diffs, app-defined Debug diagnostics, and XAML-specific
+layout/binding/template churn. General sampling profiling remains excluded.
+
+Workflow candidates are an asynchronous observation journal plus optional semantic recording,
+reversible temporary app/theme resource overrides, and a developer-facing highlight overlay. The
+journal must remain M7's asynchronous sibling, with attachment-scoped cursors invalidated on rebuild.
+Recording must compile to M29 steps. Highlighting ranks behind M25's machine-readable node map and
+must prove it does not contaminate trees, digests, hit-tests, or screenshots.
+
+Scope is chosen from feedback, not settled here. Any selected workflow capability receives its own
+milestone row; it does not silently widen M27. Playwright/Appium-shaped script export may serialize
+M29 sequences later, but CDP domain emulation remains a separate, excluded program.
