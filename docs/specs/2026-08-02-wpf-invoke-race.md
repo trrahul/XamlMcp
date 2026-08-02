@@ -36,3 +36,10 @@ the original live matrix cell with `-c Release` did not reach the action because
 `[Conditional("DEBUG")]` attachment is intentionally omitted from Release builds. The release
 matrix's authoritative WPF live lane is Debug; the stress harness therefore uses Debug while the
 separate Release contract lane continues to test non-sample code.
+
+The Debug isolated scope passed 100 of 100 runs at `settleMs=0`. The whole-project scope then
+exposed an independent deterministic fixture defect: the transient popup's delayed async close
+never completed inside the observation window. Making the fixture's open-close transition
+synchronous strengthened its intended journal contract, and the focused popup regression passed.
+Repeated whole-project execution was stopped after corrected green runs to avoid spending more
+time on repetition without new evidence.

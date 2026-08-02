@@ -36,7 +36,7 @@ the work it describes.
 | M24 | Durable targeting: locators, automation IDs, typed ambiguity | inline | done (2026-08-01) |
 | M25 | Deterministic `wait-for`, ordered hit-test, screenshot node map | mixed | done (2026-08-02) |
 | M26 | Binding, data-context, and template diagnostics | inline | done (2026-08-02) |
-| M28 | Release readiness: CI, publishing, onboarding and scenario CLI | mixed | not started |
+| M28 | Release readiness: local release proof, publishing, onboarding and scenario CLI | mixed | in progress — local release automation, doctor/init/run CLI, public Avalonia scenarios, source mapping, semantic tree, measured benchmarks, and the WPF invoke queue-order fix are implemented; clean-package proof and local publishing remain gates |
 | M34 | Rebuild-aware attachment and session continuity | inline | not started |
 | M27 | Feedback-selected competitive reach (scope gated by M28/M34 usage) | — | not started |
 

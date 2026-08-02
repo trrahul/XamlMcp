@@ -63,6 +63,45 @@ the stdio server when needed; no persistent server process is required. The serv
 instrumented applications, authenticates with their per-launch credentials, and exposes the
 supported tools.
 
+The server also provides repeatable setup and diagnosis commands:
+
+```powershell
+xamlmcp init --client claude --scope user --transport global
+xamlmcp init --client codex --scope user --transport dnx
+xamlmcp doctor --json
+xamlmcp doctor --pid 1234 --json
+```
+
+Use `--dry-run` with `init` to inspect the registration command without changing client state.
+`doctor` returns warnings when no app is running and failures for broken runtime, discovery, or
+attachment checks. Its JSON output is suitable for support bundles and does not expose discovery
+paths or credentials.
+
+## Run a release scenario
+
+Scenario files call only the public MCP tool surface and produce a bounded JSON report:
+
+```powershell
+xamlmcp run scenarios/avalonia-release.json --pid 1234 `
+  --output artifacts/scenario/report.json `
+  --artifacts artifacts/scenario
+```
+
+Exit code `0` means every expectation passed; `3` means attachment failed; `4` means a scenario
+expectation failed. The checked-in Avalonia scenario proves source mapping, mutation, action,
+deterministic waiting, and screenshot node-map capture in one flow.
+
+## Compact inspection output
+
+Pass `profile: "semantic"` to `tree` to omit unnamed, keyless intermediate nodes while retaining
+roots, named nodes, and nodes with key properties. The response identifies the profile and reports
+both total and per-branch omission counts. The default `raw` profile is unchanged.
+
+Avalonia `props` reports safe XAML source locations when runtime metadata is present. MAUI does the
+same when diagnostics source information is enabled, for example with
+`ENABLE_XAML_DIAGNOSTICS_SOURCE_INFO=1`. Paths inside the configured source root are relative;
+external paths are reduced to their file name. WPF and WinUI report this capability as unavailable.
+
 ## Platform requirements
 
 - The server tool requires the .NET 10 runtime.
@@ -88,6 +127,11 @@ dotnet tool list --global
 Launch the instrumented application, then call `list-apps`, `attach`, and `tree` from the MCP
 client. A successful `tree` response proves the package, server tool, discovery transport, and
 authentication path work together.
+
+For a reproducible proof, run `doctor --pid <pid> --json` followed by the appropriate checked-in
+scenario. Release proof means preserving the exact package version and commit, install command,
+scenario report, and artifacts that demonstrate a clean consumer can install, attach, inspect,
+mutate, wait for the observable result, and capture evidence.
 
 ## Package upload order
 

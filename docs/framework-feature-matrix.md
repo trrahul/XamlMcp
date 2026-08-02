@@ -39,6 +39,7 @@ Android discovery reads a per-launch descriptor from app-private storage through
 | Tool or capability | Avalonia | WPF | WinUI | MAUI |
 |---|---|---|---|---|
 | `tree` | Supported | Supported | Limited: visual only | Limited: logical only |
+| compact semantic `tree` profile | Supported | Supported | Limited: visual only | Limited: logical only |
 | `search` by type, name, or text | Supported | Supported | Supported | Limited: logical only |
 | `search` by automation id | Supported | Supported | Supported | Limited: logical only |
 | durable `target` locators and typed ambiguity | Supported | Supported | Supported | Limited: logical only |
@@ -46,6 +47,7 @@ Android discovery reads a per-launch descriptor from app-private storage through
 | pseudo-class search | Supported | Unsupported | Unsupported | Unsupported |
 | `ancestors` | Supported | Supported | Supported | Limited: logical only |
 | `props` | Supported | Supported | Limited inventory | Limited inventory |
+| runtime node to XAML source location | Supported | Unsupported | Unsupported | Limited: diagnostics opt-in |
 | `set-prop` | Supported | Supported | Limited by property catalog | Limited by bindable-property type |
 | `set-prop` `Uri` reference targets | Supported | Supported | Supported | Supported |
 | `styles` | Limited | Limited | Limited | Limited |
