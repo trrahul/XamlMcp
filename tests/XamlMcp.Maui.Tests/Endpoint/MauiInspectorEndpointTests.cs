@@ -29,7 +29,7 @@ public sealed class MauiInspectorEndpointTests
         Assert.Equal("maui", capabilities.FrameworkId);
         Assert.Equal(ProtocolInfo.ProtocolVersion, capabilities.ProtocolVersion);
         Assert.Equal(
-            ["action", "action.command", "ancestors", "assets", "bindings", "hit-test", "input", "input-raw", "input-routed", "observe",
+            ["action", "action.command", "ancestors", "assets", "bindings", "failures", "hit-test", "input", "input-raw", "input-routed", "observe",
              "open-asset", "props", "props.complete", "props.sourceLocation", "pseudo-class", "resources", "screenshot", "screenshot.nodeMap",
              "search", "search.pseudoClass", "search.styleClass", "set-prop", "styles", "tree", "wait-for"],
             capabilities.Tools.Keys.OrderBy(key => key, StringComparer.Ordinal));
@@ -45,6 +45,7 @@ public sealed class MauiInspectorEndpointTests
         Assert.Equal(
             MauiSourceLocationProvider.DiagnosticsEnabled(),
             capabilities.Tools["props.sourceLocation"]);
+        Assert.False(capabilities.Tools["failures"]);
     }
 
     [Fact]

@@ -77,6 +77,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
             Route("styles", ProtocolMethods.GetStyles, (request, cancellationToken) => Dispatch(
                 () => _styles.GetStyles(_tree.Resolve(JsonRpcParams.Deserialize<TargetRequest>(request).Target)), cancellationToken)),
             DisabledRoute("bindings", ProtocolMethods.GetBindings),
+            DisabledRoute("failures", ProtocolMethods.GetFailures),
             Route("resources", ProtocolMethods.GetResources, (request, cancellationToken) => Dispatch(
                 () => { var value = JsonRpcParams.Deserialize<ResourcesRequest>(request); return _resources.GetResources(value with { Ref = ResolveOptional(value.Target) }); }, cancellationToken)),
             OptionalRoute("screenshot", ProtocolMethods.Screenshot,

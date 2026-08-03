@@ -721,11 +721,37 @@ public class ToolContractTests
     }
 
     [Fact]
+    public async Task Failures_Should_Forward_The_Attachment_Cursor_And_Page_Bound()
+    {
+        using var temp = new TempDiscoveryDirectory();
+        await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Handle(ProtocolMethods.GetFailures, _ => new FailuresResult(
+            new FailureCursorDto("scope-a", 8),
+            [new FailureEntryDto(8, DateTimeOffset.UnixEpoch, "binding", "path-error", "missing", null)],
+            1,
+            false));
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+
+        var json = await new InspectionTools(session).Failures(
+            new FailureCursorDto("scope-a", 7),
+            maxEntries: 25);
+
+        var request = agent.LastParams(ProtocolMethods.GetFailures)!.Value;
+        Assert.Equal("scope-a", request.GetProperty("cursor").GetProperty("scope").GetString());
+        Assert.Equal(7, request.GetProperty("cursor").GetProperty("version").GetInt64());
+        Assert.Equal(25, request.GetProperty("maxEntries").GetInt32());
+        Assert.Contains("path-error", json);
+    }
+
+    [Fact]
     public void The_Server_Should_Expose_Exactly_The_Design_Tool_Surface()
     {
         var expected = new[]
         {
-            "list-apps", "attach", "detach", "tree", "search", "ancestors", "props", "set-prop", "styles", "bindings",
+            "list-apps", "attach", "detach", "tree", "search", "ancestors", "props", "set-prop", "styles", "bindings", "failures",
             "resources", "pseudo-class", "screenshot", "wait-for", "hit-test", "input", "action", "assets", "open-asset",
         };
 

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Reflection;
 using System.Text.Json;
@@ -8,6 +9,7 @@ using System.Windows.Interop;
 using System.Windows.Input;
 using System.Windows.Data;
 using System.Windows.Threading;
+using XamlMcp.Agent.Hosting;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Wpf;
@@ -111,7 +113,7 @@ public sealed class WpfInspectorEndpointTests
         Assert.Equal(2, capabilities.ProtocolVersion);
         Assert.Equal(ProtocolInfo.ProtocolVersion, capabilities.ProtocolVersion);
         Assert.Equal(
-            ["action", "action.command", "ancestors", "assets", "bindings", "hit-test", "input", "input-raw", "input-routed", "observe",
+            ["action", "action.command", "ancestors", "assets", "bindings", "failures", "hit-test", "input", "input-raw", "input-routed", "observe",
              "open-asset", "props", "props.sourceLocation", "pseudo-class", "resources", "screenshot", "screenshot.nodeMap", "search",
              "search.pseudoClass", "search.styleClass", "set-prop", "styles", "tree", "wait-for"],
             capabilities.Tools.Keys.OrderBy(key => key, StringComparer.Ordinal));
@@ -138,11 +140,47 @@ public sealed class WpfInspectorEndpointTests
         Assert.All(
             capabilities.Tools.Where(capability =>
                 capability.Key is not "tree" and not "search" and not "ancestors"
-                    and not "props" and not "set-prop" and not "styles" and not "bindings" and not "resources"
+                    and not "props" and not "set-prop" and not "styles" and not "bindings" and not "failures" and not "resources"
                     and not "screenshot" and not "screenshot.nodeMap" and not "hit-test" and not "assets" and not "open-asset"
                     and not "input" and not "input-routed" and not "action" and not "action.command" and not "observe"
                     and not "wait-for"),
             capability => Assert.False(capability.Value));
+    }
+
+    [Fact]
+    public async Task Failures_Should_Correlate_A_Binding_Trace_To_The_Preceding_Mutation_Cursor()
+    {
+        await using var fixture = new WpfStaFixture();
+        var root = await fixture.InvokeAsync(() => new Button { Name = "target", Width = 20 });
+        var endpoint = new WpfInspectorEndpoint(
+            new WpfDispatcher(fixture.Dispatcher),
+            new StaticRoots(root));
+        using var attachment = ((IAttachmentScopedEndpoint)endpoint).BeginAttachment();
+
+        await endpoint.HandleAsync(
+            Request(ProtocolMethods.GetTree, new TreeRequest()),
+            CancellationToken.None);
+
+        var set = Assert.IsType<SetPropResult>(await endpoint.HandleAsync(
+            Request(ProtocolMethods.SetProp, new SetPropRequest
+            {
+                Target = new TargetDto { Name = "target" },
+                Name = "Width",
+                Value = new ValueDto(ValueKind.Number, "30", null, null, false),
+            }),
+            CancellationToken.None));
+        Assert.NotNull(set.FailureCursor);
+
+        PresentationTraceSources.DataBindingSource.TraceEvent(
+            TraceEventType.Warning,
+            0,
+            "Cannot find property 'Missing'.");
+        PresentationTraceSources.DataBindingSource.Flush();
+
+        var failures = Assert.IsType<FailuresResult>(await endpoint.HandleAsync(
+            Request(ProtocolMethods.GetFailures, new FailuresRequest { Cursor = set.FailureCursor }),
+            CancellationToken.None));
+        Assert.Equal("path-error", Assert.Single(failures.Entries).Category);
     }
 
     [Fact]

@@ -23,6 +23,8 @@ public sealed class WpfDispatcher
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
     }
 
+    internal Dispatcher NativeDispatcher => _dispatcher;
+
     /// <summary>Runs a synchronous operation on the attached WPF dispatcher.</summary>
     /// <exception cref="InspectorRpcException">Queued timeout or started-but-incomplete timeout.</exception>
     public Task<T> RunAsync<T>(

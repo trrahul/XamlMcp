@@ -6,6 +6,7 @@ using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 using XamlMcp.Wpf.Assets;
 using XamlMcp.Wpf.Dispatch;
+using XamlMcp.Wpf.Diagnostics;
 using XamlMcp.Wpf.Interaction;
 using XamlMcp.Wpf.Nodes;
 using XamlMcp.Wpf.Observation;
@@ -14,7 +15,7 @@ using XamlMcp.Wpf.Values;
 namespace XamlMcp.Wpf;
 
 /// <summary>Capability-gated JSON-RPC endpoint for the in-process WPF agent.</summary>
-public sealed class WpfInspectorEndpoint : IAgentEndpoint
+public sealed class WpfInspectorEndpoint : IAgentEndpoint, IAttachmentScopedEndpoint
 {
     private readonly WpfDispatcher _dispatcher;
     private readonly WpfTreeService _tree;
@@ -30,6 +31,7 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
     private readonly WpfWaitForService _waitFor;
     private readonly WpfCoordinateService _coordinates;
     private readonly WaitForCoordinator _waitCoordinator = new();
+    private readonly FailureJournal _failures = new();
     private readonly IReadOnlyDictionary<string, MethodEntry> _methods;
 
     private sealed record MethodEntry(
@@ -105,6 +107,8 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
                 _dispatcher.RunAsync<object?>(
                     () => _screenshots.Capture(JsonRpcParams.Deserialize<ScreenshotRequest>(request)),
                     cancellationToken: cancellationToken)),
+            [ProtocolMethods.GetFailures] = Enabled("failures", (request, _) =>
+                Task.FromResult<object?>(_failures.Read(JsonRpcParams.Deserialize<FailuresRequest>(request)))),
             [ProtocolMethods.WaitFor] = Enabled("wait-for", (request, cancellationToken) =>
                 WaitForAsync(JsonRpcParams.Deserialize<WaitForRequest>(request), cancellationToken)),
             [ProtocolMethods.HitTest] = Enabled("hit-test", (request, cancellationToken) =>
@@ -169,6 +173,13 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
     }
 
     /// <inheritdoc />
+    public IDisposable BeginAttachment()
+    {
+        _failures.BeginAttachment();
+        return WpfFailureMonitor.Start(_failures, _dispatcher.NativeDispatcher);
+    }
+
+    /// <inheritdoc />
     public Task<object?> HandleAsync(JsonRpcRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -209,7 +220,7 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
             request.Observe,
             request.Ref,
             () => _properties.SetProp(request),
-            (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot });
+            (result, digest, snapshot, cursor) => result with { Digest = digest, Snapshot = snapshot, FailureCursor = cursor });
     }
 
     private Task<object?> ObservedInput(InputRequest request)
@@ -219,7 +230,7 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
             request.Observe,
             request.Ref,
             () => _input.Input(request),
-            (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot });
+            (result, digest, snapshot, cursor) => result with { Digest = digest, Snapshot = snapshot, FailureCursor = cursor });
     }
 
     private Task<object?> ObservedAction(ActionRequest request)
@@ -229,7 +240,7 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
             request.Observe,
             request.Ref,
             () => _actions.InvokeAction(request),
-            (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot });
+            (result, digest, snapshot, cursor) => result with { Digest = digest, Snapshot = snapshot, FailureCursor = cursor });
     }
 
     private NodeRef? ResolveOptional(TargetDto? target) => target is null ? null : _tree.Resolve(target);
@@ -248,10 +259,11 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint
         ObserveOptionsDto? options,
         NodeRef? scope,
         Func<TResult> mutate,
-        Func<TResult, ChangeDigestDto?, ObservedSnapshotDto?, TResult> attach)
+        Func<TResult, ChangeDigestDto?, ObservedSnapshotDto?, FailureCursorDto, TResult> attach)
     {
+        var failureCursor = _failures.Cursor;
         var observed = await _observation.RunObservedAsync(options, scope, mutate);
-        return attach(observed.Result, observed.Digest, observed.Snapshot);
+        return attach(observed.Result, observed.Digest, observed.Snapshot, failureCursor);
     }
 
     private static TimeSpan ObservedTimeout(ObserveOptionsDto? options)

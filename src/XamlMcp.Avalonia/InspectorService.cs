@@ -4,6 +4,7 @@ using XamlMcp.Agent.Hosting;
 using XamlMcp.Avalonia.Assets;
 using XamlMcp.Avalonia.Compat;
 using XamlMcp.Avalonia.Dispatch;
+using XamlMcp.Avalonia.Diagnostics;
 using XamlMcp.Avalonia.Interaction;
 using XamlMcp.Avalonia.Nodes;
 using XamlMcp.Avalonia.Observation;
@@ -14,7 +15,7 @@ using XamlMcp.Protocol.JsonRpc;
 namespace XamlMcp.Avalonia;
 
 /// <summary>Routes each camelCased wire method to its backing inspection service.</summary>
-public sealed class InspectorService : IAgentEndpoint
+public sealed class InspectorService : IAgentEndpoint, IAttachmentScopedEndpoint
 {
     private readonly AvaloniaCompat _compat;
     private readonly TreeService _tree;
@@ -32,6 +33,7 @@ public sealed class InspectorService : IAgentEndpoint
     private readonly CoordinateService _coordinates;
     private readonly WaitForCoordinator _waitCoordinator = new();
     private readonly UiDispatcher _dispatcher;
+    private readonly FailureJournal _failures = new();
     private readonly IReadOnlyDictionary<string, MethodEntry> _methods;
 
     // One entry per wire method: routing and capability advertisement cannot drift apart.
@@ -82,7 +84,7 @@ public sealed class InspectorService : IAgentEndpoint
                     r => r with { Ref = _tree.Resolve(r.Target) },
                     r => r.Ref,
                     r => _properties.SetProp(r),
-                    (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
+                    (result, digest, snapshot, cursor) => result with { Digest = digest, Snapshot = snapshot, FailureCursor = cursor },
                     ct)),
             [ProtocolMethods.GetStyles] = compatCapabilities.StyleDiagnostics
                 ? new("styles", true, (request, ct) => RunOnUiThread<object?>(
@@ -92,6 +94,8 @@ public sealed class InspectorService : IAgentEndpoint
                 ? new("bindings", true, (request, ct) => RunOnUiThread<object?>(
                     () => _bindings.GetBindings(_tree.Resolve(JsonRpcParams.Deserialize<TargetRequest>(request).Target)), ct))
                 : Disabled("bindings"),
+            [ProtocolMethods.GetFailures] = new("failures", true, (request, _) =>
+                Task.FromResult<object?>(_failures.Read(JsonRpcParams.Deserialize<FailuresRequest>(request)))),
             [ProtocolMethods.GetResources] = new("resources", true, (request, ct) => RunOnUiThread<object?>(
                 () => { var value = JsonRpcParams.Deserialize<ResourcesRequest>(request); return _resources.GetResources(value with { Ref = ResolveOptional(value.Target) }); }, ct)),
             [ProtocolMethods.Screenshot] = new("screenshot", true, (request, ct) => RunOnUiThread<object?>(
@@ -106,7 +110,7 @@ public sealed class InspectorService : IAgentEndpoint
                     r => r with { Ref = _tree.Resolve(r.Target) },
                     r => r.Ref,
                     r => _pseudoClasses.Set(r),
-                    (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
+                    (result, digest, snapshot, cursor) => result with { Digest = digest, Snapshot = snapshot, FailureCursor = cursor },
                     ct)),
             [ProtocolMethods.Input] = new("input", true, (request, ct) =>
                 RunObservedAsync<InputRequest, InputResult>(
@@ -114,7 +118,7 @@ public sealed class InspectorService : IAgentEndpoint
                     r => r with { Ref = ResolveOptional(r.Target) },
                     r => r.Ref,
                     r => _input.InputAsync(r),
-                    (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
+                    (result, digest, snapshot, cursor) => result with { Digest = digest, Snapshot = snapshot, FailureCursor = cursor },
                     ct)),
             [ProtocolMethods.InvokeAction] = new("action", true, (request, ct) =>
                 RunObserved<ActionRequest, ActionResult>(
@@ -122,7 +126,7 @@ public sealed class InspectorService : IAgentEndpoint
                     r => r with { Ref = _tree.Resolve(r.Target) },
                     r => r.Ref,
                     r => _actions.InvokeAction(r),
-                    (result, digest, snapshot) => result with { Digest = digest, Snapshot = snapshot },
+                    (result, digest, snapshot, cursor) => result with { Digest = digest, Snapshot = snapshot, FailureCursor = cursor },
                     ct)),
             // UI-thread dispatched like everything else: AssetLoader's assembly-name cache is an
             // unsynchronized Dictionary shared with the app's own UI-thread asset loads - a
@@ -146,6 +150,13 @@ public sealed class InspectorService : IAgentEndpoint
             FrameworkId: "avalonia",
             FrameworkVersion: compatCapabilities.AvaloniaVersion,
             Tools: BuildTools(compatCapabilities));
+    }
+
+    /// <inheritdoc />
+    public IDisposable BeginAttachment()
+    {
+        _failures.BeginAttachment();
+        return AvaloniaFailureMonitor.Start(_failures);
     }
 
     // Method-backed entries come from the routing registry; the rest are feature flags
@@ -222,7 +233,7 @@ public sealed class InspectorService : IAgentEndpoint
         Func<TRequest, TRequest> resolve,
         Func<TRequest, NodeRef?> scope,
         Func<TRequest, TResult> mutate,
-        Func<TResult, ChangeDigestDto?, ObservedSnapshotDto?, TResult> attach,
+        Func<TResult, ChangeDigestDto?, ObservedSnapshotDto?, FailureCursorDto, TResult> attach,
         CancellationToken cancellationToken) where TRequest : new()
         => RunObservedAsync(request, observe, resolve, scope,
             r => Task.FromResult(mutate(r)), attach, cancellationToken);
@@ -233,7 +244,7 @@ public sealed class InspectorService : IAgentEndpoint
         Func<TRequest, TRequest> resolve,
         Func<TRequest, NodeRef?> scope,
         Func<TRequest, Task<TResult>> mutate,
-        Func<TResult, ChangeDigestDto?, ObservedSnapshotDto?, TResult> attach,
+        Func<TResult, ChangeDigestDto?, ObservedSnapshotDto?, FailureCursorDto, TResult> attach,
         CancellationToken cancellationToken) where TRequest : new()
     {
         var typed = JsonRpcParams.Deserialize<TRequest>(request);
@@ -244,9 +255,10 @@ public sealed class InspectorService : IAgentEndpoint
         return _dispatcher.RunAsync<object?>(async () =>
         {
             var resolved = resolve(typed);
+            var failureCursor = _failures.Cursor;
             var (result, digest, snapshot) =
                 await _observation.RunObservedAsync(options, scope(resolved), () => mutate(resolved));
-            return attach(result, digest, snapshot);
+            return attach(result, digest, snapshot, failureCursor);
         }, timeout, cancellationToken);
     }
 }

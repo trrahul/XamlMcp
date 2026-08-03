@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Threading;
+using XamlMcp.Agent.Hosting;
 using XamlMcp.Avalonia;
 using XamlMcp.Avalonia.Compat;
 using XamlMcp.Avalonia.Dispatch;
@@ -790,6 +791,50 @@ public class InspectorServiceTests
         });
 
         Assert.Equal(InspectorErrorCode.UnsupportedCapability, code);
+    }
+
+    [Fact]
+    public async Task Failures_Should_Correlate_A_Binding_Log_To_The_Preceding_Mutation_Cursor()
+    {
+        var (service, cleanup) = await HeadlessFixture.Dispatch(() =>
+        {
+            var button = new Button { Name = "target", Width = 20 };
+            var window = new Window { Content = button };
+            window.Show();
+            return (CreateService(new ListRootsProvider(window)), (Action)window.Close);
+        });
+
+        using var attachment = ((IAttachmentScopedEndpoint)service).BeginAttachment();
+        var result = await HeadlessFixture.Dispatch(async () =>
+        {
+            await service.HandleAsync(
+                Request(ProtocolMethods.GetTree, new TreeRequest()),
+                CancellationToken.None);
+            var set = Assert.IsType<SetPropResult>(await service.HandleAsync(
+                Request(ProtocolMethods.SetProp, new SetPropRequest
+                {
+                    Target = new TargetDto { Name = "target" },
+                    Name = "Width",
+                    Value = new ValueDto(ValueKind.Number, "30", null, null, false),
+                }),
+                CancellationToken.None));
+            Assert.NotNull(set.FailureCursor);
+
+            global::Avalonia.Logging.Logger.Sink!.Log(
+                global::Avalonia.Logging.LogEventLevel.Warning,
+                global::Avalonia.Logging.LogArea.Binding,
+                new Button(),
+                "Could not resolve property {Property}",
+                "Missing");
+
+            return Assert.IsType<FailuresResult>(await service.HandleAsync(
+                Request(ProtocolMethods.GetFailures, new FailuresRequest { Cursor = set.FailureCursor }),
+                CancellationToken.None));
+        });
+
+        Assert.Equal("path-error", Assert.Single(result.Entries).Category);
+        Assert.True(service.BuildCapabilities().Tools["failures"]);
+        await HeadlessFixture.Dispatch(() => { cleanup(); return 0; });
     }
 
     [Fact]

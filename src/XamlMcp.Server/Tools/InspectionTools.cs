@@ -136,6 +136,24 @@ public sealed class InspectionTools
         CancellationToken cancellationToken = default)
         => ToolCall.CallAsync(_session, ProtocolMethods.GetBindings, new TargetRequest { Target = ToolCall.ValidateTarget(target) }, cancellationToken);
 
+    /// <summary>Returns bounded XAML failures after an attachment-scoped cursor.</summary>
+    /// <returns><c>InspectorJson</c>-serialized <see cref="FailuresResult"/>.</returns>
+    [McpServerTool(Name = "failures")]
+    [Description(
+        "Returns bounded binding and dispatcher failures for the current attachment. Pass the " +
+        "failureCursor returned by a mutation to correlate evidence; stale cursors are rejected.")]
+    public Task<string> Failures(
+        [Description("Attachment-scoped cursor returned by a mutation or previous failures query.")]
+        FailureCursorDto? cursor = null,
+        [Description("Maximum entries to return, from 1 through 100.")]
+        int maxEntries = FailureRules.DefaultMaxEntries,
+        CancellationToken cancellationToken = default)
+        => ToolCall.CallAsync(
+            _session,
+            ProtocolMethods.GetFailures,
+            new FailuresRequest { Cursor = cursor, MaxEntries = maxEntries },
+            cancellationToken);
+
     /// <summary>Enumerates resources visible to a node (or the whole app if no node is given).</summary>
     /// <returns><c>InspectorJson</c>-serialized <see cref="ResourcesResult"/>.</returns>
     /// <exception cref="McpException">No app attached, mismatched snapshotId/nodeId, or a stale ref.</exception>

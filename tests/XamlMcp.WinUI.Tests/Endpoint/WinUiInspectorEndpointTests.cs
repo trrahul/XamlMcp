@@ -12,7 +12,7 @@ public sealed class WinUiInspectorEndpointTests
     [
         "getTree", "search", "getAncestors", "getProps", "setProp", "getStyles", "getBindings",
         "getResources", "screenshot", "waitFor", "hitTest", "pseudoClass", "input", "invokeAction",
-        "getAssets", "openAsset",
+        "getAssets", "openAsset", "getFailures",
     ];
 
     [Fact]
@@ -23,7 +23,7 @@ public sealed class WinUiInspectorEndpointTests
         Assert.Equal("XamlMcp.WinUI", winUiCapabilities.Product);
         Assert.Equal("winui", winUiCapabilities.FrameworkId);
         Assert.Equal(ProtocolInfo.ProtocolVersion, winUiCapabilities.ProtocolVersion);
-        Assert.Equal(26, winUiCapabilities.Tools.Count);
+        Assert.Equal(27, winUiCapabilities.Tools.Count);
         Assert.All(winUiCapabilities.Tools, pair => Assert.False(pair.Value, pair.Key));
         Assert.False(winUiCapabilities.Tools["input-routed"]);
     }
@@ -87,6 +87,7 @@ public sealed class WinUiInspectorEndpointTests
             Assert.True(capabilities.Tools["set-prop"]);
             Assert.True(capabilities.Tools["styles"]);
             Assert.False(capabilities.Tools["bindings"]);
+            Assert.False(capabilities.Tools["failures"]);
             Assert.True(capabilities.Tools["resources"]);
             Assert.True(capabilities.Tools["screenshot"]);
             Assert.False(capabilities.Tools["screenshot.nodeMap"]);
