@@ -38,7 +38,7 @@ the work it describes.
 | M26 | Binding, data-context, and template diagnostics | inline | done (2026-08-02) |
 | M28 | Release readiness: local release proof, publishing, onboarding and scenario CLI | mixed | done (2026-08-02) — 8-package/7-consumer proof accepted; API 24/API 35 Android gates, check/init/run, source mapping, semantic tree, benchmarks, local publish dry run, and NuGet availability verified |
 | M34 | Rebuild-aware attachment and session continuity | inline | done (2026-08-03) — bounded replacement attach, stable matching, typed remediation, snapshot isolation, race coverage, and real Avalonia/WPF restart gates verified |
-| M27 | Action-correlated XAML failure evidence (Avalonia/WPF first) | inline | not started |
+| M27 | Action-correlated XAML failure evidence (Avalonia/WPF first) | inline | done (2026-08-03) — bounded attachment journal, mutation cursors, redaction, stale-cursor rejection, and real Avalonia/WPF MCP gates verified |
 | M37 | Agent operating contract | mixed | not started |
 | M36 | Grounded set-of-marks screenshots | mixed | not started |
 | M38 | WinUI/MAUI development-assistance parity | mixed | not started |
@@ -406,8 +406,8 @@ exclusions, and open decisions where these milestones disagree with older planni
 feature-decision IDs (FD1–FD24, with FD8–FD12 and M35 retired) are cited below. M36–M39 and the
 selected M27 turn that foundation into visually grounded, diagnosable development assistance.
 
-The completed program added three tools and changed `attach` through M34. The post-M34 sequence
-adds only M27's `failures` tool.
+The completed program added four tools and changed `attach` through M34. M27 added the only
+post-M34 tool, `failures`.
 Each milestone below names the tools it owns; a milestone plan that disagrees with the program
 amends it first.
 
@@ -562,6 +562,11 @@ the attachment generation. This milestone does not add general logs, network cap
 MAUI where their public framework APIs expose equivalent evidence.
 **Exit:** after an action, an agent retrieves bounded binding/exception evidence attributed to that
 attachment and action window on Avalonia and WPF; replacement invalidates the old cursor.
+
+Completed 2026-08-03. Real MCP clients invoke a live Avalonia and WPF action that introduces a
+binding path error, then retrieve it using the action's cursor. WPF explicitly refreshes its
+otherwise dormant framework trace sources before subscribing. Unit coverage pins the 512-entry
+retention bound, 100-entry page limit, redaction, and attachment-scope invalidation.
 
 ### M37 — Agent operating contract
 

@@ -45,9 +45,9 @@ breadth is useful only when shared behavior is enforced and differences are repo
 | [InteractionTools](../../src/XamlMcp.Server/Tools/InteractionTools.cs) | `set-prop`, `pseudo-class`, `input`, `action` |
 | [DriverTools](../../src/XamlMcp.Server/Tools/DriverTools.cs) | `dialog-wait`, `dialog-act`, `window-list`, `window-act` |
 
-The completed feature program added `wait-for`, `hit-test`, and `bindings`, producing the current
-23-tool surface. Tool count is a recurring schema cost for AI clients, so the post-M34 sequence adds
-only M27's attachment-scoped `failures` tool.
+The completed feature program added `wait-for`, `hit-test`, `bindings`, and M27's attachment-scoped
+`failures` tool, producing the current 24-tool surface. Tool count is a recurring schema cost for
+AI clients; the remaining committed milestones add no tools.
 
 ## 3. Phases and milestones
 

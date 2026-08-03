@@ -52,6 +52,7 @@ Android discovery reads a per-launch descriptor from app-private storage through
 | `set-prop` `Uri` reference targets | Supported | Supported | Supported | Supported |
 | `styles` | Limited | Limited | Limited | Limited |
 | `bindings` | Limited: mode gap | Supported | Unsupported | Unsupported |
+| `failures` action-correlated XAML evidence | Supported | Supported | Unsupported | Unsupported |
 | `resources` | Supported | Supported | Supported | Limited |
 | `pseudo-class` mutation | Supported | Unsupported | Unsupported | Unsupported |
 | `screenshot` | Supported | Limited | Limited | Limited by platform and API level |
@@ -93,6 +94,8 @@ a verb while a particular node returns a typed unsupported error.
 - Binding diagnostics use public entry points plus public runtime members. Avalonia does not expose
   effective binding mode or the raw exception object, so those fields are explicit gaps; source,
   path, converter, current value, status, DataContext origin, and template identity remain available.
+- `failures` captures bounded binding warnings/errors and dispatcher exceptions after attachment.
+  Mutation results provide the cursor used to retrieve only later evidence.
 
 ### WPF
 
@@ -105,6 +108,8 @@ a verb while a particular node returns a typed unsupported error.
 - Binding diagnostics include `Binding`, `MultiBinding`, and `PriorityBinding`. Converter failures
   retained by the binding expression are classified; exceptions that escape directly to application
   code are not retained by WPF for later inspection.
+- `failures` captures bounded WPF binding trace warnings/errors and dispatcher exceptions after
+  attachment. The monitor enables WPF's dormant trace source without removing existing listeners.
 
 ### WinUI
 
@@ -116,6 +121,7 @@ a verb while a particular node returns a typed unsupported error.
 - Raw input requires the registered owning window to remain the exact foreground destination.
   Foreground validation and OS injection are not atomic.
 - Binding diagnostics are unsupported and return a typed capability error.
+- `failures` is unsupported pending M38 parity work.
 
 ### .NET MAUI
 
@@ -126,6 +132,7 @@ a verb while a particular node returns a typed unsupported error.
   ordinary views where available.
 - iOS and Mac Catalyst are unsupported.
 - Binding diagnostics are unsupported and return a typed capability error.
+- `failures` is unsupported pending M38 parity work.
 
 ## Windows Driver tools
 

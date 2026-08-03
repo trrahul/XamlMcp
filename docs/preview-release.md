@@ -153,6 +153,14 @@ against the replacement. Typed replacement failures include a machine-readable
 `details.recommendedAction` and at most five credential-free candidates. XamlMcp never retries a
 mutation across the process boundary.
 
+### Correlate XAML failures to an action
+
+Avalonia and WPF mutation results include a `failureCursor`. Pass that object unchanged to
+`failures` after the action to retrieve only later binding warnings/errors and dispatcher
+exceptions. Results are sanitized, capped at 100 entries per call, retained for at most 512
+entries, and invalidated by detach or replacement. WinUI and MAUI return
+`unsupported-capability` until M38 supplies equivalent public framework evidence.
+
 For a reproducible proof, run `check --pid <pid> --json` followed by the appropriate checked-in
 scenario. Release proof means preserving the exact package version and commit, install command,
 scenario report, and artifacts that demonstrate a clean consumer can install, attach, inspect,
