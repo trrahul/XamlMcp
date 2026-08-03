@@ -46,8 +46,8 @@ breadth is useful only when shared behavior is enforced and differences are repo
 | [DriverTools](../../src/XamlMcp.Server/Tools/DriverTools.cs) | `dialog-wait`, `dialog-act`, `window-list`, `window-act` |
 
 The completed feature program added `wait-for`, `hit-test`, and `bindings`, producing the current
-23-tool surface. Tool count is a recurring schema cost for AI clients, so M36–M39 add only one tool:
-M27's attachment-scoped `failures`.
+23-tool surface. Tool count is a recurring schema cost for AI clients, so the post-M34 sequence adds
+only M27's attachment-scoped `failures` tool.
 
 ## 3. Phases and milestones
 
@@ -58,17 +58,19 @@ M27's attachment-scoped `failures`.
 | 2 — XAML diagnostic depth | M26 | Binding, DataContext, and template diagnostics |
 | 3 — Release foundation | M28 | Local release proof, publishing, onboarding CLI, and public-protocol scenario execution |
 | 4 — Session continuity | M34 | Wait for and authenticate a replacement application after rebuild |
-| 5 — Grounded development assistance | M36–M37 | Ground screenshots and teach the efficient agent grammar |
-| 6 — Framework parity | M38 | Bring development-critical waits, capture maps, and full mutation evidence to WinUI and MAUI |
-| 7 — XAML failure evidence | M27 | Correlate bounded binding failures and exceptions to agent actions |
-| 8 — Measured performance | M39 | Shorten interactive operations and defend local workload budgets |
+| 5 — XAML failure evidence | M27 | Correlate bounded binding failures and exceptions to agent actions on Avalonia and WPF |
+| 6 — Efficient agent operation | M37 | Teach the efficient inspection, diagnosis, and recovery grammar |
+| 7 — Visual grounding | M36 | Connect screenshot regions directly to durable XAML targets |
+| 8 — Framework parity | M38 | Carry proven development-assistance contracts to WinUI and MAUI |
+| 9 — Measured performance | M39 | Shorten interactive operations and defend local workload budgets |
 
 M23.5 blocks M24–M26, and M25 depends on M24. M28 releases the completed M24–M26 surface and
 supplies local proof infrastructure. M34 adds continuity across rebuilds. Post-M34 triage selects
-the next sequence: M36–M37 make live inspection visually grounded and agent-efficient, M38 closes
-framework gaps, M27 adds the narrow XAML failure journal, and M39 measures and shortens interactive
-development workloads. M35 is retired because extending scripted assertions and artifact capture
-would move the product toward test automation.
+the next sequence: M27 establishes the narrow XAML failure journal on Avalonia and WPF; M37 teaches
+agents to use it and the existing contracts efficiently; M36 improves visual grounding; M38 carries
+the proven contracts to WinUI and MAUI; and M39 measures and shortens interactive development
+workloads. M35 is retired because extending scripted assertions and artifact capture would move the
+product toward test automation.
 
 ## 4. Feature decisions
 
@@ -218,21 +220,23 @@ focused, and state-bearing nodes. They do not create another selector language.
 
 M37 gives session failures structured recovery actions, offers bounded ready-made locators from
 tree/search, and lets `init` emit opt-in agent guidance. Documentation recommends the semantic tree
-profile while preserving the wire default. Local interactive workloads measure discovery calls and
-payload bytes so guidance must prove its value.
+profile and teaches M27 failure evidence while preserving the wire default. Local interactive
+workloads measure discovery calls and payload bytes so guidance must prove its value.
 
 ### FD22 — Framework parity precedes broader diagnostics
 
-M38 closes development-critical wait, same-capture map, and full mutation-evidence gaps on WinUI
-and MAUI before M27 adds another diagnostic surface. Shared conformance cases keep contracts equal;
-unsupported platform behavior remains typed and explicit.
+M38 carries the proven development-assistance contracts to WinUI and MAUI: deterministic waits,
+same-capture maps, full mutation evidence, grounded screenshots, and M27 failure evidence where
+public APIs permit it. Shared conformance cases keep contracts equal; unsupported platform behavior
+remains typed and explicit.
 
 ### FD23 — M27 selects action-correlated XAML failures
 
 M27 adds one `failures` tool for bounded binding failures and framework-exposed dispatcher or
 unhandled exceptions. Mutation results carry a correlation cursor. Cursors belong to one
 attachment generation, contain no snapshot-scoped references, and expire on detach or replacement.
-Logs, network traffic, and profiling remain outside M27.
+Avalonia and WPF establish the first contract; M38 carries it to WinUI and MAUI where their public
+framework APIs permit equivalent evidence. Logs, network traffic, and profiling remain outside M27.
 
 ### FD24 — Performance gates stay local and development-workload based
 
@@ -463,17 +467,17 @@ reference and credentials, attach the intended replacement, then resolve a durab
 complete a multi-call scenario. WinUI and MAUI either pass the same server-side contract or report
 their lifecycle limitation through documentation, `check`, and typed replacement results.
 
-## 10. Phases 5–8 — grounded development assistance and measured evidence
+## 10. Phases 5–9 — grounded development assistance and measured evidence
 
-Post-M34 triage retires M35 and commits M36–M38, the selected M27 scope, and M39. The roadmap owns
+Post-M34 triage retires M35 and commits M27, M37, M36, M38, and M39. The roadmap owns
 milestone exit criteria; FD19–FD24 own their contracts.
 
 Execution order is:
 
-1. M36 grounds screenshots with bounded badge-to-target mappings.
-2. M37 teaches and measures the efficient agent grammar.
-3. M38 closes WinUI and MAUI development-assistance gaps.
-4. M27 adds action-correlated binding-failure and exception evidence.
+1. M27 establishes action-correlated binding-failure and exception evidence on Avalonia and WPF.
+2. M37 teaches and measures the efficient inspection, diagnosis, and recovery grammar.
+3. M36 grounds screenshots with bounded badge-to-target mappings.
+4. M38 carries the proven contracts to WinUI and MAUI.
 5. M39 shortens interactive paths and enforces local workload budgets.
 
 Reduced-capability UIA attachment remains an exploration until the instrumented loop proves its

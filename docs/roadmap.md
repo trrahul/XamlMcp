@@ -38,10 +38,10 @@ the work it describes.
 | M26 | Binding, data-context, and template diagnostics | inline | done (2026-08-02) |
 | M28 | Release readiness: local release proof, publishing, onboarding and scenario CLI | mixed | done (2026-08-02) — 8-package/7-consumer proof accepted; API 24/API 35 Android gates, check/init/run, source mapping, semantic tree, benchmarks, local publish dry run, and NuGet availability verified |
 | M34 | Rebuild-aware attachment and session continuity | inline | done (2026-08-03) — bounded replacement attach, stable matching, typed remediation, snapshot isolation, race coverage, and real Avalonia/WPF restart gates verified |
-| M36 | Grounded set-of-marks screenshots | mixed | not started |
+| M27 | Action-correlated XAML failure evidence (Avalonia/WPF first) | inline | not started |
 | M37 | Agent operating contract | mixed | not started |
+| M36 | Grounded set-of-marks screenshots | mixed | not started |
 | M38 | WinUI/MAUI development-assistance parity | mixed | not started |
-| M27 | Action-correlated XAML failure evidence | inline | not started |
 | M39 | Adaptive settle and measured local budgets | inline | not started |
 
 Status values: `not started` → `plan written` → `in progress` → `gates` → `done (YYYY-MM-DD)`.
@@ -113,16 +113,16 @@ harness. M25 depends on M24; M26 is independent technically but releases with M2
 follows M26 and supplies local release proof, onboarding, and the public scenario runner. M34
 follows M28 and extends `attach` without adding a tool.
 
-Post-M34 triage commits the next product sequence. M36 and M37 make live inspection visually
-grounded and cheaper for agents. M38 closes WinUI and MAUI development-assistance gaps before M27
-adds deeper diagnostics. M27 now has selected scope: bounded, action-correlated binding-failure and
-exception evidence. M39 measures and shortens interactive operations. M35 is retired: extending
+Post-M34 triage commits the next product sequence. M27 first adds bounded, action-correlated
+binding-failure and exception evidence on Avalonia and WPF. M37 teaches agents to use that evidence
+and the existing inspection contracts efficiently. M36 then improves visual grounding, M38 carries
+the proven contracts to WinUI and MAUI, and M39 measures and shortens interactive operations. M35 is retired: extending
 `run` into rebuild-spanning assertions and artifact capture would serve test automation rather than
 development assistance.
 Reduced-capability UIA attachment, resource overrides, network evidence, and additional platforms
 remain demand-gated explorations.
 
-The committed sequence is M23.5, M24–M26, M28, M34, M36–M38, M27, and M39; numbering is not
+The committed sequence is M23.5, M24–M26, M28, M34, M27, M37, M36, M38, and M39; numbering is not
 execution order. M29–M33 were removed before implementation because they added limited reach
 relative to their tool, platform, and conformance cost. The
 [feature program](specs/2026-08-01-feature-program.md#3-phases-and-milestones) is authoritative for
@@ -549,6 +549,35 @@ attaches the intended replacement, resolves a durable locator, and completes a m
 WinUI and MAUI pass the same server-side contract or report a documented lifecycle limitation
 through `check` and typed replacement results.
 
+### M27 — Action-correlated XAML failure evidence
+
+Implements selected FD23. Adds one bounded attachment-scoped `failures` tool for binding failures
+and framework-exposed dispatcher or unhandled exceptions. Entries correlate to mutation/action
+windows, redact unrestricted exception data, carry no snapshot-scoped references, and expire with
+the attachment generation. This milestone does not add general logs, network capture, or profiling.
+
+**Tools:** adds `failures`; existing mutation tools expose the correlation cursor in their result.
+**Dependencies:** M7 observation, M26 binding diagnostics, and M34 attachment generations.
+**Framework support:** Avalonia and WPF establish the contract first; M38 carries it to WinUI and
+MAUI where their public framework APIs expose equivalent evidence.
+**Exit:** after an action, an agent retrieves bounded binding/exception evidence attributed to that
+attachment and action window on Avalonia and WPF; replacement invalidates the old cursor.
+
+### M37 — Agent operating contract
+
+Implements FD21. Session failures (`not-attached`, `agent-timeout`, and `agent-disconnected`) gain
+structured recovery actions. Tree and search can return bounded ready-made durable targets through
+an additive option. `init` can emit an opt-in CLAUDE.md/AGENTS.md snippet that teaches locators,
+semantic trees, mutation digests, failure evidence, deterministic waits, and replacement attach.
+Documentation and agent guidance recommend `profile: "semantic"` while the wire default remains
+stable.
+
+**Tools:** changes `tree`, `search`, and session error envelopes; adds none. Changes `init`.
+**Dependencies:** M24 locators, M27 failure evidence, M28 onboarding, and M34 recovery.
+**Exit:** a fresh agent follows one documented grammar, self-recovers from session loss without
+parsing prose, and completes representative inspection and diagnosis tasks with fewer discovery
+calls and payload bytes than the raw-tree path.
+
 ### M36 — Grounded set-of-marks screenshots
 
 Implements FD20. `screenshot` gains an opt-in annotation built from its same-capture node map. It
@@ -562,45 +591,20 @@ preserves the original image and node map.
 **Exit:** an agent can inspect one annotated image and call `props` or `action` through a returned
 target without a separate tree/search call; mark count, payload, and capture time remain bounded.
 
-### M37 — Agent operating contract
-
-Implements FD21. Session failures (`not-attached`, `agent-timeout`, and `agent-disconnected`) gain
-structured recovery actions. Tree and search can return bounded ready-made durable targets through
-an additive option. `init` can emit an opt-in CLAUDE.md/AGENTS.md snippet that teaches locators,
-semantic trees, mutation digests, deterministic waits, and replacement attach. Documentation and
-agent guidance recommend `profile: "semantic"` while the wire default remains stable.
-
-**Tools:** changes `tree`, `search`, and session error envelopes; adds none. Changes `init`.
-**Dependencies:** M24 locators, M28 onboarding, and M34 recovery.
-**Exit:** a fresh agent follows one documented grammar, self-recovers from session loss without
-parsing prose, and completes representative inspection tasks with fewer discovery calls and payload
-bytes than the raw-tree path.
-
 ### M38 — WinUI and MAUI development-assistance parity
 
 Implements FD22. WinUI and MAUI gain deterministic `wait-for`, same-capture screenshot node maps,
-grounded screenshot support after maps pass, and full mutation digests where sampled diffs weaken
-evidence. Shared conformance cases keep contracts identical; unsupported lifecycle or capture
-behavior remains a typed capability gap rather than a substituted sleep.
+grounded screenshot support after maps pass, full mutation digests where sampled diffs weaken
+evidence, and M27 failure evidence where public framework APIs permit it. Shared conformance cases
+keep contracts identical; unsupported behavior remains a typed capability gap rather than a
+substituted sleep.
 
-**Tools:** completes framework support for `wait-for`, `screenshot`, and mutation result digests;
-adds none.
-**Dependencies:** M25 and M36.
-**Exit:** an interactive agent can wait for application state, ground a capture, and inspect full
-mutation evidence on each supported local lifecycle, or receive a precise platform limitation.
-
-### M27 — Action-correlated XAML failure evidence
-
-Implements selected FD23. Adds one bounded attachment-scoped `failures` tool for binding failures
-and framework-exposed dispatcher or unhandled exceptions. Entries correlate to mutation/action
-windows, redact unrestricted exception data, carry no snapshot-scoped references, and expire with
-the attachment generation. This milestone does not add general logs, network capture, or profiling.
-
-**Tools:** adds `failures`; existing mutation tools expose the correlation cursor in their result.
-**Dependencies:** M7 observation, M26 binding diagnostics, M34 attachment generations, and M38
-framework parity.
-**Exit:** after an action, an agent retrieves bounded binding/exception evidence attributed to that
-attachment and action window; replacement invalidates the old cursor.
+**Tools:** completes framework support for `wait-for`, `screenshot`, mutation result digests, and
+`failures`; adds none.
+**Dependencies:** M25, M27, and M36.
+**Exit:** an interactive agent can wait for application state, ground a capture, inspect full
+mutation evidence, and retrieve supported XAML failures on each local lifecycle, or receive a
+precise platform limitation.
 
 ### M39 — Adaptive settle and measured local budgets
 
@@ -629,7 +633,7 @@ generic profiling, unauthenticated remote inspection, and silent mutation retry 
 
 ### Cross-cutting robustness and performance rules
 
-The competitive review changes acceptance criteria across M36–M39 and M27, not just M39. Every new
+The competitive review changes acceptance criteria across M27 and M36–M39, not just M39. Every new
 path preserves authenticated local sessions, attachment-generation isolation, typed stale and
 ambiguous references, bounded traversal/work/payloads, redaction, and the rule that an indeterminate
 mutation is never retried silently. Each milestone measures its affected interactive path locally
