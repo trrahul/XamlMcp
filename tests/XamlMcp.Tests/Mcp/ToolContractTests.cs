@@ -737,11 +737,13 @@ public class ToolContractTests
 
         var json = await new InspectionTools(session).Failures(
             new FailureCursorDto("scope-a", 7),
+            categories: ["path-error"],
             maxEntries: 25);
 
         var request = agent.LastParams(ProtocolMethods.GetFailures)!.Value;
         Assert.Equal("scope-a", request.GetProperty("cursor").GetProperty("scope").GetString());
         Assert.Equal(7, request.GetProperty("cursor").GetProperty("version").GetInt64());
+        Assert.Equal("path-error", request.GetProperty("categories")[0].GetString());
         Assert.Equal(25, request.GetProperty("maxEntries").GetInt32());
         Assert.Contains("path-error", json);
     }

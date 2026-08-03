@@ -67,6 +67,22 @@ public sealed partial class FailureJournal
                 $"maxEntries must be between 1 and {FailureRules.MaximumMaxEntries}.");
         }
 
+        HashSet<string>? categories = null;
+        if (request.Categories is { } requestedCategories)
+        {
+            categories = new HashSet<string>(StringComparer.Ordinal);
+            if (requestedCategories.Count is < 1 or > FailureRules.MaximumCategories
+                || requestedCategories.Any(category =>
+                    string.IsNullOrWhiteSpace(category)
+                    || category.Length > FailureRules.MaximumCategoryLength
+                    || !categories.Add(category)))
+            {
+                throw new InspectorRpcException(
+                    InspectorErrorCode.InvalidQuery,
+                    $"categories must contain 1 through {FailureRules.MaximumCategories} distinct tokens of at most {FailureRules.MaximumCategoryLength} characters.");
+            }
+        }
+
         lock (_gate)
         {
             var baseline = request.Cursor?.Version ?? 0;
@@ -80,16 +96,19 @@ public sealed partial class FailureJournal
                     "The failure cursor belongs to a different or expired attachment.");
             }
 
-            var total = (int)Math.Min(int.MaxValue, Math.Max(0, _version - baseline));
-            var entries = _entries
-                .Where(entry => entry.Sequence > baseline)
-                .Take(request.MaxEntries)
+            var matching = _entries
+                .Where(entry => entry.Sequence > baseline
+                    && (categories is null || categories.Contains(entry.Category)))
                 .ToArray();
+            var entries = matching.Take(request.MaxEntries).ToArray();
+            var nextVersion = matching.Length > entries.Length && entries.Length > 0
+                ? entries[^1].Sequence
+                : _version;
             return new FailuresResult(
-                new FailureCursorDto(_scope, _version),
+                new FailureCursorDto(_scope, nextVersion),
                 entries,
-                total,
-                total > entries.Length);
+                matching.Length,
+                matching.Length > entries.Length);
         }
     }
 

@@ -145,13 +145,15 @@ public sealed class InspectionTools
     public Task<string> Failures(
         [Description("Attachment-scoped cursor returned by a mutation or previous failures query.")]
         FailureCursorDto? cursor = null,
+        [Description("Optional exact failure categories to include, such as path-error or converter-error.")]
+        IReadOnlyList<string>? categories = null,
         [Description("Maximum entries to return, from 1 through 100.")]
         int maxEntries = FailureRules.DefaultMaxEntries,
         CancellationToken cancellationToken = default)
         => ToolCall.CallAsync(
             _session,
             ProtocolMethods.GetFailures,
-            new FailuresRequest { Cursor = cursor, MaxEntries = maxEntries },
+            new FailuresRequest { Cursor = cursor, Categories = categories, MaxEntries = maxEntries },
             cancellationToken);
 
     /// <summary>Enumerates resources visible to a node (or the whole app if no node is given).</summary>

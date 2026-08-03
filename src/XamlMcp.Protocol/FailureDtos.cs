@@ -11,6 +11,10 @@ public static class FailureRules
     public const int MaximumMaxEntries = 100;
     /// <summary>Maximum UTF-16 units in a projected failure message, including truncation marker.</summary>
     public const int MaximumMessageLength = 512;
+    /// <summary>Maximum exact category filters accepted by one query.</summary>
+    public const int MaximumCategories = 16;
+    /// <summary>Maximum UTF-16 units in one category filter.</summary>
+    public const int MaximumCategoryLength = 64;
 }
 
 /// <summary>An opaque attachment scope plus the last observed journal version.</summary>
@@ -30,6 +34,8 @@ public sealed record FailuresRequest
 {
     /// <summary>Exclusive baseline; null reads retained evidence from the beginning.</summary>
     public FailureCursorDto? Cursor { get; init; }
+    /// <summary>Optional exact category filters; null reads every category.</summary>
+    public IReadOnlyList<string>? Categories { get; init; }
     /// <summary>Requested page size from 1 through <see cref="FailureRules.MaximumMaxEntries"/>.</summary>
     public int MaxEntries { get; init; } = FailureRules.DefaultMaxEntries;
 }

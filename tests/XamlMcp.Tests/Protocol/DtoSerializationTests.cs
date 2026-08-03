@@ -51,7 +51,7 @@ public class DtoSerializationTests
             [typeof(ActionResult)] = ["digest", "failureCursor", "pattern", "snapshot", "state"],
             [typeof(FailureCursorDto)] = ["scope", "version"],
             [typeof(FailureEntryDto)] = ["category", "kind", "message", "observedAtUtc", "sequence", "sourceType"],
-            [typeof(FailuresRequest)] = ["cursor", "maxEntries"],
+            [typeof(FailuresRequest)] = ["categories", "cursor", "maxEntries"],
             [typeof(FailuresResult)] = ["entries", "nextCursor", "total", "truncated"],
             [typeof(AssetsResult)] = ["assets"],
             [typeof(OpenAssetRequest)] = ["maxBytes", "uri"],
