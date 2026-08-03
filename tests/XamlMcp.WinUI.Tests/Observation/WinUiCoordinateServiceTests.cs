@@ -36,6 +36,7 @@ public sealed class WinUiCoordinateServiceTests
             {
                 host.UpdateLayout();
                 var nodes = new WinUiNodeRegistry(window.DispatcherQueue);
+                var initialSnapshotId = nodes.CurrentSnapshotId;
                 var service = new WinUiCoordinateService(nodes, () => [scope]);
                 var before = WinUiTreeFingerprint.Capture([scope]);
 
@@ -46,7 +47,7 @@ public sealed class WinUiCoordinateServiceTests
                     Y = 5,
                 });
 
-                Assert.Equal(1, result.SnapshotId);
+                Assert.Equal(initialSnapshotId + 1, result.SnapshotId);
                 Assert.Equal("coordinateLeaf", result.Entries[0].Name);
                 Assert.Equal("coordinateScope", result.Entries[^1].Name);
                 Assert.All(result.Entries,
@@ -73,11 +74,12 @@ public sealed class WinUiCoordinateServiceTests
             {
                 host.UpdateLayout();
                 var nodes = new WinUiNodeRegistry(window.DispatcherQueue);
+                var initialSnapshotId = nodes.CurrentSnapshotId;
                 var result = new WinUiCoordinateService(nodes, () => [scope])
                     .HitTest(new HitTestRequest { X = 100, Y = 100 });
 
                 Assert.Empty(result.Entries);
-                Assert.Equal(1, result.SnapshotId);
+                Assert.Equal(initialSnapshotId + 1, result.SnapshotId);
             }
             finally
             {
@@ -144,13 +146,14 @@ public sealed class WinUiCoordinateServiceTests
             {
                 host.UpdateLayout();
                 var nodes = new WinUiNodeRegistry(window.DispatcherQueue);
+                var initialSnapshotId = nodes.CurrentSnapshotId;
                 var exception = Assert.Throws<InspectorRpcException>(() =>
                     new WinUiCoordinateService(nodes, () => [first, second])
                         .HitTest(new HitTestRequest { X = 1, Y = 1 }));
 
                 Assert.Equal(InspectorErrorCode.AmbiguousTarget, exception.Code);
                 Assert.Equal(2, Assert.IsType<AmbiguousTargetDetails>(exception.Details).Candidates.Count);
-                Assert.Equal(1, nodes.CurrentSnapshotId);
+                Assert.Equal(initialSnapshotId + 1, nodes.CurrentSnapshotId);
             }
             finally
             {
@@ -170,12 +173,13 @@ public sealed class WinUiCoordinateServiceTests
         {
             var root = Assert.IsType<Grid>(window.Content);
             var nodes = new WinUiNodeRegistry(window.DispatcherQueue);
+            var initialSnapshotId = nodes.CurrentSnapshotId;
             var exception = Assert.Throws<InspectorRpcException>(() =>
                 new WinUiCoordinateService(nodes, () => [root])
                     .HitTest(new HitTestRequest { X = x, Y = y }));
 
             Assert.Equal(InspectorErrorCode.InvalidQuery, exception.Code);
-            Assert.Equal(0, nodes.CurrentSnapshotId);
+            Assert.Equal(initialSnapshotId, nodes.CurrentSnapshotId);
             return true;
         });
     }

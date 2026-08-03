@@ -101,6 +101,7 @@ public sealed class WpfSearchTests
         {
             var roots = new CountingRoots(new Border());
             var registry = new WpfNodeRegistry();
+            var initialSnapshotId = registry.CurrentSnapshotId;
             var service = new WpfTreeService(registry, roots);
 
             foreach (var request in new[]
@@ -114,7 +115,7 @@ public sealed class WpfSearchTests
             }
 
             Assert.Equal(0, roots.Calls);
-            Assert.Equal(0, registry.CurrentSnapshotId);
+            Assert.Equal(initialSnapshotId, registry.CurrentSnapshotId);
             return 0;
         });
     }

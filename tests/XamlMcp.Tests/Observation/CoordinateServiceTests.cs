@@ -32,6 +32,7 @@ public sealed class CoordinateServiceTests
                 global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 var roots = new ListRootsProvider(window);
                 var nodes = new NodeRegistry();
+                var initialSnapshotId = nodes.CurrentSnapshotId;
                 var service = new CoordinateService(nodes, roots);
                 var before = TreeFingerprint.Capture([window]);
 
@@ -42,7 +43,7 @@ public sealed class CoordinateServiceTests
                     Y = 5,
                 });
 
-                Assert.Equal(1, result.SnapshotId);
+                Assert.Equal(initialSnapshotId + 1, result.SnapshotId);
                 Assert.Equal(result.SnapshotId, nodes.CurrentSnapshotId);
                 Assert.Equal("leaf", result.Entries[0].Name);
                 Assert.Equal("scope", result.Entries[^1].Name);
@@ -69,11 +70,12 @@ public sealed class CoordinateServiceTests
             {
                 var roots = new ListRootsProvider(window);
                 var nodes = new NodeRegistry();
+                var initialSnapshotId = nodes.CurrentSnapshotId;
                 var result = new CoordinateService(nodes, roots)
                     .HitTest(new HitTestRequest { X = 100, Y = 100 });
 
                 Assert.Empty(result.Entries);
-                Assert.Equal(1, result.SnapshotId);
+                Assert.Equal(initialSnapshotId + 1, result.SnapshotId);
             }
             finally
             {
@@ -124,6 +126,7 @@ public sealed class CoordinateServiceTests
         {
             var roots = new ListRootsProvider(new Window { Name = "first" }, new Window { Name = "second" });
             var nodes = new NodeRegistry();
+            var initialSnapshotId = nodes.CurrentSnapshotId;
             var exception = Assert.Throws<InspectorRpcException>(() =>
                 new CoordinateService(nodes, roots)
                     .HitTest(new HitTestRequest { X = 1, Y = 1 }));
@@ -132,7 +135,7 @@ public sealed class CoordinateServiceTests
             var details = Assert.IsType<AmbiguousTargetDetails>(exception.Details);
             Assert.Equal(2, details.TotalMatches);
             Assert.Equal(2, details.Candidates.Count);
-            Assert.Equal(1, nodes.CurrentSnapshotId);
+            Assert.Equal(initialSnapshotId + 1, nodes.CurrentSnapshotId);
             return true;
         });
     }
@@ -146,12 +149,13 @@ public sealed class CoordinateServiceTests
         {
             var roots = new ListRootsProvider(new Window());
             var nodes = new NodeRegistry();
+            var initialSnapshotId = nodes.CurrentSnapshotId;
             var exception = Assert.Throws<InspectorRpcException>(() =>
                 new CoordinateService(nodes, roots)
                     .HitTest(new HitTestRequest { X = x, Y = y }));
 
             Assert.Equal(InspectorErrorCode.InvalidQuery, exception.Code);
-            Assert.Equal(0, nodes.CurrentSnapshotId);
+            Assert.Equal(initialSnapshotId, nodes.CurrentSnapshotId);
             return true;
         });
     }

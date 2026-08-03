@@ -126,6 +126,7 @@ public sealed class AgentSession : IAsyncDisposable
 
             // The agent's pipe serves one connection at a time: connecting the replacement
             // before releasing the old one would deadlock on a same-pid reattach.
+            _attachmentRevision++;
             var detachedPrevious = await DetachCurrentLockedAsync().ConfigureAwait(false);
 
             var client = await AgentClient.ConnectAsync(
@@ -143,7 +144,6 @@ public sealed class AgentSession : IAsyncDisposable
             _current = client;
             _currentItem = item;
             _replacementAnchor = ReplacementAnchor.Create(item, items);
-            _attachmentRevision++;
             if (item.Connector.IsLocalWindowsProcess
                 && item.LocalProcessId is { } localPid
                 && item.LocalProcessStartedUtc is { } localStarted)
@@ -190,12 +190,14 @@ public sealed class AgentSession : IAsyncDisposable
         var replacement = await new ReplacementAttacher(_catalog)
             .WaitAsync(anchor, timeoutMs, cancellationToken).ConfigureAwait(false);
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var gateHeld = false;
+        var published = false;
         try
         {
+            await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            gateHeld = true;
             if (_disposed || revision != _attachmentRevision)
             {
-                await replacement.Client.DisposeAsync().ConfigureAwait(false);
                 throw ReplacementErrors.AttachmentChanged();
             }
 
@@ -206,6 +208,7 @@ public sealed class AgentSession : IAsyncDisposable
                 replacement.Item,
                 replacement.ObservedCatalog);
             _attachmentRevision++;
+            published = true;
             if (replacement.Item.Connector.IsLocalWindowsProcess
                 && replacement.Item.LocalProcessId is { } localPid
                 && replacement.Item.LocalProcessStartedUtc is { } localStarted)
@@ -226,7 +229,14 @@ public sealed class AgentSession : IAsyncDisposable
         }
         finally
         {
-            _gate.Release();
+            if (gateHeld)
+            {
+                _gate.Release();
+            }
+            if (!published)
+            {
+                await replacement.Client.DisposeAsync().ConfigureAwait(false);
+            }
         }
     }
 

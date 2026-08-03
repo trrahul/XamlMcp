@@ -41,8 +41,8 @@ public class InspectorServiceTests
             }
         });
 
-        Assert.Equal(1, result.SnapshotId);
-        Assert.All(result.NodeMap!, entry => Assert.Equal(1, entry.Reference.SnapshotId));
+        Assert.True(result.SnapshotId > 0);
+        Assert.All(result.NodeMap!, entry => Assert.Equal(result.SnapshotId, entry.Reference.SnapshotId));
     }
 
     private static JsonRpcRequest Request(string method, object? @params = null)

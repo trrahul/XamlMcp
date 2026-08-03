@@ -162,6 +162,7 @@ public class ScreenshotServiceTests
     public async Task Capture_Without_NodeMap_Should_Not_Create_A_Snapshot_Or_Map_Metadata()
     {
         var registry = new NodeRegistry();
+        var initialSnapshotId = registry.CurrentSnapshotId;
         var result = await HeadlessFixture.Dispatch(() =>
         {
             var window = new Window { Width = 20, Height = 10 };
@@ -172,7 +173,7 @@ public class ScreenshotServiceTests
             return captured;
         });
 
-        Assert.Equal(0, registry.CurrentSnapshotId);
+        Assert.Equal(initialSnapshotId, registry.CurrentSnapshotId);
         Assert.Null(result.SnapshotId);
         Assert.Null(result.NodeMap);
         Assert.Null(result.Gaps);

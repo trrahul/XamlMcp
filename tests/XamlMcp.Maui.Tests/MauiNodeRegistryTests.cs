@@ -36,12 +36,12 @@ public sealed class MauiNodeRegistryTests
     public void Resolving_A_Retained_Previous_Snapshot_Should_Return_The_Node()
     {
         var registry = new MauiNodeRegistry();
-        registry.BeginSnapshot();
+        var firstSnapshot = registry.BeginSnapshot();
         var node = new FakeNode();
         var id = registry.Record(node);
         registry.BeginSnapshot();
 
-        Assert.Same(node, registry.Resolve(new NodeRef(1, id)));
+        Assert.Same(node, registry.Resolve(new NodeRef(firstSnapshot, id)));
     }
 
     [Fact]

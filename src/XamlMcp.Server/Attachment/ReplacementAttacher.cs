@@ -1,3 +1,4 @@
+using System.Text.Json;
 using XamlMcp.Protocol;
 using XamlMcp.Server.Catalog;
 
@@ -29,11 +30,14 @@ internal sealed class ReplacementAttacher(CompositeAgentCatalog catalog)
                 var matches = lastCatalog.Where(anchor.Matches).ToArray();
                 foreach (var item in matches)
                 {
+                    var state = anchor.BaselineInstanceIds.Contains(item.InstanceId)
+                        ? "baseline-instance"
+                        : observations.TryGetValue(item.InstanceId, out var previous)
+                            ? previous.State
+                            : "discovered";
                     observations[item.InstanceId] = ReplacementCandidate.From(
                         item,
-                        anchor.BaselineInstanceIds.Contains(item.InstanceId)
-                            ? "baseline-instance"
-                            : "discovered");
+                        state);
                 }
 
                 var eligible = matches
@@ -74,10 +78,11 @@ internal sealed class ReplacementAttacher(CompositeAgentCatalog catalog)
                                 && logical
                                     ? "logical"
                                     : "visual";
-                            await client.CallAsync(
+                            var probe = await client.CallAsync(
                                 ProtocolMethods.GetTree,
                                 new TreeRequest { Scope = scope, Depth = 0, MaxNodes = 1 },
                                 deadline.Token).ConfigureAwait(false);
+                            ValidateProbe(probe);
                             return new ReplacementConnection(item, client, lastCatalog);
                         }
                     }
@@ -120,4 +125,28 @@ internal sealed class ReplacementAttacher(CompositeAgentCatalog catalog)
         => observations.Values
             .OrderBy(candidate => candidate.InstanceId, StringComparer.Ordinal)
             .ToArray();
+
+    private static void ValidateProbe(JsonElement probe)
+    {
+        TreeResult? tree;
+        try
+        {
+            tree = probe.Deserialize<TreeResult>(InspectorJson.Options);
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidDataException("The readiness tree response was malformed.", exception);
+        }
+
+        if (tree is null
+            || tree.SnapshotId <= 0
+            || tree.Roots is null
+            || tree.Roots.Count > 1
+            || tree.TotalNodes is < 0 or > 1
+            || tree.TotalNodes != tree.Roots.Count
+            || tree.OmittedNodes < 0)
+        {
+            throw new InvalidDataException("The readiness tree response was malformed.");
+        }
+    }
 }

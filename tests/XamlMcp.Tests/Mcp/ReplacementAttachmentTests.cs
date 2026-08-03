@@ -84,6 +84,71 @@ public sealed class ReplacementAttachmentTests
         Assert.Equal(
             "inspect-candidates-then-retry",
             error.RootElement.GetProperty("details").GetProperty("recommendedAction").GetString());
+        var replacementScans = source.CallTimes.Skip(1).ToArray();
+        Assert.True(replacementScans.Length >= 2);
+        Assert.All(
+            replacementScans.Zip(replacementScans.Skip(1)),
+            pair => Assert.True(
+                pair.Second - pair.First >= TimeSpan.FromMilliseconds(450),
+                $"Catalog scans were only {pair.Second - pair.First} apart."));
+    }
+
+    [Fact]
+    public async Task Malformed_Readiness_Should_Remain_Unresponsive_When_A_Later_Scan_Is_Ambiguous()
+    {
+        await using var oldAgent = ReadyAgent();
+        await using var malformedAgent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        oldAgent.Start();
+        malformedAgent.Handle(ProtocolMethods.GetTree, _ => new { unexpected = true });
+        malformedAgent.Start();
+        var oldItem = Item("old", oldAgent);
+        var malformed = Item("malformed", malformedAgent);
+        var second = malformed with { InstanceId = "second" };
+        var source = new ScriptedSource(
+            [oldItem],
+            [oldItem, malformed],
+            [oldItem, malformed, second]);
+        await using var session = new AgentSession(new CompositeAgentCatalog([source]));
+        await session.AttachAsync(oldItem.InstanceId);
+
+        var exception = await Assert.ThrowsAsync<McpException>(() => session.AttachAsync(
+            new AttachRequest(null, null, true, 1_000)));
+
+        using var error = JsonDocument.Parse(exception.Message);
+        Assert.Equal("replacement-ambiguous", error.RootElement.GetProperty("code").GetString());
+        var candidate = error.RootElement.GetProperty("details").GetProperty("candidates")
+            .EnumerateArray()
+            .Single(value => value.GetProperty("instanceId").GetString() == malformed.InstanceId);
+        Assert.Equal("unresponsive", candidate.GetProperty("state").GetString());
+        Assert.NotNull(session.Current);
+    }
+
+    [Fact]
+    public async Task Authentication_Failure_State_Should_Not_Regress_On_A_Later_Scan()
+    {
+        await using var oldAgent = ReadyAgent();
+        await using var candidateAgent = ReadyAgent();
+        oldAgent.Start();
+        candidateAgent.Start();
+        var oldItem = Item("old", oldAgent);
+        var failed = Item("failed-auth", candidateAgent) with { Token = "wrong-token" };
+        var second = failed with { InstanceId = "second" };
+        var source = new ScriptedSource(
+            [oldItem],
+            [oldItem, failed],
+            [oldItem, failed, second]);
+        await using var session = new AgentSession(new CompositeAgentCatalog([source]));
+        await session.AttachAsync(oldItem.InstanceId);
+
+        var exception = await Assert.ThrowsAsync<McpException>(() => session.AttachAsync(
+            new AttachRequest(null, null, true, 1_000)));
+
+        using var error = JsonDocument.Parse(exception.Message);
+        Assert.Equal("replacement-ambiguous", error.RootElement.GetProperty("code").GetString());
+        var candidate = error.RootElement.GetProperty("details").GetProperty("candidates")
+            .EnumerateArray()
+            .Single(value => value.GetProperty("instanceId").GetString() == failed.InstanceId);
+        Assert.Equal("authentication-failed", candidate.GetProperty("state").GetString());
     }
 
     [Fact]
@@ -117,7 +182,7 @@ public sealed class ReplacementAttachmentTests
     public async Task Automatic_Disconnect_Should_Preserve_The_Active_Wait()
     {
         await using var oldAgent = ReadyAgent();
-        await using var newAgent = ReadyAgent();
+        await using var newAgent = ReadyAgent(logicalTree: true);
         oldAgent.Start();
         newAgent.Start();
         var oldItem = Item("old", oldAgent);
@@ -135,6 +200,9 @@ public sealed class ReplacementAttachmentTests
 
         Assert.Equal(newItem.InstanceId, result.Attachment?.InstanceId);
         Assert.True(result.Attachment?.Replacement);
+        Assert.Equal(
+            "logical",
+            newAgent.LastParams(ProtocolMethods.GetTree)!.Value.GetProperty("scope").GetString());
     }
 
     [Fact]
@@ -170,6 +238,40 @@ public sealed class ReplacementAttachmentTests
     }
 
     [Fact]
+    public async Task Direct_Connection_Failure_After_Detach_Should_Supersede_An_Older_Wait()
+    {
+        await using var oldAgent = ReadyAgent();
+        await using var replacementAgent = ReadyAgent();
+        oldAgent.Start();
+        replacementAgent.Start();
+        var oldItem = Item("old", oldAgent);
+        var replacementItem = Item("replacement", replacementAgent);
+        var failedDirect = oldItem with
+        {
+            InstanceId = "failed-direct",
+            ProcessName = "OtherApp",
+            Connector = new ThrowingConnector(),
+        };
+        var source = new BlockingSecondScanSource(
+            [oldItem],
+            [oldItem, replacementItem],
+            [failedDirect]);
+        await using var session = new AgentSession(new CompositeAgentCatalog([source]));
+        await session.AttachAsync(oldItem.InstanceId);
+        var wait = session.AttachAsync(new AttachRequest(null, null, true, 1_000));
+        await source.SecondScanStarted.Task.WaitAsync(TimeSpan.FromSeconds(1));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => session.AttachAsync(failedDirect.InstanceId));
+        source.ReleaseSecondScan.TrySetResult();
+        var exception = await Assert.ThrowsAsync<McpException>(() => wait);
+
+        using var error = JsonDocument.Parse(exception.Message);
+        Assert.Equal("attachment-changed", error.RootElement.GetProperty("code").GetString());
+        Assert.Null(session.Current);
+    }
+
+    [Fact]
     public async Task Caller_Cancellation_Should_Remain_Cancellation()
     {
         await using var oldAgent = ReadyAgent();
@@ -189,9 +291,20 @@ public sealed class ReplacementAttachmentTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => wait);
     }
 
-    private static FakeAgent ReadyAgent()
+    private static FakeAgent ReadyAgent(bool logicalTree = false)
     {
-        var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        var capabilities = McpTestSupport.SampleCapabilities();
+        if (logicalTree)
+        {
+            capabilities = capabilities with
+            {
+                Tools = new Dictionary<string, bool>(capabilities.Tools)
+                {
+                    ["tree.logical"] = true,
+                },
+            };
+        }
+        var agent = new FakeAgent(capabilities);
         agent.Handle(
             ProtocolMethods.GetTree,
             _ => new TreeResult(1, [], false, 0));
@@ -219,13 +332,24 @@ public sealed class ReplacementAttachmentTests
     {
         private int _index;
 
+        public List<DateTimeOffset> CallTimes { get; } = [];
+
         public ValueTask<IReadOnlyList<AgentCatalogItem>> ListAsync(
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            lock (CallTimes) CallTimes.Add(DateTimeOffset.UtcNow);
             var index = Math.Min(Interlocked.Increment(ref _index) - 1, snapshots.Length - 1);
             return ValueTask.FromResult(snapshots[index]);
         }
+    }
+
+    private sealed class ThrowingConnector : IAgentConnector
+    {
+        public bool IsLocalWindowsProcess => false;
+
+        public ValueTask<Stream> ConnectAsync(CancellationToken cancellationToken)
+            => ValueTask.FromException<Stream>(new InvalidOperationException("connect failed"));
     }
 
     private sealed class BlockingSecondScanSource(

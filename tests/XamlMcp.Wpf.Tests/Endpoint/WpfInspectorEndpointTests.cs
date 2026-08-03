@@ -88,8 +88,8 @@ public sealed class WpfInspectorEndpointTests
                     IncludeNodeMap = true,
                 }), CancellationToken.None));
 
-            Assert.Equal(1, result.SnapshotId);
-            Assert.All(result.NodeMap!, entry => Assert.Equal(1, entry.Reference.SnapshotId));
+            Assert.True(result.SnapshotId > 0);
+            Assert.All(result.NodeMap!, entry => Assert.Equal(result.SnapshotId, entry.Reference.SnapshotId));
         }
         finally
         {

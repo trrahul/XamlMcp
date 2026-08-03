@@ -25,6 +25,7 @@ public sealed class MauiCoordinateServiceTests
         Arrange(scope, container, leaf);
         var roots = new Roots(scope);
         var nodes = new MauiNodeRegistry();
+        var initialSnapshotId = nodes.CurrentSnapshotId;
         var before = MauiTreeFingerprint.Capture([scope]);
 
         var result = new MauiCoordinateService(nodes, roots).HitTest(new HitTestRequest
@@ -34,7 +35,7 @@ public sealed class MauiCoordinateServiceTests
             Y = 16,
         });
 
-        Assert.Equal(1, result.SnapshotId);
+        Assert.Equal(initialSnapshotId + 1, result.SnapshotId);
         Assert.Equal("leaf", result.Entries[0].Name);
         Assert.Equal("scope", result.Entries[^1].Name);
         Assert.All(result.Entries,
@@ -49,12 +50,13 @@ public sealed class MauiCoordinateServiceTests
         ((IView)root).Arrange(new Rect(0, 0, 40, 30));
         var roots = new Roots(root);
         var nodes = new MauiNodeRegistry();
+        var initialSnapshotId = nodes.CurrentSnapshotId;
 
         var result = new MauiCoordinateService(nodes, roots)
             .HitTest(new HitTestRequest { X = 100, Y = 100 });
 
         Assert.Empty(result.Entries);
-        Assert.Equal(1, result.SnapshotId);
+        Assert.Equal(initialSnapshotId + 1, result.SnapshotId);
     }
 
     [Fact]
@@ -110,6 +112,7 @@ public sealed class MauiCoordinateServiceTests
             new Grid { AutomationId = "first" },
             new Grid { AutomationId = "second" });
         var nodes = new MauiNodeRegistry();
+        var initialSnapshotId = nodes.CurrentSnapshotId;
 
         var exception = Assert.Throws<InspectorRpcException>(() =>
             new MauiCoordinateService(nodes, roots)
@@ -117,7 +120,7 @@ public sealed class MauiCoordinateServiceTests
 
         Assert.Equal(InspectorErrorCode.AmbiguousTarget, exception.Code);
         Assert.Equal(2, Assert.IsType<AmbiguousTargetDetails>(exception.Details).Candidates.Count);
-        Assert.Equal(1, nodes.CurrentSnapshotId);
+        Assert.Equal(initialSnapshotId + 1, nodes.CurrentSnapshotId);
     }
 
     [Theory]
@@ -127,13 +130,14 @@ public sealed class MauiCoordinateServiceTests
     {
         var roots = new Roots(new Grid());
         var nodes = new MauiNodeRegistry();
+        var initialSnapshotId = nodes.CurrentSnapshotId;
 
         var exception = Assert.Throws<InspectorRpcException>(() =>
             new MauiCoordinateService(nodes, roots)
                 .HitTest(new HitTestRequest { X = x, Y = y }));
 
         Assert.Equal(InspectorErrorCode.InvalidQuery, exception.Code);
-        Assert.Equal(0, nodes.CurrentSnapshotId);
+        Assert.Equal(initialSnapshotId, nodes.CurrentSnapshotId);
     }
 
     [Fact]

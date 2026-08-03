@@ -163,9 +163,10 @@ public sealed class WpfScreenshotServiceTests
             using var source = Host(new Border { Width = 20, Height = 10 }, 20, 10);
             var root = (Border)source.RootVisual;
             var nodes = new WpfNodeRegistry();
+            var initialSnapshotId = nodes.CurrentSnapshotId;
             var result = new WpfScreenshotService(nodes, new StaticRoots(root)).Capture(new ScreenshotRequest());
 
-            Assert.Equal(0, nodes.CurrentSnapshotId);
+            Assert.Equal(initialSnapshotId, nodes.CurrentSnapshotId);
             Assert.Null(result.SnapshotId);
             Assert.Null(result.NodeMap);
             Assert.Null(result.Gaps);

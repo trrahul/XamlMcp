@@ -24,6 +24,7 @@ public sealed class WpfCoordinateServiceTests
             Layout(scope, 100, 80);
             var roots = new Roots(scope);
             var nodes = new WpfNodeRegistry();
+            var initialSnapshotId = nodes.CurrentSnapshotId;
             var before = WpfTreeFingerprint.Capture([scope]);
 
             var result = new WpfCoordinateService(nodes, roots).HitTest(new HitTestRequest
@@ -33,7 +34,7 @@ public sealed class WpfCoordinateServiceTests
                 Y = 5,
             });
 
-            Assert.Equal(1, result.SnapshotId);
+            Assert.Equal(initialSnapshotId + 1, result.SnapshotId);
             Assert.Equal("leaf", result.Entries[0].Name);
             Assert.Equal("scope", result.Entries[^1].Name);
             Assert.All(result.Entries,
@@ -53,11 +54,12 @@ public sealed class WpfCoordinateServiceTests
             Layout(root, 40, 30);
             var roots = new Roots(root);
             var nodes = new WpfNodeRegistry();
+            var initialSnapshotId = nodes.CurrentSnapshotId;
             var result = new WpfCoordinateService(nodes, roots)
                 .HitTest(new HitTestRequest { X = 100, Y = 100 });
 
             Assert.Empty(result.Entries);
-            Assert.Equal(1, result.SnapshotId);
+            Assert.Equal(initialSnapshotId + 1, result.SnapshotId);
             return true;
         });
     }
@@ -70,13 +72,14 @@ public sealed class WpfCoordinateServiceTests
         {
             var roots = new Roots(new Border { Name = "first" }, new Border { Name = "second" });
             var nodes = new WpfNodeRegistry();
+            var initialSnapshotId = nodes.CurrentSnapshotId;
             var exception = Assert.Throws<InspectorRpcException>(() =>
                 new WpfCoordinateService(nodes, roots)
                     .HitTest(new HitTestRequest { X = 1, Y = 1 }));
 
             Assert.Equal(InspectorErrorCode.AmbiguousTarget, exception.Code);
             Assert.Equal(2, Assert.IsType<AmbiguousTargetDetails>(exception.Details).Candidates.Count);
-            Assert.Equal(1, nodes.CurrentSnapshotId);
+            Assert.Equal(initialSnapshotId + 1, nodes.CurrentSnapshotId);
             return true;
         });
     }
@@ -91,12 +94,13 @@ public sealed class WpfCoordinateServiceTests
         {
             var roots = new Roots(new Border());
             var nodes = new WpfNodeRegistry();
+            var initialSnapshotId = nodes.CurrentSnapshotId;
             var exception = Assert.Throws<InspectorRpcException>(() =>
                 new WpfCoordinateService(nodes, roots)
                     .HitTest(new HitTestRequest { X = x, Y = y }));
 
             Assert.Equal(InspectorErrorCode.InvalidQuery, exception.Code);
-            Assert.Equal(0, nodes.CurrentSnapshotId);
+            Assert.Equal(initialSnapshotId, nodes.CurrentSnapshotId);
             return true;
         });
     }
