@@ -157,8 +157,13 @@ mutation across the process boundary.
 
 Avalonia and WPF mutation results include a `failureCursor`. Pass that object unchanged to
 `failures` after the action to retrieve only later binding warnings/errors and dispatcher
-exceptions. Results are sanitized, capped at 100 entries per call, retained for at most 512
-entries, and invalidated by detach or replacement. WinUI and MAUI return
+exceptions. Optional exact `categories` filter the result. If `truncated` is true, pass
+`nextCursor` into the next call; it identifies the last delivered entry rather than the newest
+recorded entry. Results omit substituted or quoted application values and exception messages, are
+capped at 100 entries per call, retained for at most 512 entries, and invalidated by detach or
+replacement. Capture starts only before the first mutation or `failures` query. On WPF that first
+use initializes the framework's process-wide trace infrastructure, which public APIs cannot undo;
+detach still removes XamlMcp's listener and restores its source level. WinUI and MAUI return
 `unsupported-capability` until M38 supplies equivalent public framework evidence.
 
 For a reproducible proof, run `check --pid <pid> --json` followed by the appropriate checked-in

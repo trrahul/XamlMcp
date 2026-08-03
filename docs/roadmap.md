@@ -38,7 +38,7 @@ the work it describes.
 | M26 | Binding, data-context, and template diagnostics | inline | done (2026-08-02) |
 | M28 | Release readiness: local release proof, publishing, onboarding and scenario CLI | mixed | done (2026-08-02) — 8-package/7-consumer proof accepted; API 24/API 35 Android gates, check/init/run, source mapping, semantic tree, benchmarks, local publish dry run, and NuGet availability verified |
 | M34 | Rebuild-aware attachment and session continuity | inline | done (2026-08-03) — bounded replacement attach, stable matching, typed remediation, snapshot isolation, race coverage, and real Avalonia/WPF restart gates verified |
-| M27 | Action-correlated XAML failure evidence (Avalonia/WPF first) | inline | gates — corrective paging, privacy, lifecycle, and aggregate-suite checks in progress |
+| M27 | Action-correlated XAML failure evidence (Avalonia/WPF first) | inline | done (2026-08-03) — corrected paging, privacy, lazy capture, retention, capability pins, and replacement-cursor gates; aggregate suites green (784 Avalonia/shared, 154 WinUI, 174 WPF) |
 | M37 | Agent operating contract | mixed | not started |
 | M36 | Grounded set-of-marks screenshots | mixed | not started |
 | M38 | WinUI/MAUI development-assistance parity | mixed | not started |
@@ -563,10 +563,13 @@ MAUI where their public framework APIs expose equivalent evidence.
 **Exit:** after an action, an agent retrieves bounded binding/exception evidence attributed to that
 attachment and action window on Avalonia and WPF; replacement invalidates the old cursor.
 
-Completed 2026-08-03. Real MCP clients invoke a live Avalonia and WPF action that introduces a
-binding path error, then retrieve it using the action's cursor. WPF explicitly refreshes its
-otherwise dormant framework trace sources before subscribing. Unit coverage pins the 512-entry
-retention bound, 100-entry page limit, redaction, and attachment-scope invalidation.
+Completed 2026-08-03 after corrective gates. Real MCP clients invoke a live Avalonia and WPF action
+that introduces a binding path error, then retrieve it using the action's cursor. The replacement
+gates reject the old failure cursor after both Avalonia and WPF rebuilds. A 300-entry paging round
+trip proves that `nextCursor` loses no evidence; a 513-entry case proves oldest-first eviction at
+the 512-entry bound. Privacy tests remove substituted Avalonia values, quoted WPF values, paths,
+and exception messages. Capture starts before the first mutation or `failures` query. The aggregate
+suites pass with 784 Avalonia/shared, 154 WinUI, and 174 WPF tests and zero failures.
 
 ### M37 — Agent operating contract
 

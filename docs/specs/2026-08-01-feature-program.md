@@ -188,8 +188,10 @@ and timeout returns the last observed candidates.
 ### FD16 — Diagnostic evidence remains bounded and opt-in
 
 General log aggregation remains out of scope. M27 selects binding failures and framework-exposed
-exceptions only. The caller explicitly selects categories and bounds. Secure values, credentials,
-private paths, and unrestricted exception payloads remain redacted.
+exceptions only. The caller opts into retrieval by invoking `failures`, may select exact
+categories, and always receives a bounded page. Capture starts only before the first mutation or
+`failures` query. Secure values, credentials, private paths, and unrestricted exception payloads
+remain redacted.
 
 ### FD17 — Resource experiments mean reversible temporary overrides
 

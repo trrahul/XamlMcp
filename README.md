@@ -290,7 +290,9 @@ Three things AI-client authors should know:
   waits a settle window (default 250 ms) and returns a digest of what changed. For rapid
   sequences pass `settleMs: 0` or `observe: false`. On Avalonia and WPF, the same result includes a
   `failureCursor`; pass it to `failures` to retrieve only binding or dispatcher failures observed
-  after that action. Cursors expire on detach or replacement.
+  after that action. Optional exact `categories` filter the page. When `truncated` is true, pass
+  `nextCursor` back to retrieve the next page without skipping evidence. Cursors expire on detach
+  or replacement.
 - **Snapshots:** exact node references remain usable across the current and previous three snapshots
   while the node stays live. Use locators for workflows that must survive re-querying; a
   `stale-snapshot` or `stale-node` error means resolve the target again.
@@ -309,7 +311,10 @@ Three things AI-client authors should know:
   template slots. WPF does not retain a converter exception that escapes directly into application
   code; converter failures represented in the binding expression are reported as `converter-error`.
 - `failures` is enabled and captures bounded binding trace and dispatcher-exception evidence. It
-  preserves existing WPF trace listeners and does not mark dispatcher exceptions handled.
+  starts capture only before the first mutation or `failures` query, preserves existing WPF trace
+  listeners, and does not mark dispatcher exceptions handled. WPF requires a process-wide trace
+  refresh that public APIs cannot reverse; detach removes XamlMcp's listener and restores its source
+  level, but the framework's internal tracing infrastructure remains initialized for that process.
 - Routed input raises WPF events and reports mechanism `routed`; it does not claim physical mouse,
   focus, capture, or `Mouse.DirectlyOver` equivalence. Non-empty `modifiers` return
   `unsupported-capability` because routed event construction cannot inject modifier state.

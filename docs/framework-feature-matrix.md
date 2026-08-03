@@ -94,8 +94,8 @@ a verb while a particular node returns a typed unsupported error.
 - Binding diagnostics use public entry points plus public runtime members. Avalonia does not expose
   effective binding mode or the raw exception object, so those fields are explicit gaps; source,
   path, converter, current value, status, DataContext origin, and template identity remain available.
-- `failures` captures bounded binding warnings/errors and dispatcher exceptions after attachment.
-  Mutation results provide the cursor used to retrieve only later evidence.
+- `failures` starts bounded binding/dispatcher capture before the first mutation or query. Mutation
+  results provide the cursor used to retrieve only later evidence; substituted values are omitted.
 
 ### WPF
 
@@ -108,8 +108,9 @@ a verb while a particular node returns a typed unsupported error.
 - Binding diagnostics include `Binding`, `MultiBinding`, and `PriorityBinding`. Converter failures
   retained by the binding expression are classified; exceptions that escape directly to application
   code are not retained by WPF for later inspection.
-- `failures` captures bounded WPF binding trace warnings/errors and dispatcher exceptions after
-  attachment. The monitor enables WPF's dormant trace source without removing existing listeners.
+- `failures` starts bounded WPF binding/dispatcher capture before the first mutation or query and
+  removes quoted values. The monitor preserves existing listeners. Its required process-wide WPF
+  trace refresh cannot be reversed, but detach removes XamlMcp's listener and restores its level.
 
 ### WinUI
 
