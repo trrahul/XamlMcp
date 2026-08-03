@@ -86,6 +86,109 @@ public sealed class ReplacementAttachmentTests
             error.RootElement.GetProperty("details").GetProperty("recommendedAction").GetString());
     }
 
+    [Fact]
+    public async Task Explicit_Detach_Should_Supersede_A_Wait_Without_Holding_The_Session_Gate()
+    {
+        await using var oldAgent = ReadyAgent();
+        await using var newAgent = ReadyAgent();
+        oldAgent.Start();
+        newAgent.Start();
+        var oldItem = Item("old", oldAgent);
+        var newItem = Item("new", newAgent);
+        var source = new BlockingSecondScanSource([oldItem], [oldItem, newItem]);
+        await using var session = new AgentSession(new CompositeAgentCatalog([source]));
+        await session.AttachAsync(oldItem.InstanceId);
+        var wait = session.AttachAsync(new AttachRequest(null, null, true, 1_000));
+        await source.SecondScanStarted.Task.WaitAsync(TimeSpan.FromSeconds(1));
+
+        await session.DetachAsync();
+        source.ReleaseSecondScan.TrySetResult();
+        var exception = await Assert.ThrowsAsync<McpException>(() => wait);
+
+        using var error = JsonDocument.Parse(exception.Message);
+        Assert.Equal("attachment-changed", error.RootElement.GetProperty("code").GetString());
+        Assert.Equal(
+            "use-current-attachment-or-retry",
+            error.RootElement.GetProperty("details").GetProperty("recommendedAction").GetString());
+        Assert.Null(session.Current);
+    }
+
+    [Fact]
+    public async Task Automatic_Disconnect_Should_Preserve_The_Active_Wait()
+    {
+        await using var oldAgent = ReadyAgent();
+        await using var newAgent = ReadyAgent();
+        oldAgent.Start();
+        newAgent.Start();
+        var oldItem = Item("old", oldAgent);
+        var newItem = Item("new", newAgent);
+        var source = new BlockingSecondScanSource([oldItem], [oldItem, newItem]);
+        await using var session = new AgentSession(new CompositeAgentCatalog([source]));
+        await session.AttachAsync(oldItem.InstanceId);
+        var oldClient = session.Current!;
+        var wait = session.AttachAsync(new AttachRequest(null, null, true, 1_000));
+        await source.SecondScanStarted.Task.WaitAsync(TimeSpan.FromSeconds(1));
+
+        await session.DetachIfCurrentAsync(oldClient);
+        source.ReleaseSecondScan.TrySetResult();
+        var result = await wait;
+
+        Assert.Equal(newItem.InstanceId, result.Attachment?.InstanceId);
+        Assert.True(result.Attachment?.Replacement);
+    }
+
+    [Fact]
+    public async Task Concurrent_Direct_Attach_Should_Win_Over_An_Older_Wait()
+    {
+        await using var oldAgent = ReadyAgent();
+        await using var replacementAgent = ReadyAgent();
+        await using var directAgent = ReadyAgent();
+        oldAgent.Start();
+        replacementAgent.Start();
+        directAgent.Start();
+        var oldItem = Item("old", oldAgent);
+        var replacementItem = Item("replacement", replacementAgent);
+        var directItem = Item("direct", directAgent) with { ProcessName = "OtherApp" };
+        var source = new BlockingSecondScanSource(
+            [oldItem],
+            [oldItem, replacementItem],
+            [directItem]);
+        await using var session = new AgentSession(new CompositeAgentCatalog([source]));
+        await session.AttachAsync(oldItem.InstanceId);
+        var wait = session.AttachAsync(new AttachRequest(null, null, true, 1_000));
+        await source.SecondScanStarted.Task.WaitAsync(TimeSpan.FromSeconds(1));
+
+        var direct = await session.AttachAsync(directItem.InstanceId);
+        var directClient = session.Current;
+        source.ReleaseSecondScan.TrySetResult();
+        var exception = await Assert.ThrowsAsync<McpException>(() => wait);
+
+        Assert.Equal(directItem.InstanceId, direct.Attachment?.InstanceId);
+        Assert.Same(directClient, session.Current);
+        using var error = JsonDocument.Parse(exception.Message);
+        Assert.Equal("attachment-changed", error.RootElement.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Caller_Cancellation_Should_Remain_Cancellation()
+    {
+        await using var oldAgent = ReadyAgent();
+        oldAgent.Start();
+        var oldItem = Item("old", oldAgent);
+        var source = new BlockingSecondScanSource([oldItem], [oldItem]);
+        await using var session = new AgentSession(new CompositeAgentCatalog([source]));
+        await session.AttachAsync(oldItem.InstanceId);
+        using var cancellation = new CancellationTokenSource();
+        var wait = session.AttachAsync(
+            new AttachRequest(null, null, true, 45_000),
+            cancellation.Token);
+        await source.SecondScanStarted.Task.WaitAsync(TimeSpan.FromSeconds(1));
+
+        cancellation.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => wait);
+    }
+
     private static FakeAgent ReadyAgent()
     {
         var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
@@ -122,6 +225,35 @@ public sealed class ReplacementAttachmentTests
             cancellationToken.ThrowIfCancellationRequested();
             var index = Math.Min(Interlocked.Increment(ref _index) - 1, snapshots.Length - 1);
             return ValueTask.FromResult(snapshots[index]);
+        }
+    }
+
+    private sealed class BlockingSecondScanSource(
+        IReadOnlyList<AgentCatalogItem> first,
+        IReadOnlyList<AgentCatalogItem> second,
+        IReadOnlyList<AgentCatalogItem>? concurrent = null)
+        : IAgentCatalogSource
+    {
+        private int _calls;
+
+        public TaskCompletionSource SecondScanStarted { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource ReleaseSecondScan { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async ValueTask<IReadOnlyList<AgentCatalogItem>> ListAsync(
+            CancellationToken cancellationToken)
+        {
+            var call = Interlocked.Increment(ref _calls);
+            if (call == 1) return first;
+            if (call == 2)
+            {
+                SecondScanStarted.TrySetResult();
+                await ReleaseSecondScan.Task.WaitAsync(cancellationToken);
+                return second;
+            }
+            return concurrent ?? second;
         }
     }
 }
