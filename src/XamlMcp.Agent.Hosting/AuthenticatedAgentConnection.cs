@@ -11,6 +11,7 @@ internal sealed class AuthenticatedAgentConnection
     private readonly IAgentEndpoint _endpoint;
     private readonly string _token;
     private readonly JsonRpcConnection _connection;
+    private IDisposable? _attachmentScope;
 
     public AuthenticatedAgentConnection(
         Stream stream,
@@ -25,8 +26,17 @@ internal sealed class AuthenticatedAgentConnection
             AuthenticateAsync);
     }
 
-    public Task RunAsync(CancellationToken cancellationToken)
-        => _connection.RunAsync(cancellationToken);
+    public async Task RunAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _connection.RunAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _attachmentScope?.Dispose();
+        }
+    }
 
     private Task<object?> AuthenticateAsync(
         JsonRpcRequest request,
@@ -38,6 +48,11 @@ internal sealed class AuthenticatedAgentConnection
             throw new InspectorRpcException(
                 InspectorErrorCode.Unauthenticated,
                 "Invalid token.");
+        }
+
+        if (_attachmentScope is null && _endpoint is IAttachmentScopedEndpoint scopedEndpoint)
+        {
+            _attachmentScope = scopedEndpoint.BeginAttachment();
         }
 
         return Task.FromResult<object?>(

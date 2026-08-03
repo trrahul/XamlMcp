@@ -12,3 +12,10 @@ public interface IAgentEndpoint
     /// <summary>Handles one authenticated JSON-RPC request.</summary>
     Task<object?> HandleAsync(JsonRpcRequest request, CancellationToken cancellationToken);
 }
+
+/// <summary>Optional endpoint lifecycle for state that must reset on every authenticated client.</summary>
+public interface IAttachmentScopedEndpoint
+{
+    /// <summary>Starts one authenticated attachment and returns its cleanup handle.</summary>
+    IDisposable BeginAttachment();
+}

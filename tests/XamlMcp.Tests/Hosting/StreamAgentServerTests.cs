@@ -33,6 +33,25 @@ public sealed class StreamAgentServerTests
     }
 
     [Fact]
+    public async Task Authenticated_Attachment_Should_Start_And_Dispose_The_Endpoint_Scope()
+    {
+        await using var pair = await TcpStreamPair.CreateAsync();
+        using var stopping = new CancellationTokenSource();
+        var endpoint = new ScopedEndpoint();
+        var running = StreamAgentServer.RunConnectionAsync(
+            pair.Server, endpoint, new StreamAgentServerOptions { Token = "token" }, stopping.Token);
+
+        await CallAsync(pair.Client, "authenticate", new { token = "token" }, 1);
+        Assert.Equal(1, endpoint.BeginCount);
+        Assert.Equal(0, endpoint.DisposeCount);
+
+        stopping.Cancel();
+        await running.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.Equal(1, endpoint.DisposeCount);
+    }
+
+    [Fact]
     public async Task Wrong_Token_Should_Return_Typed_Error_And_Close()
     {
         await using var pair = await TcpStreamPair.CreateAsync();
@@ -207,6 +226,25 @@ public sealed class StreamAgentServerTests
                 : throw new InspectorRpcException(
                     InspectorErrorCode.MethodNotFound, $"Unknown method '{request.Method}'.");
         }
+    }
+
+    private sealed class ScopedEndpoint : IAgentEndpoint, IAttachmentScopedEndpoint
+    {
+        public int BeginCount { get; private set; }
+        public int DisposeCount { get; private set; }
+
+        public IDisposable BeginAttachment()
+        {
+            BeginCount++;
+            return new Subscription(() => DisposeCount++);
+        }
+
+        public CapabilitiesDto BuildCapabilities() => new(
+            "Test.Agent", "1", ProtocolInfo.ProtocolVersion, "test-framework", "1",
+            new Dictionary<string, bool>());
+
+        public Task<object?> HandleAsync(JsonRpcRequest request, CancellationToken cancellationToken)
+            => Task.FromResult<object?>(null);
     }
 
     private sealed class TcpStreamPair(TcpClient serverClient, TcpClient client) : IAsyncDisposable
