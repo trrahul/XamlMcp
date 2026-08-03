@@ -39,7 +39,8 @@ public sealed record PropsResult(
 
 /// <summary>Result of set-prop: value and priority right after the write, before the settle window.</summary>
 public sealed record SetPropResult(ValueDto EffectiveValue, string NewPriority,
-    ChangeDigestDto? Digest = null, ObservedSnapshotDto? Snapshot = null);
+    ChangeDigestDto? Digest = null, ObservedSnapshotDto? Snapshot = null,
+    FailureCursorDto? FailureCursor = null);
 
 /// <summary>Request for the set-prop RPC.</summary>
 public sealed record SetPropRequest

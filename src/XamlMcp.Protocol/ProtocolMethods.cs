@@ -25,6 +25,9 @@ public static class ProtocolMethods
     /// <summary>Returns active bindings, DataContext origin, and template identity for one node.</summary>
     public const string GetBindings = "getBindings";
 
+    /// <summary>Returns bounded binding and dispatcher failures after an attachment-scoped cursor.</summary>
+    public const string GetFailures = "getFailures";
+
     /// <summary>Enumerates resources visible to a node (or the whole app if no node is given).</summary>
     public const string GetResources = "getResources";
 

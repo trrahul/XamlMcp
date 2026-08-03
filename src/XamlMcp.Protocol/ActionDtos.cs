@@ -34,7 +34,8 @@ public sealed record ActionRequest
 
 /// <summary>Result of the invokeAction RPC: pattern executed, resulting state, and the observation payload.</summary>
 public sealed record ActionResult(string Pattern, ValueDto? State,
-    ChangeDigestDto? Digest = null, ObservedSnapshotDto? Snapshot = null);
+    ChangeDigestDto? Digest = null, ObservedSnapshotDto? Snapshot = null,
+    FailureCursorDto? FailureCursor = null);
 
 /// <summary>One discoverable command slot on a node: an ICommand-typed property plus its optional parameter.</summary>
 public sealed record CommandSlotDto(string OwnerType, string CommandProperty,

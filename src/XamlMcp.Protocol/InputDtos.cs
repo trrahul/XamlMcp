@@ -52,4 +52,5 @@ public sealed record InputRequest
 
 /// <summary>Result of the input RPC: which mechanism ran, the receiving element, and the observation payload.</summary>
 public sealed record InputResult(string Mechanism, string Kind, string? TargetType,
-    string? TargetName, ChangeDigestDto? Digest = null, ObservedSnapshotDto? Snapshot = null);
+    string? TargetName, ChangeDigestDto? Digest = null, ObservedSnapshotDto? Snapshot = null,
+    FailureCursorDto? FailureCursor = null);

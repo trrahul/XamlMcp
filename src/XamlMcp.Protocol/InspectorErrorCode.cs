@@ -29,6 +29,8 @@ public enum InspectorErrorCode
     UnsupportedCapability = 1012,
     /// <summary>A locator matched more than one node and did not specify nth.</summary>
     AmbiguousTarget = 1013,
+    /// <summary>A failure cursor belongs to a previous attachment or impossible version.</summary>
+    StaleFailureCursor = 1014,
 }
 
 /// <summary>Canonical kebab-case names for <see cref="InspectorErrorCode"/> values.</summary>

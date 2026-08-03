@@ -22,4 +22,5 @@ public sealed record PseudoClassRequest
 
 /// <summary>Result of the pseudoClass RPC: the node's Classes after the toggle, plus the observation payload.</summary>
 public sealed record PseudoClassResult(IReadOnlyList<string> Classes,
-    ChangeDigestDto? Digest = null, ObservedSnapshotDto? Snapshot = null);
+    ChangeDigestDto? Digest = null, ObservedSnapshotDto? Snapshot = null,
+    FailureCursorDto? FailureCursor = null);
