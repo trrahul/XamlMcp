@@ -38,7 +38,7 @@ the work it describes.
 | M26 | Binding, data-context, and template diagnostics | inline | done (2026-08-02) |
 | M28 | Release readiness: local release proof, publishing, onboarding and scenario CLI | mixed | done (2026-08-02) — 8-package/7-consumer proof accepted; API 24/API 35 Android gates, check/init/run, source mapping, semantic tree, benchmarks, local publish dry run, and NuGet availability verified |
 | M34 | Rebuild-aware attachment and session continuity | inline | done (2026-08-03) — bounded replacement attach, stable matching, typed remediation, snapshot isolation, race coverage, and real Avalonia/WPF restart gates verified |
-| M27 | Action-correlated XAML failure evidence (Avalonia/WPF first) | inline | done (2026-08-03) — bounded attachment journal, mutation cursors, redaction, stale-cursor rejection, and real Avalonia/WPF MCP gates verified |
+| M27 | Action-correlated XAML failure evidence (Avalonia/WPF first) | inline | gates — corrective paging, privacy, lifecycle, and aggregate-suite checks in progress |
 | M37 | Agent operating contract | mixed | not started |
 | M36 | Grounded set-of-marks screenshots | mixed | not started |
 | M38 | WinUI/MAUI development-assistance parity | mixed | not started |
