@@ -17,6 +17,8 @@ public sealed class AgentSession : IAsyncDisposable
     // not remove it just because writes are already gated, or reads can observe a stale value.
     private volatile AgentClient? _current;
     private AgentCatalogItem? _currentItem;
+    private ReplacementAnchor? _replacementAnchor;
+    private long _attachmentRevision;
 
     /// <summary>Set only under <see cref="_gate"/>; safe as a plain <c>bool</c>.</summary>
     private bool _disposed;
@@ -138,6 +140,8 @@ public sealed class AgentSession : IAsyncDisposable
 
             _current = client;
             _currentItem = item;
+            _replacementAnchor = ReplacementAnchor.Create(item, items);
+            _attachmentRevision++;
             if (item.Connector.IsLocalWindowsProcess
                 && item.LocalProcessId is { } localPid
                 && item.LocalProcessStartedUtc is { } localStarted)
@@ -191,6 +195,7 @@ public sealed class AgentSession : IAsyncDisposable
         try
         {
             await DetachCurrentLockedAsync().ConfigureAwait(false);
+            _attachmentRevision++;
         }
         finally
         {
@@ -226,6 +231,8 @@ public sealed class AgentSession : IAsyncDisposable
 
             _disposed = true;
             await DetachCurrentLockedAsync().ConfigureAwait(false);
+            _replacementAnchor = null;
+            _attachmentRevision++;
             disposeCatalog = true;
         }
         finally
