@@ -2,9 +2,9 @@
 
 **Date:** 2026-08-02
 **Baseline:** `1.0.0-preview.2`
-**Status:** approved feature program; M23.5–M28 and M34 complete, M27 not started
+**Status:** approved feature program; amended 2026-08-03 after post-M34 triage
 **Roadmap:** [milestones and task governance](../roadmap.md)
-**Governs:** M23.5, M24, M25, M26, M28, M34, M27
+**Governs:** M23.5, M24–M28, M34–M40
 
 ## 1. Purpose
 
@@ -12,7 +12,7 @@ This program makes XamlMcp easier to target, safer to automate, and deeper to di
 Avalonia, WPF, WinUI 3, and MAUI. It replaces separate planning documents with one implementation
 contract.
 
-The program has six committed outcomes:
+The program has ten committed outcomes:
 
 1. A client can name and act on elements without refreshing snapshot references before every call.
 2. Multi-step automation can wait, inspect coordinates, and return evidence in bounded calls.
@@ -22,6 +22,13 @@ The program has six committed outcomes:
 5. One cross-agent conformance harness prevents framework-local implementations from drifting.
 6. A client can follow the same application across a rebuild without reusing process identity,
    credentials, snapshots, or node references from the previous launch.
+7. A public scenario can cross a rebuild, re-resolve durable targets, assert the result, and retain
+   bounded before/after evidence.
+8. Screenshots can ground visible controls directly, and tool results teach agents the cheapest
+   reliable path through locators, semantic trees, digests, waits, and recovery actions.
+9. WinUI and MAUI close the wait, capture-map, and mutation-evidence gaps that force agents back to
+   sleeps or screenshots alone.
+10. An agent can retrieve bounded binding-failure and exception evidence correlated to its actions.
 
 The primary product contract remains precise and capability-aware: one authenticated, local,
 Debug-gated interface across four XAML frameworks, with exact feature and platform limits. Framework
@@ -29,20 +36,19 @@ breadth is useful only when shared behavior is enforced and differences are repo
 
 ## 2. Baseline and committed surface
 
-`1.0.0-preview.2` ships 19 MCP tools:
+`1.0.0-preview.2` ships 20 MCP tools:
 
 | Group | Tools |
 |---|---|
-| [AppTools](../../src/XamlMcp.Server/Tools/AppTools.cs) | `list-apps`, `attach` |
+| [AppTools](../../src/XamlMcp.Server/Tools/AppTools.cs) | `list-apps`, `attach`, `detach` |
 | [InspectionTools](../../src/XamlMcp.Server/Tools/InspectionTools.cs) | `tree`, `search`, `ancestors`, `props`, `styles`, `resources`, `assets`, `screenshot`, `open-asset` |
 | [InteractionTools](../../src/XamlMcp.Server/Tools/InteractionTools.cs) | `set-prop`, `pseudo-class`, `input`, `action` |
 | [DriverTools](../../src/XamlMcp.Server/Tools/DriverTools.cs) | `dialog-wait`, `dialog-act`, `window-list`, `window-act` |
 
-The committed feature program adds three tools: `wait-for`, `hit-test`, and `bindings`, for a final
-surface of 22 tools. Tool count is a recurring schema cost for AI clients, so new depth belongs in
-results and shared contracts rather than a separate tool for every operation. M34 extends `attach`
-and adds no tool. Later feedback-gated candidates do not change this count until usage selects and
-scopes them.
+The completed feature program added `wait-for`, `hit-test`, and `bindings`, producing the current
+23-tool surface. Tool count is a recurring schema cost for AI clients, so M35–M39 add only one tool:
+M27's attachment-scoped `failures`. M40 may add one bounded recording control surface only if its
+plan proves that the CLI cannot own the lifecycle cleanly.
 
 ## 3. Phases and milestones
 
@@ -53,12 +59,15 @@ scopes them.
 | 2 — XAML diagnostic depth | M26 | Binding, DataContext, and template diagnostics |
 | 3 — Release foundation | M28 | Local release proof, publishing, onboarding CLI, and public-protocol scenario execution |
 | 4 — Session continuity | M34 | Wait for and authenticate a replacement application after rebuild |
-| 5 — Competitive-reach selection | M27 plus milestones added after selection | Select high-impact reach from real use and competitor evidence |
+| 5 — Verified workflow | M35–M37 | Close the edit/rebuild/proof loop, ground screenshots, and teach the efficient agent grammar |
+| 6 — Framework parity | M38 | Bring deterministic waits, capture maps, and full mutation evidence to WinUI and MAUI |
+| 7 — XAML failure evidence | M27 | Correlate bounded binding failures and exceptions to agent actions |
+| 8 — Measured compounding | M39, M40 | Shorten the loop, defend local budgets, then record, replay, and export scenarios |
 
 M23.5 blocks M24–M26, and M25 depends on M24. M28 releases the completed M24–M26 surface and
-supplies the CLI needed to gather feedback. M34 adds the one known workflow blocker that cannot wait
-for feedback: continuity across rebuilds. Only after M28 and M34 ship does M27 select diagnostic
-depth or competitive reach from observed use.
+supplies the public runner. M34 adds continuity across rebuilds. Post-M34 triage selects the next
+sequence: M35–M37 make the loop visible and agent-efficient, M38 closes framework gaps, M27 adds
+the narrow XAML failure journal, and M39–M40 measure and compound the same scenario corpus.
 
 ## 4. Feature decisions
 
@@ -146,24 +155,23 @@ records keep their meaning. Existing M11 Driver tools continue to own native dia
 existing masked-read behavior remains; and M23.5 conformance remains part of every milestone's
 definition of done. None justifies a separate future milestone or MCP tool without usage evidence.
 
-### FD13 — A future journal is M7's asynchronous sibling
+### FD13 — The M27 journal is M7's asynchronous sibling
 
 M7 remains the authoritative observation for one mutating call: fingerprint before, settle, diff,
-and attribute the bounded result to that call. If post-M34 usage selects a journal, it covers
-asynchronous changes between cursor positions and reuses M7's normalized structural change shapes;
-it does not introduce a competing diff model.
+and attribute the bounded result to that call. M27 covers asynchronous failures between cursor
+positions and reuses M7's normalized structural change shapes where they fit; it does not introduce
+a competing diff model.
 
 A cursor is independent of snapshot lifetime and scoped to one authenticated attachment generation.
 Detach, process exit, or rebuild invalidates it. A cursor never resumes against a replacement
 process, and journal entries never carry snapshot-scoped node references.
 
-### FD14 — A future recording emits public tool-call scenarios
+### FD14 — Recording emits public tool-call scenarios
 
-If usage selects interaction recording, its output is an ordered list of existing public tool names
-and arguments, using M24 locators, M25 waits, and existing typed failures. It adds no replay-only
-operation or MCP tool. Recording captures semantic events only, never video. Selector synthesis,
-semantic inference, and assertion inference remain explicit implementation costs and require
-per-framework live evidence.
+M40 recording outputs an ordered list of existing public tool names and arguments, using M24
+locators, M25 waits, and existing typed failures. It adds no replay-only operation. Recording
+captures semantic events only, never video. Selector synthesis, semantic inference, and assertion
+inference remain explicit implementation costs and require per-framework live evidence.
 
 ### FD15 — Application continuity does not preserve process identity
 
@@ -175,11 +183,11 @@ process identity, instance id, transport endpoint, authentication token, interna
 generation, snapshot namespace, and node references. Multiple candidates return typed ambiguity,
 and timeout returns the last observed candidates.
 
-### FD16 — Diagnostic logs remain bounded and opt-in
+### FD16 — Diagnostic evidence remains bounded and opt-in
 
-General log aggregation remains out of scope. If a feedback-selected journal includes diagnostic
-logs, binding failures, or exceptions, the caller explicitly selects categories and bounds. Secure
-values, credentials, private paths, and unrestricted exception payloads remain redacted.
+General log aggregation remains out of scope. M27 selects binding failures and framework-exposed
+exceptions only. The caller explicitly selects categories and bounds. Secure values, credentials,
+private paths, and unrestricted exception payloads remain redacted.
 
 ### FD17 — Resource experiments mean reversible temporary overrides
 
@@ -193,6 +201,52 @@ M28 adds a CLI runner that consumes scenarios expressed as existing public tool 
 It drives those calls through the packaged public protocol and cannot call framework internals or a
 privileged test-only path. Later recording, journal, or artifact work may enrich the same runner,
 but does not create a separate execution engine.
+
+### FD19 — The verified edit loop composes existing contracts
+
+M35 extends `xamlmcp run`, not the MCP tool catalog. Scenarios can cross an explicit,
+caller-controlled rebuild/restart boundary, use M34 replacement attach, discard exact references,
+re-resolve M24 locators, assert post-rebuild state, and retain bounded evidence. XamlMcp neither
+edits source nor runs an unrestricted shell. Restart ships before hot reload.
+
+### FD20 — Screenshot marks are a projection of one capture
+
+M36 builds set-of-marks annotations from M25's same-capture map. One bounded response contains the
+annotated image, badge-to-target mapping, and omission count. Marks prioritize interactive, named,
+focused, and state-bearing nodes. They do not create another selector language.
+
+### FD21 — Efficient agent behavior is part of the product contract
+
+M37 gives session failures structured recovery actions, offers bounded ready-made locators from
+tree/search, and lets `init` emit opt-in agent guidance. Documentation recommends the semantic tree
+profile while preserving the wire default. The reference scenario measures discovery calls and
+payload bytes so guidance must prove its value.
+
+### FD22 — Framework parity precedes broader diagnostics
+
+M38 closes deterministic wait, same-capture map, and full mutation-evidence gaps on WinUI and MAUI
+before M27 adds another diagnostic surface. Shared scenarios keep assertions equal; unsupported
+platform behavior remains typed and explicit.
+
+### FD23 — M27 selects action-correlated XAML failures
+
+M27 adds one `failures` tool for bounded binding failures and framework-exposed dispatcher or
+unhandled exceptions. Mutation results carry a correlation cursor. Cursors belong to one
+attachment generation, contain no snapshot-scoped references, and expire on detach or replacement.
+Logs, network traffic, and profiling remain outside M27.
+
+### FD24 — Performance gates stay local and scenario-based
+
+M39 measures the public scenario corpus and uses reviewed local release budgets. It replaces fixed
+mutation delay with bounded early exit after consecutive stable observations. Hosted CI remains out
+of scope. Published numbers include latency, allocations, payload bytes, token estimates, and
+scenario success rather than isolated microbenchmarks alone.
+
+### FD25 — Recording reuses the public scenario corpus
+
+M40 records semantic actions as existing public tool names and arguments with durable targets and
+explicit waits. Replay uses `xamlmcp run`. Playwright/Appium export produces scaffolds with explicit
+gaps; it does not add CDP domains. Recording captures no video.
 
 ## 5. Phase 0 — M23.5 cross-agent convergence
 
@@ -387,7 +441,7 @@ configuration; and `xamlmcp run` for authored public-tool scenarios.
 The runner launches or connects according to explicit caller configuration, then exercises the
 packaged public protocol. Its result contains per-step outcomes, the cumulative M7 digest,
 screenshots requested by the scenario, typed failures, and an automation-friendly process exit status.
-It does not depend on recording or a future journal.
+It does not depend on M27 failure evidence or M40 recording.
 
 Exit requires a green local matrix, package artifacts matching the accepted local release proof,
 `check` diagnosing a deliberately broken host with actionable output, `init` configuring a real
@@ -401,7 +455,7 @@ the CLI and a real MCP client.
 M34 implements FD15 without adding an MCP tool. `attach` can wait pre-emptively and boundedly for a
 replacement of the most recently attached application, authenticate it with its new per-launch
 token, and return its new capabilities. It never reuses the old instance id, token, snapshot
-namespace, node references, or future journal cursors.
+namespace, node references, or journal cursors.
 
 Matching uses server-retained sanitized discovery metadata. Zero candidates continue waiting;
 multiple candidates return typed ambiguity; timeout reports bounded last-observed candidates.
@@ -414,50 +468,48 @@ reference and credentials, attach the intended replacement, then resolve a durab
 complete a multi-call scenario. WinUI and MAUI either pass the same server-side contract or report
 their lifecycle limitation through documentation, `check`, and typed replacement results.
 
-## 10. Phase 5 — competitive-reach selection
+## 10. Phases 5–8 — verified workflow and compounding evidence
 
-### M27 — Feedback-selected competitive reach
+Post-M34 triage commits M35–M38, the selected M27 scope, and M39–M40. The roadmap owns milestone
+exit criteria; FD19–FD25 own their contracts.
 
-M27 remains unscoped until the M28 release and M34 continuity path produce real usage. At that gate,
-select only capabilities with material agent-development or competitor-reach impact. Candidates are:
+Execution order is:
 
-- resource resolution origin and override chains;
-- active visual states and trigger state;
-- bounded runtime events, diagnostic logs, binding failures, and exceptions through an FD13 journal;
-- semantic interaction recording that emits FD14 public-tool scenarios for reproduction and automation;
-- reversible FD17 app/theme resource overrides;
-- opt-in outbound HTTP inspection for request, response, timing, and failure evidence;
-- non-instrumented accessibility/UI-Automation attachment with an explicit reduced capability set;
-- Playwright- or Appium-shaped export of public-tool scenarios, without CDP domain emulation;
-- XAML-specific performance evidence: measure/arrange counts per subtree, binding re-evaluation
-  storms, template re-instantiation churn, and UI-thread stalls.
+1. M35 closes edit/rebuild/reattach/assert/capture through the public runner.
+2. M36 grounds screenshots with bounded badge-to-target mappings.
+3. M37 teaches and measures the efficient agent grammar.
+4. M38 closes WinUI and MAUI automation gaps.
+5. M27 adds action-correlated binding-failure and exception evidence.
+6. M39 shortens the mutation path and enforces local scenario budgets.
+7. M40 records, replays, and exports the same scenarios.
 
-This list is not a commitment to implement every candidate. The selection records user evidence,
-chooses the smallest useful slice, and adds separate milestone rows for any scope outside M27. This
-is not a general sampling profiler, log platform, video recorder, or browser-protocol emulation
-program.
+Reduced-capability UIA attachment remains an exploration until the instrumented loop proves its
+advantage and the security boundary is designed. Resource overrides, network evidence, Apple
+platforms, and WebView inspection remain demand-gated.
 
 ## 11. Existing tools that otherwise stay stable
 
 - `props` already returns owner-typed identity, value, priority, read-only state, automation
   patterns, and command slots. `bindings` is its diagnostic companion, not an overlap.
 - `action` retains nine verbs plus `command`.
-- `list-apps`, `assets`, and `open-asset` do not change. `attach` changes only through M34.
-- `resources` and `styles` change only by accepting the FD1 target union unless post-M34 feedback
-  selects FD17 under a new milestone.
+- `list-apps`, `assets`, `open-asset`, and Driver tools stay stable. `attach` changes only through
+  M34.
+- `resources` and `styles` change only by accepting the FD1 target union unless a later milestone
+  selects FD17.
 - `dialog-wait`, `dialog-act`, `window-list`, and `window-act` stay stable.
 
 ## 12. Explicit exclusions
 
 The committed program does not add network inspection, general logs, storage, preferences, sensors,
 geolocation, BLE, arbitrary files, platform jobs, WebView/DOM inspection, browser inspection, video
-recording, gestures, or a general profiler. FD16 permits only feedback-selected, bounded diagnostic
-events—not a general log service. FD14 permits semantic interaction recording—not video.
+recording, gestures, or a general profiler. FD16 permits only bounded binding-failure and exception
+evidence—not a general log service. FD14 and FD25 permit semantic interaction recording—not video.
 
 It also does not add a large one-tool-per-operation catalog, replace the authenticated transport
 with a local HTTP broker, or claim Apple MAUI support without hardware and automated verification.
 These features widen security, platform, or maintenance scope without improving the core XAML
-inspection contract. M27's XAML-specific performance evidence is the only profiler-adjacent work.
+inspection contract. M39's scenario timing and UI-thread occupancy are measurements, not a general
+profiler.
 
 Chrome DevTools domain emulation remains outside this program because DOM/CSS projection loses XAML
 semantics and would create a second protocol contract. A future exporter may serialize a public-tool
@@ -486,8 +538,7 @@ authenticated transport; semantic gaps must remain explicit in that output.
 - **Replacement matching attaches to the wrong process.** Retain only sanitized metadata from the
   most recent attachment, fail on ambiguity, authenticate the new instance independently, and never
   carry credentials or snapshot identities across attachment generations.
-- **A future journal competes with M7.** Keep M7 mutation-scoped and attributable; make journal
+- **The M27 journal competes with M7.** Keep M7 mutation-scoped and attributable; make journal
   cursors attachment-scoped, asynchronous, bounded, and structurally compatible with M7 changes.
 - **Recording is mistaken for cheap input capture.** Treat semantic inference, locator synthesis,
-  assertions, and four-framework interception as separate proof obligations; add the milestone only
-  after usage demonstrates the workflow.
+  assertions, and four-framework interception as separate M40 proof obligations.
