@@ -109,6 +109,9 @@ public class ToolContractTests
         var tools_ = root.GetProperty("tools");
         Assert.True(tools_.GetProperty("tree").GetBoolean());
         Assert.False(tools_.GetProperty("styles").GetBoolean());
+        var attachment = root.GetProperty("attachment");
+        Assert.False(attachment.GetProperty("replacement").GetBoolean());
+        Assert.StartsWith("desktop-", attachment.GetProperty("instanceId").GetString());
     }
 
     [Fact]
@@ -152,9 +155,17 @@ public class ToolContractTests
     }
 
     [Theory]
-    [InlineData(null, null)]
-    [InlineData("instance", 123)]
-    public async Task Attach_Should_Require_Exactly_One_Selector(string? instanceId, int? pid)
+    [InlineData(null, null, false, null)]
+    [InlineData("instance", 123, false, null)]
+    [InlineData("instance", null, true, null)]
+    [InlineData("instance", null, false, 1_000)]
+    [InlineData(null, null, true, 999)]
+    [InlineData(null, null, true, 45_001)]
+    public async Task Attach_Should_Reject_Invalid_Argument_Forms(
+        string? instanceId,
+        int? pid,
+        bool waitForReplacement,
+        int? timeoutMs)
     {
         using var temp = new TempDiscoveryDirectory();
         await using var session = new AgentSession(temp.Path);
@@ -163,9 +174,33 @@ public class ToolContractTests
         var exception = await Assert.ThrowsAsync<McpException>(() => tools.Attach(
             instanceId,
             pid,
+            waitForReplacement,
+            timeoutMs,
             CancellationToken.None));
 
-        Assert.Equal("Attach requires exactly one of instanceId or pid.", exception.Message);
+        using var error = JsonDocument.Parse(exception.Message);
+        Assert.Equal("invalid-query", error.RootElement.GetProperty("code").GetString());
+        Assert.Equal(
+            "correct-attach-arguments",
+            error.RootElement.GetProperty("details").GetProperty("recommendedAction").GetString());
+    }
+
+    [Fact]
+    public async Task Replacement_Attach_Without_An_Anchor_Should_Return_Typed_Remediation()
+    {
+        using var temp = new TempDiscoveryDirectory();
+        await using var session = new AgentSession(temp.Path);
+        var tools = new AppTools(session);
+
+        var exception = await Assert.ThrowsAsync<McpException>(() => tools.Attach(
+            waitForReplacement: true,
+            cancellationToken: CancellationToken.None));
+
+        using var error = JsonDocument.Parse(exception.Message);
+        Assert.Equal("replacement-no-anchor", error.RootElement.GetProperty("code").GetString());
+        Assert.Equal(
+            "list-apps-then-attach",
+            error.RootElement.GetProperty("details").GetProperty("recommendedAction").GetString());
     }
 
     [Fact]

@@ -26,3 +26,10 @@ internal sealed record AgentCatalogItem(
 
 /// <summary>Exactly one caller-supplied way to select a catalog item.</summary>
 internal sealed record AttachSelector(string? InstanceId, int? Pid);
+
+/// <summary>The complete direct-or-replacement attach request from the MCP surface.</summary>
+internal sealed record AttachRequest(
+    string? InstanceId,
+    int? Pid,
+    bool WaitForReplacement,
+    int? TimeoutMs);

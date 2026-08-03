@@ -33,7 +33,11 @@ public class AgentSessionTests
         var exception = await Assert.ThrowsAsync<McpException>(
             () => session.AttachAsync(new AttachSelector(instanceId, pid)));
 
-        Assert.Equal("Attach requires exactly one of instanceId or pid.", exception.Message);
+        using var error = JsonDocument.Parse(exception.Message);
+        Assert.Equal("invalid-query", error.RootElement.GetProperty("code").GetString());
+        Assert.Equal(
+            "correct-attach-arguments",
+            error.RootElement.GetProperty("details").GetProperty("recommendedAction").GetString());
     }
 
     [Fact]

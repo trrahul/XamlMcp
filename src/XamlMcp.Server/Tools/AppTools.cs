@@ -45,20 +45,23 @@ public sealed class AppTools
     /// <returns><c>InspectorJson</c>-serialized <see cref="CapabilitiesDto"/>.</returns>
     /// <exception cref="McpException">Unknown pid, or the agent speaks an incompatible protocol version.</exception>
     public Task<string> Attach(int pid, CancellationToken cancellationToken)
-        => Attach(instanceId: null, pid, cancellationToken);
+        => Attach(instanceId: null, pid, cancellationToken: cancellationToken);
 
     /// <summary>Attaches by exactly one opaque instance id or legacy desktop PID.</summary>
     [McpServerTool(Name = "attach")]
     [Description(
         "Attaches to one app from list-apps, replacing any previous attachment, and returns " +
-        "per-tool capability flags. Supply exactly one of instanceId (preferred) or pid.")]
+        "per-tool capability flags. Supply exactly one selector for direct attach, or set " +
+        "waitForReplacement with no selector after a prior attachment.")]
     public async Task<string> Attach(
         [Description("Opaque app instance id from list-apps.")] string? instanceId = null,
         [Description("Desktop pid from list-apps; use only when instanceId is omitted.")] int? pid = null,
+        [Description("Wait for a rebuilt replacement of the most recently attached app.")] bool waitForReplacement = false,
+        [Description("Replacement wait in milliseconds (1000-45000; default 20000).")] int? timeoutMs = null,
         CancellationToken cancellationToken = default)
     {
         var capabilities = await _session.AttachAsync(
-            new AttachSelector(instanceId, pid),
+            new AttachRequest(instanceId, pid, waitForReplacement, timeoutMs),
             cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Serialize(capabilities, InspectorJson.Options);
     }

@@ -7,7 +7,11 @@ public sealed record CapabilitiesDto(
     int ProtocolVersion,
     string FrameworkId,
     string FrameworkVersion,
-    IReadOnlyDictionary<string, bool> Tools);
+    IReadOnlyDictionary<string, bool> Tools,
+    AttachmentInfoDto? Attachment = null);
+
+/// <summary>Server-added metadata describing how the current app attachment was established.</summary>
+public sealed record AttachmentInfoDto(string InstanceId, bool Replacement);
 
 /// <summary>First call on every connection: the per-launch token from the discovery file.</summary>
 public sealed record AuthenticateRequest(string Token);

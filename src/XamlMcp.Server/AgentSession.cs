@@ -1,6 +1,7 @@
 using ModelContextProtocol;
 using XamlMcp.Driver.Contracts;
 using XamlMcp.Protocol;
+using XamlMcp.Server.Attachment;
 using XamlMcp.Server.Catalog;
 
 namespace XamlMcp.Server;
@@ -42,23 +43,46 @@ public sealed class AgentSession : IAsyncDisposable
     /// <summary>Attaches to pid, replacing a previously attached client; a failed lookup leaves it untouched.</summary>
     /// <exception cref="McpException">Unknown pid, mismatched protocol version, or the session is disposed.</exception>
     public async Task<CapabilitiesDto> AttachAsync(int pid, CancellationToken cancellationToken = default)
-        => await AttachAsync(new AttachSelector(null, pid), cancellationToken).ConfigureAwait(false);
+        => await AttachAsync(new AttachRequest(null, pid, false, null), cancellationToken).ConfigureAwait(false);
 
     /// <summary>Attaches by opaque instance id from list-apps.</summary>
     public async Task<CapabilitiesDto> AttachAsync(
         string instanceId,
         CancellationToken cancellationToken = default)
-        => await AttachAsync(new AttachSelector(instanceId, null), cancellationToken).ConfigureAwait(false);
+        => await AttachAsync(new AttachRequest(instanceId, null, false, null), cancellationToken).ConfigureAwait(false);
 
     internal async Task<CapabilitiesDto> AttachAsync(
         AttachSelector selector,
         CancellationToken cancellationToken = default)
+        => await AttachAsync(
+            new AttachRequest(selector.InstanceId, selector.Pid, false, null),
+            cancellationToken).ConfigureAwait(false);
+
+    internal async Task<CapabilitiesDto> AttachAsync(
+        AttachRequest request,
+        CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(selector);
-        if ((selector.InstanceId is null) == (selector.Pid is null)
-            || (selector.InstanceId is not null && string.IsNullOrWhiteSpace(selector.InstanceId)))
+        ArgumentNullException.ThrowIfNull(request);
+        var hasInstanceId = request.InstanceId is not null;
+        var hasPid = request.Pid is not null;
+        var validDirect = !request.WaitForReplacement
+            && request.TimeoutMs is null
+            && hasInstanceId != hasPid
+            && (!hasInstanceId || !string.IsNullOrWhiteSpace(request.InstanceId));
+        var validReplacement = request.WaitForReplacement
+            && !hasInstanceId
+            && !hasPid
+            && (request.TimeoutMs is null or >= 1_000 and <= 45_000);
+        if (!validDirect && !validReplacement)
         {
-            throw new McpException("Attach requires exactly one of instanceId or pid.");
+            throw ReplacementErrors.InvalidQuery(
+                "Direct attach requires exactly one selector and no timeout; replacement attach " +
+                "requires no selector and a timeout from 1000 to 45000 milliseconds.");
+        }
+
+        if (validReplacement)
+        {
+            throw ReplacementErrors.NoAnchor();
         }
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -71,27 +95,27 @@ public sealed class AgentSession : IAsyncDisposable
 
             var items = await _catalog.ListAsync(cancellationToken).ConfigureAwait(false);
             AgentCatalogItem? item;
-            if (selector.InstanceId is { } instanceId)
+            if (request.InstanceId is { } instanceId)
             {
                 item = items.FirstOrDefault(candidate =>
                     string.Equals(candidate.InstanceId, instanceId, StringComparison.Ordinal));
             }
             else
             {
-                var matches = items.Where(candidate => candidate.LocalProcessId == selector.Pid).ToArray();
+                var matches = items.Where(candidate => candidate.LocalProcessId == request.Pid).ToArray();
                 if (matches.Length > 1)
                 {
                     throw new McpException(
-                        $"More than one running app has pid {selector.Pid}; attach by instanceId.");
+                        $"More than one running app has pid {request.Pid}; attach by instanceId.");
                 }
                 item = matches.SingleOrDefault();
             }
 
             if (item is null)
             {
-                var selected = selector.InstanceId is { } missingId
+                var selected = request.InstanceId is { } missingId
                     ? $"instanceId '{missingId}'"
-                    : $"pid {selector.Pid}";
+                    : $"pid {request.Pid}";
                 throw new McpException(
                     $"No running app with {selected}. Call list-apps to see running apps.");
             }
@@ -124,7 +148,10 @@ public sealed class AgentSession : IAsyncDisposable
             {
                 _driver.OnDetached();
             }
-            return client.Capabilities;
+            return client.Capabilities with
+            {
+                Attachment = new AttachmentInfoDto(item.InstanceId, Replacement: false),
+            };
         }
         finally
         {
