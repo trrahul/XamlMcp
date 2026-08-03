@@ -37,7 +37,7 @@ the work it describes.
 | M25 | Deterministic `wait-for`, ordered hit-test, screenshot node map | mixed | done (2026-08-02) |
 | M26 | Binding, data-context, and template diagnostics | inline | done (2026-08-02) |
 | M28 | Release readiness: local release proof, publishing, onboarding and scenario CLI | mixed | done (2026-08-02) — 8-package/7-consumer proof accepted; API 24/API 35 Android gates, check/init/run, source mapping, semantic tree, benchmarks, local publish dry run, and NuGet availability verified |
-| M34 | Rebuild-aware attachment and session continuity | inline | not started |
+| M34 | Rebuild-aware attachment and session continuity | inline | done (2026-08-03) — bounded replacement attach, stable matching, typed remediation, snapshot isolation, race coverage, and real Avalonia/WPF restart gates verified |
 | M27 | Feedback-selected competitive reach (scope gated by M28/M34 usage) | — | not started |
 
 Status values: `not started` → `plan written` → `in progress` → `gates` → `done (YYYY-MM-DD)`.

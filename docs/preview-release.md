@@ -128,6 +128,31 @@ Launch the instrumented application, then call `list-apps`, `attach`, and `tree`
 client. A successful `tree` response proves the package, server tool, discovery transport, and
 authentication path work together.
 
+### Reattach after a rebuild
+
+After one successful direct `attach`, an agent can start a bounded replacement wait before it
+rebuilds or stops the application:
+
+```json
+{
+  "waitForReplacement": true,
+  "timeoutMs": 20000
+}
+```
+
+Replacement mode accepts no `instanceId` or `pid`. Its timeout defaults to 20 seconds and accepts
+1–45 seconds. Configure the MCP client's outer tool deadline above `timeoutMs + 10000` milliseconds.
+The server matches only stable discovery fields, excludes every matching instance observed during
+the original attachment, authenticates the replacement's new per-launch token, and proves it can
+answer one bounded read-only tree request. It does not wait for a particular screen; call
+`wait-for` after attachment for application-screen readiness.
+
+Successful attach results include `attachment.instanceId` and `attachment.replacement`. Exact
+snapshot/node references from the previous process are stale by design; resolve a durable locator
+against the replacement. Typed replacement failures include a machine-readable
+`details.recommendedAction` and at most five credential-free candidates. XamlMcp never retries a
+mutation across the process boundary.
+
 For a reproducible proof, run `check --pid <pid> --json` followed by the appropriate checked-in
 scenario. Release proof means preserving the exact package version and commit, install command,
 scenario report, and artifacts that demonstrate a clean consumer can install, attach, inspect,

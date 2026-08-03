@@ -149,5 +149,6 @@ non-interactive sessions, stale references, and file paths outside configured ro
 | `xamlmcp check` setup and reachability diagnostics | Supported |
 | `xamlmcp init` explicit MCP client registration | Supported |
 | `xamlmcp run` schema-versioned public-tool scenarios | Supported |
+| Rebuild-aware `attach(waitForReplacement)` | Supported server-side; new process identity, token, and snapshot namespace |
 | Local package-only release proof | Supported for all seven consumer legs |
 | Repeatable inspection benchmarks | Supported locally; no regression budget is enforced yet |

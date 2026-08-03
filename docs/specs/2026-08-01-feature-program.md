@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-02
 **Baseline:** `1.0.0-preview.2`
-**Status:** approved feature program; M23.5–M28 complete, M27/M34 not started
+**Status:** approved feature program; M23.5–M28 and M34 complete, M27 not started
 **Roadmap:** [milestones and task governance](../roadmap.md)
 **Governs:** M23.5, M24, M25, M26, M28, M34, M27
 
