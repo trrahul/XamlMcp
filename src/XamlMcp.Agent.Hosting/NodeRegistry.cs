@@ -13,7 +13,8 @@ namespace XamlMcp.Agent.Hosting;
 public class NodeRegistry<TNode> where TNode : class
 {
     private const int RetainedSnapshotCount = 4;
-    private const long MaximumInitialSnapshotId = long.MaxValue - int.MaxValue;
+    private const long JavaScriptMaximumSafeInteger = 9_007_199_254_740_991;
+    private const long MaximumInitialSnapshotId = JavaScriptMaximumSafeInteger - int.MaxValue;
 
     private readonly ConditionalWeakTable<TNode, NodeIdBox> _ids = new();
     private readonly Dictionary<long, Dictionary<int, NodeEntry>> _snapshots = new();

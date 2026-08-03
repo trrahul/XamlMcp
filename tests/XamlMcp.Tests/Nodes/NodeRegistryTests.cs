@@ -10,6 +10,8 @@ namespace XamlMcp.Tests.Nodes;
 
 public class NodeRegistryTests
 {
+    private const long JavaScriptMaximumSafeInteger = 9_007_199_254_740_991;
+
     [Fact]
     public void BeginSnapshot_Should_Start_In_A_Positive_Namespace_And_Increment()
     {
@@ -23,6 +25,17 @@ public class NodeRegistryTests
         var second = registry.BeginSnapshot();
         Assert.Equal(first + 1, second);
         Assert.Equal(second, registry.CurrentSnapshotId);
+    }
+
+    [Fact]
+    public void Snapshot_Namespace_Should_Reserve_Increment_Headroom_Inside_JavaScript_Safe_Integers()
+    {
+        const long maximumInitialSnapshotId = JavaScriptMaximumSafeInteger - int.MaxValue;
+
+        var registry = new XamlMcp.Agent.Hosting.NodeRegistry<object>(maximumInitialSnapshotId);
+        Assert.Equal(maximumInitialSnapshotId + 1, registry.BeginSnapshot());
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new XamlMcp.Agent.Hosting.NodeRegistry<object>(maximumInitialSnapshotId + 1));
     }
 
     [Fact]

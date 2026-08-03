@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using ModelContextProtocol;
 using XamlMcp.Protocol;
@@ -35,6 +36,7 @@ public sealed class ReplacementAttachmentTests
         Assert.True(result.Attachment?.Replacement);
         Assert.NotSame(oldClient, session.Current);
         Assert.True(oldClient!.IsDead);
+        Assert.Equal(TimeSpan.FromSeconds(30), session.Current!.CallTimeout);
         var probe = newAgent.LastParams(ProtocolMethods.GetTree)!.Value;
         Assert.Equal("visual", probe.GetProperty("scope").GetString());
         Assert.Equal(0, probe.GetProperty("depth").GetInt32());
@@ -84,13 +86,13 @@ public sealed class ReplacementAttachmentTests
         Assert.Equal(
             "inspect-candidates-then-retry",
             error.RootElement.GetProperty("details").GetProperty("recommendedAction").GetString());
-        var replacementScans = source.CallTimes.Skip(1).ToArray();
+        var replacementScans = source.CallTimestamps.Skip(1).ToArray();
         Assert.True(replacementScans.Length >= 2);
         Assert.All(
             replacementScans.Zip(replacementScans.Skip(1)),
             pair => Assert.True(
-                pair.Second - pair.First >= TimeSpan.FromMilliseconds(450),
-                $"Catalog scans were only {pair.Second - pair.First} apart."));
+                Stopwatch.GetElapsedTime(pair.First, pair.Second) >= TimeSpan.FromMilliseconds(450),
+                $"Catalog scans were only {Stopwatch.GetElapsedTime(pair.First, pair.Second)} apart."));
     }
 
     [Fact]
@@ -131,12 +133,14 @@ public sealed class ReplacementAttachmentTests
         oldAgent.Start();
         candidateAgent.Start();
         var oldItem = Item("old", oldAgent);
-        var failed = Item("failed-auth", candidateAgent) with { Token = "wrong-token" };
-        var second = failed with { InstanceId = "second" };
+        var failed = Item("z-failed-auth", candidateAgent) with { Token = "wrong-token" };
+        var discovered = Enumerable.Range(1, 6)
+            .Select(index => failed with { InstanceId = $"new-{index}" })
+            .ToArray();
         var source = new ScriptedSource(
             [oldItem],
             [oldItem, failed],
-            [oldItem, failed, second]);
+            [oldItem, failed, .. discovered]);
         await using var session = new AgentSession(new CompositeAgentCatalog([source]));
         await session.AttachAsync(oldItem.InstanceId);
 
@@ -149,6 +153,66 @@ public sealed class ReplacementAttachmentTests
             .EnumerateArray()
             .Single(value => value.GetProperty("instanceId").GetString() == failed.InstanceId);
         Assert.Equal("authentication-failed", candidate.GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public async Task Connection_Failure_Should_Not_Be_Reported_As_Authentication_Failure()
+    {
+        await using var oldAgent = ReadyAgent();
+        oldAgent.Start();
+        var oldItem = Item("old", oldAgent);
+        var failed = oldItem with
+        {
+            InstanceId = "failed-connect",
+            Connector = new ThrowingConnector(),
+        };
+        var second = failed with { InstanceId = "second" };
+        var source = new ScriptedSource(
+            [oldItem],
+            [oldItem, failed],
+            [oldItem, failed, second]);
+        await using var session = new AgentSession(new CompositeAgentCatalog([source]));
+        await session.AttachAsync(oldItem.InstanceId);
+
+        var exception = await Assert.ThrowsAsync<McpException>(() => session.AttachAsync(
+            new AttachRequest(null, null, true, 1_000)));
+
+        using var error = JsonDocument.Parse(exception.Message);
+        var candidate = error.RootElement.GetProperty("details").GetProperty("candidates")
+            .EnumerateArray()
+            .Single(value => value.GetProperty("instanceId").GetString() == failed.InstanceId);
+        Assert.Equal("connection-failed", candidate.GetProperty("state").GetString());
+    }
+
+    [Fact]
+    public async Task Probe_Interrupted_By_Deadline_Should_Report_Unresponsive()
+    {
+        await using var oldAgent = ReadyAgent();
+        await using var blockedAgent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        oldAgent.Start();
+        blockedAgent.HandleCancelable(
+            ProtocolMethods.GetTree,
+            (_, cancellationToken) =>
+            {
+                cancellationToken.WaitHandle.WaitOne();
+                cancellationToken.ThrowIfCancellationRequested();
+                return null;
+            });
+        blockedAgent.Start();
+        var oldItem = Item("old", oldAgent);
+        var blocked = Item("blocked", blockedAgent);
+        var source = new ScriptedSource([oldItem], [oldItem, blocked]);
+        await using var session = new AgentSession(new CompositeAgentCatalog([source]));
+        await session.AttachAsync(oldItem.InstanceId);
+
+        var exception = await Assert.ThrowsAsync<McpException>(() => session.AttachAsync(
+            new AttachRequest(null, null, true, 1_000)));
+
+        using var error = JsonDocument.Parse(exception.Message);
+        var candidate = error.RootElement.GetProperty("details").GetProperty("candidates")
+            .EnumerateArray()
+            .Single(value => value.GetProperty("instanceId").GetString() == blocked.InstanceId);
+        Assert.Equal("unresponsive", candidate.GetProperty("state").GetString());
     }
 
     [Fact]
@@ -332,13 +396,13 @@ public sealed class ReplacementAttachmentTests
     {
         private int _index;
 
-        public List<DateTimeOffset> CallTimes { get; } = [];
+        public List<long> CallTimestamps { get; } = [];
 
         public ValueTask<IReadOnlyList<AgentCatalogItem>> ListAsync(
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            lock (CallTimes) CallTimes.Add(DateTimeOffset.UtcNow);
+            lock (CallTimestamps) CallTimestamps.Add(Stopwatch.GetTimestamp());
             var index = Math.Min(Interlocked.Increment(ref _index) - 1, snapshots.Length - 1);
             return ValueTask.FromResult(snapshots[index]);
         }

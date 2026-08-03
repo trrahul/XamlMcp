@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ModelContextProtocol;
 using XamlMcp.Protocol;
 using XamlMcp.Server.Catalog;
 
@@ -73,32 +74,47 @@ internal sealed class ReplacementAttacher(CompositeAgentCatalog catalog)
                         }
                         else
                         {
-                            client.CallTimeout = s_probeTimeout;
                             var scope = client.Capabilities.Tools.TryGetValue("tree.logical", out var logical)
                                 && logical
                                     ? "logical"
                                     : "visual";
-                            var probe = await client.CallAsync(
-                                ProtocolMethods.GetTree,
-                                new TreeRequest { Scope = scope, Depth = 0, MaxNodes = 1 },
-                                deadline.Token).ConfigureAwait(false);
-                            ValidateProbe(probe);
+                            var originalCallTimeout = client.CallTimeout;
+                            try
+                            {
+                                client.CallTimeout = s_probeTimeout;
+                                var probe = await client.CallAsync(
+                                    ProtocolMethods.GetTree,
+                                    new TreeRequest { Scope = scope, Depth = 0, MaxNodes = 1 },
+                                    deadline.Token).ConfigureAwait(false);
+                                ValidateProbe(probe);
+                            }
+                            finally
+                            {
+                                client.CallTimeout = originalCallTimeout;
+                            }
                             return new ReplacementConnection(item, client, lastCatalog);
                         }
                     }
                     catch (OperationCanceledException)
                     {
+                        observations[item.InstanceId] = ReplacementCandidate.From(
+                            item,
+                            client is null ? "connection-failed" : "unresponsive");
                         if (client is not null)
                         {
                             await client.DisposeAsync().ConfigureAwait(false);
                         }
                         throw;
                     }
-                    catch (Exception)
+                    catch (Exception exception)
                     {
                         observations[item.InstanceId] = ReplacementCandidate.From(
                             item,
-                            client is null ? "authentication-failed" : "unresponsive");
+                            client is not null
+                                ? "unresponsive"
+                                : exception is McpException
+                                    ? "authentication-failed"
+                                    : "connection-failed");
                         if (client is not null)
                         {
                             await client.DisposeAsync().ConfigureAwait(false);
@@ -123,8 +139,20 @@ internal sealed class ReplacementAttacher(CompositeAgentCatalog catalog)
     private static IReadOnlyList<ReplacementCandidate> Ordered(
         IReadOnlyDictionary<string, ReplacementCandidate> observations)
         => observations.Values
-            .OrderBy(candidate => candidate.InstanceId, StringComparer.Ordinal)
+            .OrderBy(candidate => StatePriority(candidate.State))
+            .ThenBy(candidate => candidate.InstanceId, StringComparer.Ordinal)
             .ToArray();
+
+    private static int StatePriority(string state)
+        => state switch
+        {
+            "unresponsive" => 0,
+            "authentication-failed" => 1,
+            "connection-failed" => 2,
+            "discovered" => 3,
+            "baseline-instance" => 4,
+            _ => 5,
+        };
 
     private static void ValidateProbe(JsonElement probe)
     {
