@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.JsonRpc;
 
@@ -11,6 +13,7 @@ namespace XamlMcp.Agent.Hosting;
 public class NodeRegistry<TNode> where TNode : class
 {
     private const int RetainedSnapshotCount = 4;
+    private const long MaximumInitialSnapshotId = long.MaxValue - int.MaxValue;
 
     private readonly ConditionalWeakTable<TNode, NodeIdBox> _ids = new();
     private readonly Dictionary<long, Dictionary<int, NodeEntry>> _snapshots = new();
@@ -18,7 +21,24 @@ public class NodeRegistry<TNode> where TNode : class
     private Dictionary<int, NodeEntry>? _currentSnapshot;
     private int _nextNodeId;
 
-    /// <summary>The current snapshot id, or zero before the first snapshot.</summary>
+    /// <summary>Creates a registry in a cryptographically independent snapshot namespace.</summary>
+    public NodeRegistry()
+        : this(CreateInitialSnapshotId())
+    {
+    }
+
+    /// <summary>Creates a registry with a deterministic namespace for tests.</summary>
+    internal NodeRegistry(long initialSnapshotId)
+    {
+        if (initialSnapshotId is < 0 or > MaximumInitialSnapshotId)
+        {
+            throw new ArgumentOutOfRangeException(nameof(initialSnapshotId));
+        }
+
+        CurrentSnapshotId = initialSnapshotId;
+    }
+
+    /// <summary>The current process-scoped snapshot id.</summary>
     public long CurrentSnapshotId { get; private set; }
 
     /// <summary>Starts a new snapshot while preserving object-to-id stability.</summary>
@@ -102,6 +122,14 @@ public class NodeRegistry<TNode> where TNode : class
 
     /// <summary>Returns whether a live node still matches its recorded framework metadata.</summary>
     protected virtual bool IsValid(TNode node, object? metadata) => true;
+
+    private static long CreateInitialSnapshotId()
+    {
+        Span<byte> bytes = stackalloc byte[sizeof(long)];
+        RandomNumberGenerator.Fill(bytes);
+        var value = BinaryPrimitives.ReadInt64LittleEndian(bytes) & long.MaxValue;
+        return 1 + value % MaximumInitialSnapshotId;
+    }
 
     private sealed record NodeEntry(WeakReference<TNode> Node, object? Metadata);
 

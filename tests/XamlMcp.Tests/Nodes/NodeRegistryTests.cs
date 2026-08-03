@@ -11,18 +11,18 @@ namespace XamlMcp.Tests.Nodes;
 public class NodeRegistryTests
 {
     [Fact]
-    public void BeginSnapshot_Should_Start_At_One_And_Increment()
+    public void BeginSnapshot_Should_Start_In_A_Positive_Namespace_And_Increment()
     {
         var registry = new NodeRegistry();
-        Assert.Equal(0, registry.CurrentSnapshotId);
+        Assert.True(registry.CurrentSnapshotId > 0);
 
         var first = registry.BeginSnapshot();
-        Assert.Equal(1, first);
-        Assert.Equal(1, registry.CurrentSnapshotId);
+        Assert.True(first > 0);
+        Assert.Equal(first, registry.CurrentSnapshotId);
 
         var second = registry.BeginSnapshot();
-        Assert.Equal(2, second);
-        Assert.Equal(2, registry.CurrentSnapshotId);
+        Assert.Equal(first + 1, second);
+        Assert.Equal(second, registry.CurrentSnapshotId);
     }
 
     [Fact]
