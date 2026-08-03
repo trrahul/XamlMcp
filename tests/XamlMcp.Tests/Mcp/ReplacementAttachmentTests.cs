@@ -1,0 +1,127 @@
+using System.Text.Json;
+using ModelContextProtocol;
+using XamlMcp.Protocol;
+using XamlMcp.Server;
+using XamlMcp.Server.Catalog;
+using XamlMcp.Server.Transport;
+using Xunit;
+
+namespace XamlMcp.Tests.Mcp;
+
+public sealed class ReplacementAttachmentTests
+{
+    [Fact]
+    public async Task Replacement_Should_Ignore_Baseline_And_Publish_One_Ready_New_Instance()
+    {
+        await using var oldAgent = ReadyAgent();
+        await using var newAgent = ReadyAgent();
+        oldAgent.Start();
+        newAgent.Start();
+        var oldItem = Item("old", oldAgent);
+        var newItem = Item("new", newAgent) with
+        {
+            MainWindowTitle = "Changed title",
+            FrameworkVersion = "12.0",
+        };
+        var source = new ScriptedSource([oldItem], [oldItem, newItem]);
+        await using var session = new AgentSession(new CompositeAgentCatalog([source]));
+        await session.AttachAsync(oldItem.InstanceId);
+        var oldClient = session.Current;
+
+        var result = await session.AttachAsync(
+            new AttachRequest(null, null, true, 1_000));
+
+        Assert.Equal(newItem.InstanceId, result.Attachment?.InstanceId);
+        Assert.True(result.Attachment?.Replacement);
+        Assert.NotSame(oldClient, session.Current);
+        Assert.True(oldClient!.IsDead);
+        var probe = newAgent.LastParams(ProtocolMethods.GetTree)!.Value;
+        Assert.Equal("visual", probe.GetProperty("scope").GetString());
+        Assert.Equal(0, probe.GetProperty("depth").GetInt32());
+        Assert.Equal(1, probe.GetProperty("maxNodes").GetInt32());
+    }
+
+    [Fact]
+    public async Task More_Than_One_New_Match_Should_Return_Bounded_Typed_Ambiguity()
+    {
+        await using var oldAgent = ReadyAgent();
+        oldAgent.Start();
+        var oldItem = Item("old", oldAgent);
+        var candidates = Enumerable.Range(1, 7)
+            .Select(index => oldItem with { InstanceId = $"new-{index}" })
+            .ToArray();
+        var source = new ScriptedSource([oldItem], [oldItem, .. candidates]);
+        await using var session = new AgentSession(new CompositeAgentCatalog([source]));
+        await session.AttachAsync(oldItem.InstanceId);
+
+        var exception = await Assert.ThrowsAsync<McpException>(() => session.AttachAsync(
+            new AttachRequest(null, null, true, 1_000)));
+
+        using var error = JsonDocument.Parse(exception.Message);
+        Assert.Equal("replacement-ambiguous", error.RootElement.GetProperty("code").GetString());
+        var details = error.RootElement.GetProperty("details");
+        Assert.Equal("attach-candidate-directly", details.GetProperty("recommendedAction").GetString());
+        Assert.Equal(5, details.GetProperty("candidates").GetArrayLength());
+        Assert.DoesNotContain(oldAgent.Instance.Token, exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(oldAgent.Instance.PipeName, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Internal_Deadline_Should_Return_Typed_Timeout()
+    {
+        await using var oldAgent = ReadyAgent();
+        oldAgent.Start();
+        var oldItem = Item("old", oldAgent);
+        var source = new ScriptedSource([oldItem], [oldItem]);
+        await using var session = new AgentSession(new CompositeAgentCatalog([source]));
+        await session.AttachAsync(oldItem.InstanceId);
+
+        var exception = await Assert.ThrowsAsync<McpException>(() => session.AttachAsync(
+            new AttachRequest(null, null, true, 1_000)));
+
+        using var error = JsonDocument.Parse(exception.Message);
+        Assert.Equal("replacement-timeout", error.RootElement.GetProperty("code").GetString());
+        Assert.Equal(
+            "inspect-candidates-then-retry",
+            error.RootElement.GetProperty("details").GetProperty("recommendedAction").GetString());
+    }
+
+    private static FakeAgent ReadyAgent()
+    {
+        var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Handle(
+            ProtocolMethods.GetTree,
+            _ => new TreeResult(1, [], false, 0));
+        return agent;
+    }
+
+    private static AgentCatalogItem Item(string instanceId, FakeAgent agent)
+        => new(
+            instanceId,
+            "windows",
+            "App",
+            "Window",
+            "avalonia",
+            "11.3",
+            DateTime.UtcNow,
+            agent.Instance.Pid,
+            agent.Instance.ProcessStartedUtc,
+            null,
+            null,
+            agent.Instance.Token,
+            new NamedPipeAgentConnector(agent.Instance.PipeName, agent.Instance.Pid));
+
+    private sealed class ScriptedSource(params IReadOnlyList<AgentCatalogItem>[] snapshots)
+        : IAgentCatalogSource
+    {
+        private int _index;
+
+        public ValueTask<IReadOnlyList<AgentCatalogItem>> ListAsync(
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var index = Math.Min(Interlocked.Increment(ref _index) - 1, snapshots.Length - 1);
+            return ValueTask.FromResult(snapshots[index]);
+        }
+    }
+}

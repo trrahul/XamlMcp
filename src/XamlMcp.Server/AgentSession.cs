@@ -84,7 +84,9 @@ public sealed class AgentSession : IAsyncDisposable
 
         if (validReplacement)
         {
-            throw ReplacementErrors.NoAnchor();
+            return await AttachReplacementAsync(
+                request.TimeoutMs ?? 20_000,
+                cancellationToken).ConfigureAwait(false);
         }
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -155,6 +157,71 @@ public sealed class AgentSession : IAsyncDisposable
             return client.Capabilities with
             {
                 Attachment = new AttachmentInfoDto(item.InstanceId, Replacement: false),
+            };
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task<CapabilitiesDto> AttachReplacementAsync(
+        int timeoutMs,
+        CancellationToken cancellationToken)
+    {
+        ReplacementAnchor anchor;
+        long revision;
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_disposed)
+            {
+                throw ReplacementErrors.AttachmentChanged();
+            }
+
+            anchor = _replacementAnchor ?? throw ReplacementErrors.NoAnchor();
+            revision = _attachmentRevision;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        var replacement = await new ReplacementAttacher(_catalog)
+            .WaitAsync(anchor, timeoutMs, cancellationToken).ConfigureAwait(false);
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_disposed || revision != _attachmentRevision)
+            {
+                await replacement.Client.DisposeAsync().ConfigureAwait(false);
+                throw ReplacementErrors.AttachmentChanged();
+            }
+
+            var detachedPrevious = await DetachCurrentLockedAsync().ConfigureAwait(false);
+            _current = replacement.Client;
+            _currentItem = replacement.Item;
+            _replacementAnchor = ReplacementAnchor.Create(
+                replacement.Item,
+                replacement.ObservedCatalog);
+            _attachmentRevision++;
+            if (replacement.Item.Connector.IsLocalWindowsProcess
+                && replacement.Item.LocalProcessId is { } localPid
+                && replacement.Item.LocalProcessStartedUtc is { } localStarted)
+            {
+                _driver.OnAttached(localPid, localStarted);
+            }
+            else if (!detachedPrevious)
+            {
+                _driver.OnDetached();
+            }
+
+            return replacement.Client.Capabilities with
+            {
+                Attachment = new AttachmentInfoDto(
+                    replacement.Item.InstanceId,
+                    Replacement: true),
             };
         }
         finally

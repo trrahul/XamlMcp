@@ -48,24 +48,104 @@ internal sealed record ReplacementAnchor(
     }
 }
 
+internal sealed record ReplacementCandidate(
+    string InstanceId,
+    string Platform,
+    string ProcessName,
+    string FrameworkId,
+    string FrameworkVersion,
+    string? MainWindowTitle,
+    string? Device,
+    string? Package,
+    DateTime StartedUtc,
+    string State)
+{
+    public static ReplacementCandidate From(Catalog.AgentCatalogItem item, string state)
+        => new(
+            item.InstanceId,
+            item.Platform,
+            item.ProcessName,
+            item.FrameworkId,
+            item.FrameworkVersion,
+            item.MainWindowTitle,
+            item.Device,
+            item.Package,
+            item.StartedUtc,
+            state);
+}
+
+internal sealed record ReplacementFailureDetails(
+    string RecommendedAction,
+    int? TimeoutMs = null,
+    int? PollCount = null,
+    int? TotalObservedMatches = null,
+    IReadOnlyList<ReplacementCandidate>? Candidates = null);
+
+internal sealed record ReplacementConnection(
+    Catalog.AgentCatalogItem Item,
+    AgentClient Client,
+    IReadOnlyList<Catalog.AgentCatalogItem> ObservedCatalog);
+
 internal static class ReplacementErrors
 {
     public static McpException InvalidQuery(string message)
-        => Create("invalid-query", message, "correct-attach-arguments");
+        => Create(
+            "invalid-query",
+            message,
+            new ReplacementFailureDetails("correct-attach-arguments"));
 
     public static McpException NoAnchor()
         => Create(
             "replacement-no-anchor",
             "Replacement attach requires a prior successful direct attachment in this server session.",
-            "list-apps-then-attach");
+            new ReplacementFailureDetails("list-apps-then-attach"));
 
-    private static McpException Create(string code, string message, string recommendedAction)
+    public static McpException Ambiguous(
+        int timeoutMs,
+        int pollCount,
+        int totalObservedMatches,
+        IReadOnlyList<ReplacementCandidate> candidates)
+        => Create(
+            "replacement-ambiguous",
+            "More than one new application matches the previous attachment.",
+            new ReplacementFailureDetails(
+                "attach-candidate-directly",
+                timeoutMs,
+                pollCount,
+                totalObservedMatches,
+                candidates.Take(5).ToArray()));
+
+    public static McpException Timeout(
+        int timeoutMs,
+        int pollCount,
+        int totalObservedMatches,
+        IReadOnlyList<ReplacementCandidate> candidates)
+        => Create(
+            "replacement-timeout",
+            "No matching replacement became ready before the deadline.",
+            new ReplacementFailureDetails(
+                "inspect-candidates-then-retry",
+                timeoutMs,
+                pollCount,
+                totalObservedMatches,
+                candidates.Take(5).ToArray()));
+
+    public static McpException AttachmentChanged()
+        => Create(
+            "attachment-changed",
+            "Another attachment operation superseded the replacement wait.",
+            new ReplacementFailureDetails("use-current-attachment-or-retry"));
+
+    private static McpException Create(
+        string code,
+        string message,
+        ReplacementFailureDetails details)
         => new(JsonSerializer.Serialize(
             new
             {
                 code,
                 message,
-                details = new { recommendedAction },
+                details,
             },
             InspectorJson.Options));
 }
