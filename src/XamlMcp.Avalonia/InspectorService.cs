@@ -34,6 +34,8 @@ public sealed class InspectorService : IAgentEndpoint, IAttachmentScopedEndpoint
     private readonly WaitForCoordinator _waitCoordinator = new();
     private readonly UiDispatcher _dispatcher;
     private readonly FailureJournal _failures = new();
+    private readonly object _failureMonitorGate = new();
+    private LazyAttachmentMonitor? _failureMonitor;
     private readonly IReadOnlyDictionary<string, MethodEntry> _methods;
 
     // One entry per wire method: routing and capability advertisement cannot drift apart.
@@ -95,7 +97,7 @@ public sealed class InspectorService : IAgentEndpoint, IAttachmentScopedEndpoint
                     () => _bindings.GetBindings(_tree.Resolve(JsonRpcParams.Deserialize<TargetRequest>(request).Target)), ct))
                 : Disabled("bindings"),
             [ProtocolMethods.GetFailures] = new("failures", true, (request, _) =>
-                Task.FromResult<object?>(_failures.Read(JsonRpcParams.Deserialize<FailuresRequest>(request)))),
+                Task.FromResult<object?>(ReadFailures(request))),
             [ProtocolMethods.GetResources] = new("resources", true, (request, ct) => RunOnUiThread<object?>(
                 () => { var value = JsonRpcParams.Deserialize<ResourcesRequest>(request); return _resources.GetResources(value with { Ref = ResolveOptional(value.Target) }); }, ct)),
             [ProtocolMethods.Screenshot] = new("screenshot", true, (request, ct) => RunOnUiThread<object?>(
@@ -155,8 +157,16 @@ public sealed class InspectorService : IAgentEndpoint, IAttachmentScopedEndpoint
     /// <inheritdoc />
     public IDisposable BeginAttachment()
     {
-        _failures.BeginAttachment();
-        return AvaloniaFailureMonitor.Start(_failures);
+        LazyAttachmentMonitor monitor;
+        lock (_failureMonitorGate)
+        {
+            _failureMonitor?.Dispose();
+            _failures.BeginAttachment();
+            monitor = new LazyAttachmentMonitor(() => AvaloniaFailureMonitor.Start(_failures));
+            _failureMonitor = monitor;
+        }
+
+        return new Subscription(() => EndAttachment(monitor));
     }
 
     // Method-backed entries come from the routing registry; the rest are feature flags
@@ -214,6 +224,34 @@ public sealed class InspectorService : IAgentEndpoint, IAttachmentScopedEndpoint
     private NodeRef? ResolveOptional(TargetDto? target)
         => target is null ? null : _tree.Resolve(target);
 
+    private FailuresResult ReadFailures(JsonRpcRequest request)
+    {
+        EnsureFailureMonitorStarted();
+        return _failures.Read(JsonRpcParams.Deserialize<FailuresRequest>(request));
+    }
+
+    private void EnsureFailureMonitorStarted()
+    {
+        LazyAttachmentMonitor? monitor;
+        lock (_failureMonitorGate)
+        {
+            monitor = _failureMonitor;
+        }
+        monitor?.EnsureStarted();
+    }
+
+    private void EndAttachment(LazyAttachmentMonitor monitor)
+    {
+        lock (_failureMonitorGate)
+        {
+            if (ReferenceEquals(_failureMonitor, monitor))
+            {
+                _failureMonitor = null;
+            }
+        }
+        monitor.Dispose();
+    }
+
     private async Task<object?> WaitForAsync(
         WaitForRequest request,
         CancellationToken cancellationToken)
@@ -255,6 +293,7 @@ public sealed class InspectorService : IAgentEndpoint, IAttachmentScopedEndpoint
         return _dispatcher.RunAsync<object?>(async () =>
         {
             var resolved = resolve(typed);
+            EnsureFailureMonitorStarted();
             var failureCursor = _failures.Cursor;
             var (result, digest, snapshot) =
                 await _observation.RunObservedAsync(options, scope(resolved), () => mutate(resolved));

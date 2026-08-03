@@ -32,6 +32,8 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint, IAttachmentScopedEndp
     private readonly WpfCoordinateService _coordinates;
     private readonly WaitForCoordinator _waitCoordinator = new();
     private readonly FailureJournal _failures = new();
+    private readonly object _failureMonitorGate = new();
+    private LazyAttachmentMonitor? _failureMonitor;
     private readonly IReadOnlyDictionary<string, MethodEntry> _methods;
 
     private sealed record MethodEntry(
@@ -108,7 +110,7 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint, IAttachmentScopedEndp
                     () => _screenshots.Capture(JsonRpcParams.Deserialize<ScreenshotRequest>(request)),
                     cancellationToken: cancellationToken)),
             [ProtocolMethods.GetFailures] = Enabled("failures", (request, _) =>
-                Task.FromResult<object?>(_failures.Read(JsonRpcParams.Deserialize<FailuresRequest>(request)))),
+                Task.FromResult<object?>(ReadFailures(request))),
             [ProtocolMethods.WaitFor] = Enabled("wait-for", (request, cancellationToken) =>
                 WaitForAsync(JsonRpcParams.Deserialize<WaitForRequest>(request), cancellationToken)),
             [ProtocolMethods.HitTest] = Enabled("hit-test", (request, cancellationToken) =>
@@ -175,8 +177,17 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint, IAttachmentScopedEndp
     /// <inheritdoc />
     public IDisposable BeginAttachment()
     {
-        _failures.BeginAttachment();
-        return WpfFailureMonitor.Start(_failures, _dispatcher.NativeDispatcher);
+        LazyAttachmentMonitor monitor;
+        lock (_failureMonitorGate)
+        {
+            _failureMonitor?.Dispose();
+            _failures.BeginAttachment();
+            monitor = new LazyAttachmentMonitor(
+                () => WpfFailureMonitor.Start(_failures, _dispatcher.NativeDispatcher));
+            _failureMonitor = monitor;
+        }
+
+        return new Subscription(() => EndAttachment(monitor));
     }
 
     /// <inheritdoc />
@@ -245,6 +256,34 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint, IAttachmentScopedEndp
 
     private NodeRef? ResolveOptional(TargetDto? target) => target is null ? null : _tree.Resolve(target);
 
+    private FailuresResult ReadFailures(JsonRpcRequest request)
+    {
+        EnsureFailureMonitorStarted();
+        return _failures.Read(JsonRpcParams.Deserialize<FailuresRequest>(request));
+    }
+
+    private void EnsureFailureMonitorStarted()
+    {
+        LazyAttachmentMonitor? monitor;
+        lock (_failureMonitorGate)
+        {
+            monitor = _failureMonitor;
+        }
+        monitor?.EnsureStarted();
+    }
+
+    private void EndAttachment(LazyAttachmentMonitor monitor)
+    {
+        lock (_failureMonitorGate)
+        {
+            if (ReferenceEquals(_failureMonitor, monitor))
+            {
+                _failureMonitor = null;
+            }
+        }
+        monitor.Dispose();
+    }
+
     private async Task<object?> WaitForAsync(
         WaitForRequest request,
         CancellationToken cancellationToken)
@@ -261,6 +300,7 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint, IAttachmentScopedEndp
         Func<TResult> mutate,
         Func<TResult, ChangeDigestDto?, ObservedSnapshotDto?, FailureCursorDto, TResult> attach)
     {
+        EnsureFailureMonitorStarted();
         var failureCursor = _failures.Cursor;
         var observed = await _observation.RunObservedAsync(options, scope, mutate);
         return attach(observed.Result, observed.Digest, observed.Snapshot, failureCursor);

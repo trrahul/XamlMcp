@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using Avalonia.Controls;
+using Avalonia.Logging;
 using Avalonia.Threading;
 using XamlMcp.Agent.Hosting;
 using XamlMcp.Avalonia;
@@ -18,6 +19,32 @@ namespace XamlMcp.Tests;
 
 public class InspectorServiceTests
 {
+    [Fact]
+    public async Task Failure_Monitor_Should_Start_On_First_Failures_Query()
+    {
+        var service = await HeadlessFixture.Dispatch(
+            () => CreateService(new ListRootsProvider()));
+        var previous = Logger.Sink;
+        var scope = service.BeginAttachment();
+
+        try
+        {
+            Assert.Same(previous, Logger.Sink);
+
+            await service.HandleAsync(
+                Request(ProtocolMethods.GetFailures, new FailuresRequest()),
+                CancellationToken.None);
+
+            Assert.NotSame(previous, Logger.Sink);
+        }
+        finally
+        {
+            scope.Dispose();
+        }
+
+        Assert.Same(previous, Logger.Sink);
+    }
+
     [Fact]
     public async Task Screenshot_With_Locator_NodeMap_Should_Own_Exactly_One_Fresh_Snapshot()
     {

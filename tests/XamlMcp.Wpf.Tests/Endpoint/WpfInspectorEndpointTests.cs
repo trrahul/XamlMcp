@@ -23,6 +23,33 @@ namespace XamlMcp.Wpf.Tests.Endpoint;
 public sealed class WpfInspectorEndpointTests
 {
     [Fact]
+    public async Task Failure_Monitor_Should_Start_On_First_Failures_Query()
+    {
+        await using var fixture = new WpfStaFixture();
+        var endpoint = new WpfInspectorEndpoint(new WpfDispatcher(fixture.Dispatcher));
+        var source = PresentationTraceSources.DataBindingSource;
+        var initialListeners = source.Listeners.Count;
+        var scope = endpoint.BeginAttachment();
+
+        try
+        {
+            Assert.Equal(initialListeners, source.Listeners.Count);
+
+            await endpoint.HandleAsync(
+                Request(ProtocolMethods.GetFailures, new FailuresRequest()),
+                CancellationToken.None);
+
+            Assert.Equal(initialListeners + 1, source.Listeners.Count);
+        }
+        finally
+        {
+            scope.Dispose();
+        }
+
+        Assert.Equal(initialListeners, source.Listeners.Count);
+    }
+
+    [Fact]
     public async Task Invoke_With_Zero_Settle_Should_Complete_Provider_Queued_Click_Before_Returning()
     {
         await using var fixture = new WpfStaFixture();
