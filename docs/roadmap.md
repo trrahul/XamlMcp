@@ -521,10 +521,11 @@ host with actionable output; `init` configures a real MCP client that then attac
 
 ### M34 — Rebuild-aware attachment and session continuity
 
-Implements FD15 after M28. Extends `attach` so a client can wait boundedly for a replacement of the
-most recently attached application after a build/restart. The server matches against retained,
-sanitized discovery metadata and independently authenticates the new instance. It adds no tool and
-no durable public application identity.
+Implements FD15 after M28. Extends `attach` so a client can wait pre-emptively and boundedly for a
+replacement of the most recently attached application during a build/restart. The server matches
+only stable fields from retained, sanitized discovery metadata, excludes instances observed with
+the original attachment, and independently authenticates the new instance. It adds no tool and no
+durable public application identity.
 
 The replacement receives a new process identity, instance id, transport endpoint, token, attachment
 generation, snapshots, and node references. Zero matches continue waiting; multiple candidates
@@ -533,10 +534,11 @@ authenticated bounded probe, while application-screen readiness remains `wait-fo
 
 **Tools:** changes `attach`; adds none.
 **Dependencies:** M28's packaged server and public verification path.
-**Exit:** a real Avalonia and WPF build/restart loop attaches, captures an exact reference, replaces
-the process, rejects the old reference and credentials, attaches the intended replacement, resolves
-a durable locator, and completes a multi-call scenario. WinUI and MAUI pass the same contract or expose a
-documented lifecycle limitation through capabilities.
+**Exit:** a real Avalonia and WPF build/restart loop attaches, captures an exact reference, starts
+the replacement wait before terminating the old process, rejects the old reference and credentials,
+attaches the intended replacement, resolves a durable locator, and completes a multi-call scenario.
+WinUI and MAUI pass the same server-side contract or report a documented lifecycle limitation
+through `check` and typed replacement results.
 
 ### M27 — Feedback-selected competitive reach
 

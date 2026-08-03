@@ -168,11 +168,12 @@ per-framework live evidence.
 ### FD15 — Application continuity does not preserve process identity
 
 M34 extends `attach` so a client can wait boundedly for a replacement of the most recently attached
-application. The server matches against its retained, sanitized application metadata; it exposes no
-new durable identity or credential. Every replacement gets a new process identity, instance id,
-transport endpoint, authentication token, internal attachment generation, snapshots, and node
-references. Multiple candidates return typed ambiguity, and timeout returns the last observed
-candidates.
+application, including when the old process is still shutting down. The server matches only stable
+fields from retained, sanitized application metadata and excludes every instance observed with the
+original attachment; it exposes no new durable identity or credential. Every replacement gets a new
+process identity, instance id, transport endpoint, authentication token, internal attachment
+generation, snapshot namespace, and node references. Multiple candidates return typed ambiguity,
+and timeout returns the last observed candidates.
 
 ### FD16 — Diagnostic logs remain bounded and opt-in
 
@@ -397,10 +398,10 @@ the CLI and a real MCP client.
 
 ### M34 — Rebuild-aware attachment
 
-M34 implements FD15 without adding an MCP tool. After the attached process exits, `attach` can wait
-boundedly for a replacement of the most recently attached application, authenticate it with its new
-per-launch token, and return its new capabilities. It never reuses the old instance id, token,
-snapshots, node references, or future journal cursors.
+M34 implements FD15 without adding an MCP tool. `attach` can wait pre-emptively and boundedly for a
+replacement of the most recently attached application, authenticate it with its new per-launch
+token, and return its new capabilities. It never reuses the old instance id, token, snapshot
+namespace, node references, or future journal cursors.
 
 Matching uses server-retained sanitized discovery metadata. Zero candidates continue waiting;
 multiple candidates return typed ambiguity; timeout reports bounded last-observed candidates.
@@ -408,9 +409,10 @@ Readiness means the replacement has completed authentication and can satisfy a b
 that a particular application screen exists, which remains `wait-for`'s job.
 
 Exit requires a real build/restart loop for Avalonia and WPF: attach, capture an exact reference,
-replace the process, reject the old reference and credentials, attach the intended replacement,
-then resolve a durable locator and complete a multi-call scenario. WinUI and MAUI either pass the
-same contract or retain a documented lifecycle limitation.
+start the replacement wait before terminating the old process, replace the process, reject the old
+reference and credentials, attach the intended replacement, then resolve a durable locator and
+complete a multi-call scenario. WinUI and MAUI either pass the same server-side contract or report
+their lifecycle limitation through documentation, `check`, and typed replacement results.
 
 ## 10. Phase 5 — competitive-reach selection
 
