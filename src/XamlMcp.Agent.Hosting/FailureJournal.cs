@@ -115,7 +115,8 @@ public sealed partial class FailureJournal
     private static string SanitizeMessage(string message)
     {
         ArgumentNullException.ThrowIfNull(message);
-        var noPaths = AbsolutePathRegex().Replace(message, "<path>");
+        var noValues = QuotedValueRegex().Replace(message, "<redacted>");
+        var noPaths = AbsolutePathRegex().Replace(noValues, "<path>");
         var builder = new StringBuilder(noPaths.Length);
         var previousWasSpace = false;
         foreach (var character in noPaths)
@@ -140,4 +141,7 @@ public sealed partial class FailureJournal
 
     [GeneratedRegex(@"(?i)(?:[a-z]:\\(?:[^\\\s]+\\)*[^\\\s]*|(?<![\w:])/(?:[^/\s]+/)*[^/\s]*)")]
     private static partial Regex AbsolutePathRegex();
+
+    [GeneratedRegex(@"(['""])(?:\\.|(?!\1)[^\\\r\n])*\1")]
+    private static partial Regex QuotedValueRegex();
 }

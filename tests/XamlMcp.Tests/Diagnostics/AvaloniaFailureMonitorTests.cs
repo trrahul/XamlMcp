@@ -25,12 +25,14 @@ public sealed class AvaloniaFailureMonitorTests
                 LogArea.Binding,
                 new SourceControl(),
                 "Could not find property {Property}",
-                "MissingName");
+                "hunter2");
 
             var entry = Assert.Single(journal.Read(new FailuresRequest()).Entries);
             Assert.Equal("binding", entry.Kind);
             Assert.Equal("path-error", entry.Category);
             Assert.Equal(nameof(SourceControl), entry.SourceType);
+            Assert.Contains("{Property}", entry.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("hunter2", entry.Message, StringComparison.Ordinal);
             Assert.Equal(1, applicationSink.LogCount);
         }
         finally
@@ -53,7 +55,8 @@ public sealed class AvaloniaFailureMonitorTests
         Assert.Equal("exception", entry.Kind);
         Assert.Equal("dispatcher-unhandled", entry.Category);
         Assert.Equal(nameof(InvalidOperationException), entry.SourceType);
-        Assert.DoesNotContain("private", entry.Message);
+        Assert.Equal("Unhandled dispatcher exception.", entry.Message);
+        Assert.DoesNotContain("bad state", entry.Message, StringComparison.Ordinal);
     }
 
     private sealed class SourceControl;

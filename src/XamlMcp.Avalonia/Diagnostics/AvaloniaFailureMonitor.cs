@@ -31,7 +31,7 @@ internal static class AvaloniaFailureMonitor
         => journal.Record(
             "exception",
             "dispatcher-unhandled",
-            exception.Message,
+            "Unhandled dispatcher exception.",
             exception.GetType().Name);
 
     private sealed class FailureLogSink(ILogSink? inner, FailureJournal journal) : ILogSink
@@ -55,13 +55,10 @@ internal static class AvaloniaFailureMonitor
         {
             if (ShouldCapture(level, area))
             {
-                var details = propertyValues.Length == 0
-                    ? messageTemplate
-                    : $"{messageTemplate} [{string.Join(", ", propertyValues.Select(value => value?.ToString()))}]";
                 journal.Record(
                     "binding",
-                    Classify(details),
-                    details,
+                    Classify(messageTemplate),
+                    messageTemplate,
                     source?.GetType().Name);
             }
 

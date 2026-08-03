@@ -133,12 +133,13 @@ public sealed class FailureJournalTests
     {
         var journal = new FailureJournal();
         journal.BeginAttachment();
-        var message = "Failed at C:\\users\\ada\\secret.xaml\r\n" + new string('x', 600);
+        var message = "Failed value 'hunter2' at C:\\users\\ada\\secret.xaml\r\n" + new string('x', 600);
 
         journal.Record("exception", "dispatcher", message, "InvalidOperationException");
 
         var entry = Assert.Single(journal.Read(new FailuresRequest()).Entries);
         Assert.DoesNotContain("users", entry.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("hunter2", entry.Message, StringComparison.Ordinal);
         Assert.DoesNotContain('\r', entry.Message);
         Assert.DoesNotContain('\n', entry.Message);
         Assert.True(entry.Message.Length <= FailureRules.MaximumMessageLength + 1);

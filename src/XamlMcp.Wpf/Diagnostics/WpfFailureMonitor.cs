@@ -46,7 +46,7 @@ internal static class WpfFailureMonitor
         => journal.Record(
             "exception",
             "dispatcher-unhandled",
-            exception.Message,
+            "Unhandled dispatcher exception.",
             exception.GetType().Name);
 
     private sealed class FailureTraceListener(FailureJournal journal) : TraceListener

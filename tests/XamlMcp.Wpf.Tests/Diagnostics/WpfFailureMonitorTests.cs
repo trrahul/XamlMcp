@@ -48,7 +48,29 @@ public sealed class WpfFailureMonitorTests
         Assert.Equal("exception", entry.Kind);
         Assert.Equal("dispatcher-unhandled", entry.Category);
         Assert.Equal(nameof(InvalidOperationException), entry.SourceType);
-        Assert.DoesNotContain("private", entry.Message);
+        Assert.Equal("Unhandled dispatcher exception.", entry.Message);
+        Assert.DoesNotContain("bad state", entry.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Binding_Trace_Should_Redact_Quoted_Source_Values()
+    {
+        var source = PresentationTraceSources.DataBindingSource;
+        var journal = new FailureJournal();
+        journal.BeginAttachment();
+
+        using var monitor = WpfFailureMonitor.Start(journal, dispatcher: null);
+        source.TraceEvent(
+            TraceEventType.Warning,
+            0,
+            "ConvertBack cannot convert value 'hunter2' (type 'String').");
+        source.Flush();
+
+        var entry = Assert.Single(journal.Read(new FailuresRequest()).Entries);
+        Assert.Equal("converter-error", entry.Category);
+        Assert.DoesNotContain("hunter2", entry.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("String", entry.Message, StringComparison.Ordinal);
+        Assert.Contains("<redacted>", entry.Message, StringComparison.Ordinal);
     }
 
     private sealed class CountingListener : TraceListener
