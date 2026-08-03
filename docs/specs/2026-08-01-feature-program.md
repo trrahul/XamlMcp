@@ -4,31 +4,31 @@
 **Baseline:** `1.0.0-preview.2`
 **Status:** approved feature program; amended 2026-08-03 after post-M34 triage
 **Roadmap:** [milestones and task governance](../roadmap.md)
-**Governs:** M23.5, M24–M28, M34–M39
+**Governs:** M23.5, M24–M28, M34, M36–M39
 
 ## 1. Purpose
 
-This program makes XamlMcp easier to target, safer to automate, and deeper to diagnose across
-Avalonia, WPF, WinUI 3, and MAUI. It replaces separate planning documents with one implementation
-contract.
+This program makes XamlMcp easier to target and deeper to diagnose while an AI agent helps develop
+Avalonia, WPF, WinUI 3, and MAUI applications. It is not a test-automation program.
 
 The program has ten committed outcomes:
 
 1. A client can name and act on elements without refreshing snapshot references before every call.
-2. Multi-step automation can wait, inspect coordinates, and return evidence in bounded calls.
+2. Multi-step development assistance can wait, inspect coordinates, and return evidence in bounded
+   calls.
 3. XAML-specific diagnostics explain bindings, templates, value origins, and later layout/binding
    churn.
 4. Framework capability gaps and partial captures are explicit rather than silent.
 5. One cross-agent conformance harness prevents framework-local implementations from drifting.
 6. A client can follow the same application across a rebuild without reusing process identity,
    credentials, snapshots, or node references from the previous launch.
-7. A public scenario can cross a rebuild, re-resolve durable targets, assert the result, and retain
-   bounded before/after evidence.
-8. Screenshots can ground visible controls directly, and tool results teach agents the cheapest
+7. Screenshots can ground visible controls directly, and tool results teach agents the cheapest
    reliable path through locators, semantic trees, digests, waits, and recovery actions.
-9. WinUI and MAUI close the wait, capture-map, and mutation-evidence gaps that force agents back to
+8. WinUI and MAUI close the wait, capture-map, and mutation-evidence gaps that force agents back to
    sleeps or screenshots alone.
-10. An agent can retrieve bounded binding-failure and exception evidence correlated to its actions.
+9. An agent can retrieve bounded binding-failure and exception evidence correlated to its actions.
+10. Local measurements defend the latency, allocation, and payload cost of interactive inspection
+    and mutation paths.
 
 The primary product contract remains precise and capability-aware: one authenticated, local,
 Debug-gated interface across four XAML frameworks, with exact feature and platform limits. Framework
@@ -46,7 +46,7 @@ breadth is useful only when shared behavior is enforced and differences are repo
 | [DriverTools](../../src/XamlMcp.Server/Tools/DriverTools.cs) | `dialog-wait`, `dialog-act`, `window-list`, `window-act` |
 
 The completed feature program added `wait-for`, `hit-test`, and `bindings`, producing the current
-23-tool surface. Tool count is a recurring schema cost for AI clients, so M35–M39 add only one tool:
+23-tool surface. Tool count is a recurring schema cost for AI clients, so M36–M39 add only one tool:
 M27's attachment-scoped `failures`.
 
 ## 3. Phases and milestones
@@ -58,15 +58,17 @@ M27's attachment-scoped `failures`.
 | 2 — XAML diagnostic depth | M26 | Binding, DataContext, and template diagnostics |
 | 3 — Release foundation | M28 | Local release proof, publishing, onboarding CLI, and public-protocol scenario execution |
 | 4 — Session continuity | M34 | Wait for and authenticate a replacement application after rebuild |
-| 5 — Verified workflow | M35–M37 | Close the edit/rebuild/proof loop, ground screenshots, and teach the efficient agent grammar |
-| 6 — Framework parity | M38 | Bring deterministic waits, capture maps, and full mutation evidence to WinUI and MAUI |
+| 5 — Grounded development assistance | M36–M37 | Ground screenshots and teach the efficient agent grammar |
+| 6 — Framework parity | M38 | Bring development-critical waits, capture maps, and full mutation evidence to WinUI and MAUI |
 | 7 — XAML failure evidence | M27 | Correlate bounded binding failures and exceptions to agent actions |
-| 8 — Measured performance | M39 | Shorten the loop and defend local scenario budgets |
+| 8 — Measured performance | M39 | Shorten interactive operations and defend local workload budgets |
 
 M23.5 blocks M24–M26, and M25 depends on M24. M28 releases the completed M24–M26 surface and
-supplies the public runner. M34 adds continuity across rebuilds. Post-M34 triage selects the next
-sequence: M35–M37 make the loop visible and agent-efficient, M38 closes framework gaps, M27 adds
-the narrow XAML failure journal, and M39 measures and shortens the same scenario corpus.
+supplies local proof infrastructure. M34 adds continuity across rebuilds. Post-M34 triage selects
+the next sequence: M36–M37 make live inspection visually grounded and agent-efficient, M38 closes
+framework gaps, M27 adds the narrow XAML failure journal, and M39 measures and shortens interactive
+development workloads. M35 is retired because extending scripted assertions and artifact capture
+would move the product toward test automation.
 
 ## 4. Feature decisions
 
@@ -127,7 +129,7 @@ Local release proof, `check`, `init`, and a public-protocol scenario runner foll
 and land before feedback-selected depth. They make installation, failure diagnosis, reproducible
 use, and feedback possible. Automated publishing still waits until the package identities and
 release set are stable. Local verification remains mandatory throughout feature implementation;
-M28 turns that verification into public automation without waiting on M27.
+M28 exposes reproducible public-protocol proof without waiting on M27.
 
 ### FD6 — Product claims match verified behavior
 
@@ -200,12 +202,11 @@ It drives those calls through the packaged public protocol and cannot call frame
 privileged test-only path. Later failure evidence or artifact work may enrich the same runner, but
 does not create a separate execution engine.
 
-### FD19 — The verified edit loop composes existing contracts
+### FD19 — Scripted verified-edit expansion is retired
 
-M35 extends `xamlmcp run`, not the MCP tool catalog. Scenarios can cross an explicit,
-caller-controlled rebuild/restart boundary, use M34 replacement attach, discard exact references,
-re-resolve M24 locators, assert post-rebuild state, and retain bounded evidence. XamlMcp neither
-edits source nor runs an unrestricted shell. Restart ships before hot reload.
+M35 does not proceed. M28's `xamlmcp run` remains local proof and reproduction infrastructure, but
+the product does not add rebuild-spanning assertion workflows, passive recording, replay, or test
+artifact export. Interactive MCP clients use M34 replacement attach and M24 locators directly.
 
 ### FD20 — Screenshot marks are a projection of one capture
 
@@ -217,14 +218,14 @@ focused, and state-bearing nodes. They do not create another selector language.
 
 M37 gives session failures structured recovery actions, offers bounded ready-made locators from
 tree/search, and lets `init` emit opt-in agent guidance. Documentation recommends the semantic tree
-profile while preserving the wire default. The reference scenario measures discovery calls and
+profile while preserving the wire default. Local interactive workloads measure discovery calls and
 payload bytes so guidance must prove its value.
 
 ### FD22 — Framework parity precedes broader diagnostics
 
-M38 closes deterministic wait, same-capture map, and full mutation-evidence gaps on WinUI and MAUI
-before M27 adds another diagnostic surface. Shared scenarios keep assertions equal; unsupported
-platform behavior remains typed and explicit.
+M38 closes development-critical wait, same-capture map, and full mutation-evidence gaps on WinUI
+and MAUI before M27 adds another diagnostic surface. Shared conformance cases keep contracts equal;
+unsupported platform behavior remains typed and explicit.
 
 ### FD23 — M27 selects action-correlated XAML failures
 
@@ -233,12 +234,14 @@ unhandled exceptions. Mutation results carry a correlation cursor. Cursors belon
 attachment generation, contain no snapshot-scoped references, and expire on detach or replacement.
 Logs, network traffic, and profiling remain outside M27.
 
-### FD24 — Performance gates stay local and scenario-based
+### FD24 — Performance gates stay local and development-workload based
 
-M39 measures the public scenario corpus and uses reviewed local release budgets. It replaces fixed
-mutation delay with bounded early exit after consecutive stable observations. Hosted CI remains out
-of scope. Published numbers include latency, allocations, payload bytes, token estimates, and
-scenario success rather than isolated microbenchmarks alone.
+M39 extends the existing fingerprint and serialization benchmarks to tree, search, locator
+resolution, properties, bindings, mutation observation, screenshot maps, and replacement attachment
+with reviewed local budgets. Avalonia search first gains the 10,000-node/cycle guard already used by
+the other agents. Mutation delay gains bounded early exit after consecutive stable observations.
+Hosted CI remains out of scope. BenchmarkDotNet cases follow CDP's useful discipline: memory
+diagnostics, explicit baselines, and optimized/unoptimized controls where meaningful.
 
 ## 5. Phase 0 — M23.5 cross-agent convergence
 
@@ -423,7 +426,7 @@ capability or reports the gap, and the feature matrix describes the outcome.
 
 ## 8. Phase 3 — release foundation
 
-### M28 — Release readiness and public scenario runner
+### M28 — Release readiness and public-protocol proof runner
 
 After M26 closes the committed feature contract, add a local release matrix for both Avalonia lines
 and the WPF, WinUI, and MAUI legs; tag-driven local publishing for the stable package set; `xamlmcp check` for
@@ -432,7 +435,7 @@ configuration; and `xamlmcp run` for authored public-tool scenarios.
 
 The runner launches or connects according to explicit caller configuration, then exercises the
 packaged public protocol. Its result contains per-step outcomes, the cumulative M7 digest,
-screenshots requested by the scenario, typed failures, and an automation-friendly process exit status.
+screenshots requested by the scenario, typed failures, and a deterministic process exit status.
 It does not depend on M27 failure evidence.
 
 Exit requires a green local matrix, package artifacts matching the accepted local release proof,
@@ -460,19 +463,18 @@ reference and credentials, attach the intended replacement, then resolve a durab
 complete a multi-call scenario. WinUI and MAUI either pass the same server-side contract or report
 their lifecycle limitation through documentation, `check`, and typed replacement results.
 
-## 10. Phases 5–8 — verified workflow and measured evidence
+## 10. Phases 5–8 — grounded development assistance and measured evidence
 
-Post-M34 triage commits M35–M38, the selected M27 scope, and M39. The roadmap owns milestone exit
-criteria; FD19–FD24 own their contracts.
+Post-M34 triage retires M35 and commits M36–M38, the selected M27 scope, and M39. The roadmap owns
+milestone exit criteria; FD19–FD24 own their contracts.
 
 Execution order is:
 
-1. M35 closes edit/rebuild/reattach/assert/capture through the public runner.
-2. M36 grounds screenshots with bounded badge-to-target mappings.
-3. M37 teaches and measures the efficient agent grammar.
-4. M38 closes WinUI and MAUI automation gaps.
-5. M27 adds action-correlated binding-failure and exception evidence.
-6. M39 shortens the mutation path and enforces local scenario budgets.
+1. M36 grounds screenshots with bounded badge-to-target mappings.
+2. M37 teaches and measures the efficient agent grammar.
+3. M38 closes WinUI and MAUI development-assistance gaps.
+4. M27 adds action-correlated binding-failure and exception evidence.
+5. M39 shortens interactive paths and enforces local workload budgets.
 
 Reduced-capability UIA attachment remains an exploration until the instrumented loop proves its
 advantage and the security boundary is designed. Resource overrides, network evidence, Apple
@@ -491,7 +493,8 @@ platforms, and WebView inspection remain demand-gated.
 
 ## 12. Explicit exclusions
 
-The committed program does not add network inspection, general logs, storage, preferences, sensors,
+The committed program does not add scripted test workflows, network inspection, general logs,
+storage, preferences, sensors,
 geolocation, BLE, arbitrary files, platform jobs, WebView/DOM inspection, browser inspection,
 passive interaction recording, test-script export, video recording, gestures, or a general profiler.
 FD16 permits only bounded binding-failure and exception evidence—not a general log service.
@@ -499,7 +502,7 @@ FD16 permits only bounded binding-failure and exception evidence—not a general
 It also does not add a large one-tool-per-operation catalog, replace the authenticated transport
 with a local HTTP broker, or claim Apple MAUI support without hardware and automated verification.
 These features widen security, platform, or maintenance scope without improving the core XAML
-inspection contract. M39's scenario timing and UI-thread occupancy are measurements, not a general
+inspection contract. M39's workload timing and UI-thread occupancy are measurements, not a general
 profiler.
 
 Chrome DevTools domain emulation remains outside this program because DOM/CSS projection loses XAML
@@ -530,3 +533,8 @@ the program because XamlMcp is a development and diagnostic tool, not a test-aut
   carry credentials or snapshot identities across attachment generations.
 - **The M27 journal competes with M7.** Keep M7 mutation-scoped and attributable; make journal
   cursors attachment-scoped, asynchronous, bounded, and structurally compatible with M7 changes.
+- **New features erode the defensive control plane.** Every milestone preserves authentication,
+  attachment-generation isolation, typed stale references, bounded traversal and payloads, and the
+  rule that indeterminate mutations are never retried silently.
+- **Screenshot and locator conveniences hide expensive walks.** Cap marks and returned targets,
+  measure the affected path before and after, and preserve explicit omission/truncation metadata.

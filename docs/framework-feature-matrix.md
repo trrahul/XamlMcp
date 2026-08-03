@@ -142,7 +142,7 @@ for Avalonia, WPF, WinUI, and MAUI Windows processes.
 The Driver accepts only windows owned by the attached process. It rejects elevated applications,
 non-interactive sessions, stale references, and file paths outside configured roots.
 
-## Release and automation surface
+## Release and local proof surface
 
 | Capability | Status |
 |---|---|
