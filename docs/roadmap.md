@@ -44,7 +44,6 @@ the work it describes.
 | M38 | WinUI/MAUI automation parity | mixed | not started |
 | M27 | Action-correlated XAML failure evidence | inline | not started |
 | M39 | Adaptive settle and measured local budgets | inline | not started |
-| M40 | Semantic recording, replay, and export | mixed | not started |
 
 Status values: `not started` → `plan written` → `in progress` → `gates` → `done (YYYY-MM-DD)`.
 
@@ -118,11 +117,11 @@ follows M28 and extends `attach` without adding a tool.
 Post-M34 triage commits the next product sequence. M35 composes M28 and M34 into the verified edit
 loop. M36 and M37 make that loop visually grounded and cheaper for agents. M38 closes the WinUI and
 MAUI automation gaps before M27 adds deeper diagnostics. M27 now has selected scope: bounded,
-action-correlated binding-failure and exception evidence. M39 measures and shortens the loop. M40
-records and exports the same public scenarios. Reduced-capability UIA attachment, resource
-overrides, network evidence, and additional platforms remain demand-gated explorations.
+action-correlated binding-failure and exception evidence. M39 measures and shortens the loop.
+Reduced-capability UIA attachment, resource overrides, network evidence, and additional platforms
+remain demand-gated explorations.
 
-The committed sequence is M23.5, M24–M26, M28, M34, M35–M38, M27, and M39–M40; numbering is not
+The committed sequence is M23.5, M24–M26, M28, M34, M35–M38, M27, and M39; numbering is not
 execution order. M29–M33 were removed before implementation because they added limited reach
 relative to their tool, platform, and conformance cost. The
 [feature program](specs/2026-08-01-feature-program.md#3-phases-and-milestones) is authoritative for
@@ -403,12 +402,11 @@ is a build/package gate, not a live-agent test run.
 M23.5–M28 and M34 implement the completed phases of the
 [feature program](specs/2026-08-01-feature-program.md), which governs feature scope, tool contracts,
 exclusions, and open decisions where these milestones disagree with older planning notes. Its
-feature-decision IDs (FD1–FD25, with FD8–FD12 retired) are cited below. M35–M40 and the selected M27
+feature-decision IDs (FD1–FD24, with FD8–FD12 retired) are cited below. M35–M39 and the selected M27
 turn that foundation into one verified, visually grounded, diagnosable edit loop.
 
 The completed program added three tools and changed `attach` through M34. The post-M34 sequence
-adds only M27's `failures` tool before M40; M40 must prove whether recording needs one bounded
-control tool or can remain CLI-owned.
+adds only M27's `failures` tool.
 Each milestone below names the tools it owns; a milestone plan that disagrees with the program
 amends it first.
 
@@ -634,23 +632,10 @@ CI.
 **Exit:** common mutations return faster without reducing scenario success, and local release proof
 rejects material regressions against reviewed baselines.
 
-### M40 — Semantic recording, replay, and export
-
-Implements FD25. Recording emits the existing public scenario format with durable targets and
-explicit waits. Replay uses `xamlmcp run` and its evidence contract. Playwright/Appium export emits
-maintainable scaffolds with explicit unsupported steps; it does not emulate CDP. Recording captures
-semantic events, never video.
-
-**Tools:** one bounded recording control surface; exact CLI/MCP placement is pinned in the M40 plan.
-Replay changes `run`; export is CLI-only.
-**Dependencies:** M35's scenario schema, M27's failure evidence, and M39's budgets.
-**Exit:** one recorded workflow replays through XamlMcp and exports a scaffold that preserves
-durable targeting, waits, assertions, and failure evidence.
-
 ### Demand-gated exploration
 
 Reduced-capability UIA attachment may provide a zero-install trial after the instrumented loop is
 demonstrably better and its security boundary is designed. Reversible resource/theme overrides,
 network evidence, MAUI Apple platforms, and WebView/Blazor inspection remain demand-gated. Full CDP
-emulation, arbitrary runtime C# evaluation, generic profiling, unauthenticated remote inspection,
-and silent mutation retry remain excluded.
+emulation, passive interaction recording, test-script export, arbitrary runtime C# evaluation,
+generic profiling, unauthenticated remote inspection, and silent mutation retry remain excluded.

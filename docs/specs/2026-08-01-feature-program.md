@@ -4,7 +4,7 @@
 **Baseline:** `1.0.0-preview.2`
 **Status:** approved feature program; amended 2026-08-03 after post-M34 triage
 **Roadmap:** [milestones and task governance](../roadmap.md)
-**Governs:** M23.5, M24–M28, M34–M40
+**Governs:** M23.5, M24–M28, M34–M39
 
 ## 1. Purpose
 
@@ -47,8 +47,7 @@ breadth is useful only when shared behavior is enforced and differences are repo
 
 The completed feature program added `wait-for`, `hit-test`, and `bindings`, producing the current
 23-tool surface. Tool count is a recurring schema cost for AI clients, so M35–M39 add only one tool:
-M27's attachment-scoped `failures`. M40 may add one bounded recording control surface only if its
-plan proves that the CLI cannot own the lifecycle cleanly.
+M27's attachment-scoped `failures`.
 
 ## 3. Phases and milestones
 
@@ -62,12 +61,12 @@ plan proves that the CLI cannot own the lifecycle cleanly.
 | 5 — Verified workflow | M35–M37 | Close the edit/rebuild/proof loop, ground screenshots, and teach the efficient agent grammar |
 | 6 — Framework parity | M38 | Bring deterministic waits, capture maps, and full mutation evidence to WinUI and MAUI |
 | 7 — XAML failure evidence | M27 | Correlate bounded binding failures and exceptions to agent actions |
-| 8 — Measured compounding | M39, M40 | Shorten the loop, defend local budgets, then record, replay, and export scenarios |
+| 8 — Measured performance | M39 | Shorten the loop and defend local scenario budgets |
 
 M23.5 blocks M24–M26, and M25 depends on M24. M28 releases the completed M24–M26 surface and
 supplies the public runner. M34 adds continuity across rebuilds. Post-M34 triage selects the next
 sequence: M35–M37 make the loop visible and agent-efficient, M38 closes framework gaps, M27 adds
-the narrow XAML failure journal, and M39–M40 measure and compound the same scenario corpus.
+the narrow XAML failure journal, and M39 measures and shortens the same scenario corpus.
 
 ## 4. Feature decisions
 
@@ -166,12 +165,11 @@ A cursor is independent of snapshot lifetime and scoped to one authenticated att
 Detach, process exit, or rebuild invalidates it. A cursor never resumes against a replacement
 process, and journal entries never carry snapshot-scoped node references.
 
-### FD14 — Recording emits public tool-call scenarios
+### FD14 — Scenarios remain authored
 
-M40 recording outputs an ordered list of existing public tool names and arguments, using M24
-locators, M25 waits, and existing typed failures. It adds no replay-only operation. Recording
-captures semantic events only, never video. Selector synthesis, semantic inference, and assertion
-inference remain explicit implementation costs and require per-framework live evidence.
+`xamlmcp run` consumes authored lists of existing public tool names and arguments, using M24
+locators, M25 waits, and existing typed failures. XamlMcp does not passively record interactions or
+export automation scripts; those workflows belong to test-automation products.
 
 ### FD15 — Application continuity does not preserve process identity
 
@@ -199,8 +197,8 @@ theme scope, with the replaced value and origin recorded so the override can be 
 
 M28 adds a CLI runner that consumes scenarios expressed as existing public tool names and arguments.
 It drives those calls through the packaged public protocol and cannot call framework internals or a
-privileged test-only path. Later recording, journal, or artifact work may enrich the same runner,
-but does not create a separate execution engine.
+privileged test-only path. Later failure evidence or artifact work may enrich the same runner, but
+does not create a separate execution engine.
 
 ### FD19 — The verified edit loop composes existing contracts
 
@@ -241,12 +239,6 @@ M39 measures the public scenario corpus and uses reviewed local release budgets.
 mutation delay with bounded early exit after consecutive stable observations. Hosted CI remains out
 of scope. Published numbers include latency, allocations, payload bytes, token estimates, and
 scenario success rather than isolated microbenchmarks alone.
-
-### FD25 — Recording reuses the public scenario corpus
-
-M40 records semantic actions as existing public tool names and arguments with durable targets and
-explicit waits. Replay uses `xamlmcp run`. Playwright/Appium export produces scaffolds with explicit
-gaps; it does not add CDP domains. Recording captures no video.
 
 ## 5. Phase 0 — M23.5 cross-agent convergence
 
@@ -441,7 +433,7 @@ configuration; and `xamlmcp run` for authored public-tool scenarios.
 The runner launches or connects according to explicit caller configuration, then exercises the
 packaged public protocol. Its result contains per-step outcomes, the cumulative M7 digest,
 screenshots requested by the scenario, typed failures, and an automation-friendly process exit status.
-It does not depend on M27 failure evidence or M40 recording.
+It does not depend on M27 failure evidence.
 
 Exit requires a green local matrix, package artifacts matching the accepted local release proof,
 `check` diagnosing a deliberately broken host with actionable output, `init` configuring a real
@@ -468,10 +460,10 @@ reference and credentials, attach the intended replacement, then resolve a durab
 complete a multi-call scenario. WinUI and MAUI either pass the same server-side contract or report
 their lifecycle limitation through documentation, `check`, and typed replacement results.
 
-## 10. Phases 5–8 — verified workflow and compounding evidence
+## 10. Phases 5–8 — verified workflow and measured evidence
 
-Post-M34 triage commits M35–M38, the selected M27 scope, and M39–M40. The roadmap owns milestone
-exit criteria; FD19–FD25 own their contracts.
+Post-M34 triage commits M35–M38, the selected M27 scope, and M39. The roadmap owns milestone exit
+criteria; FD19–FD24 own their contracts.
 
 Execution order is:
 
@@ -481,7 +473,6 @@ Execution order is:
 4. M38 closes WinUI and MAUI automation gaps.
 5. M27 adds action-correlated binding-failure and exception evidence.
 6. M39 shortens the mutation path and enforces local scenario budgets.
-7. M40 records, replays, and exports the same scenarios.
 
 Reduced-capability UIA attachment remains an exploration until the instrumented loop proves its
 advantage and the security boundary is designed. Resource overrides, network evidence, Apple
@@ -501,9 +492,9 @@ platforms, and WebView inspection remain demand-gated.
 ## 12. Explicit exclusions
 
 The committed program does not add network inspection, general logs, storage, preferences, sensors,
-geolocation, BLE, arbitrary files, platform jobs, WebView/DOM inspection, browser inspection, video
-recording, gestures, or a general profiler. FD16 permits only bounded binding-failure and exception
-evidence—not a general log service. FD14 and FD25 permit semantic interaction recording—not video.
+geolocation, BLE, arbitrary files, platform jobs, WebView/DOM inspection, browser inspection,
+passive interaction recording, test-script export, video recording, gestures, or a general profiler.
+FD16 permits only bounded binding-failure and exception evidence—not a general log service.
 
 It also does not add a large one-tool-per-operation catalog, replace the authenticated transport
 with a local HTTP broker, or claim Apple MAUI support without hardware and automated verification.
@@ -512,9 +503,8 @@ inspection contract. M39's scenario timing and UI-thread occupancy are measureme
 profiler.
 
 Chrome DevTools domain emulation remains outside this program because DOM/CSS projection loses XAML
-semantics and would create a second protocol contract. A future exporter may serialize a public-tool
-scenario into a Playwright- or Appium-shaped script without adding CDP domains or changing the
-authenticated transport; semantic gaps must remain explicit in that output.
+semantics and would create a second protocol contract. Playwright/Appium export also remains outside
+the program because XamlMcp is a development and diagnostic tool, not a test-authoring product.
 
 ## 13. Decision register
 
@@ -540,5 +530,3 @@ authenticated transport; semantic gaps must remain explicit in that output.
   carry credentials or snapshot identities across attachment generations.
 - **The M27 journal competes with M7.** Keep M7 mutation-scoped and attributable; make journal
   cursors attachment-scoped, asynchronous, bounded, and structurally compatible with M7 changes.
-- **Recording is mistaken for cheap input capture.** Treat semantic inference, locator synthesis,
-  assertions, and four-framework interception as separate M40 proof obligations.
