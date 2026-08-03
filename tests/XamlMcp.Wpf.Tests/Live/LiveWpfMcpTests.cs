@@ -64,6 +64,7 @@ public sealed class LiveWpfMcpTests
         var bindingMissingSource = RequireNodeId(tree, "bindingMissingSource");
         var bindingWrongPath = RequireNodeId(tree, "bindingWrongPath");
         var bindingConverterFailure = RequireNodeId(tree, "bindingConverterFailure");
+        var failureTrigger = RequireNodeId(tree, "failureTrigger");
 
         Assert.Contains("Window", await CallText(client, "ancestors", Ref(snapshotId, counter)),
             StringComparison.Ordinal);
@@ -82,6 +83,21 @@ public sealed class LiveWpfMcpTests
             client, "bindings", Ref(snapshotId, bindingWrongPath)));
         Assert.Contains("converter-error", await CallText(
             client, "bindings", Ref(snapshotId, bindingConverterFailure)));
+
+        var failureAction = JsonDocument.Parse(await CallText(client, "action",
+            Ref(snapshotId, failureTrigger, new() { ["pattern"] = "invoke" }))).RootElement;
+        var failureCursor = failureAction.GetProperty("failureCursor");
+        var failures = await CallText(client, "failures", new()
+        {
+            ["cursor"] = new
+            {
+                scope = failureCursor.GetProperty("scope").GetString(),
+                version = failureCursor.GetProperty("version").GetInt64(),
+            },
+        });
+        var failureEntries = JsonDocument.Parse(failures).RootElement.GetProperty("entries").EnumerateArray().ToArray();
+        Assert.NotEmpty(failureEntries);
+        Assert.Contains(failureEntries, entry => entry.GetProperty("category").GetString() == "path-error");
 
         await CallText(client, "input", Ref(snapshotId, input, new()
         {

@@ -9,6 +9,9 @@ internal static class WpfFailureMonitor
     public static IDisposable Start(FailureJournal journal, Dispatcher? dispatcher)
     {
         ArgumentNullException.ThrowIfNull(journal);
+        // WPF suppresses its internal AvTrace sources unless tracing has been refreshed,
+        // even when a listener is added programmatically afterward.
+        PresentationTraceSources.Refresh();
         var source = PresentationTraceSources.DataBindingSource;
         var listener = new FailureTraceListener(journal);
         var previousLevel = source.Switch.Level;

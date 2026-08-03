@@ -311,8 +311,9 @@ public sealed class TargetResolver<TNode> where TNode : class
 
     private NodeRef Record(TNode node)
     {
-        var snapshotId = _registry.CurrentSnapshotId;
-        if (snapshotId == 0) snapshotId = _registry.BeginSnapshot();
+        var snapshotId = _registry.HasCurrentSnapshot
+            ? _registry.CurrentSnapshotId
+            : _registry.BeginSnapshot();
         return new NodeRef(snapshotId, _registry.Record(node));
     }
 

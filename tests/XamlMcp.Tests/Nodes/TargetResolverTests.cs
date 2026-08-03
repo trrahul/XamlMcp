@@ -40,6 +40,21 @@ public sealed class TargetResolverTests
     }
 
     [Fact]
+    public void Resolve_Should_Create_The_First_Snapshot_In_A_Randomized_Namespace()
+    {
+        var match = new FakeNode("Button", "save", null, "Save", []);
+        var registry = new NodeRegistry<FakeNode>();
+        var initialNamespace = registry.CurrentSnapshotId;
+        var resolver = CreateResolver(registry, [match]);
+
+        var reference = resolver.Resolve(new TargetDto { Name = "save" });
+
+        Assert.Equal(initialNamespace + 1, reference.SnapshotId);
+        Assert.Equal(1, reference.NodeId);
+        Assert.Same(match, registry.Resolve(reference));
+    }
+
+    [Fact]
     public void ProbeLocator_Should_Report_All_Matches_For_An_Indexed_Match()
     {
         var first = new FakeNode("Button", "save", null, null, []);

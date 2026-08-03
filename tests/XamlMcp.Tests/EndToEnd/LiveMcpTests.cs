@@ -121,14 +121,15 @@ public class LiveMcpTests : IDisposable
             //    whose refs the rest of the drive uses.
             var search = await CallText(client, "search", new() { ["name"] = "counterText" });
             Assert.Contains("counterText", search, StringComparison.Ordinal);
-            Assert.Equal(2, JsonDocument.Parse(search).RootElement.GetProperty("snapshotId").GetInt64());
+            var searchSnapshotId = JsonDocument.Parse(search).RootElement.GetProperty("snapshotId").GetInt64();
+            Assert.InRange(searchSnapshotId, 1, 9_007_199_254_740_991);
 
             // 6. tree — the LAST snapshot-minting call; all later refs come from it, and
             //    every mutating call below uses snapshot:"none" (the default) so the refs
             //    stay valid throughout.
             var tree = JsonDocument.Parse(await CallText(client, "tree")).RootElement;
             var snapshotId = tree.GetProperty("snapshotId").GetInt64();
-            Assert.Equal(3, snapshotId);
+            Assert.Equal(searchSnapshotId + 1, snapshotId);
             var counterTextId = RequireNodeId(tree, "counterText");
             var incrementButtonId = RequireNodeId(tree, "incrementButton");
             var commandButtonId = RequireNodeId(tree, "commandButton");
@@ -137,6 +138,7 @@ public class LiveMcpTests : IDisposable
             var bindingMissingSourceId = RequireNodeId(tree, "bindingMissingSource");
             var bindingWrongPathId = RequireNodeId(tree, "bindingWrongPath");
             var bindingConverterFailureId = RequireNodeId(tree, "bindingConverterFailure");
+            var failureTriggerId = RequireNodeId(tree, "failureTrigger");
 
             var ancestors = await CallText(client, "ancestors", Ref(snapshotId, counterTextId));
             Assert.Contains("Window", ancestors, StringComparison.Ordinal);
@@ -157,6 +159,19 @@ public class LiveMcpTests : IDisposable
                 client, "bindings", Ref(snapshotId, bindingWrongPathId)));
             Assert.Contains("converter-error", await CallText(
                 client, "bindings", Ref(snapshotId, bindingConverterFailureId)));
+
+            var failureAction = JsonDocument.Parse(await CallText(client, "action",
+                Ref(snapshotId, failureTriggerId, new() { ["pattern"] = "invoke" }))).RootElement;
+            var failureCursor = failureAction.GetProperty("failureCursor");
+            var failures = await CallText(client, "failures", new()
+            {
+                ["cursor"] = new
+                {
+                    scope = failureCursor.GetProperty("scope").GetString(),
+                    version = failureCursor.GetProperty("version").GetInt64(),
+                },
+            });
+            Assert.Contains("path-error", failures, StringComparison.Ordinal);
 
             // 8. input click → counter increments (settleMs 0: no digest under test here).
             await CallText(client, "input", Ref(snapshotId, incrementButtonId, new()

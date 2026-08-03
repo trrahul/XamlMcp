@@ -80,6 +80,9 @@ public sealed class TestHostApp : Application
             "bindingConverterFailure",
             new Binding("Name") { Converter = ThrowingConverter.Instance },
             bindingSource);
+        var failureTrigger = new Button { Name = "failureTrigger", Content = "Trigger binding failure" };
+        failureTrigger.Click += (_, _) =>
+            bindingWrongPath.Bind(TextBlock.TextProperty, new Binding("MissingAfterAction"));
 
         // Opens a NATIVE save dialog, invisible to the tree; only reachable via dialog-wait/dialog-act.
         var saveDialogButton = new Button { Name = "saveDialogButton", Content = "Save As…" };
@@ -123,7 +126,7 @@ public sealed class TestHostApp : Application
                     inputText, optionCheck, commandStatus, commandButton, asyncTrigger, asyncStateText,
                     saveDialogButton,
                     folderDialogButton, bindingHealthy, bindingMissingSource, bindingWrongPath,
-                    bindingConverterFailure,
+                    bindingConverterFailure, failureTrigger,
                 },
             },
         };

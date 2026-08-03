@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -31,6 +32,13 @@ public partial class MainWindow : Window
 
     private void Increment_Click(object sender, RoutedEventArgs e)
         => counterText.Text = (++_count).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    private void FailureTrigger_Click(object sender, RoutedEventArgs e)
+    {
+        BindingOperations.ClearBinding(bindingWrongPath, TextBlock.TextProperty);
+        PresentationTraceSources.SetTraceLevel(bindingWrongPath, PresentationTraceLevel.High);
+        bindingWrongPath.SetBinding(TextBlock.TextProperty, new Binding("MissingAfterAction"));
+    }
 
     private void Popup_Click(object sender, RoutedEventArgs e) => fixturePopup.IsOpen = true;
 

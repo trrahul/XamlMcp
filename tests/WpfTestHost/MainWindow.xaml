@@ -29,6 +29,7 @@
       <TextBlock x:Name="bindingMissingSource" DataContext="{x:Null}" />
       <TextBlock x:Name="bindingWrongPath" />
       <TextBlock x:Name="bindingConverterFailure" />
+      <Button x:Name="failureTrigger" Margin="0,8,0,0" Click="FailureTrigger_Click">Trigger binding failure</Button>
       <Button x:Name="popupButton" Margin="0,12,0,0" Click="Popup_Click">Open popup</Button>
       <Popup x:Name="fixturePopup" PlacementTarget="{Binding ElementName=popupButton}"
              Placement="Bottom" StaysOpen="False">

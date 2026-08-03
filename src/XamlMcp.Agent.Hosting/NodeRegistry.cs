@@ -42,6 +42,8 @@ public class NodeRegistry<TNode> where TNode : class
     /// <summary>The current process-scoped snapshot id.</summary>
     public long CurrentSnapshotId { get; private set; }
 
+    internal bool HasCurrentSnapshot => _currentSnapshot is not null;
+
     /// <summary>Starts a new snapshot while preserving object-to-id stability.</summary>
     public long BeginSnapshot()
     {
