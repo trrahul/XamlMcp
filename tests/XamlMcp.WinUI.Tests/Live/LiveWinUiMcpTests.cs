@@ -11,7 +11,7 @@ public sealed class LiveWinUiMcpTests
     private static readonly string[] ExpectedTools =
     [
         "list-apps", "attach", "detach", "tree", "search", "ancestors", "props", "set-prop",
-        "styles", "bindings", "resources", "pseudo-class", "screenshot", "wait-for", "hit-test", "input", "action",
+        "styles", "bindings", "failures", "resources", "pseudo-class", "screenshot", "wait-for", "hit-test", "input", "action",
         "assets", "open-asset",
     ];
 

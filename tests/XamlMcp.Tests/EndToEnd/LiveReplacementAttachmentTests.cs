@@ -43,6 +43,10 @@ public sealed class LiveReplacementAttachmentTests
             var tree = JsonDocument.Parse(await CallText(client, "tree")).RootElement.Clone();
             var oldSnapshotId = tree.GetProperty("snapshotId").GetInt64();
             var oldNodeId = RequireNodeId(tree, "counterText");
+            var initialFailures = JsonDocument.Parse(await CallText(client, "failures")).RootElement;
+            var oldFailureCursor = initialFailures.GetProperty("nextCursor");
+            var oldFailureScope = oldFailureCursor.GetProperty("scope").GetString();
+            var oldFailureVersion = oldFailureCursor.GetProperty("version").GetInt64();
 
             var replacementWait = client.CallToolAsync("attach", new Dictionary<string, object?>
             {
@@ -67,6 +71,16 @@ public sealed class LiveReplacementAttachmentTests
             Assert.Contains(
                 "stale-snapshot",
                 stale.Content.OfType<TextContentBlock>().Single().Text,
+                StringComparison.Ordinal);
+
+            var staleFailures = await client.CallToolAsync("failures", new Dictionary<string, object?>
+            {
+                ["cursor"] = new { scope = oldFailureScope, version = oldFailureVersion },
+            });
+            Assert.True(staleFailures.IsError == true);
+            Assert.Contains(
+                "stale-failure-cursor",
+                staleFailures.Content.OfType<TextContentBlock>().Single().Text,
                 StringComparison.Ordinal);
 
             var changed = await CallText(client, "set-prop", new()

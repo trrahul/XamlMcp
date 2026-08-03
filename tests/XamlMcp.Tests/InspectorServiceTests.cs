@@ -197,6 +197,7 @@ public class InspectorServiceTests
             ["set-prop"] = true,
             ["styles"] = tools["styles"],
             ["bindings"] = tools["bindings"],
+            ["failures"] = true,
             ["input"] = true,
             ["input-raw"] = tools["input-raw"],
             ["input-routed"] = true,
