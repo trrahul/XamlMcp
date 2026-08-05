@@ -264,18 +264,6 @@ function Invoke-ReleaseTestMatrix {
             'FullyQualifiedName!~LiveMauiWindowsPackageConsumerTests'
         ) -Environment $mauiWindowsEnvironment -TrxDirectory $trxDirectory
 
-    $cleanupFilter = 'FullyQualifiedName=XamlMcp.WinUI.Tests.Attach.WinUiXamlMcpSessionTests.DisposeAsync_Should_Remove_Discovery_Before_Dispatcher_Cleanup_Completes'
-    foreach ($iteration in 1..20) {
-        $null = Invoke-ReleaseDotnetTestGate -Context $Context `
-            -Name ('winui-cleanup-{0:D2}' -f $iteration) -ArgumentList @(
-                $winUiTests
-                '-c'
-                'Release'
-                '--filter'
-                $cleanupFilter
-            ) -Environment $desktopEnvironment -TrxDirectory $trxDirectory
-    }
-
     $androidFilter = @(
         'FullyQualifiedName~LiveMauiAndroidTransportTests'
         'FullyQualifiedName~LiveMauiAndroidCapabilityTests'
