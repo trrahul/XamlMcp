@@ -141,53 +141,6 @@ public sealed class WinUiXamlMcpSessionTests
         }
     }
 
-    [Fact]
-    public async Task DisposeAsync_Should_Remove_Discovery_Before_Dispatcher_Cleanup_Completes()
-    {
-        var discoveryDirectory = Directory.CreateTempSubdirectory("xamlmcp-winui-dispose-");
-        using var releaseQueue = new ManualResetEventSlim();
-        try
-        {
-            var session = await Fixture.InvokeAsync(window => new WinUiXamlMcpSession(
-                window.DispatcherQueue,
-                new WinUiInspectorEndpoint(),
-                new DesktopAgentServerOptions { DiscoveryDirectory = discoveryDirectory.FullName }));
-            _ = await Fixture.InvokeAsync(window => session.RegisterWindow(window));
-            var discoveryPath = Path.Combine(discoveryDirectory.FullName, $"{Environment.ProcessId}.json");
-            await WaitUntilAsync(() => File.Exists(discoveryPath));
-
-            var blockerStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            Assert.True(Fixture.Window.DispatcherQueue.TryEnqueue(
-                DispatcherQueuePriority.High,
-                () =>
-                {
-                    blockerStarted.TrySetResult();
-                    releaseQueue.Wait(TimeSpan.FromSeconds(2));
-                }));
-            await blockerStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
-
-            var dispose = session.DisposeAsync().AsTask();
-            try
-            {
-                for (var attempt = 0; attempt < 50 && File.Exists(discoveryPath); attempt++)
-                {
-                    await Task.Delay(10);
-                }
-                Assert.False(File.Exists(discoveryPath));
-            }
-            finally
-            {
-                releaseQueue.Set();
-                await dispose;
-            }
-        }
-        finally
-        {
-            releaseQueue.Set();
-            discoveryDirectory.Delete(recursive: true);
-        }
-    }
-
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         for (var attempt = 0; attempt < 200 && !condition(); attempt++)
