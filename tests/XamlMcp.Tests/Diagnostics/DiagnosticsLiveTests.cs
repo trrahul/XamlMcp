@@ -2,20 +2,20 @@ using System.Diagnostics;
 using System.Text.Json;
 using XamlMcp.Agent.Hosting;
 using XamlMcp.Protocol;
-using XamlMcp.Server.Doctor;
+using XamlMcp.Server.Diagnostics;
 using Xunit;
 
-namespace XamlMcp.Tests.Doctor;
+namespace XamlMcp.Tests.Diagnostics;
 
-public sealed class DoctorLiveTests
+public sealed class DiagnosticsLiveTests
 {
     [Fact]
     public async Task Broken_Discovery_Host_Should_Fail_Without_Leaking_Credentials()
     {
         using var directory = new TempDirectory();
         using var process = Process.GetCurrentProcess();
-        var token = "doctor-secret-token";
-        var pipe = "doctor-secret-pipe-" + Guid.NewGuid().ToString("N");
+        var token = "diagnostics-secret-token";
+        var pipe = "diagnostics-secret-pipe-" + Guid.NewGuid().ToString("N");
         var instance = new DiscoveryInstanceDto(
             ProtocolInfo.DiscoverySchemaVersion,
             process.Id,
@@ -30,7 +30,7 @@ public sealed class DoctorLiveTests
         using var discovery = DiscoveryFile.Write(instance, directory.Path);
         var output = new StringWriter();
 
-        var exitCode = await new DoctorCommand("1.2.3", directory.Path).RunAsync(
+        var exitCode = await new DiagnosticsCommand("1.2.3", directory.Path).RunAsync(
             ["--json", "--pid", process.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)],
             output,
             TextWriter.Null,
@@ -53,7 +53,7 @@ public sealed class DoctorLiveTests
         public TempDirectory()
         {
             Path = System.IO.Path.Combine(
-                System.IO.Path.GetTempPath(), $"xamlmcp-doctor-live-{Guid.NewGuid():N}");
+                System.IO.Path.GetTempPath(), $"xamlmcp-diagnostics-live-{Guid.NewGuid():N}");
             Directory.CreateDirectory(Path);
         }
 

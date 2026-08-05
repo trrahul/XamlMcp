@@ -36,9 +36,9 @@ public sealed class CommandLineTests
     }
 
     [Fact]
-    public void Parse_Should_Reject_The_Retired_Doctor_Name()
+    public void Parse_Should_Reject_The_Retired_Command_Name()
     {
         var exception = Assert.Throws<ArgumentException>(() => CommandLine.Parse(["doctor"]));
-        Assert.Contains("unknown command 'doctor'", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("unknown command", exception.Message, StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -1,18 +1,18 @@
 using XamlMcp.Server.Cli;
 
-namespace XamlMcp.Server.Doctor;
+namespace XamlMcp.Server.Diagnostics;
 
-internal sealed class DoctorCommand : ICommandHandler
+internal sealed class DiagnosticsCommand : ICommandHandler
 {
     private readonly string _serverVersion;
-    private readonly IDoctorProbe _probe;
+    private readonly IDiagnosticsProbe _probe;
 
-    public DoctorCommand(string serverVersion, string? directoryOverride)
-        : this(serverVersion, new DoctorChecks(directoryOverride))
+    public DiagnosticsCommand(string serverVersion, string? directoryOverride)
+        : this(serverVersion, new DiagnosticsChecks(directoryOverride))
     {
     }
 
-    internal DoctorCommand(string serverVersion, IDoctorProbe probe)
+    internal DiagnosticsCommand(string serverVersion, IDiagnosticsProbe probe)
     {
         _serverVersion = serverVersion;
         _probe = probe;
@@ -73,17 +73,17 @@ internal sealed class DoctorCommand : ICommandHandler
             return ExitCodes.Usage;
         }
 
-        var checks = new List<DoctorCheck>
+        var checks = new List<DiagnosticsCheck>
         {
             _probe.CheckRuntime(),
-            new("server-version", DoctorState.Pass, _serverVersion),
+            new("server-version", DiagnosticsState.Pass, _serverVersion),
             _probe.CheckDiscoveryDirectory(),
             _probe.CheckDesktopInstances(),
         };
         if (pid is not null || instanceId is not null)
         {
             checks.AddRange(await _probe.CheckAttachmentAsync(
-                new DoctorSelector(pid, instanceId),
+                new DiagnosticsSelector(pid, instanceId),
                 sourceName,
                 cancellationToken).ConfigureAwait(false));
         }
@@ -96,10 +96,10 @@ internal sealed class DoctorCommand : ICommandHandler
             checks.Add(await _probe.CheckAdbAsync(cancellationToken).ConfigureAwait(false));
         }
 
-        var report = new DoctorReport(1, _serverVersion, checks);
-        await DoctorRenderer.WriteAsync(
+        var report = new DiagnosticsReport(1, _serverVersion, checks);
+        await DiagnosticsRenderer.WriteAsync(
             report, json, _probe.SensitiveValues, output).ConfigureAwait(false);
-        return checks.Any(check => check.State == DoctorState.Fail)
+        return checks.Any(check => check.State == DiagnosticsState.Fail)
             ? ExitCodes.Failure
             : ExitCodes.Success;
     }

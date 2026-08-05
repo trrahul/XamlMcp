@@ -1,5 +1,5 @@
 using System.Reflection;
-using XamlMcp.Server.Doctor;
+using XamlMcp.Server.Diagnostics;
 using XamlMcp.Server.Init;
 using XamlMcp.Server.Processes;
 using XamlMcp.Server.Scenarios;
@@ -36,7 +36,7 @@ internal sealed class ServerApplication(
         return new ServerApplication(version, new Dictionary<ServerCommandKind, ICommandHandler>
         {
             [ServerCommandKind.Serve] = new McpHostRunner(version),
-            [ServerCommandKind.Check] = new DoctorCommand(version, directoryOverride: null),
+            [ServerCommandKind.Check] = new DiagnosticsCommand(version, directoryOverride: null),
             [ServerCommandKind.Init] = new InitCommand(version, new ProcessRunner()),
             [ServerCommandKind.Run] = new RunCommand(),
         });

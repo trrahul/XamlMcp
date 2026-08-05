@@ -2,12 +2,12 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using XamlMcp.Protocol;
 
-namespace XamlMcp.Server.Doctor;
+namespace XamlMcp.Server.Diagnostics;
 
-internal static partial class DoctorRenderer
+internal static partial class DiagnosticsRenderer
 {
     public static async Task WriteAsync(
-        DoctorReport report,
+        DiagnosticsReport report,
         bool json,
         IReadOnlyList<string> sensitiveValues,
         TextWriter output)
@@ -52,10 +52,10 @@ internal static partial class DoctorRenderer
         return safe;
     }
 
-    private static string Label(DoctorState state) => state switch
+    private static string Label(DiagnosticsState state) => state switch
     {
-        DoctorState.Pass => "PASS",
-        DoctorState.Warning => "WARN",
+        DiagnosticsState.Pass => "PASS",
+        DiagnosticsState.Warning => "WARN",
         _ => "FAIL",
     };
 

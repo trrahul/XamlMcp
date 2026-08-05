@@ -1,26 +1,26 @@
 using System.Text.Json;
-using XamlMcp.Server.Doctor;
+using XamlMcp.Server.Diagnostics;
 using Xunit;
 
-namespace XamlMcp.Tests.Doctor;
+namespace XamlMcp.Tests.Diagnostics;
 
-public sealed class DoctorCommandTests
+public sealed class DiagnosticsCommandTests
 {
     [Fact]
     public async Task Requested_Checks_Should_Run_In_Stable_Order()
     {
-        var probe = new FakeDoctorProbe
+        var probe = new FakeDiagnosticsProbe
         {
             Attachment =
             [
-                new("attachment", DoctorState.Pass, "attached"),
-                new("source-location", DoctorState.Warning, "missing", "enable diagnostics"),
+                new("attachment", DiagnosticsState.Pass, "attached"),
+                new("source-location", DiagnosticsState.Warning, "missing", "enable diagnostics"),
             ],
-            Driver = new("driver", DoctorState.Fail, "unavailable", "use Windows"),
-            Adb = new("adb", DoctorState.Fail, "missing", "install platform-tools"),
+            Driver = new("driver", DiagnosticsState.Fail, "unavailable", "use Windows"),
+            Adb = new("adb", DiagnosticsState.Fail, "missing", "install platform-tools"),
         };
         var output = new StringWriter();
-        var command = new DoctorCommand("1.2.3", probe);
+        var command = new DiagnosticsCommand("1.2.3", probe);
 
         var exitCode = await command.RunAsync(
             ["--json", "--pid", "42", "--source-name", "saveButton", "--driver", "--android"],
@@ -35,7 +35,7 @@ public sealed class DoctorCommandTests
                 "attachment", "source-location", "driver", "adb"],
             report.RootElement.GetProperty("checks").EnumerateArray()
                 .Select(check => check.GetProperty("id").GetString()));
-        Assert.Equal(new DoctorSelector(42, null), probe.Selector);
+        Assert.Equal(new DiagnosticsSelector(42, null), probe.Selector);
         Assert.Equal("saveButton", probe.SourceName);
     }
 
@@ -43,7 +43,7 @@ public sealed class DoctorCommandTests
     public async Task Source_Name_Should_Require_Exactly_One_Attachment_Selector()
     {
         var error = new StringWriter();
-        var command = new DoctorCommand("1.2.3", new FakeDoctorProbe());
+        var command = new DiagnosticsCommand("1.2.3", new FakeDiagnosticsProbe());
 
         var exitCode = await command.RunAsync(
             ["--source-name", "saveButton"], TextWriter.Null, error, default);
@@ -55,18 +55,18 @@ public sealed class DoctorCommandTests
     [Fact]
     public async Task Json_Renderer_Should_Not_Expose_Probe_Secrets()
     {
-        var probe = new FakeDoctorProbe
+        var probe = new FakeDiagnosticsProbe
         {
             SensitiveValues = ["secret-token", "secret-pipe", "C:\\private\\source"],
             Attachment =
             [
-                new("attachment", DoctorState.Fail,
+                new("attachment", DiagnosticsState.Fail,
                     "failed for token secret-token on pipe secret-pipe at C:\\private\\source",
                     "retry secret-token"),
             ],
         };
         var output = new StringWriter();
-        var command = new DoctorCommand("1.2.3", probe);
+        var command = new DiagnosticsCommand("1.2.3", probe);
 
         var exitCode = await command.RunAsync(
             ["--json", "--pid", "42"], output, TextWriter.Null, default);
@@ -82,7 +82,7 @@ public sealed class DoctorCommandTests
     {
         using var directory = new TempDirectory();
         var output = new StringWriter();
-        var command = new DoctorCommand("1.2.3", directory.Path);
+        var command = new DiagnosticsCommand("1.2.3", directory.Path);
 
         var exitCode = await command.RunAsync(["--json"], output, TextWriter.Null, default);
         using var report = JsonDocument.Parse(output.ToString());
@@ -100,7 +100,7 @@ public sealed class DoctorCommandTests
     public async Task Unknown_Option_Should_Return_Usage()
     {
         var error = new StringWriter();
-        var command = new DoctorCommand("1.2.3", directoryOverride: null);
+        var command = new DiagnosticsCommand("1.2.3", directoryOverride: null);
 
         var exitCode = await command.RunAsync(["--wat"], TextWriter.Null, error, default);
 
@@ -112,7 +112,7 @@ public sealed class DoctorCommandTests
     {
         public TempDirectory()
         {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"xamlmcp-doctor-{Guid.NewGuid():N}");
+            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"xamlmcp-diagnostics-{Guid.NewGuid():N}");
             Directory.CreateDirectory(Path);
         }
 
@@ -120,27 +120,27 @@ public sealed class DoctorCommandTests
         public void Dispose() => Directory.Delete(Path, recursive: true);
     }
 
-    private sealed class FakeDoctorProbe : IDoctorProbe
+    private sealed class FakeDiagnosticsProbe : IDiagnosticsProbe
     {
         public IReadOnlyList<string> SensitiveValues { get; init; } = [];
-        public IReadOnlyList<DoctorCheck> Attachment { get; init; } =
-            [new("attachment", DoctorState.Pass, "attached")];
-        public DoctorCheck Driver { get; init; } = new("driver", DoctorState.Pass, "available");
-        public DoctorCheck Adb { get; init; } = new("adb", DoctorState.Pass, "available");
-        public DoctorSelector? Selector { get; private set; }
+        public IReadOnlyList<DiagnosticsCheck> Attachment { get; init; } =
+            [new("attachment", DiagnosticsState.Pass, "attached")];
+        public DiagnosticsCheck Driver { get; init; } = new("driver", DiagnosticsState.Pass, "available");
+        public DiagnosticsCheck Adb { get; init; } = new("adb", DiagnosticsState.Pass, "available");
+        public DiagnosticsSelector? Selector { get; private set; }
         public string? SourceName { get; private set; }
 
-        public DoctorCheck CheckRuntime()
-            => new("runtime", DoctorState.Pass, ".NET 10");
+        public DiagnosticsCheck CheckRuntime()
+            => new("runtime", DiagnosticsState.Pass, ".NET 10");
 
-        public DoctorCheck CheckDiscoveryDirectory()
-            => new("discovery-directory", DoctorState.Pass, "available");
+        public DiagnosticsCheck CheckDiscoveryDirectory()
+            => new("discovery-directory", DiagnosticsState.Pass, "available");
 
-        public DoctorCheck CheckDesktopInstances()
-            => new("desktop-instances", DoctorState.Warning, "none", "start app");
+        public DiagnosticsCheck CheckDesktopInstances()
+            => new("desktop-instances", DiagnosticsState.Warning, "none", "start app");
 
-        public Task<IReadOnlyList<DoctorCheck>> CheckAttachmentAsync(
-            DoctorSelector selector,
+        public Task<IReadOnlyList<DiagnosticsCheck>> CheckAttachmentAsync(
+            DiagnosticsSelector selector,
             string? sourceName,
             CancellationToken cancellationToken)
         {
@@ -149,9 +149,9 @@ public sealed class DoctorCommandTests
             return Task.FromResult(Attachment);
         }
 
-        public DoctorCheck CheckDriver() => Driver;
+        public DiagnosticsCheck CheckDriver() => Driver;
 
-        public Task<DoctorCheck> CheckAdbAsync(CancellationToken cancellationToken)
+        public Task<DiagnosticsCheck> CheckAdbAsync(CancellationToken cancellationToken)
             => Task.FromResult(Adb);
     }
 }

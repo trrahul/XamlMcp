@@ -4,32 +4,32 @@ using System.Text.Json;
 using XamlMcp.Protocol;
 using XamlMcp.Server.Android;
 
-namespace XamlMcp.Server.Doctor;
+namespace XamlMcp.Server.Diagnostics;
 
-internal sealed class DoctorChecks(string? directoryOverride) : IDoctorProbe
+internal sealed class DiagnosticsChecks(string? directoryOverride) : IDiagnosticsProbe
 {
     private readonly string _directory = DiscoveryPaths.ResolveDirectory(directoryOverride);
     private readonly HashSet<string> _sensitive = new(StringComparer.Ordinal);
 
     public IReadOnlyList<string> SensitiveValues => _sensitive.ToArray();
 
-    public DoctorCheck CheckRuntime()
+    public DiagnosticsCheck CheckRuntime()
         => Environment.Version.Major >= 10
-            ? new("runtime", DoctorState.Pass, RuntimeInformation.FrameworkDescription)
+            ? new("runtime", DiagnosticsState.Pass, RuntimeInformation.FrameworkDescription)
             : new(
                 "runtime",
-                DoctorState.Fail,
+                DiagnosticsState.Fail,
                 RuntimeInformation.FrameworkDescription,
                 "Install the .NET 10 runtime.");
 
-    public DoctorCheck CheckDiscoveryDirectory()
+    public DiagnosticsCheck CheckDiscoveryDirectory()
     {
         _sensitive.Add(_directory);
         if (!Directory.Exists(_directory))
         {
             return new(
                 "discovery-directory",
-                DoctorState.Warning,
+                DiagnosticsState.Warning,
                 "Discovery directory has not been created.",
                 "Start an instrumented app once to create it.");
         }
@@ -37,19 +37,19 @@ internal sealed class DoctorChecks(string? directoryOverride) : IDoctorProbe
         try
         {
             _ = Directory.EnumerateFileSystemEntries(_directory).Take(1).ToArray();
-            return new("discovery-directory", DoctorState.Pass, "Discovery directory is readable.");
+            return new("discovery-directory", DiagnosticsState.Pass, "Discovery directory is readable.");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             return new(
                 "discovery-directory",
-                DoctorState.Fail,
+                DiagnosticsState.Fail,
                 "Discovery directory is not readable.",
                 "Restore current-user read/write access to the XamlMcp discovery directory.");
         }
     }
 
-    public DoctorCheck CheckDesktopInstances()
+    public DiagnosticsCheck CheckDesktopInstances()
     {
         if (!Directory.Exists(_directory))
         {
@@ -68,21 +68,21 @@ internal sealed class DoctorChecks(string? directoryOverride) : IDoctorProbe
         {
             return new(
                 "desktop-instances",
-                DoctorState.Warning,
+                DiagnosticsState.Warning,
                 $"Removed {stale} stale discovery record(s); found {live.Count} live app(s).",
                 "Restart the affected app if it should still be discoverable.");
         }
         return live.Count == 0
             ? NoDesktopInstances()
-            : new("desktop-instances", DoctorState.Pass, $"Found {live.Count} instrumented app(s).");
+            : new("desktop-instances", DiagnosticsState.Pass, $"Found {live.Count} instrumented app(s).");
     }
 
-    public async Task<IReadOnlyList<DoctorCheck>> CheckAttachmentAsync(
-        DoctorSelector selector,
+    public async Task<IReadOnlyList<DiagnosticsCheck>> CheckAttachmentAsync(
+        DiagnosticsSelector selector,
         string? sourceName,
         CancellationToken cancellationToken)
     {
-        var checks = new List<DoctorCheck>();
+        var checks = new List<DiagnosticsCheck>();
         await using var session = new AgentSession(_directory);
         CapabilitiesDto capabilities;
         try
@@ -97,7 +97,7 @@ internal sealed class DoctorChecks(string? directoryOverride) : IDoctorProbe
             [
                 new(
                 "attachment",
-                DoctorState.Fail,
+                DiagnosticsState.Fail,
                 "The selected app could not be authenticated.",
                 "Run list-apps again and align the server and agent package versions."),
             ];
@@ -105,7 +105,7 @@ internal sealed class DoctorChecks(string? directoryOverride) : IDoctorProbe
 
         checks.Add(new(
             "attachment",
-            DoctorState.Pass,
+            DiagnosticsState.Pass,
             $"Authenticated to {capabilities.Product} protocol {capabilities.ProtocolVersion}."));
         try
         {
@@ -116,20 +116,20 @@ internal sealed class DoctorChecks(string? directoryOverride) : IDoctorProbe
         {
             checks.Add(new(
                 "source-location",
-                DoctorState.Fail,
+                DiagnosticsState.Fail,
                 "The XAML source probe could not be completed.",
                 "Choose a unique live framework name and retry --source-name."));
         }
         return checks;
     }
 
-    public DoctorCheck CheckDriver()
+    public DiagnosticsCheck CheckDriver()
     {
         if (!OperatingSystem.IsWindows())
         {
             return new(
                 "driver",
-                DoctorState.Fail,
+                DiagnosticsState.Fail,
                 "Native driver tools are Windows-only.",
                 "Run the server on Windows or omit --driver.");
         }
@@ -137,15 +137,15 @@ internal sealed class DoctorChecks(string? directoryOverride) : IDoctorProbe
         var driverPath = Path.Combine(AppContext.BaseDirectory, "driver", "XamlMcp.Driver.dll");
         _sensitive.Add(driverPath);
         return File.Exists(driverPath)
-            ? new("driver", DoctorState.Pass, "Native driver payload is available.")
+            ? new("driver", DiagnosticsState.Pass, "Native driver payload is available.")
             : new(
                 "driver",
-                DoctorState.Fail,
+                DiagnosticsState.Fail,
                 "Native driver payload is missing.",
                 "Reinstall XamlMcp.Server and verify the tool package contents.");
     }
 
-    public async Task<DoctorCheck> CheckAdbAsync(CancellationToken cancellationToken)
+    public async Task<DiagnosticsCheck> CheckAdbAsync(CancellationToken cancellationToken)
     {
         try
         {
@@ -160,10 +160,10 @@ internal sealed class DoctorChecks(string? directoryOverride) : IDoctorProbe
             return available == 0
                 ? new(
                     "adb",
-                    DoctorState.Warning,
+                    DiagnosticsState.Warning,
                     "ADB is available, but no authorized Android device is online.",
                     "Start an emulator or authorize a connected device, then retry.")
-                : new("adb", DoctorState.Pass, $"ADB found {available} authorized device(s).");
+                : new("adb", DiagnosticsState.Pass, $"ADB found {available} authorized device(s).");
         }
         catch (Exception exception) when (exception is Win32Exception
             or FileNotFoundException
@@ -171,20 +171,20 @@ internal sealed class DoctorChecks(string? directoryOverride) : IDoctorProbe
         {
             return new(
                 "adb",
-                DoctorState.Fail,
+                DiagnosticsState.Fail,
                 "ADB could not be executed.",
                 "Install Android SDK platform-tools and set ANDROID_SDK_ROOT.");
         }
     }
 
-    private static DoctorCheck NoDesktopInstances()
+    private static DiagnosticsCheck NoDesktopInstances()
         => new(
             "desktop-instances",
-            DoctorState.Warning,
+            DiagnosticsState.Warning,
             "No instrumented desktop app is running.",
             "Start a supported app with its XamlMcp agent attached.");
 
-    private static async Task<DoctorCheck> CheckSourceAsync(
+    private static async Task<DiagnosticsCheck> CheckSourceAsync(
         AgentClient client,
         CapabilitiesDto capabilities,
         string? sourceName,
@@ -195,7 +195,7 @@ internal sealed class DoctorChecks(string? directoryOverride) : IDoctorProbe
         {
             return new(
                 "source-location",
-                DoctorState.Warning,
+                DiagnosticsState.Warning,
                 "XAML source locations are unavailable for this attachment.",
                 SourceRemediation(capabilities.FrameworkId));
         }
@@ -203,7 +203,7 @@ internal sealed class DoctorChecks(string? directoryOverride) : IDoctorProbe
         {
             return new(
                 "source-location",
-                DoctorState.Pass,
+                DiagnosticsState.Pass,
                 "The agent supports XAML source locations.");
         }
 
@@ -217,7 +217,7 @@ internal sealed class DoctorChecks(string? directoryOverride) : IDoctorProbe
         {
             return new(
                 "source-location",
-                DoctorState.Fail,
+                DiagnosticsState.Fail,
                 $"Source probe name matched {search.TotalMatches} nodes.",
                 "Choose a unique framework name and retry --source-name.");
         }
@@ -238,11 +238,11 @@ internal sealed class DoctorChecks(string? directoryOverride) : IDoctorProbe
         return props.SourceLocation is { } location
             ? new(
                 "source-location",
-                DoctorState.Pass,
+                DiagnosticsState.Pass,
                 $"Mapped the node to {location.Source}:{location.Line}:{location.Column}.")
             : new(
                 "source-location",
-                DoctorState.Warning,
+                DiagnosticsState.Warning,
                 "The selected node has no XAML source metadata.",
                 SourceRemediation(capabilities.FrameworkId));
     }
