@@ -11,13 +11,14 @@ commands and automation patterns, and observe changes over an authenticated loca
 See the [XamlMcp installation and configuration guide](https://www.rahultr.dev/xamlmcp/) for a
 focused setup path across supported frameworks and AI clients.
 
-The current release is `1.0.0-preview.2`. It supports Avalonia, modern .NET WPF,
+The current release is `1.0.0-preview.3`. It supports Avalonia, modern .NET WPF,
 self-contained unpackaged WinUI 3, and .NET MAUI on Windows and Android. Protocol version 2 is
 stable. Native MAUI nodes, iOS, and Mac Catalyst are unsupported.
 
-See the [framework feature and tool matrix](docs/framework-feature-matrix.md) for per-tool support
-and capability limits. The [preview release guide](docs/preview-release.md) explains the package
-roles, installation options, and verification commands.
+See the [changelog](CHANGELOG.md) for user-facing release history and the
+[framework feature and tool matrix](docs/framework-feature-matrix.md) for per-tool support and
+capability limits. The [preview release guide](docs/preview-release.md) explains the package roles,
+installation options, and verification commands.
 
 ## Packages
 
@@ -40,10 +41,10 @@ building this repo or the sample from source) needs the **.NET 10 SDK/runtime**.
 Add the agent package for your UI framework:
 
 ```
-dotnet add package XamlMcp.Avalonia --version 1.0.0-preview.2
-dotnet add package XamlMcp.Wpf --version 1.0.0-preview.2
-dotnet add package XamlMcp.WinUI --version 1.0.0-preview.2
-dotnet add package XamlMcp.Maui --version 1.0.0-preview.2
+dotnet add package XamlMcp.Avalonia --version 1.0.0-preview.3
+dotnet add package XamlMcp.Wpf --version 1.0.0-preview.3
+dotnet add package XamlMcp.WinUI --version 1.0.0-preview.3
+dotnet add package XamlMcp.Maui --version 1.0.0-preview.3
 ```
 
 The agent's floor is **Avalonia 11.3.18**. If your project pins older references (the
@@ -53,13 +54,13 @@ error — bump your `Avalonia.*` package references to at least 11.3.18.
 Install the MCP server tool:
 
 ```
-dotnet tool install --global XamlMcp.Server --version 1.0.0-preview.2
+dotnet tool install --global XamlMcp.Server --version 1.0.0-preview.3
 ```
 
 You can also run the server without a global installation:
 
 ```
-dnx XamlMcp.Server@1.0.0-preview.2
+dnx XamlMcp.Server@1.0.0-preview.3
 ```
 
 ## Attach the Avalonia agent
@@ -232,14 +233,14 @@ codex mcp get xamlmcp
 To register the pinned preview for your user account or from another project, run:
 
 ```powershell
-claude mcp add --scope user xamlmcp -- dnx XamlMcp.Server@1.0.0-preview.2
-codex mcp add xamlmcp -- dnx XamlMcp.Server@1.0.0-preview.2
+claude mcp add --scope user xamlmcp -- dnx XamlMcp.Server@1.0.0-preview.3
+codex mcp add xamlmcp -- dnx XamlMcp.Server@1.0.0-preview.3
 ```
 
 Alternatively, install the tool globally and register its `xamlmcp` command:
 
 ```powershell
-dotnet tool install --global XamlMcp.Server --version 1.0.0-preview.2
+dotnet tool install --global XamlMcp.Server --version 1.0.0-preview.3
 claude mcp add --scope user xamlmcp -- xamlmcp
 codex mcp add xamlmcp -- xamlmcp
 ```
@@ -390,11 +391,11 @@ unreachable by `input`. The **driver** runs inside `XamlMcp.Server` to cover tha
 off by default and Windows-only. Enable it in the command registered with your MCP client:
 
 ```powershell
-claude mcp add --scope user xamlmcp -- dnx XamlMcp.Server@1.0.0-preview.2 --enable-driver
-codex mcp add xamlmcp -- dnx XamlMcp.Server@1.0.0-preview.2 --enable-driver
+claude mcp add --scope user xamlmcp -- dnx XamlMcp.Server@1.0.0-preview.3 --enable-driver
+codex mcp add xamlmcp -- dnx XamlMcp.Server@1.0.0-preview.3 --enable-driver
 ```
 
-If you installed the global tool, replace `dnx XamlMcp.Server@1.0.0-preview.2` with `xamlmcp`.
+If you installed the global tool, replace `dnx XamlMcp.Server@1.0.0-preview.3` with `xamlmcp`.
 Remove or update an existing `xamlmcp` client entry before registering the Driver-enabled command.
 
 The choreography: click the button that opens the dialog (`input`/`action`), then

@@ -1,6 +1,6 @@
 Set-StrictMode -Version Latest
 
-$script:ReleaseTestVersion = '1.0.0-preview.2'
+$script:ReleaseTestVersion = '1.0.0-preview.3'
 
 function Copy-ReleaseTestEnvironment {
     param(

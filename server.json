@@ -3,7 +3,7 @@
   "name": "io.github.trrahul/xamlmcp",
   "title": "XamlMcp",
   "description": "Inspect and drive Avalonia, WPF, WinUI, and .NET MAUI apps through MCP.",
-  "version": "1.0.0-preview.2",
+  "version": "1.0.0-preview.3",
   "repository": {
     "url": "https://github.com/trrahul/XamlMcp",
     "source": "github"
@@ -13,7 +13,7 @@
       "registryType": "nuget",
       "registryBaseUrl": "https://api.nuget.org/v3/index.json",
       "identifier": "XamlMcp.Server",
-      "version": "1.0.0-preview.2",
+      "version": "1.0.0-preview.3",
       "runtimeHint": "dnx",
       "transport": {
         "type": "stdio"

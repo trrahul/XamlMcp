@@ -10,7 +10,7 @@ public sealed class InitCommandTests
     public async Task Codex_Dnx_Should_Use_The_Running_Package_Version_Without_A_Shell()
     {
         var runner = new RecordingRunner();
-        var command = new InitCommand("1.0.0-preview.2", runner);
+        var command = new InitCommand("1.0.0-preview.3", runner);
 
         var exitCode = await command.RunAsync(
             ["--client", "codex", "--scope", "user"],
@@ -22,7 +22,7 @@ public sealed class InitCommandTests
         var call = Assert.Single(runner.Calls);
         Assert.Equal("codex", call.FileName);
         Assert.Equal(
-            ["mcp", "add", "xamlmcp", "--", "dnx", "XamlMcp.Server@1.0.0-preview.2"],
+            ["mcp", "add", "xamlmcp", "--", "dnx", "XamlMcp.Server@1.0.0-preview.3"],
             call.Arguments);
         Assert.False(call.UseShellExecute);
     }
@@ -32,7 +32,7 @@ public sealed class InitCommandTests
     {
         var runner = new RecordingRunner();
         var output = new StringWriter();
-        var command = new InitCommand("1.0.0-preview.2", runner);
+        var command = new InitCommand("1.0.0-preview.3", runner);
 
         var exitCode = await command.RunAsync(
             ["--client", "claude", "--scope", "project", "--dry-run"],
@@ -69,7 +69,7 @@ public sealed class InitCommandTests
     {
         var runner = new RecordingRunner();
         var error = new StringWriter();
-        var command = new InitCommand("1.0.0-preview.2", runner, inventoryPath: null);
+        var command = new InitCommand("1.0.0-preview.3", runner, inventoryPath: null);
 
         var exitCode = await command.RunAsync(
             ["--client", "codex", "--scope", "user", "--version", "1.0.0-preview.1"],
@@ -87,7 +87,7 @@ public sealed class InitCommandTests
     {
         var runner = new RecordingRunner();
         var error = new StringWriter();
-        var command = new InitCommand("1.0.0-preview.2", runner, inventoryPath: null);
+        var command = new InitCommand("1.0.0-preview.3", runner, inventoryPath: null);
 
         var exitCode = await command.RunAsync(
             ["--client", "codex", "--scope", "project"],
