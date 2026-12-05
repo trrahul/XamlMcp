@@ -2,6 +2,16 @@
 
 This file records notable user-facing changes to XamlMcp.
 
+## [1.0.0] - 2026-12-05
+
+First stable release. It contains the same functionality as `1.0.0-preview.3`.
+
+### Known limitations
+
+- Framework capabilities still differ. WinUI and .NET MAUI do not yet provide binding or XAML
+  failure diagnostics. iOS and Mac Catalyst remain unsupported. See the
+  [framework feature matrix](docs/framework-feature-matrix.md) for details.
+
 ## [1.0.0-preview.3] - 2026-08-05
 
 ### Added

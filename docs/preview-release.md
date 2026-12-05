@@ -1,9 +1,9 @@
-# XamlMcp preview release
+# XamlMcp release
 
-The current release is `1.0.0-preview.3`. Pin the full preview version because APIs and package
-contents may change before `1.0.0`.
+The current release is `1.0.0`, the first stable release. Use the same version for the agent
+package and the server tool.
 
-See the [changelog](../CHANGELOG.md) for a high-level summary of changes in this preview.
+See the [changelog](../CHANGELOG.md) for a high-level summary of changes in this release.
 
 ## Choose a package
 
@@ -30,10 +30,10 @@ an instrumented application.
 Choose the command for your application:
 
 ```powershell
-dotnet add package XamlMcp.Avalonia --version 1.0.0-preview.3
-dotnet add package XamlMcp.Wpf --version 1.0.0-preview.3
-dotnet add package XamlMcp.WinUI --version 1.0.0-preview.3
-dotnet add package XamlMcp.Maui --version 1.0.0-preview.3
+dotnet add package XamlMcp.Avalonia --version 1.0.0
+dotnet add package XamlMcp.Wpf --version 1.0.0
+dotnet add package XamlMcp.WinUI --version 1.0.0
+dotnet add package XamlMcp.Maui --version 1.0.0
 ```
 
 Follow the framework-specific attachment example in the [README](../README.md). Agent attachment
@@ -44,20 +44,20 @@ requires an explicit diagnostic build or launch opt-in.
 Install the server as a global .NET tool:
 
 ```powershell
-dotnet tool install --global XamlMcp.Server --version 1.0.0-preview.3
+dotnet tool install --global XamlMcp.Server --version 1.0.0
 ```
 
 Or run the package directly:
 
 ```powershell
-dnx XamlMcp.Server@1.0.0-preview.3
+dnx XamlMcp.Server@1.0.0
 ```
 
 Register the pinned package directly with Claude Code or Codex:
 
 ```powershell
-claude mcp add --scope user xamlmcp -- dnx XamlMcp.Server@1.0.0-preview.3
-codex mcp add xamlmcp -- dnx XamlMcp.Server@1.0.0-preview.3
+claude mcp add --scope user xamlmcp -- dnx XamlMcp.Server@1.0.0
+codex mcp add xamlmcp -- dnx XamlMcp.Server@1.0.0
 ```
 
 If you installed the global tool, replace everything after `--` with `xamlmcp`. Each client starts
@@ -188,9 +188,9 @@ All eight packages use the same version.
 After a clean local proof and review, tag its exact commit and dry-run the local publisher:
 
 ```powershell
-git tag v1.0.0-preview.3
+git tag v1.0.0
 pwsh eng/release/Publish-LocalPreview.ps1 `
-  -ProofDirectory artifacts/releases/1.0.0-preview.3/<run-id> -WhatIf
+  -ProofDirectory artifacts/releases/1.0.0/<run-id> -WhatIf
 ```
 
 For the actual push, set `NUGET_API_KEY` in the current process and rerun without `-WhatIf`.
