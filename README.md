@@ -22,16 +22,16 @@ installation options, and verification commands.
 
 ## Packages
 
-| Package | What it is |
-|---|---|
-| `XamlMcp.Avalonia` | In-process agent for Avalonia apps (net8.0, Avalonia 11.3.18+ and 12.x) |
-| `XamlMcp.Wpf` | In-process agent for modern .NET WPF apps (net8.0-windows) |
-| `XamlMcp.WinUI` | In-process agent for unpackaged WinUI 3 apps (Windows App SDK 2.3.1) |
-| `XamlMcp.Maui` | Logical agent for .NET MAUI 10.0.80 (`net10.0`, Windows, and Android API 24+; screenshots require API 26+) |
-| `XamlMcp.Windows.Input` | Shared guarded Win32 raw-input core used by Windows framework agents |
-| `XamlMcp.Agent.Hosting` | Framework-neutral desktop discovery, authentication, and named-pipe host |
-| `XamlMcp.Protocol` | Shared JSON-RPC contract — DTOs and framing; no UI-framework dependency |
-| `XamlMcp.Server` | Stdio MCP server: a `dotnet tool` named `xamlmcp` that connects AI clients to running agents |
+| Package | Downloads | What it is |
+|---|---|---|
+| `XamlMcp.Avalonia` | [![XamlMcp.Avalonia downloads](https://img.shields.io/nuget/dt/XamlMcp.Avalonia)](https://www.nuget.org/packages/XamlMcp.Avalonia) | In-process agent for Avalonia apps (net8.0, Avalonia 11.3.18+ and 12.x) |
+| `XamlMcp.Wpf` | [![XamlMcp.Wpf downloads](https://img.shields.io/nuget/dt/XamlMcp.Wpf)](https://www.nuget.org/packages/XamlMcp.Wpf) | In-process agent for modern .NET WPF apps (net8.0-windows) |
+| `XamlMcp.WinUI` | [![XamlMcp.WinUI downloads](https://img.shields.io/nuget/dt/XamlMcp.WinUI)](https://www.nuget.org/packages/XamlMcp.WinUI) | In-process agent for unpackaged WinUI 3 apps (Windows App SDK 2.3.1) |
+| `XamlMcp.Maui` | [![XamlMcp.Maui downloads](https://img.shields.io/nuget/dt/XamlMcp.Maui)](https://www.nuget.org/packages/XamlMcp.Maui) | Logical agent for .NET MAUI 10.0.80 (`net10.0`, Windows, and Android API 24+; screenshots require API 26+) |
+| `XamlMcp.Windows.Input` | [![XamlMcp.Windows.Input downloads](https://img.shields.io/nuget/dt/XamlMcp.Windows.Input)](https://www.nuget.org/packages/XamlMcp.Windows.Input) | Shared guarded Win32 raw-input core used by Windows framework agents |
+| `XamlMcp.Agent.Hosting` | [![XamlMcp.Agent.Hosting downloads](https://img.shields.io/nuget/dt/XamlMcp.Agent.Hosting)](https://www.nuget.org/packages/XamlMcp.Agent.Hosting) | Framework-neutral desktop discovery, authentication, and named-pipe host |
+| `XamlMcp.Protocol` | [![XamlMcp.Protocol downloads](https://img.shields.io/nuget/dt/XamlMcp.Protocol)](https://www.nuget.org/packages/XamlMcp.Protocol) | Shared JSON-RPC contract — DTOs and framing; no UI-framework dependency |
+| `XamlMcp.Server` | [![XamlMcp.Server downloads](https://img.shields.io/nuget/dt/XamlMcp.Server)](https://www.nuget.org/packages/XamlMcp.Server) | Stdio MCP server: a `dotnet tool` named `xamlmcp` that connects AI clients to running agents |
 
 ## Install
 

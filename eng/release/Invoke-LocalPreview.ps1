@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('1.0.0-preview.3')]
+    [ValidateSet('1.0.0')]
     [string] $Version,
 
     [Parameter(Mandatory)]

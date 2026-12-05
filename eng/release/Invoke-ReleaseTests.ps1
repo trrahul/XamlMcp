@@ -1,6 +1,6 @@
 Set-StrictMode -Version Latest
 
-$script:ReleaseTestVersion = '1.0.0-preview.3'
+$script:ReleaseTestVersion = '1.0.0'
 
 function Invoke-ReleaseTestMatrix {
     [CmdletBinding()]
