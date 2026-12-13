@@ -18,7 +18,7 @@ public sealed class BindingDiagnosticsService(
 {
     private static readonly DiagnosticGapDto s_modeGap = new(
         "bindings.mode",
-        "Avalonia does not expose the effective binding mode through its public diagnostics API.");
+        "The loaded Avalonia runtime did not expose a recognized effective mode for this binding expression.");
 
     /// <summary>Returns all inspectable binding-related facts for one node.</summary>
     public BindingsResult GetBindings(NodeRef nodeRef)
@@ -68,7 +68,11 @@ public sealed class BindingDiagnosticsService(
         var kind = NormalizeKind(info.Kind);
         var errors = Classify(info);
         var status = BindingDiagnosticRules.Status(info.IsRunning ? "active" : "inactive", errors);
-        var gaps = new List<DiagnosticGapDto> { s_modeGap };
+        var gaps = new List<DiagnosticGapDto>();
+        if (info.Mode is null)
+        {
+            gaps.Add(s_modeGap);
+        }
         if (errors.Count > 0)
         {
             gaps.Add(new DiagnosticGapDto(
@@ -98,7 +102,7 @@ public sealed class BindingDiagnosticsService(
             Bound(info.FrameworkDescription),
             info.LeafSourceState == "present" ? ValueCodec.Encode(info.Source) : null,
             Bound(info.SourceType),
-            Mode: null,
+            Mode: Bound(info.Mode),
             Bound(info.ConverterType),
             ValueCodec.Encode(info.CurrentValue),
             status,

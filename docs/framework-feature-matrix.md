@@ -51,7 +51,7 @@ Android discovery reads a per-launch descriptor from app-private storage through
 | `set-prop` | Supported | Supported | Limited by property catalog | Limited by bindable-property type |
 | `set-prop` `Uri` reference targets | Supported | Supported | Supported | Supported |
 | `styles` | Limited | Limited | Limited | Limited |
-| `bindings` | Limited: mode gap | Supported | Unsupported | Unsupported |
+| `bindings` | Limited: composite details | Supported | Unsupported | Unsupported |
 | `failures` action-correlated XAML evidence | Supported | Supported | Unsupported | Unsupported |
 | `resources` | Supported | Supported | Supported | Limited |
 | `pseudo-classes` discovery | Supported: declared/inherited and active names | Unsupported | Unsupported | Unsupported |
@@ -94,9 +94,13 @@ a verb while a particular node returns a typed unsupported error.
 - Style diagnostics and raw input depend on runtime capabilities.
 - Pseudo-class discovery combines inherited `PseudoClassesAttribute` metadata with active runtime
   names. Inactive undeclared custom names are not discoverable; bounded results flag truncation.
-- Binding diagnostics use public entry points plus public runtime members. Avalonia does not expose
-  effective binding mode or the raw exception object, so those fields are explicit gaps; source,
-  path, converter, current value, status, DataContext origin, and template identity remain available.
+- Binding diagnostics report effective modes for reflection, compiled, template, and indexer
+  bindings. Mode inspection probes known runtime members, including private fields, on Avalonia
+  11.3/12.x; an unavailable or unrecognized expression contract leaves an explicit `bindings.mode`
+  gap without disabling the other diagnostics. `Default` reflects the instantiated direction,
+  including property metadata overrides and template bindings' `OneWay` default.
+- The raw binding exception remains an explicit gap; source, path, converter, current value,
+  status, DataContext origin, and template identity remain available where the runtime exposes them.
 - `failures` starts bounded binding/dispatcher capture before the first mutation or query. Mutation
   results provide the cursor used to retrieve only later evidence; substituted values are omitted.
 

@@ -498,8 +498,9 @@ WPF — wrong path, missing source, and converter failure each produce a distinc
 result; every framework either implements the capability or reports a typed gap; the framework
 feature matrix and user documentation describe the capability in developer-outcome terms.
 
-Implemented with one combined answer on Avalonia and WPF. Avalonia reports explicit gaps for mode
-and raw exception details; WinUI and MAUI advertise `bindings: false` and return
+Implemented with one combined answer on Avalonia and WPF. Avalonia reports effective modes for
+recognized runtime expressions, with explicit gaps for unsupported mode contracts and raw exception
+details; WinUI and MAUI advertise `bindings: false` and return
 `unsupported-capability`. WPF reports converter failures retained by `BindingExpression`; a converter
 exception that escapes directly into application code is not retained by WPF for later inspection.
 

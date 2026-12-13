@@ -50,6 +50,11 @@ constraint it handles:
 These comments are the map for re-verifying the shim against each new Avalonia release — they are
 constraints the code cannot express, not narration.
 
+Effective binding modes additionally require private runtime state on Avalonia 11.3/12.x.
+Keep that inspection in `BindingModeCompat`: recognize exact framework expression types, check the
+member's type, never write it, and report a field-level gap if the expected contract is unavailable.
+Do not infer an unknown expression's effective direction from the target property's default.
+
 ## What we deliberately do not adopt from Avalonia
 
 Monorepo machinery that doesn't apply here: API-compat CI tooling, SBOM generation, Appium

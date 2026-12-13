@@ -21,9 +21,13 @@ public sealed record AvaloniaBindingInfo(
     string ErrorType,
     string LeafSourceState,
     bool LeafValueIsUnset,
-    IReadOnlyList<string> UnavailableFields);
+    IReadOnlyList<string> UnavailableFields)
+{
+    /// <summary>Effective runtime mode, or null when the expression contract is not recognized.</summary>
+    public string? Mode { get; init; }
+}
 
-/// <summary>Normalizes Avalonia's public-at-runtime binding members behind one compatibility probe.</summary>
+/// <summary>Normalizes Avalonia binding members, with optional runtime details isolated in compatibility readers.</summary>
 public static class BindingDiagnosticsCompat
 {
     /// <summary>Probes and constructs the normalized binding reader.</summary>
@@ -40,6 +44,7 @@ public static class BindingDiagnosticsCompat
             var targetProperty = RequireProperty(contract, "TargetProperty");
             var getValue = contract.GetMethod("GetValue", Type.EmptyTypes)
                 ?? throw new MissingMemberException($"{contract.FullName}.GetValue not found.");
+            var readMode = BindingModeCompat.CreateReader();
 
             return expression =>
             {
@@ -86,7 +91,10 @@ public static class BindingDiagnosticsCompat
                     SafeGet(errorType, expression)?.ToString() ?? "Unknown",
                     leaf is null ? "unavailable" : source is null ? "null" : "present",
                     leaf is not null && ReferenceEquals(leafValue, AvaloniaProperty.UnsetValue),
-                    unavailable.Distinct(StringComparer.Ordinal).ToArray());
+                    unavailable.Distinct(StringComparer.Ordinal).ToArray())
+                {
+                    Mode = readMode(expression),
+                };
             };
         });
 

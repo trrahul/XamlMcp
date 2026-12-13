@@ -44,6 +44,7 @@ public class BindingDiagnosticsCompatTests
             Assert.Equal("Name", info.Path);
             Assert.Contains("Name", info.FrameworkDescription);
             Assert.Equal(typeof(Person).FullName, info.SourceType);
+            Assert.Equal("OneWay", info.Mode);
             Assert.Equal("Ada", info.CurrentValue);
             Assert.False(info.CurrentValueIsUnset);
             Assert.True(info.IsRunning);
@@ -80,22 +81,6 @@ public class BindingDiagnosticsCompatTests
             Assert.True(converterInfo.CurrentValueIsUnset);
             return true;
         });
-    }
-
-    [Fact]
-    public void Compat_Source_Should_Not_Read_Private_Members_Or_Fields()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "XamlMcp.slnx")))
-        {
-            directory = directory.Parent;
-        }
-
-        Assert.NotNull(directory);
-        var source = File.ReadAllText(Path.Combine(
-            directory.FullName, "src", "XamlMcp.Avalonia", "Compat", "BindingDiagnosticsCompat.cs"));
-        Assert.DoesNotContain("BindingFlags.NonPublic", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("GetField(", source, StringComparison.Ordinal);
     }
 
     private static TextBlock Bound(Binding binding, object? dataContext = null)

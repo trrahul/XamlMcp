@@ -826,6 +826,8 @@ public class InspectorServiceTests
 
         var bindings = Assert.IsType<BindingsResult>(result);
         Assert.Equal("active", Assert.Single(bindings.Bindings).Status);
+        Assert.Equal("OneWay", Assert.Single(bindings.Bindings).Mode);
+        Assert.DoesNotContain(bindings.Gaps, gap => gap.Field == "bindings.mode");
         await HeadlessFixture.Dispatch(() => { cleanup(); return 0; });
     }
 
