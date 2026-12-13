@@ -266,6 +266,12 @@ public sealed class AndroidAdbFixture : IAsyncLifetime
 
     public static string? TryResolveAdbPath()
     {
+        // The package proof can resolve ADB from PATH outside the standard SDK locations.
+        if (Environment.GetEnvironmentVariable("XAMLMCP_ANDROID_ADB_PATH") is { Length: > 0 } adbPath)
+        {
+            return File.Exists(adbPath) ? adbPath : null;
+        }
+
         var executable = OperatingSystem.IsWindows() ? "adb.exe" : "adb";
         var roots = new[]
         {

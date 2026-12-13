@@ -49,7 +49,7 @@ function Resolve-Adb {
     $resolved = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
         Select-Object -First 1
     if (-not $resolved) { throw 'ADB was not found.' }
-    return $resolved
+    return (Resolve-Path -LiteralPath $resolved).ProviderPath
 }
 
 function Invoke-Adb {
@@ -131,7 +131,7 @@ if (($ExpectedApiLevel -eq 24 -and $actualApi -ne 24) -or
 $priorNuGetPackages = $env:NUGET_PACKAGES
 $prior = @{}
 foreach ($variable in @(
-    'XAMLMCP_ANDROID_LIVE', 'XAMLMCP_ANDROID_DEVICE',
+    'XAMLMCP_ANDROID_LIVE', 'XAMLMCP_ANDROID_DEVICE', 'XAMLMCP_ANDROID_ADB_PATH',
     'XAMLMCP_ANDROID_EXPECT_SCREENSHOT', 'XAMLMCP_MAUI_ANDROID_CONSUMER_PACKAGE',
     'XAMLMCP_PACKAGE_FEED', 'XAMLMCP_PACKAGE_VERSION',
     'XAMLMCP_PACKAGE_NUGET_CONFIG')) {
@@ -162,6 +162,7 @@ try {
 
     $env:XAMLMCP_ANDROID_LIVE = '1'
     $env:XAMLMCP_ANDROID_DEVICE = $DeviceSerial
+    $env:XAMLMCP_ANDROID_ADB_PATH = $script:adb
     $env:XAMLMCP_ANDROID_EXPECT_SCREENSHOT = $(if ($ExpectScreenshot) { '1' } else { '0' })
     $env:XAMLMCP_MAUI_ANDROID_CONSUMER_PACKAGE = $packageId
     $env:XAMLMCP_PACKAGE_FEED = $feed
