@@ -27,6 +27,7 @@ public sealed class BindingDiagnosticsService(
         var read = bindingInfo.Require();
         var bindings = new List<BindingDiagnosticDto>();
         var bindingsTruncated = false;
+        var exceptionProjector = new BindingExceptionProjector();
 
         foreach (var property in AvaloniaPropertyCollection.CollectAll(node))
         {
@@ -41,7 +42,7 @@ public sealed class BindingDiagnosticsService(
                 bindingsTruncated = true;
                 break;
             }
-            bindings.Add(Project(read(expression)));
+            bindings.Add(Project(read(expression), exceptionProjector));
         }
 
         var dataContext = DescribeDataContext(node);
@@ -63,21 +64,34 @@ public sealed class BindingDiagnosticsService(
             Gaps: gaps);
     }
 
-    private static BindingDiagnosticDto Project(AvaloniaBindingInfo info)
+    private static BindingDiagnosticDto Project(AvaloniaBindingInfo info, BindingExceptionProjector exceptionProjector)
     {
         var kind = NormalizeKind(info.Kind);
-        var errors = Classify(info);
+        var errors = Classify(info).ToArray();
         var status = BindingDiagnosticRules.Status(info.IsRunning ? "active" : "inactive", errors);
         var gaps = new List<DiagnosticGapDto>();
         if (info.Mode is null)
         {
             gaps.Add(s_modeGap);
         }
-        if (errors.Count > 0)
+        if (errors.Length > 0 && info.RetainedException is { } exception)
+        {
+            var details = exceptionProjector.Project(exception);
+            errors[0] = errors[0] with { Exception = details };
+            if (details is null || details.Truncated)
+            {
+                gaps.Add(new DiagnosticGapDto(
+                    "bindings.errors.raw",
+                    details is null
+                        ? "Exception details were omitted because the response budget was exhausted."
+                        : "Exception details were bounded or contained unreadable fields; see the exception's truncated flag."));
+            }
+        }
+        else if (errors.Length > 0 && !info.UnavailableFields.Contains("bindings.errors.raw"))
         {
             gaps.Add(new DiagnosticGapDto(
                 "bindings.errors.raw",
-                "Avalonia does not expose the raw binding exception through its public diagnostics API."));
+                "Avalonia did not retain an exception for this binding error state."));
         }
         gaps.AddRange(info.UnavailableFields.Select(field => new DiagnosticGapDto(
             field,

@@ -7,6 +7,29 @@ namespace XamlMcp.Tests.Protocol;
 public sealed class BindingDtoTests
 {
     [Fact]
+    public void Binding_Error_Should_Round_Trip_Details_And_Accept_Legacy_Json()
+    {
+        var exception = new BindingExceptionDto("System.InvalidOperationException", "outer", "at Converter.Convert()",
+            [new BindingExceptionDto("System.ArgumentException", "inner", null, [], false)], false);
+        var original = new BindingErrorDto("converter-error", "Converter failed.") { Exception = exception };
+
+        var json = JsonSerializer.Serialize(original, InspectorJson.Options);
+        var actual = JsonSerializer.Deserialize<BindingErrorDto>(json, InspectorJson.Options)!;
+        var legacy = JsonSerializer.Deserialize<BindingErrorDto>(
+            "{\"category\":\"converter-error\",\"message\":\"Converter failed.\"}", InspectorJson.Options)!;
+        var (category, message) = original;
+
+        Assert.Equal("converter-error", category);
+        Assert.Equal("Converter failed.", message);
+        Assert.Equal("System.InvalidOperationException", actual.Exception!.Type);
+        Assert.Equal("at Converter.Convert()", actual.Exception.StackTrace);
+        Assert.Equal("inner", Assert.Single(actual.Exception.InnerExceptions).Message);
+        Assert.False(actual.Exception.Truncated);
+        Assert.Null(legacy.Exception);
+        Assert.DoesNotContain("\"exception\"", JsonSerializer.Serialize(legacy, InspectorJson.Options));
+    }
+
+    [Fact]
     public void Binding_Diagnostic_Rules_Should_Bound_Text_Without_Splitting_Surrogates()
     {
         var text = new string('a', 255) + "🙂tail";

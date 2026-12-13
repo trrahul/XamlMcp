@@ -25,6 +25,9 @@ public sealed record AvaloniaBindingInfo(
 {
     /// <summary>Effective runtime mode, or null when the expression contract is not recognized.</summary>
     public string? Mode { get; init; }
+
+    /// <summary>The exception currently retained by the expression, without reevaluating it.</summary>
+    public Exception? RetainedException { get; init; }
 }
 
 /// <summary>Normalizes Avalonia binding members, with optional runtime details isolated in compatibility readers.</summary>
@@ -45,6 +48,7 @@ public static class BindingDiagnosticsCompat
             var getValue = contract.GetMethod("GetValue", Type.EmptyTypes)
                 ?? throw new MissingMemberException($"{contract.FullName}.GetValue not found.");
             var readMode = BindingModeCompat.CreateReader();
+            var getException = BindingExceptionCompat.ResolveGetException();
 
             return expression =>
             {
@@ -74,6 +78,15 @@ public static class BindingDiagnosticsCompat
                 {
                     unavailable.Add("bindings.path");
                 }
+                Exception? retainedException = null;
+                try
+                {
+                    retainedException = getException.Require()(expression);
+                }
+                catch
+                {
+                    unavailable.Add("bindings.errors.raw");
+                }
 
                 return new AvaloniaBindingInfo(
                     kind,
@@ -94,6 +107,7 @@ public static class BindingDiagnosticsCompat
                     unavailable.Distinct(StringComparer.Ordinal).ToArray())
                 {
                     Mode = readMode(expression),
+                    RetainedException = retainedException,
                 };
             };
         });

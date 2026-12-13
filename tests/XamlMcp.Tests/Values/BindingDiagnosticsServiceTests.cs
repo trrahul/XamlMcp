@@ -52,7 +52,8 @@ public class BindingDiagnosticsServiceTests
         Assert.All(results, result => Assert.Equal("binding", Assert.Single(result.Bindings).Kind));
         Assert.All(results, result => Assert.Equal("OneWay", Assert.Single(result.Bindings).Mode));
         Assert.All(results, result => Assert.DoesNotContain(result.Gaps, gap => gap.Field == "bindings.mode"));
-        Assert.All(results, result => Assert.Contains(result.Gaps, gap => gap.Field == "bindings.errors.raw"));
+        Assert.All(results, result => Assert.NotNull(Assert.Single(Assert.Single(result.Bindings).Errors).Exception));
+        Assert.All(results, result => Assert.DoesNotContain(result.Gaps, gap => gap.Field == "bindings.errors.raw"));
     }
 
     [Fact]

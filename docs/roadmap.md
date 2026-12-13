@@ -499,8 +499,8 @@ result; every framework either implements the capability or reports a typed gap;
 feature matrix and user documentation describe the capability in developer-outcome terms.
 
 Implemented with one combined answer on Avalonia and WPF. Avalonia reports effective modes for
-recognized runtime expressions, with explicit gaps for unsupported mode contracts and raw exception
-details; WinUI and MAUI advertise `bindings: false` and return
+recognized runtime expressions and bounded retained exception details, with explicit gaps for
+unavailable runtime contracts or omitted details; WinUI and MAUI advertise `bindings: false` and return
 `unsupported-capability`. WPF reports converter failures retained by `BindingExpression`; a converter
 exception that escapes directly into application code is not retained by WPF for later inspection.
 

@@ -25,7 +25,22 @@ public sealed record BindingDiagnosticDto(
     IReadOnlyList<BindingDiagnosticDto> Children);
 
 /// <summary>Stable binding failure classification with an actionable explanation.</summary>
-public sealed record BindingErrorDto(string Category, string Message);
+public sealed record BindingErrorDto(string Category, string Message)
+{
+    /// <summary>Bounded details of the exception retained by the binding, when available.</summary>
+    public BindingExceptionDto? Exception { get; init; }
+}
+
+/// <summary>
+/// Serializable exception evidence. Truncated is true when text, descendants, or unreadable
+/// fields were omitted; it includes omissions in any descendant. Exception.Data is never inspected.
+/// </summary>
+public sealed record BindingExceptionDto(
+    string Type,
+    string? Message,
+    string? StackTrace,
+    IReadOnlyList<BindingExceptionDto> InnerExceptions,
+    bool Truncated);
 
 /// <summary>Effective data-context type and the node that supplied it.</summary>
 public sealed record DataContextDiagnosticDto(string Origin, string? Type, NodeRef? InheritedFrom);
@@ -55,6 +70,21 @@ public static class BindingDiagnosticRules
 
     /// <summary>Maximum errors returned for one binding expression.</summary>
     public const int MaxErrors = 32;
+
+    /// <summary>Maximum retained exception levels, including the root exception.</summary>
+    public const int MaxExceptionDepth = 8;
+
+    /// <summary>Maximum exception nodes shared by all bindings in one response.</summary>
+    public const int MaxExceptionNodes = 64;
+
+    /// <summary>Maximum retained UTF-16 units in one exception message.</summary>
+    public const int MaxExceptionMessageLength = 1024;
+
+    /// <summary>Maximum retained UTF-16 units in one exception stack trace.</summary>
+    public const int MaxExceptionStackTraceLength = 4096;
+
+    /// <summary>Maximum exception text units shared by all bindings in one response.</summary>
+    public const int MaxExceptionTotalTextLength = 16 * 1024;
 
     /// <summary>Bounds optional diagnostic text without splitting a UTF-16 surrogate pair.</summary>
     public static string? BoundText(string? value)

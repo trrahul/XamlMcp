@@ -99,8 +99,17 @@ a verb while a particular node returns a typed unsupported error.
   11.3/12.x; an unavailable or unrecognized expression contract leaves an explicit `bindings.mode`
   gap without disabling the other diagnostics. `Default` reflects the instantiated direction,
   including property metadata overrides and template bindings' `OneWay` default.
-- The raw binding exception remains an explicit gap; source, path, converter, current value,
-  status, DataContext origin, and template identity remain available where the runtime exposes them.
+- Retained binding exceptions are returned as structured `errors[].exception`
+  details: type, message, stack trace, and inner exceptions, including aggregate branches.
+  Exception capture does not re-evaluate the binding. Unavailable runtime contracts and error states
+  with no retained exception remain explicit gaps; an exception that Avalonia only logs cannot be
+  reconstructed later. Source, path, converter, current value, status, DataContext origin, and template
+  identity remain available.
+- Exception details are bounded to 8 levels, 64 nodes, and 16,384 UTF-16 text units across one
+  `bindings` response. Individual messages retain at most 1,024 units and stack traces 4,096. Omitted
+  details or unreadable exception fields set `truncated` and a diagnostic gap. Exception `Data` is
+  never inspected. These detailed diagnostics may include application values and source paths in
+  messages and stack traces; the separate `failures` log keeps its existing redaction policy.
 - `failures` starts bounded binding/dispatcher capture before the first mutation or query. Mutation
   results provide the cursor used to retrieve only later evidence; substituted values are omitted.
 
