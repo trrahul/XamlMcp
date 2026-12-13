@@ -106,17 +106,57 @@ public sealed class DesktopAgentServer : IAsyncDisposable
 
     private async Task AcceptLoopAsync(CancellationToken stopping)
     {
+        // Unix needs a persistent listener to preserve already-connected clients in its
+        // backlog. Windows DisconnectNamedPipe discards unread final replies, so keep its
+        // close/recreate behavior instead of disconnecting a peer after a fatal response.
+        var reuseListener = !OperatingSystem.IsWindows();
+        var firstListener = true;
         while (!stopping.IsCancellationRequested)
         {
-            using var pipe = new NamedPipeServerStream(
-                PipeName,
-                PipeDirection.InOut,
-                maxNumberOfServerInstances: 1,
-                PipeTransmissionMode.Byte,
-                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             try
             {
-                await pipe.WaitForConnectionAsync(stopping).ConfigureAwait(false);
+                var options = PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly;
+                if (!reuseListener && firstListener)
+                {
+                    options |= PipeOptions.FirstPipeInstance;
+                }
+
+                // A Windows client can retain a completed instance while draining its
+                // final reply. Permit those instances without creating or serving more
+                // than one active session; claim the pipe name only on initial creation.
+                // Buffer control replies on Windows: a zero write quota leaves even a
+                // short auth rejection pending until its client reads it, delaying the next client.
+                using var pipe = new NamedPipeServerStream(
+                    PipeName,
+                    PipeDirection.InOut,
+                    maxNumberOfServerInstances: reuseListener ? 1 : NamedPipeServerStream.MaxAllowedServerInstances,
+                    PipeTransmissionMode.Byte,
+                    options,
+                    inBufferSize: 0,
+                    outBufferSize: reuseListener ? 0 : 16 * 1024);
+                firstListener = false;
+
+                do
+                {
+                    await pipe.WaitForConnectionAsync(stopping).ConfigureAwait(false);
+                    try
+                    {
+                        await StreamAgentServer.RunConnectionAsync(
+                            pipe,
+                            _endpoint,
+                            _connectionOptions,
+                            stopping,
+                            leaveOpen: reuseListener).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        if (reuseListener)
+                        {
+                            pipe.Disconnect();
+                        }
+                    }
+                }
+                while (reuseListener && !stopping.IsCancellationRequested);
             }
             catch (OperationCanceledException)
             {
@@ -124,6 +164,9 @@ public sealed class DesktopAgentServer : IAsyncDisposable
             }
             catch (IOException)
             {
+                // A failed accept can leave a Windows pipe needing a reset (for example,
+                // a client connected and closed before acceptance). Recreate after errors;
+                // transient creation failures also retry instead of ending the accept loop.
                 try
                 {
                     await Task.Delay(TimeSpan.FromMilliseconds(100), stopping).ConfigureAwait(false);
@@ -132,16 +175,7 @@ public sealed class DesktopAgentServer : IAsyncDisposable
                 {
                     return;
                 }
-
-                continue;
             }
-
-            await StreamAgentServer.RunConnectionAsync(
-                pipe,
-                _endpoint,
-                _connectionOptions,
-                stopping).ConfigureAwait(false);
         }
     }
-
 }

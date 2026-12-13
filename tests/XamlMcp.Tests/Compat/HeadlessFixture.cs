@@ -18,6 +18,7 @@ public sealed class TestApp : Application
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<TestApp>()
             .UseSkia()
+            .WithInterFont()
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
 }
 

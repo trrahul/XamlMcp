@@ -393,10 +393,14 @@ valid references resolve across four retained snapshots and expire on eviction w
 re-rooted nodes remain stale; both Avalonia lines plus WPF, WinUI, MAUI, protocol, hosting, solution,
 and Release gates pass. No MCP tool or pipe DTO changes.
 
-**Gate note (2026-08-01):** implementation and Debug solution coverage are complete, including both
-Avalonia lines. Release compilation completed without code errors. Release live-agent tests are
-excluded because the product intentionally exposes agents only in Debug builds; Release validation
-is a build/package gate, not a live-agent test run.
+**Gate note (2026-08-01):** implementation and Debug solution coverage were complete, including both
+Avalonia lines. Release compilation completed without code errors. At this milestone's closeout,
+sample-based live coverage used Debug because those samples conditionally attach diagnostics;
+Release validation used build/package gates. Attachment follows each framework's opt-in rules:
+Avalonia also has a launch-time opt-in, and WinUI and MAUI callers own their diagnostic
+gate. The current [CI test matrix](../eng/ci/README.md) includes Release-compatible full
+suites and package consumers, with WPF's full live suite in Debug and its no-attachment Release
+contract checked by the package proof.
 
 ---
 
@@ -498,8 +502,10 @@ WPF — wrong path, missing source, and converter failure each produce a distinc
 result; every framework either implements the capability or reports a typed gap; the framework
 feature matrix and user documentation describe the capability in developer-outcome terms.
 
-Implemented with one combined answer on Avalonia and WPF. Avalonia reports explicit gaps for mode
-and raw exception details; WinUI and MAUI advertise `bindings: false` and return
+Implemented with one combined answer on Avalonia and WPF. Avalonia reports effective modes for
+recognized runtime expressions (including verified multi-binding behavior) and bounded retained
+exception details with shallow typed `Data` entries, with explicit gaps for
+unavailable runtime contracts or omitted details; WinUI and MAUI advertise `bindings: false` and return
 `unsupported-capability`. WPF reports converter failures retained by `BindingExpression`; a converter
 exception that escapes directly into application code is not retained by WPF for later inspection.
 
@@ -622,8 +628,8 @@ expands to tree, search, locator resolution, properties, bindings, action-to-pos
 screenshot maps, and replacement attachment, recording allocations, payload bytes, and token
 estimates. Avalonia search first gains the 10,000-node/cycle guard already used by the other agents.
 Cases retain CDP's useful BenchmarkDotNet discipline: memory diagnostics, explicit baselines, and
-unoptimized controls where meaningful. Reviewed budgets run in local release proof; this repository
-does not add hosted CI.
+unoptimized controls where meaningful. Reviewed performance budgets remain part of local release
+proof; hosted tests do not replace these local performance gates.
 
 **Tools:** changes mutation timing, not tool shape.
 **Dependencies:** M38's shared conformance corpus.

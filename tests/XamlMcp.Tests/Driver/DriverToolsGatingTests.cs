@@ -5,7 +5,9 @@ using ModelContextProtocol.Server;
 using XamlMcp.Driver.Contracts;
 using XamlMcp.Protocol;
 using XamlMcp.Server;
+using XamlMcp.Server.Catalog;
 using XamlMcp.Server.Tools;
+using XamlMcp.Server.Transport;
 using XamlMcp.Tests.Mcp;
 using Xunit;
 
@@ -130,7 +132,7 @@ public class DriverToolsGatingTests
     }
 
     [Fact]
-    public async Task Attach_And_Detach_Should_Drive_The_Driver_Generation_Hooks()
+    public async Task Local_Windows_Attach_And_Detach_Should_Drive_The_Driver_Generation_Hooks()
     {
         using var temp = new TempDiscoveryDirectory();
 
@@ -139,7 +141,8 @@ public class DriverToolsGatingTests
         McpTestSupport.WriteInstance(temp.Path, agent.Instance);
 
         var recorder = new RecordingDriverHost();
-        await using var session = new AgentSession(temp.Path, recorder);
+        var source = new LocalWindowsCatalogSource(new DesktopDiscoveryCatalogSource(temp.Path));
+        await using var session = new AgentSession(new CompositeAgentCatalog([source]), recorder);
 
         await session.AttachAsync(agent.Instance.Pid);
         Assert.Equal([agent.Instance.Pid], recorder.AttachedPids);
@@ -181,6 +184,27 @@ public class DriverToolsGatingTests
             Assert.Contains("Windows-only", description);
             Assert.Contains("UAC", description);
         }
+    }
+
+    private sealed class LocalWindowsCatalogSource(IAgentCatalogSource inner) : IAgentCatalogSource
+    {
+        public async ValueTask<IReadOnlyList<AgentCatalogItem>> ListAsync(CancellationToken cancellationToken)
+        {
+            var items = await inner.ListAsync(cancellationToken);
+            return items.Select(item => item with
+            {
+                Platform = "windows",
+                Connector = new LocalWindowsConnector(item.Connector),
+            }).ToArray();
+        }
+    }
+
+    private sealed class LocalWindowsConnector(IAgentConnector inner) : IAgentConnector
+    {
+        public bool IsLocalWindowsProcess => true;
+
+        public ValueTask<Stream> ConnectAsync(CancellationToken cancellationToken)
+            => inner.ConnectAsync(cancellationToken);
     }
 
     private sealed class RecordingDriverHost : IDriverHost

@@ -246,8 +246,8 @@ M39 extends the existing fingerprint and serialization benchmarks to tree, searc
 resolution, properties, bindings, mutation observation, screenshot maps, and replacement attachment
 with reviewed local budgets. Avalonia search first gains the 10,000-node/cycle guard already used by
 the other agents. Mutation delay gains bounded early exit after consecutive stable observations.
-Hosted CI remains out of scope. BenchmarkDotNet cases follow CDP's useful discipline: memory
-diagnostics, explicit baselines, and optimized/unoptimized controls where meaningful.
+Hosted performance budgeting remains out of scope. BenchmarkDotNet cases follow CDP's useful discipline:
+memory diagnostics, explicit baselines, and optimized/unoptimized controls where meaningful.
 
 ## 5. Phase 0 — M23.5 cross-agent convergence
 

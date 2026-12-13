@@ -7,8 +7,8 @@ namespace XamlMcp.Tests.Hosting;
 
 /// <summary>
 /// Deterministic unit tests for the shared serialized dispatch gate. Every timeout is driven
-/// through an injected delay (no wall-clock <see cref="Task.Delay(TimeSpan)"/>) and every operation
-/// through an explicit <see cref="TaskCompletionSource"/>, so there are no timing races.
+/// through an injected delay (no wall-clock <see cref="Task.Delay(TimeSpan)"/>), with queued entry
+/// and operation completion controlled explicitly.
 /// </summary>
 public sealed class SerializedDispatchGateTests
 {
@@ -185,27 +185,35 @@ public sealed class SerializedDispatchGateTests
     public async Task A_Late_Completion_After_A_Failed_Abandon_Should_Return_The_Result()
     {
         var delay = new FakeDelay();
-        var gate = new SerializedDispatchGate("Test", delay.Create);
+        Action? queuedEntry = null;
+        var beforeAbandonCalls = 0;
+        var gate = new SerializedDispatchGate("Test", delay.Create, beforeAbandon: () =>
+        {
+            beforeAbandonCalls++;
+            Assert.NotNull(queuedEntry);
+            // The timeout has already won. Enter and finish synchronously before the abandon CAS,
+            // so its failed Pending -> Abandoned transition must recheck the completed result.
+            queuedEntry();
+        });
 
-        // A plain completion source (inline continuations) so setting it resumes the gate's
-        // ExecuteAsync synchronously - the gate's own completion source (async continuations) is
-        // what keeps WhenAny from observing the result before the timeout is fired.
-        var operationBody = new TaskCompletionSource<int>();
+        var operation = gate.RunAsync(() => Task.FromResult(42), enter =>
+        {
+            queuedEntry = enter;
+            return true;
+        });
 
-        // Entry runs inline (state -> Entered); the operation body is our signal task.
-        var operation = gate.RunAsync(() => operationBody.Task, RunInline);
-
-        // Complete the operation FIRST. Because the gate's internal completion source runs its
-        // continuations asynchronously, WhenAny has not yet observed it; the operation's result is
-        // set but the gate is still awaiting.
-        operationBody.SetResult(42);
-
-        // Now fire the timeout with an inline continuation so it wins WhenAny. The gate resumes,
-        // fails the abandon CAS (state is Entered), and must recheck completion - which is already
-        // done - and return the result instead of a spurious indeterminate outcome.
+        Assert.False(operation.IsCompleted);
         delay.Fire();
 
         Assert.Equal(42, await operation);
+        Assert.Equal(1, beforeAbandonCalls);
+        Assert.False(delay.TokenWasCancelled);
+
+        // Returning the late result must also release the gate for subsequent work.
+        var next = gate.RunAsync(() => Task.FromResult(7), RunInline);
+        Assert.True(next.IsCompletedSuccessfully);
+        Assert.Equal(7, await next);
+        Assert.Equal(1, beforeAbandonCalls);
     }
 
     [Fact]
@@ -235,8 +243,8 @@ public sealed class SerializedDispatchGateTests
         return true;
     }
 
-    // Fired explicitly via Fire(); continuations run inline so a fired delay deterministically
-    // wins the Task.WhenAny race against the gate's asynchronous-continuation completion source.
+    // Fired explicitly via Fire(), so tests choose when a timeout becomes eligible to win.
+    // Continuation scheduling is not controlled by this completion source.
     private sealed class FakeDelay
     {
         private readonly TaskCompletionSource _fired = new();

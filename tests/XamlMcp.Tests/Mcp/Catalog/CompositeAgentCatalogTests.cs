@@ -128,9 +128,13 @@ public sealed class CompositeAgentCatalogTests
         Assert.Equal(first.InstanceId, second.InstanceId);
         Assert.DoesNotContain(instance.Token, first.InstanceId, StringComparison.Ordinal);
         Assert.DoesNotContain(instance.PipeName, first.InstanceId, StringComparison.Ordinal);
-        Assert.Equal("windows", first.Platform);
+        var expectedPlatform = OperatingSystem.IsWindows() ? "windows"
+            : OperatingSystem.IsLinux() ? "linux"
+            : OperatingSystem.IsMacOS() ? "macos"
+            : "desktop";
+        Assert.Equal(expectedPlatform, first.Platform);
         Assert.Equal(instance.Pid, first.LocalProcessId);
-        Assert.True(first.Connector.IsLocalWindowsProcess);
+        Assert.Equal(OperatingSystem.IsWindows(), first.Connector.IsLocalWindowsProcess);
     }
 
     [Fact]

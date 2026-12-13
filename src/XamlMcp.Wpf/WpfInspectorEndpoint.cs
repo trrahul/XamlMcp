@@ -117,6 +117,7 @@ public sealed class WpfInspectorEndpoint : IAgentEndpoint, IAttachmentScopedEndp
                 _dispatcher.RunAsync<object?>(
                     () => _coordinates.HitTest(JsonRpcParams.Deserialize<HitTestRequest>(request)),
                     cancellationToken: cancellationToken)),
+            [ProtocolMethods.GetPseudoClasses] = Disabled("pseudo-classes"),
             [ProtocolMethods.PseudoClass] = Disabled("pseudo-class"),
             [ProtocolMethods.Input] = Enabled("input", (request, cancellationToken) =>
             {

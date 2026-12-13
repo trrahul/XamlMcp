@@ -141,7 +141,7 @@ public sealed class WpfInspectorEndpointTests
         Assert.Equal(ProtocolInfo.ProtocolVersion, capabilities.ProtocolVersion);
         Assert.Equal(
             ["action", "action.command", "ancestors", "assets", "bindings", "failures", "hit-test", "input", "input-raw", "input-routed", "observe",
-             "open-asset", "props", "props.sourceLocation", "pseudo-class", "resources", "screenshot", "screenshot.nodeMap", "search",
+             "open-asset", "props", "props.sourceLocation", "pseudo-class", "pseudo-classes", "resources", "screenshot", "screenshot.nodeMap", "search",
              "search.pseudoClass", "search.styleClass", "set-prop", "styles", "tree", "wait-for"],
             capabilities.Tools.Keys.OrderBy(key => key, StringComparer.Ordinal));
         Assert.True(capabilities.Tools["tree"]);
@@ -327,7 +327,9 @@ public sealed class WpfInspectorEndpointTests
         Assert.Equal(InspectorErrorCode.OutcomeIndeterminate, exception.Code);
         var details = Assert.IsType<WaitTimeoutDetailsDto>(exception.Details);
         Assert.Equal(30, details.TimeoutMs);
-        Assert.True(details.PollCount >= 2);
+        // A real deadline can expire after one probe. Exact poll counts are covered by
+        // WaitForCoordinatorTests with a fake clock.
+        Assert.True(details.PollCount >= 1);
         Assert.True(details.FinalObserved.Exists);
         Assert.Equal(1, details.FinalObserved.TotalMatches);
         Assert.Equal("20", details.FinalObserved.PropertyValue?.Text);
@@ -434,14 +436,16 @@ public sealed class WpfInspectorEndpointTests
             JsonSerializer.Serialize(result, InspectorJson.Options));
     }
 
-    [Fact]
-    public async Task A_Known_Disabled_Method_Should_Report_UnsupportedCapability()
+    [Theory]
+    [InlineData("pseudoClass")]
+    [InlineData("getPseudoClasses")]
+    public async Task A_Known_Disabled_Method_Should_Report_UnsupportedCapability(string method)
     {
         await using var fixture = new WpfStaFixture();
         var endpoint = new WpfInspectorEndpoint(new WpfDispatcher(fixture.Dispatcher));
 
         var exception = await Assert.ThrowsAsync<InspectorRpcException>(() => endpoint.HandleAsync(
-            new JsonRpcRequest { Method = "pseudoClass" }, CancellationToken.None));
+            new JsonRpcRequest { Method = method }, CancellationToken.None));
 
         Assert.Equal(InspectorErrorCode.UnsupportedCapability, exception.Code);
         Assert.Contains("pseudo-class", exception.Message, StringComparison.Ordinal);

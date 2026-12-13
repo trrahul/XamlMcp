@@ -31,20 +31,20 @@ public sealed class LiveMauiAgentTests
 
         var screenshot = await host.CallResultAsync("screenshot", new ScreenshotRequest
         {
-            Ref = new NodeRef(snapshotId, entryId),
+            Target = Target(snapshotId, entryId),
         });
         Assert.Equal("png", screenshot.GetProperty("format").GetString());
         Assert.True(screenshot.GetProperty("pixelWidth").GetInt32() > 0);
 
         await host.CallResultAsync("invokeAction", new ActionRequest
         {
-            Ref = new NodeRef(snapshotId, buttonId),
+            Target = Target(snapshotId, buttonId),
             Pattern = "invoke",
             Observe = new ObserveOptionsDto { Enabled = false },
         });
         var invokedProps = await host.CallResultAsync("getProps", new PropsRequest
         {
-            Ref = new NodeRef(snapshotId, labelId),
+            Target = Target(snapshotId, labelId),
             Filter = "Text",
         });
         Assert.Contains(invokedProps.GetProperty("properties").EnumerateArray(),
@@ -53,14 +53,14 @@ public sealed class LiveMauiAgentTests
 
         await host.CallResultAsync("input", new InputRequest
         {
-            Ref = new NodeRef(snapshotId, entryId),
+            Target = Target(snapshotId, entryId),
             Kind = "click",
             Mechanism = "raw",
             Observe = new ObserveOptionsDto { Enabled = false },
         });
         await host.CallResultAsync("input", new InputRequest
         {
-            Ref = new NodeRef(snapshotId, entryId),
+            Target = Target(snapshotId, entryId),
             Kind = "key",
             Key = "A",
             Modifiers = "control",
@@ -69,7 +69,7 @@ public sealed class LiveMauiAgentTests
         });
         await host.CallResultAsync("input", new InputRequest
         {
-            Ref = new NodeRef(snapshotId, entryId),
+            Target = Target(snapshotId, entryId),
             Kind = "type",
             Text = "raw-live",
             Mechanism = "raw",
@@ -78,7 +78,7 @@ public sealed class LiveMauiAgentTests
         await Task.Delay(250);
         var inputProps = await host.CallResultAsync("getProps", new PropsRequest
         {
-            Ref = new NodeRef(snapshotId, entryId),
+            Target = Target(snapshotId, entryId),
             Filter = "Text",
         });
         Assert.Contains(inputProps.GetProperty("properties").EnumerateArray(),
@@ -87,7 +87,7 @@ public sealed class LiveMauiAgentTests
 
         var written = await host.CallResultAsync("setProp", new SetPropRequest
         {
-            Ref = new NodeRef(snapshotId, entryId),
+            Target = Target(snapshotId, entryId),
             Name = "Text",
             Value = new ValueDto(ValueKind.String, "live-maui", null, null, false),
             Observe = new ObserveOptionsDto { Enabled = false },
@@ -95,14 +95,14 @@ public sealed class LiveMauiAgentTests
         Assert.Equal("live-maui", written.GetProperty("effectiveValue").GetProperty("text").GetString());
         await host.CallResultAsync("setProp", new SetPropRequest
         {
-            Ref = new NodeRef(snapshotId, entryId),
+            Target = Target(snapshotId, entryId),
             Name = "Text",
             Value = new ValueDto(ValueKind.Unset, null, null, null, false),
             Observe = new ObserveOptionsDto { Enabled = false },
         });
 
         var resources = await host.CallResultAsync(
-            "getResources", new ResourcesRequest { Ref = new NodeRef(snapshotId, entryId) });
+            "getResources", new ResourcesRequest { Target = Target(snapshotId, entryId) });
         Assert.Contains(resources.GetProperty("resources").EnumerateArray(),
             row => row.GetProperty("key").GetString() == "FixturePadding");
         Assert.Contains(resources.GetProperty("resources").EnumerateArray(),
@@ -110,19 +110,22 @@ public sealed class LiveMauiAgentTests
 
         await host.CallResultAsync("invokeAction", new ActionRequest
         {
-            Ref = new NodeRef(snapshotId, buttonId),
+            Target = Target(snapshotId, buttonId),
             Pattern = "command",
             Observe = new ObserveOptionsDto { Enabled = false },
         });
         var props = await host.CallResultAsync("getProps", new PropsRequest
         {
-            Ref = new NodeRef(snapshotId, labelId),
+            Target = Target(snapshotId, labelId),
             Filter = "Text",
         });
         Assert.Contains(props.GetProperty("properties").EnumerateArray(),
             row => row.GetProperty("name").GetString() == "Text"
                 && row.GetProperty("value").GetProperty("text").GetString() == "Ran: from-sample");
     }
+
+    private static TargetDto Target(long snapshotId, int nodeId)
+        => new() { SnapshotId = snapshotId, NodeId = nodeId };
 
     internal static int RequireNodeId(JsonElement element, string name)
     {

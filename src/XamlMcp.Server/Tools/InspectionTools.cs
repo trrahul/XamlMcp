@@ -123,6 +123,28 @@ public sealed class InspectionTools
         CancellationToken cancellationToken = default)
         => ToolCall.CallAsync(_session, ProtocolMethods.GetStyles, new TargetRequest { Target = ToolCall.ValidateTarget(target) }, cancellationToken);
 
+    /// <summary>Discovers a node's declared and currently active pseudo-classes.</summary>
+    /// <returns><c>InspectorJson</c>-serialized <see cref="PseudoClassesResult"/>.</returns>
+    /// <exception cref="McpException">No app attached, stale target, or discovery unavailable for this app.</exception>
+    [McpServerTool(Name = "pseudo-classes")]
+    [Description(
+        "Lists declared (including inherited) and currently active pseudo-classes, with isActive " +
+        "and isDeclared flags. Inactive undeclared names cannot be discovered. Returns bounded " +
+        "results with a truncated flag. Capability-gated; use pseudo-class to toggle a known name.")]
+    public Task<string> PseudoClasses(
+        [Description("Exact node reference or locator.")] TargetDto target,
+        CancellationToken cancellationToken = default)
+    {
+        var request = new TargetRequest { Target = ToolCall.ValidateTarget(target) };
+        var capabilities = _session.Require().Capabilities.Tools;
+        if (!capabilities.TryGetValue("pseudo-classes", out var enabled) || !enabled)
+        {
+            throw new McpException("unsupported-capability: pseudo-classes is unavailable for this app");
+        }
+
+        return ToolCall.CallAsync(_session, ProtocolMethods.GetPseudoClasses, request, cancellationToken);
+    }
+
     /// <summary>Explains the bindings, data context, and templates active on one node.</summary>
     /// <returns><c>InspectorJson</c>-serialized <see cref="BindingsResult"/>.</returns>
     /// <exception cref="McpException">No app attached, stale ref, or binding diagnostics unavailable for this app.</exception>

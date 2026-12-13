@@ -17,6 +17,7 @@ public sealed class SerializedDispatchGate
 
     private readonly string _frameworkName;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+    private readonly Action? _beforeAbandon;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     /// <summary>Creates a gate whose timeout messages name <paramref name="frameworkName"/>.</summary>
@@ -25,12 +26,16 @@ public sealed class SerializedDispatchGate
     {
     }
 
-    // Test seam: injecting the delay lets unit tests drive the timeout deterministically instead of
-    // racing a wall-clock Task.Delay.
-    internal SerializedDispatchGate(string frameworkName, Func<TimeSpan, CancellationToken, Task> delay)
+    // Test seams: the delay drives timeouts without a wall clock; beforeAbandon controls an entry
+    // that completes after a timeout wins but before the non-abortable overload classifies it.
+    internal SerializedDispatchGate(
+        string frameworkName,
+        Func<TimeSpan, CancellationToken, Task> delay,
+        Action? beforeAbandon = null)
     {
         _frameworkName = frameworkName ?? throw new ArgumentNullException(nameof(frameworkName));
         _delay = delay ?? throw new ArgumentNullException(nameof(delay));
+        _beforeAbandon = beforeAbandon;
     }
 
     /// <summary>
@@ -149,6 +154,7 @@ public sealed class SerializedDispatchGate
                 return await completion.Task.ConfigureAwait(false);
             }
 
+            _beforeAbandon?.Invoke();
             if (Interlocked.CompareExchange(
                     ref state,
                     (int)EntryState.Abandoned,

@@ -13,6 +13,10 @@ public sealed class AvaloniaPackageConsumerTests
     public async Task Package_Only_Release_Consumer_Should_Complete_The_AppBuilder_Workflow()
     {
         var pid = RequirePid();
+        using var consumer = Process.GetProcessById(pid);
+        // Retain the original process handle before shutdown; a later PID lookup can
+        // race a successful exit.
+        _ = consumer.Handle;
         var discoveryDirectory = RequireEnvironment("XAMLMCP_PACKAGE_DISCOVERY_DIR");
         await using var mcp = await PackagedServerMcp.CreateAsync(discoveryDirectory);
 
@@ -80,6 +84,7 @@ public sealed class AvaloniaPackageConsumerTests
         Assert.Contains(opened.Content.OfType<TextContentBlock>(), block =>
             block.Text.Contains("xamlmcp-avalonia-consumer-asset", StringComparison.Ordinal));
 
+        Assert.False(consumer.HasExited, "The package consumer exited before the shutdown request.");
         await mcp.CallTextAsync("set-prop", Ref(snapshotId, status, new()
         {
             ["owner"] = "TextBlock", ["name"] = "Text", ["value"] = "close",
@@ -94,7 +99,9 @@ public sealed class AvaloniaPackageConsumerTests
             Assert.Contains(close.Content.OfType<TextContentBlock>(), block =>
                 block.Text.Contains("agent-disconnected", StringComparison.Ordinal));
         }
-        await Process.GetProcessById(pid).WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+        await consumer.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+        // The launching proof script checks the exit code: Unix cannot retrieve it
+        // for this test process's non-child consumer.
         await PollForCleanupAsync(discoveryDirectory);
     }
 

@@ -15,6 +15,10 @@ The current release is `1.0.0`. It supports Avalonia, modern .NET WPF,
 self-contained unpackaged WinUI 3, and .NET MAUI on Windows and Android. Protocol version 2 is
 stable. Native MAUI nodes, iOS, and Mac Catalyst are unsupported.
 
+Repository documentation also covers the Avalonia diagnostic additions listed under
+[Unreleased](CHANGELOG.md#unreleased). To use those additions, build the agent and server from
+this branch; the installation commands below install the published `1.0.0` release.
+
 See the [changelog](CHANGELOG.md) for user-facing release history and the
 [framework feature and tool matrix](docs/framework-feature-matrix.md) for per-tool support and
 capability limits. The [release guide](docs/preview-release.md) explains the package roles,
@@ -267,6 +271,7 @@ Integer PID attach remains a Windows desktop compatibility path.
 | `bindings` | Active bindings, source/path/status/errors, DataContext origin, and template identity |
 | `failures` | Bounded binding/dispatcher failure evidence after an optional action correlation cursor |
 | `resources` | Resolved resources visible at a node or app scope |
+| `pseudo-classes` | Discover declared/inherited and currently active pseudo-classes (Avalonia) |
 | `pseudo-class` | Toggle `:pointerover`, `:pressed`, … |
 | `screenshot` | PNG of a window or node, with an optional same-capture node map — returned as a real MCP image |
 | `wait-for` | Bounded polling for existence, visibility, enabled/focused state, or a property predicate |
@@ -298,12 +303,35 @@ Three things AI-client authors should know:
   while the node stays live. Use locators for workflows that must survive re-querying; a
   `stale-snapshot` or `stale-node` error means resolve the target again.
 
+### Avalonia capability notes
+
+`pseudo-classes` is read-only and returns each name with `isActive` and `isDeclared`.
+It combines `PseudoClassesAttribute` declarations from the control and its base types with current
+runtime pseudo-classes. Inactive custom names without an attribute cannot be discovered. Results
+are ordinally sorted and deduplicated, with at most 256 names of up to 256 UTF-16 units each;
+`truncated: true` means names were omitted. Long names are omitted rather than shortened so every
+returned name can be passed unchanged to `pseudo-class`. Check the `pseudo-classes` capability
+from `attach`; older agents and other frameworks return `unsupported-capability`.
+
+`bindings` reports effective modes for recognized reflection, compiled, template, and indexer
+expressions. `MultiBinding` reports effective `OneWay` behavior on verified Avalonia 11.3.18 and
+12.1.0 runtimes, including when its declaration requests `OneTime`; other runtime versions retain
+an explicit mode gap for multi-bindings. Native `MultiBinding` inputs are reported in order under
+`children`, including nested bindings and each child's available path, source, value, mode, and errors.
+The composite's own path and source are not applicable and remain null without diagnostic gaps.
+
+Retained binding errors include bounded exception details: type, message, stack trace, inner and
+aggregate exceptions, and shallow typed `Exception.Data` entries. The response reports diagnostic
+gaps when runtime contracts are unavailable, exceptions were not retained, or details were omitted
+or unreadable. See the [Avalonia constraints](docs/framework-feature-matrix.md#avalonia) for exact
+bounds, data formatting, and remaining binding limitations.
+
 ### WPF capability notes
 
 - `tree`, type/name/text `search`, `ancestors`, properties, resources, screenshots, routed input,
   actions, observation, and packaged assets are enabled and live-verified.
 - WPF has no Avalonia-style class or pseudo-class collection. Style-class/pseudo-class search and
-  `pseudo-class` mutation return `unsupported-capability`.
+  `pseudo-classes` discovery and `pseudo-class` mutation return `unsupported-capability`.
 - `styles` is enabled but deliberately degraded: WPF exposes declared styles, setters, triggers,
   and value sources, not a complete applied selector cascade. Read `degraded` and
   `degradationReason` in the result.
@@ -342,7 +370,7 @@ Three things AI-client authors should know:
   registered owner must be the exact foreground root, pointer coordinates must still resolve to
   that HWND, and an explicit keyboard target must accept focus. These checks and injection are not
   atomic, so raw input is intended only for explicitly enabled diagnostic sessions.
-- Pseudo-class mutation and style-class/pseudo-class search remain disabled. Visual states are not
+- Pseudo-class discovery/mutation and style-class/pseudo-class search remain disabled. Visual states are not
   presented as pseudo-classes.
 - `bindings` is disabled and returns `unsupported-capability`; WinUI does not expose the required
   binding-expression graph through a complete public inspection API.
@@ -371,7 +399,7 @@ Three things AI-client authors should know:
   click/`invoke` and absolute-percentage `scroll` are deliberately rejected. Read
   `props.patterns` for the exact accepted verbs on one node.
 - `styles` is deliberately degraded. MAUI visual states are reported as style frames, not protocol
-  pseudo-classes. Pseudo-class mutation/search and native tree scope return
+  pseudo-classes. Pseudo-class discovery/mutation/search and native tree scope return
   `unsupported-capability`.
 - `bindings` is disabled and returns `unsupported-capability`; MAUI does not expose the active
   binding-expression and source graph required by this contract.
@@ -524,6 +552,11 @@ The solution includes `net10.0-android`, so a full restore/build requires the .N
 workload. Device tests remain opt-in: set `XAMLMCP_ANDROID_LIVE=1` for the emulator lane and also
 set `XAMLMCP_ANDROID_PHYSICAL=1` for the physical-device lane. Set `XAMLMCP_ANDROID_DEVICE` when
 ADB reports more than one authorized device.
+
+The [CI test matrix](eng/ci/README.md) runs all five test projects on suitable Linux,
+Windows, and Android-emulator runners, plus fresh package consumers. It documents the Debug/Release
+configurations, explicit environment skips, and failure checks. CI tests do not publish
+packages or replace the reviewed local release proof.
 
 ## License
 

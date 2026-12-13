@@ -94,6 +94,7 @@ public class AgentSessionTests
         using var temp = new TempDiscoveryDirectory();
 
         await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
+        agent.Handle("ping", _ => new { Ok = true });
         agent.Start();
         McpTestSupport.WriteInstance(temp.Path, agent.Instance);
 
@@ -107,6 +108,9 @@ public class AgentSessionTests
 
         Assert.NotNull(secondClient);
         Assert.NotSame(firstClient, secondClient);
+        Assert.True(firstClient!.IsDead);
+        var result = await secondClient.CallAsync("ping", null);
+        Assert.True(result.GetProperty("ok").GetBoolean());
     }
 
     [Fact]

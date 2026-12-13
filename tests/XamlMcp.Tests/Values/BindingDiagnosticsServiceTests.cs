@@ -50,8 +50,10 @@ public class BindingDiagnosticsServiceTests
         Assert.Equal("path-error", Assert.Single(results[1].Bindings).Status);
         Assert.Equal("error", Assert.Single(results[2].Bindings).Status);
         Assert.All(results, result => Assert.Equal("binding", Assert.Single(result.Bindings).Kind));
-        Assert.All(results, result => Assert.Contains(result.Gaps, gap => gap.Field == "bindings.mode"));
-        Assert.All(results, result => Assert.Contains(result.Gaps, gap => gap.Field == "bindings.errors.raw"));
+        Assert.All(results, result => Assert.Equal("OneWay", Assert.Single(result.Bindings).Mode));
+        Assert.All(results, result => Assert.DoesNotContain(result.Gaps, gap => gap.Field == "bindings.mode"));
+        Assert.All(results, result => Assert.NotNull(Assert.Single(Assert.Single(result.Bindings).Errors).Exception));
+        Assert.All(results, result => Assert.DoesNotContain(result.Gaps, gap => gap.Field == "bindings.errors.raw"));
     }
 
     [Fact]
@@ -160,11 +162,13 @@ public class BindingDiagnosticsServiceTests
         var binding = Assert.Single(result.Bindings);
         Assert.Equal("multi-binding", binding.Kind);
         Assert.Null(binding.Path);
+        Assert.Null(binding.Source);
+        Assert.Null(binding.SourceType);
         Assert.Equal("captured", binding.CurrentValue.Text);
         Assert.Equal(BindingDiagnosticRules.MaxTextLength, binding.FrameworkDescription!.Length);
         Assert.Contains(binding.Gaps, gap => gap.Field == "bindings.children");
-        Assert.Contains(binding.Gaps, gap => gap.Field == "bindings.path");
-        Assert.Contains(binding.Gaps, gap => gap.Field == "bindings.source");
+        Assert.DoesNotContain(binding.Gaps, gap => gap.Field == "bindings.path");
+        Assert.DoesNotContain(binding.Gaps, gap => gap.Field == "bindings.source");
     }
 
     [Fact]

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using System.Text.Json;
 using XamlMcp.Protocol;
 using XamlMcp.Protocol.Framing;
@@ -13,6 +14,7 @@ public sealed class AndroidAdbFixture : IAsyncLifetime
 {
     public const string PackageId = "dev.xamlmcp.mauiandroidtesthost";
     private const int MaximumOutputCharacters = 1024 * 1024;
+    private const int MaximumDiagnosticCharacters = 16 * 1024;
     private readonly string _packageId;
     private readonly bool _buildHost;
     private readonly HashSet<int> _forwards = [];
@@ -264,6 +266,12 @@ public sealed class AndroidAdbFixture : IAsyncLifetime
 
     public static string? TryResolveAdbPath()
     {
+        // The package proof can resolve ADB from PATH outside the standard SDK locations.
+        if (Environment.GetEnvironmentVariable("XAMLMCP_ANDROID_ADB_PATH") is { Length: > 0 } adbPath)
+        {
+            return File.Exists(adbPath) ? adbPath : null;
+        }
+
         var executable = OperatingSystem.IsWindows() ? "adb.exe" : "adb";
         var roots = new[]
         {
@@ -302,15 +310,17 @@ public sealed class AndroidAdbFixture : IAsyncLifetime
         await RunProcessAsync(
             "dotnet",
             ["build", Path.Combine(root, "tests", "MauiAndroidTestHost", "MauiAndroidTestHost.csproj"),
-                "-f", "net10.0-android", "-c", "Debug"],
+                "-f", "net10.0-android", "-c", "Debug",
+                "-p:XamlMcpMauiTargetFrameworks=net10.0-android", "--disable-build-servers",
+                "-p:UseSharedCompilation=false", "-m:1"],
             TimeSpan.FromMinutes(5),
-            "The MAUI Android test host did not build.");
+            "The MAUI Android test host did not build.", includeOutputOnFailure: true);
         await RunProcessAsync(
             "dotnet",
             ["build", Path.Combine(root, "src", "XamlMcp.Server", "XamlMcp.Server.csproj"),
-                "-c", "Debug"],
+                "-c", "Debug", "--disable-build-servers", "-p:UseSharedCompilation=false", "-m:1"],
             TimeSpan.FromMinutes(2),
-            "The XamlMcp server did not build.");
+            "The XamlMcp server did not build.", includeOutputOnFailure: true);
     }
 
     private async Task InstallAndLaunchAsync()
@@ -319,8 +329,10 @@ public sealed class AndroidAdbFixture : IAsyncLifetime
             RepoRoot(), "tests", "MauiAndroidTestHost", "bin", "Debug", "net10.0-android",
             _packageId + "-Signed.apk");
         if (!File.Exists(apk)) { throw new FileNotFoundException("Android test APK is missing."); }
+        // API 24 streaming installs can remain unsealed after transfer. Match the
+        // package-consumer proof's bounded package-manager install path.
         await AdbAsync(
-            ["-s", Serial, "install", "--no-incremental", "-r", "-t", apk],
+            ["-s", Serial, "install", "--no-streaming", "--no-incremental", "-r", "-t", apk],
             "install test host",
             TimeSpan.FromMinutes(2));
         await LaunchAsync();
@@ -431,11 +443,12 @@ public sealed class AndroidAdbFixture : IAsyncLifetime
         catch (Exception) { }
     }
 
-    private static async Task<string> RunProcessAsync(
+    internal static async Task<string> RunProcessAsync(
         string executable,
         IReadOnlyList<string> arguments,
         TimeSpan timeout,
-        string failureMessage)
+        string failureMessage,
+        bool includeOutputOnFailure = false)
     {
         var start = new ProcessStartInfo(executable)
         {
@@ -448,27 +461,61 @@ public sealed class AndroidAdbFixture : IAsyncLifetime
         using var process = Process.Start(start)
             ?? throw new InvalidOperationException(failureMessage);
         using var deadline = new CancellationTokenSource(timeout);
-        var stdout = process.StandardOutput.ReadToEndAsync(deadline.Token);
-        var stderr = process.StandardError.ReadToEndAsync(deadline.Token);
+        var stdout = new StringBuilder();
+        var stderr = new StringBuilder();
+        var stdoutRead = CaptureOutputAsync(process.StandardOutput, stdout, deadline.Token);
+        var stderrRead = CaptureOutputAsync(process.StandardError, stderr, deadline.Token);
         try
         {
-            await Task.WhenAll(process.WaitForExitAsync(deadline.Token), stdout, stderr);
+            await Task.WhenAll(process.WaitForExitAsync(deadline.Token), stdoutRead, stderrRead);
         }
         catch (OperationCanceledException)
         {
+            var state = process.HasExited
+                ? $"The process exited with code {process.ExitCode}, but redirected output remained open."
+                : $"The process was still running after {timeout}.";
             try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-            throw new TimeoutException(failureMessage);
+            throw new TimeoutException(FailureWithOutput(state));
         }
-        if (stdout.Result.Length > MaximumOutputCharacters
-            || stderr.Result.Length > MaximumOutputCharacters)
+        if (stdout.Length > MaximumOutputCharacters || stderr.Length > MaximumOutputCharacters)
         {
-            throw new InvalidOperationException(failureMessage);
+            throw new InvalidOperationException(FailureWithOutput("The command exceeded its output limit."));
         }
         if (process.ExitCode != 0)
         {
-            throw new InvalidOperationException(failureMessage);
+            throw new InvalidOperationException(FailureWithOutput($"Exit code: {process.ExitCode}."));
         }
-        return stdout.Result;
+        return stdout.ToString();
+
+        string FailureWithOutput(string reason)
+        {
+            // ADB output can contain private discovery tokens. Only build callers opt in.
+            if (!includeOutputOnFailure) { return failureMessage; }
+            return $"{failureMessage} {reason}{Environment.NewLine}"
+                + $"stdout:{Environment.NewLine}{DiagnosticTail(stdout)}{Environment.NewLine}"
+                + $"stderr:{Environment.NewLine}{DiagnosticTail(stderr)}";
+        }
+    }
+
+    private static async Task CaptureOutputAsync(
+        StreamReader reader, StringBuilder output, CancellationToken cancellationToken)
+    {
+        var buffer = new char[4096];
+        int read;
+        while ((read = await reader.ReadAsync(buffer.AsMemory(), cancellationToken)) != 0)
+        {
+            // Retain one overflow character so the original output-size gate still fails,
+            // while continuing to drain the pipe without allocating unbounded memory.
+            var remaining = MaximumOutputCharacters + 1 - output.Length;
+            if (remaining > 0) { output.Append(buffer, 0, Math.Min(read, remaining)); }
+        }
+    }
+
+    private static string DiagnosticTail(StringBuilder output)
+    {
+        var start = Math.Max(0, output.Length - MaximumDiagnosticCharacters);
+        return (start == 0 ? "" : "[earlier output omitted]" + Environment.NewLine)
+            + output.ToString(start, output.Length - start);
     }
 
     private string SanitizeArgument(string value)

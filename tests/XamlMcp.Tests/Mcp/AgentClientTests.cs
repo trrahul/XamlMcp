@@ -153,28 +153,55 @@ public class AgentClientTests
     [Fact]
     public async Task Cancelling_While_Queued_Behind_Another_Call_Should_Not_Kill_The_Client()
     {
+        var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var releaseFirst = new ManualResetEventSlim();
+        var pingCalls = 0;
         await using var agent = new FakeAgent(McpTestSupport.SampleCapabilities());
-        agent.Handle("slow", _ =>
+        agent.HandleCancelable("slow", (_, cancellationToken) =>
         {
-            Thread.Sleep(300);
+            firstEntered.SetResult();
+            releaseFirst.Wait(cancellationToken);
             return new { Ok = true };
         });
-        agent.Handle("ping", _ => new { Ok = true });
+        agent.Handle("ping", _ =>
+        {
+            Interlocked.Increment(ref pingCalls);
+            return new { Ok = true };
+        });
         agent.Start();
 
         await using var client = await AgentClient.ConnectAsync(agent.Instance);
 
         var first = client.CallAsync("slow", null);
+        try
+        {
+            await firstEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-        using var cts = new CancellationTokenSource();
-        var second = client.CallAsync("ping", null, cts.Token);
-        cts.Cancel(); // Cancel while queued behind `first` - no I/O has happened for this call yet.
+            using var cts = new CancellationTokenSource();
+            var second = client.CallAsync("ping", null, cts.Token);
+            Assert.False(second.IsCompleted);
+            cts.Cancel();
 
-        await Assert.ThrowsAsync<OperationCanceledException>(() => second);
-        await first;
+            var exception = await Assert.ThrowsAsync<OperationCanceledException>(
+                () => second.WaitAsync(TimeSpan.FromSeconds(5)));
+            Assert.Equal(cts.Token, exception.CancellationToken);
+
+            // The first request still holds the gate: the cancelled call must not reach the wire.
+            Assert.False(first.IsCompleted);
+            Assert.Equal(0, Volatile.Read(ref pingCalls));
+            Assert.False(client.IsDead);
+        }
+        finally
+        {
+            releaseFirst.Set();
+        }
+
+        var firstResult = await first.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(firstResult.GetProperty("ok").GetBoolean());
 
         var third = await client.CallAsync("ping", null);
         Assert.True(third.GetProperty("ok").GetBoolean());
+        Assert.Equal(1, Volatile.Read(ref pingCalls));
         Assert.False(client.IsDead);
     }
 

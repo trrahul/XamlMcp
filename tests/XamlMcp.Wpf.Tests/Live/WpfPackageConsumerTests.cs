@@ -13,6 +13,10 @@ public sealed class WpfPackageConsumerTests
     public async Task Package_Only_Debug_Consumer_Should_Complete_The_Public_Workflow()
     {
         var pid = int.Parse(RequireEnvironment("XAMLMCP_PACKAGE_CONSUMER_PID"));
+        using var consumer = Process.GetProcessById(pid);
+        // Retain the original process handle before shutdown; a later PID lookup can
+        // race a successful exit and cannot reliably report its exit code.
+        _ = consumer.Handle;
         var discoveryDirectory = RequireEnvironment("XAMLMCP_PACKAGE_DISCOVERY_DIR");
         await using var mcp = await PackagedServerMcp.CreateAsync(discoveryDirectory);
         var app = await PollForAppAsync(mcp, candidate =>
@@ -68,6 +72,7 @@ public sealed class WpfPackageConsumerTests
         Assert.Contains(opened.Content.OfType<TextContentBlock>(), block =>
             block.Text.Contains("xamlmcp-wpf-consumer-asset", StringComparison.Ordinal));
 
+        Assert.False(consumer.HasExited, "The package consumer exited before the shutdown request.");
         await mcp.CallTextAsync("set-prop", Ref(snapshotId, status, new()
         {
             ["owner"] = "TextBlock", ["name"] = "Text", ["value"] = "close",
@@ -82,7 +87,8 @@ public sealed class WpfPackageConsumerTests
             Assert.Contains(close.Content.OfType<TextContentBlock>(), block =>
                 block.Text.Contains("agent-disconnected", StringComparison.Ordinal));
         }
-        await Process.GetProcessById(pid).WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+        await consumer.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.Equal(0, consumer.ExitCode);
         await PollForCleanupAsync(discoveryDirectory);
     }
 

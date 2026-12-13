@@ -28,24 +28,24 @@ public sealed class LiveMauiAndroidPhysicalTests
             var tree = await fixture.CallResultAsync(
                 "getTree", new TreeRequest { Scope = "logical" });
             var snapshot = tree.GetProperty("snapshotId").GetInt64();
-            var button = Ref(snapshot,
+            var button = Target(snapshot,
                 LiveMauiAndroidCapabilityTests.RequireNodeId(tree, "runButton"));
-            var status = Ref(snapshot,
+            var status = Target(snapshot,
                 LiveMauiAndroidCapabilityTests.RequireNodeId(tree, "statusLabel"));
-            var entry = Ref(snapshot,
+            var entry = Target(snapshot,
                 LiveMauiAndroidCapabilityTests.RequireNodeId(tree, "nameEntry"));
-            var mutation = Ref(snapshot,
+            var mutation = Target(snapshot,
                 LiveMauiAndroidCapabilityTests.RequireNodeId(tree, "mutationButton"));
-            var marker = Ref(snapshot,
+            var marker = Target(snapshot,
                 LiveMauiAndroidCapabilityTests.RequireNodeId(tree, "renderMarker"));
 
             AssertPng(await fixture.CallResultAsync("screenshot", new ScreenshotRequest()));
             AssertPng(await fixture.CallResultAsync(
-                "screenshot", new ScreenshotRequest { Ref = marker }));
+                "screenshot", new ScreenshotRequest { Target = marker }));
 
             var input = await fixture.CallResultAsync("input", new InputRequest
             {
-                Ref = button,
+                Target = button,
                 Kind = "click",
                 Mechanism = "routed",
                 Observe = new ObserveOptionsDto { Enabled = false },
@@ -55,7 +55,7 @@ public sealed class LiveMauiAndroidPhysicalTests
 
             await fixture.CallResultAsync("invokeAction", new ActionRequest
             {
-                Ref = button,
+                Target = button,
                 Pattern = "command",
                 Observe = new ObserveOptionsDto { Enabled = false },
             });
@@ -64,7 +64,7 @@ public sealed class LiveMauiAndroidPhysicalTests
             var platformAction = await fixture.CallResultAsync(
                 "invokeAction", new ActionRequest
                 {
-                    Ref = entry,
+                    Target = entry,
                     Pattern = "value",
                     Args = new ValueDto(
                         ValueKind.String, "physical-platform-action", null, null, false),
@@ -87,7 +87,7 @@ public sealed class LiveMauiAndroidPhysicalTests
 
             var observed = await fixture.CallResultAsync("invokeAction", new ActionRequest
             {
-                Ref = mutation,
+                Target = mutation,
                 Pattern = "command",
                 Observe = new ObserveOptionsDto { SettleMs = 0, Snapshot = "window" },
             });
@@ -122,11 +122,11 @@ public sealed class LiveMauiAndroidPhysicalTests
 
     private static async Task<string?> PropertyText(
         AndroidAdbFixture fixture,
-        NodeRef reference,
+        TargetDto target,
         string name)
         => (await fixture.CallResultAsync("getProps", new PropsRequest
             {
-                Ref = reference,
+                Target = target,
                 Filter = name,
             })).GetProperty("properties").EnumerateArray()
             .Single(row => row.GetProperty("name").GetString() == name)
@@ -140,7 +140,8 @@ public sealed class LiveMauiAndroidPhysicalTests
             image.GetProperty("data").GetBytesFromBase64()[..4]);
     }
 
-    private static NodeRef Ref(long snapshotId, int nodeId) => new(snapshotId, nodeId);
+    private static TargetDto Target(long snapshotId, int nodeId)
+        => new() { SnapshotId = snapshotId, NodeId = nodeId };
 }
 
 [CollectionDefinition(Name, DisableParallelization = true)]

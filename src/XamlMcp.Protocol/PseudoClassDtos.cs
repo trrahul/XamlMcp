@@ -1,5 +1,24 @@
 namespace XamlMcp.Protocol;
 
+/// <summary>A declared or currently active pseudo-class on a node.</summary>
+public sealed record PseudoClassDto(string Name, bool IsActive, bool IsDeclared);
+
+/// <summary>
+/// Known pseudo-classes, including inherited declarations and active undeclared names.
+/// Inactive, undeclared pseudo-classes cannot be discovered from control metadata.
+/// </summary>
+public sealed record PseudoClassesResult(IReadOnlyList<PseudoClassDto> PseudoClasses, bool Truncated);
+
+/// <summary>Response bounds for pseudo-class discovery.</summary>
+public static class PseudoClassRules
+{
+    /// <summary>Maximum distinct names returned for one target.</summary>
+    public const int MaxClasses = 256;
+
+    /// <summary>Maximum UTF-16 length of a returned name; longer names are omitted, not altered.</summary>
+    public const int MaxNameLength = 256;
+}
+
 /// <summary>Request for the pseudoClass RPC.</summary>
 public sealed record PseudoClassRequest
 {

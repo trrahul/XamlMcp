@@ -137,6 +137,7 @@ public class InspectorServiceTests
             ["screenshot"] = "screenshot",
             ["waitFor"] = "wait-for",
             ["pseudoClass"] = "pseudo-class",
+            ["getPseudoClasses"] = "pseudo-classes",
             ["input"] = "input",
             ["invokeAction"] = "action",
             ["getAssets"] = "assets",
@@ -211,6 +212,7 @@ public class InspectorServiceTests
             ["wait-for"] = true,
             ["hit-test"] = true,
             ["pseudo-class"] = true,
+            ["pseudo-classes"] = true,
             ["observe"] = true,
         };
 
@@ -328,7 +330,9 @@ public class InspectorServiceTests
         Assert.Equal(InspectorErrorCode.OutcomeIndeterminate, exception.Code);
         var details = Assert.IsType<WaitTimeoutDetailsDto>(exception.Details);
         Assert.Equal(30, details.TimeoutMs);
-        Assert.True(details.PollCount >= 2);
+        // A real deadline can expire after one probe. Exact poll counts are covered by
+        // WaitForCoordinatorTests with a fake clock.
+        Assert.True(details.PollCount >= 1);
         Assert.True(details.FinalObserved.Exists);
         Assert.Equal(1, details.FinalObserved.TotalMatches);
         Assert.Equal("20", details.FinalObserved.PropertyValue?.Text);
@@ -771,6 +775,32 @@ public class InspectorServiceTests
     }
 
     [Fact]
+    public async Task GetPseudoClasses_Should_Round_Trip_Through_The_Wire_Method()
+    {
+        var result = await HeadlessFixture.Dispatch(async () =>
+        {
+            var checkBox = new CheckBox { Name = "check", IsChecked = true };
+            var window = new Window { Content = checkBox };
+            window.Show();
+            try
+            {
+                var service = CreateService(new ListRootsProvider(window));
+                return await service.HandleAsync(Request(
+                    ProtocolMethods.GetPseudoClasses,
+                    new TargetRequest { Target = new TargetDto { Name = "check" } }), CancellationToken.None);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
+        var classes = Assert.IsType<PseudoClassesResult>(result);
+        Assert.Contains(new PseudoClassDto(":checked", true, true), classes.PseudoClasses);
+        Assert.Contains(new PseudoClassDto(":unchecked", false, true), classes.PseudoClasses);
+    }
+
+    [Fact]
     public async Task GetBindings_Should_Round_Trip_Through_The_Wire_Method()
     {
         var (service, cleanup) = await HeadlessFixture.Dispatch(() =>
@@ -798,6 +828,8 @@ public class InspectorServiceTests
 
         var bindings = Assert.IsType<BindingsResult>(result);
         Assert.Equal("active", Assert.Single(bindings.Bindings).Status);
+        Assert.Equal("OneWay", Assert.Single(bindings.Bindings).Mode);
+        Assert.DoesNotContain(bindings.Gaps, gap => gap.Field == "bindings.mode");
         await HeadlessFixture.Dispatch(() => { cleanup(); return 0; });
     }
 

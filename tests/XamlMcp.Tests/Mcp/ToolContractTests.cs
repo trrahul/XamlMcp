@@ -31,6 +31,7 @@ public class ToolContractTests
             typeof(InspectionTools).GetMethod(nameof(InspectionTools.Ancestors))!,
             typeof(InspectionTools).GetMethod(nameof(InspectionTools.Props))!,
             typeof(InspectionTools).GetMethod(nameof(InspectionTools.Styles))!,
+            typeof(InspectionTools).GetMethod(nameof(InspectionTools.PseudoClasses))!,
             typeof(InspectionTools).GetMethod(nameof(InspectionTools.Bindings))!,
             typeof(InspectionTools).GetMethod(nameof(InspectionTools.Resources))!,
             typeof(InspectionTools).GetMethod(nameof(InspectionTools.Screenshot))!,
@@ -251,6 +252,53 @@ public class ToolContractTests
         var reference = lastParams.GetProperty("target");
         Assert.Equal(42, reference.GetProperty("snapshotId").GetInt64());
         Assert.Equal(9, reference.GetProperty("nodeId").GetInt32());
+    }
+
+    [Fact]
+    public async Task PseudoClasses_Should_Forward_The_Target_And_Return_The_Result_Verbatim()
+    {
+        using var temp = new TempDiscoveryDirectory();
+        var capabilities = McpTestSupport.SampleCapabilities() with
+        {
+            Tools = new Dictionary<string, bool> { ["pseudo-classes"] = true },
+        };
+        await using var agent = new FakeAgent(capabilities);
+        var scripted = new PseudoClassesResult([new(":pressed", false, true)], Truncated: false);
+        agent.Handle(ProtocolMethods.GetPseudoClasses, _ => scripted);
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+
+        var json = await new InspectionTools(session).PseudoClasses(new TargetDto { SnapshotId = 42, NodeId = 9 });
+
+        var target = agent.LastParams(ProtocolMethods.GetPseudoClasses)!.Value.GetProperty("target");
+        Assert.Equal(42, target.GetProperty("snapshotId").GetInt64());
+        Assert.Equal(9, target.GetProperty("nodeId").GetInt32());
+        Assert.Equal(JsonSerializer.Serialize(scripted, InspectorJson.Options), json);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PseudoClasses_Should_Reject_A_Disabled_Or_Older_Agent_Before_Sending_A_Request(bool advertised)
+    {
+        using var temp = new TempDiscoveryDirectory();
+        var capabilities = McpTestSupport.SampleCapabilities() with
+        {
+            Tools = advertised ? new Dictionary<string, bool> { ["pseudo-classes"] = false } : new Dictionary<string, bool>(),
+        };
+        await using var agent = new FakeAgent(capabilities);
+        agent.Start();
+        McpTestSupport.WriteInstance(temp.Path, agent.Instance);
+        await using var session = new AgentSession(temp.Path);
+        await session.AttachAsync(agent.Instance.Pid);
+
+        var exception = await Assert.ThrowsAsync<McpException>(() => new InspectionTools(session).PseudoClasses(
+            new TargetDto { SnapshotId = 42, NodeId = 9 }));
+
+        Assert.Contains("unsupported-capability: pseudo-classes", exception.Message, StringComparison.Ordinal);
+        Assert.Null(agent.LastParams(ProtocolMethods.GetPseudoClasses));
     }
 
     [Fact]
@@ -754,7 +802,7 @@ public class ToolContractTests
         var expected = new[]
         {
             "list-apps", "attach", "detach", "tree", "search", "ancestors", "props", "set-prop", "styles", "bindings", "failures",
-            "resources", "pseudo-class", "screenshot", "wait-for", "hit-test", "input", "action", "assets", "open-asset",
+            "resources", "pseudo-class", "pseudo-classes", "screenshot", "wait-for", "hit-test", "input", "action", "assets", "open-asset",
         };
 
         Assert.Equal(

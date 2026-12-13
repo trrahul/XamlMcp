@@ -173,6 +173,10 @@ scenario. Release proof means preserving the exact package version and commit, i
 scenario report, and artifacts that demonstrate a clean consumer can install, attach, inspect,
 mutate, wait for the observable result, and capture evidence.
 
+The [CI test matrix](../eng/ci/README.md) also runs fresh package consumers. Its temporary,
+framework-specific feeds are CI inputs; they do not form the complete approved release proof or
+publish packages. Keep the local release proof and publishing checks below.
+
 ## Package upload order
 
 Maintainers publish dependencies before consumers:
