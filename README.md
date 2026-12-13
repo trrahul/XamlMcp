@@ -315,16 +315,15 @@ from `attach`; older agents and other frameworks return `unsupported-capability`
 
 `bindings` reports effective modes for recognized reflection, compiled, template, and indexer
 expressions. `MultiBinding` reports effective `OneWay` behavior on verified Avalonia 11.3.18 and
-12.1.0 runtimes, including when its declaration requests `OneTime`; mode inspection for multi-bindings
-is unsupported on other runtime versions. Native `MultiBinding` inputs are reported in order under
+12.1.0 runtimes, including when its declaration requests `OneTime`; other runtime versions retain
+an explicit mode gap for multi-bindings. Native `MultiBinding` inputs are reported in order under
 `children`, including nested bindings and each child's available path, source, value, mode, and errors.
-The composite's own path and source are not applicable and remain null without marking diagnostics
-as degraded.
+The composite's own path and source are not applicable and remain null without diagnostic gaps.
 
 Retained binding errors include bounded exception details: type, message, stack trace, inner and
-aggregate exceptions, and shallow typed `Exception.Data` entries. The response identifies unsupported
-runtime inspection and explains when exceptions were not retained or details were omitted or
-unreadable. See the [Avalonia constraints](docs/framework-feature-matrix.md#avalonia) for exact
+aggregate exceptions, and shallow typed `Exception.Data` entries. The response reports diagnostic
+gaps when runtime contracts are unavailable, exceptions were not retained, or details were omitted
+or unreadable. See the [Avalonia constraints](docs/framework-feature-matrix.md#avalonia) for exact
 bounds, data formatting, and remaining binding limitations.
 
 ### WPF capability notes

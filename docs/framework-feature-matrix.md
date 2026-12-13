@@ -97,35 +97,34 @@ a verb while a particular node returns a typed unsupported error.
   names. Inactive undeclared custom names are not discoverable; bounded results flag truncation.
 - Binding diagnostics report effective modes for reflection, compiled, template, indexer, and
   multi-bindings. Mode inspection probes known runtime members, including private fields, on Avalonia
-  11.3/12.x; an unavailable or unrecognized expression contract marks `bindings.mode` inspection as
-  unsupported without disabling the other diagnostics. `Default` reflects the instantiated direction,
+  11.3/12.x; an unavailable or unrecognized expression contract leaves an explicit `bindings.mode`
+  gap without disabling the other diagnostics. `Default` reflects the instantiated direction,
   including property metadata overrides and template bindings' `OneWay` default. On verified
   Avalonia 11.3.18 and 12.1.0 runtimes, `MultiBinding` reports effective `OneWay` behavior even
   when the declaration requests `OneTime`: the runtime continues following child changes and
   does not write target edits back. This inference is limited to those versions because the
-  expression retains no mode field; multi-binding mode inspection is unsupported on unverified
-  versions.
+  expression retains no mode field; unverified versions keep an explicit mode gap for multi-bindings.
 - Native `MultiBinding` inputs are inspected through guarded internal runtime members and returned
   in order under `children`, including nested bindings, their available diagnostics, and retained
   errors. The aggregate converter type is also reported. Parent path/source/sourceType are not
-  applicable and remain null without marking diagnostics as degraded. Child rows keep the enclosing
-  target property as context; their current values and errors belong to the individual inputs,
-  which can fail even when the aggregate reports no error.
+  applicable and remain null without gaps. Child rows keep the enclosing target property as context;
+  their current values and errors belong to the individual inputs, which can fail even when the
+  aggregate reports no error.
 - Binding trees share a limit of 256 rows across roots and children, with at most 8 levels including
-  the root. The response explains unsupported runtime contracts, truncated subtrees, cycles, and
-  uninstantiated child slots. Uninstantiated slots retain their input position as an inactive unknown
+  the root. Missing runtime contracts, truncated subtrees, cycles, and uninstantiated child slots
+  produce explicit gaps. Uninstantiated slots retain their input position as an inactive unknown
   child; inspection never starts, restarts, or reevaluates bindings to fill missing state.
 - Retained binding exceptions are returned as structured `errors[].exception`
   details: type, message, stack trace, inner exceptions (including aggregate branches), and `Data`.
-  Exception capture does not re-evaluate the binding. The response identifies unsupported runtime
-  contracts and states when an error has no retained exception; an exception that Avalonia only logs
-  cannot be reconstructed later. Source, path, converter, current value, status, DataContext origin,
-  and template identity remain available.
+  Exception capture does not re-evaluate the binding. Unavailable runtime contracts and error states
+  with no retained exception remain explicit gaps; an exception that Avalonia only logs cannot be
+  reconstructed later. Source, path, converter, current value, status, DataContext origin, and template
+  identity remain available.
 - Exception details are bounded to 8 levels, 64 nodes, and 16,384 UTF-16 text units across one
   `bindings` response. Individual messages retain at most 1,024 units and stack traces 4,096. Core
   exception fields and branches are captured before optional `Data`, so a large dictionary cannot
   displace the rest of that exception tree. Omitted details or unreadable fields set `truncated`
-  and include an explicit reason.
+  and a diagnostic gap.
 - Exception `Data` contains typed key/value entries, preserving non-string keys and invariant scalar
   text. Complex values expose only their type with `omitted: true`; their properties, collections,
   and arbitrary `ToString()` methods are not evaluated. Data is limited to 32 entries per exception,

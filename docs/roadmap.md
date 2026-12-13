@@ -495,13 +495,13 @@ capability-gating reason.
 **Dependencies:** M23.5's conformance harness; released with M24 and M25.
 **Exit:** a live binding failure is diagnosable end-to-end through a real MCP client on Avalonia and
 WPF — wrong path, missing source, and converter failure each produce a distinct, actionable
-result; every framework either implements the capability or reports it as unsupported; the framework
+result; every framework either implements the capability or reports a typed gap; the framework
 feature matrix and user documentation describe the capability in developer-outcome terms.
 
 Implemented with one combined answer on Avalonia and WPF. Avalonia reports effective modes for
 recognized runtime expressions (including verified multi-binding behavior) and bounded retained
-exception details with shallow typed `Data` entries, with explicit reporting of unsupported runtime
-inspection and omitted details; WinUI and MAUI advertise `bindings: false` and return
+exception details with shallow typed `Data` entries, with explicit gaps for
+unavailable runtime contracts or omitted details; WinUI and MAUI advertise `bindings: false` and return
 `unsupported-capability`. WPF reports converter failures retained by `BindingExpression`; a converter
 exception that escapes directly into application code is not retained by WPF for later inspection.
 

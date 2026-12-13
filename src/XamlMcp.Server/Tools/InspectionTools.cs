@@ -152,7 +152,7 @@ public sealed class InspectionTools
     [Description(
         "Explains every inspectable binding on a node, including its source, path, current value, " +
         "status, errors, data-context origin, templated parent, and template slots. Capability-gated; " +
-        "unsupported fields and unavailable or omitted details are reported explicitly.")]
+        "unsupported fields are returned as explicit gaps.")]
     public Task<string> Bindings(
         [Description("Exact node reference or locator.")] TargetDto target,
         CancellationToken cancellationToken = default)
