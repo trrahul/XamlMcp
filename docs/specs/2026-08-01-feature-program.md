@@ -525,8 +525,8 @@ the program because XamlMcp is a development and diagnostic tool, not a test-aut
 
 ## 14. Risks and mitigations
 
-- **Avalonia binding diagnostics require Tier S.** Classify first; preserve a documented capability
-  gap rather than depending on an unavailable runtime member.
+- **Avalonia binding diagnostics require Tier S.** Classify first; report unsupported inspection
+  when the required runtime member is unavailable.
 - **Locator walks cost too much on large trees.** Resolve against a retained snapshot where valid;
   walk only when necessary; benchmark worst-case trees.
 - **Protocol decisions fragment.** Preserve M24's one protocol-v2 contract across every framework.

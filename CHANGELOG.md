@@ -14,8 +14,8 @@ This file records notable user-facing changes to XamlMcp.
   individual values and errors, and the aggregate converter type. Inapplicable parent path/source
   fields no longer mark diagnostics as degraded.
 - Added bounded, structured details for retained Avalonia binding exceptions, including aggregate
-  branches and shallow typed `Exception.Data` entries. Missing or omitted details remain explicit
-  diagnostic gaps.
+  branches and shallow typed `Exception.Data` entries. Unsupported inspection and missing or omitted
+  details are reported explicitly.
 
 See the [Avalonia constraints](docs/framework-feature-matrix.md#avalonia) for runtime guards,
 binding tree limits, and exception capture bounds.
