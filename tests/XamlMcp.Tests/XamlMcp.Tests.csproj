@@ -14,6 +14,7 @@
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.0.2" PrivateAssets="all" />
     <PackageReference Include="Avalonia.Headless" Version="$(AvaloniaTestVersion)" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="$(AvaloniaTestVersion)" />
     <PackageReference Include="Avalonia.Skia" Version="$(AvaloniaTestVersion)" />
     <PackageReference Include="Avalonia.Themes.Simple" Version="$(AvaloniaTestVersion)" />
     <!-- The SDK's own McpClient drives the live e2e (LiveMcpTests) - the "real MCP client"

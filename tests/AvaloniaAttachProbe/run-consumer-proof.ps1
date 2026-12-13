@@ -207,6 +207,15 @@ try {
             ConsumerResults = $results
         } `
             -Result $gate -Path (Join-Path $results $trx)
+
+        # The launcher owns the consumer, so it can also check its exit code on Unix.
+        # Check before cleanup, which could otherwise hide a failed shutdown.
+        if (-not $process.HasExited) {
+            throw 'The Avalonia package consumer remained running after the shutdown proof.'
+        }
+        if ($process.ExitCode -ne 0) {
+            throw "The Avalonia package consumer exited with code $($process.ExitCode) after the shutdown proof."
+        }
     }
     finally {
         foreach ($variable in $prior.Keys) {

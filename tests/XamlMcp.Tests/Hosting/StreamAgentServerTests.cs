@@ -12,6 +12,28 @@ namespace XamlMcp.Tests.Hosting;
 
 public sealed class StreamAgentServerTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Ending_A_Connection_Should_Respect_Stream_Ownership(bool leaveOpen)
+    {
+        using var stream = new MemoryStream();
+        var endpoint = new FakeEndpoint();
+        var options = new StreamAgentServerOptions { Token = "token" };
+
+        if (leaveOpen)
+        {
+            await StreamAgentServer.RunConnectionAsync(stream, endpoint, options, default, leaveOpen: true);
+        }
+        else
+        {
+            await StreamAgentServer.RunConnectionAsync(stream, endpoint, options);
+        }
+
+        Assert.Equal(leaveOpen, stream.CanRead);
+        Assert.Equal(leaveOpen, stream.CanWrite);
+    }
+
     [Fact]
     public async Task Correct_Token_Should_Authenticate_And_Then_Dispatch()
     {

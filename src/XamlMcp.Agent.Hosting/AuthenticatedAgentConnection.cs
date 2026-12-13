@@ -16,14 +16,16 @@ internal sealed class AuthenticatedAgentConnection
     public AuthenticatedAgentConnection(
         Stream stream,
         IAgentEndpoint endpoint,
-        StreamAgentServerOptions options)
+        StreamAgentServerOptions options,
+        bool leaveOpen)
     {
         _endpoint = endpoint;
         _token = options.Token;
         _connection = new JsonRpcConnection(
             stream,
             options.Handler ?? endpoint.HandleAsync,
-            AuthenticateAsync);
+            AuthenticateAsync,
+            leaveOpen: leaveOpen);
     }
 
     public async Task RunAsync(CancellationToken cancellationToken)

@@ -7,15 +7,9 @@ namespace XamlMcp.Tests.Packaging;
 public sealed class ReleaseInventoryTests
 {
     [Fact]
-    public void Release_Automation_Should_Remain_Local()
+    public void Local_Release_Entrypoint_Should_Include_Required_Stages()
     {
         var root = RepoRoot();
-        var workflows = Path.Combine(root, ".github", "workflows");
-        if (Directory.Exists(workflows))
-        {
-            Assert.Empty(Directory.EnumerateFiles(
-                workflows, "*", SearchOption.AllDirectories));
-        }
         var release = File.ReadAllText(Path.Combine(
             root, "eng", "release", "Invoke-LocalPreview.ps1"));
         Assert.Contains("Invoke-ReleaseTestMatrix", release, StringComparison.Ordinal);

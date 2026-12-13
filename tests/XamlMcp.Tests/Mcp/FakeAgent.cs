@@ -98,19 +98,50 @@ public sealed class FakeAgent : IAsyncDisposable
 
     private async Task AcceptLoopAsync(CancellationToken stopping)
     {
+        // Match DesktopAgentServer: preserve Unix backlog connections, but close Windows
+        // sessions normally so a delayed client can still read its final error response.
+        var reuseListener = !OperatingSystem.IsWindows();
+        var firstListener = true;
         while (!stopping.IsCancellationRequested)
         {
-            // maxNumberOfServerInstances: 1 - one instance, later clients wait at the OS,
-            // matching the real agent server's accept loop.
-            using var pipe = new NamedPipeServerStream(
-                Instance.PipeName,
-                PipeDirection.InOut,
-                maxNumberOfServerInstances: 1,
-                PipeTransmissionMode.Byte,
-                PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             try
             {
-                await pipe.WaitForConnectionAsync(stopping).ConfigureAwait(false);
+                var options = PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly;
+                if (!reuseListener && firstListener)
+                {
+                    options |= PipeOptions.FirstPipeInstance;
+                }
+
+                using var pipe = new NamedPipeServerStream(
+                    Instance.PipeName,
+                    PipeDirection.InOut,
+                    maxNumberOfServerInstances: reuseListener ? 1 : NamedPipeServerStream.MaxAllowedServerInstances,
+                    PipeTransmissionMode.Byte,
+                    options,
+                    inBufferSize: 0,
+                    outBufferSize: reuseListener ? 0 : 16 * 1024);
+                firstListener = false;
+
+                do
+                {
+                    await pipe.WaitForConnectionAsync(stopping).ConfigureAwait(false);
+                    _currentStream = pipe;
+                    try
+                    {
+                        var connection = new JsonRpcConnection(
+                            pipe, HandleAsync, authenticator: AuthenticateAsync, leaveOpen: reuseListener);
+                        await connection.RunAsync(stopping).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        _currentStream = null;
+                        if (reuseListener)
+                        {
+                            pipe.Disconnect();
+                        }
+                    }
+                }
+                while (reuseListener && !stopping.IsCancellationRequested);
             }
             catch (OperationCanceledException)
             {
@@ -118,22 +149,15 @@ public sealed class FakeAgent : IAsyncDisposable
             }
             catch (IOException)
             {
-                continue;
-            }
-
-            _currentStream = pipe;
-            var connection = new JsonRpcConnection(
-                pipe, HandleAsync, authenticator: AuthenticateAsync, leaveOpen: true);
-            await connection.RunAsync(stopping).ConfigureAwait(false);
-            _currentStream = null;
-
-            try
-            {
-                pipe.Disconnect();
-            }
-            catch (InvalidOperationException)
-            {
-                // Peer already disconnected.
+                // Recreate a failed listener rather than retrying the poisoned instance.
+                try
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(100), stopping).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
             }
         }
     }

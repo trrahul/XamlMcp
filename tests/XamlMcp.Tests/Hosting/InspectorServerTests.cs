@@ -1,4 +1,5 @@
 using System.IO.Pipes;
+using System.Reflection;
 using System.Text.Json;
 using XamlMcp.Agent.Hosting;
 using XamlMcp.Protocol;
@@ -28,12 +29,13 @@ public class InspectorServerTests : IDisposable
         return client;
     }
 
-    private static async Task<JsonElement?> CallAsync(Stream stream, string method, object? @params, int id)
+    private static async Task<JsonElement?> CallAsync(
+        Stream stream, string method, object? @params, int id, CancellationToken cancellationToken = default)
     {
         var request = new { jsonrpc = "2.0", id, method, @params };
         await new FrameWriter(stream).WriteFrameAsync(
-            JsonSerializer.SerializeToUtf8Bytes(request, InspectorJson.Options));
-        var frame = await new FrameReader(stream, () => 1024 * 1024).ReadFrameAsync();
+            JsonSerializer.SerializeToUtf8Bytes(request, InspectorJson.Options), cancellationToken);
+        var frame = await new FrameReader(stream, () => 1024 * 1024).ReadFrameAsync(cancellationToken);
         return frame is null ? null : JsonSerializer.Deserialize<JsonElement>(frame);
     }
 
@@ -65,6 +67,64 @@ public class InspectorServerTests : IDisposable
 
         var afterClose = await new FrameReader(client, () => 1024).ReadFrameAsync();
         Assert.Null(afterClose);
+    }
+
+    [Fact]
+    public async Task A_Rejected_Client_Should_Keep_Its_Error_After_The_Next_Client_Is_Served()
+    {
+        await using var server = StartServer();
+        using var rejected = await ConnectAsync(server.PipeName);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await new FrameWriter(rejected).WriteFrameAsync(JsonSerializer.SerializeToUtf8Bytes(
+            new { jsonrpc = "2.0", id = 1, method = "authenticate", @params = new { token = "wrong" } },
+            InspectorJson.Options), timeout.Token);
+
+        // Delay reading until another session is served, proving the failed session has
+        // finished teardown. DisconnectNamedPipe would discard the buffered error reply.
+        using var replacement = new NamedPipeClientStream(
+            ".", server.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        try
+        {
+            await replacement.ConnectAsync(5000, timeout.Token);
+        }
+        catch (TimeoutException ex)
+        {
+            // Report a stalled session separately from an unobserved background-loop fault.
+            var acceptLoop = typeof(DesktopAgentServer)
+                .GetField("_acceptLoop", BindingFlags.Instance | BindingFlags.NonPublic)
+                ?.GetValue(server) as Task;
+            throw new TimeoutException(
+                $"Replacement connection timed out while the rejected client delayed its read. " +
+                $"Accept loop: {acceptLoop?.Status}; fault: {acceptLoop?.Exception}", ex);
+        }
+        var auth = await CallAsync(replacement, "authenticate", new { token = server.Token }, 1, timeout.Token);
+        Assert.True(auth!.Value.TryGetProperty("result", out _));
+        var capabilities = await CallAsync(replacement, "getCapabilities", null, 2, timeout.Token);
+        Assert.True(capabilities!.Value.TryGetProperty("result", out _));
+
+        var frame = await new FrameReader(rejected, () => 1024).ReadFrameAsync(timeout.Token);
+        Assert.NotNull(frame);
+        var response = JsonSerializer.Deserialize<JsonElement>(frame);
+        Assert.Equal((int)InspectorErrorCode.Unauthenticated,
+            response.GetProperty("error").GetProperty("code").GetInt32());
+        Assert.Null(await new FrameReader(rejected, () => 1024).ReadFrameAsync(timeout.Token));
+    }
+
+    [Fact]
+    public async Task An_Abrupt_PreAuthentication_Disconnect_Should_Not_Block_The_Next_Client()
+    {
+        await using var server = StartServer();
+        using (var abandoned = await ConnectAsync(server.PipeName))
+        {
+            // Close before sending any frame; on Windows this can race the accept call.
+        }
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var replacement = await ConnectAsync(server.PipeName);
+        var auth = await CallAsync(replacement, "authenticate", new { token = server.Token }, 1, timeout.Token);
+        Assert.True(auth!.Value.TryGetProperty("result", out _));
+        var capabilities = await CallAsync(replacement, "getCapabilities", null, 2, timeout.Token);
+        Assert.True(capabilities!.Value.TryGetProperty("result", out _));
     }
 
     [Fact]
@@ -130,26 +190,92 @@ public class InspectorServerTests : IDisposable
     }
 
     [Fact]
-    public async Task A_Second_Client_Should_Wait_Until_The_First_Session_Ends()
+    public async Task A_Second_Client_Should_Not_Be_Served_Until_The_First_Session_Ends()
     {
         await using var server = StartServer();
-        var first = await ConnectAsync(server.PipeName);
+        using var first = await ConnectAsync(server.PipeName);
         await CallAsync(first, "authenticate", new { token = server.Token }, 1);
 
-        var secondConnect = new NamedPipeClientStream(
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var second = new NamedPipeClientStream(
             ".", server.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-        var connecting = secondConnect.ConnectAsync(10_000);
+        var connecting = second.ConnectAsync(timeout.Token);
+        var authenticating = AuthenticateSecondAsync();
 
-        // While the first session is live, the second client must not be served.
-        var winner = await Task.WhenAny(connecting, Task.Delay(500));
-        Assert.NotEqual(connecting, winner);
+        if (!OperatingSystem.IsWindows())
+        {
+            // Unix clients connect into the listener backlog before they are served. Ensure
+            // the pending connection exists before ending the first session: disposing the
+            // listener between sessions would drop this client instead of accepting it next.
+            await connecting;
+        }
+
+        var winner = await Task.WhenAny(authenticating, Task.Delay(100, timeout.Token));
+        Assert.NotSame(authenticating, winner);
+        var capabilities = await CallAsync(first, "getCapabilities", null, 2, timeout.Token);
+        Assert.True(capabilities!.Value.TryGetProperty("result", out _));
 
         first.Dispose();
-        await connecting;
 
-        var auth = await CallAsync(secondConnect, "authenticate", new { token = server.Token }, 1);
+        var auth = await authenticating;
         Assert.True(auth!.Value.TryGetProperty("result", out _));
-        secondConnect.Dispose();
+        var secondCapabilities = await CallAsync(second, "getCapabilities", null, 2, timeout.Token);
+        Assert.True(secondCapabilities!.Value.TryGetProperty("result", out _));
+
+        async Task<JsonElement?> AuthenticateSecondAsync()
+        {
+            await connecting;
+            return await CallAsync(second, "authenticate", new { token = server.Token }, 1, timeout.Token);
+        }
+    }
+
+    [Fact]
+    public async Task Each_Replacement_Session_Should_Require_Its_Own_Valid_Token()
+    {
+        await using var server = StartServer();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using (var first = await ConnectAsync(server.PipeName))
+        {
+            var auth = await CallAsync(first, "authenticate", new { token = server.Token }, 1, timeout.Token);
+            Assert.True(auth!.Value.TryGetProperty("result", out _));
+        }
+
+        using (var unauthenticated = await ConnectAsync(server.PipeName))
+        {
+            var response = await CallAsync(unauthenticated, "getCapabilities", null, 1, timeout.Token);
+            Assert.Equal((int)InspectorErrorCode.Unauthenticated,
+                response!.Value.GetProperty("error").GetProperty("code").GetInt32());
+            Assert.Null(await new FrameReader(unauthenticated, () => 1024).ReadFrameAsync(timeout.Token));
+        }
+
+        using (var rejected = await ConnectAsync(server.PipeName))
+        {
+            var response = await CallAsync(rejected, "authenticate", new { token = "wrong" }, 1, timeout.Token);
+            Assert.Equal((int)InspectorErrorCode.Unauthenticated,
+                response!.Value.GetProperty("error").GetProperty("code").GetInt32());
+            Assert.Null(await new FrameReader(rejected, () => 1024).ReadFrameAsync(timeout.Token));
+        }
+
+        using var replacement = await ConnectAsync(server.PipeName);
+        var replacementAuth = await CallAsync(
+            replacement, "authenticate", new { token = server.Token }, 1, timeout.Token);
+        Assert.True(replacementAuth!.Value.TryGetProperty("result", out _));
+        var capabilities = await CallAsync(replacement, "getCapabilities", null, 2, timeout.Token);
+        Assert.True(capabilities!.Value.TryGetProperty("result", out _));
+    }
+
+    [Fact]
+    public async Task Disposing_Server_Should_End_An_Authenticated_Idle_Session()
+    {
+        await using var server = StartServer();
+        using var client = await ConnectAsync(server.PipeName);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await CallAsync(client, "authenticate", new { token = server.Token }, 1, timeout.Token);
+        var reading = new FrameReader(client, () => 1024).ReadFrameAsync(timeout.Token);
+
+        await server.DisposeAsync().AsTask().WaitAsync(timeout.Token);
+
+        Assert.Null(await reading);
     }
 
     [Fact]

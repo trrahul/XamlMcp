@@ -30,6 +30,26 @@ so code here reads like the ecosystem it extends. The enforced rules live in [.e
   **first a commit with the failing test, then the commit that fixes it** — a reviewer can check
   out the first commit and watch it fail.
 
+### Automated tests
+
+The `Tests` workflow runs on branch pushes, pull requests, and manual dispatch. Every test
+project runs without an inclusion filter on a suitable runner: Avalonia 11.3.18/12.1.0 on Linux and
+Windows; WPF, Driver, and WinUI on Windows; and both portable and Windows-specific MAUI tests.
+WPF runs in Debug, and WinUI runs in both Debug and Release, so sample tests that require diagnostic
+attachment execute. The WPF package proof also verifies that Release consumers do not attach.
+
+Windows jobs that exercise live desktop behavior enable the relevant desktop-test flags. Dedicated
+jobs build local packages and run the existing consumer proofs, and Linux emulator jobs run Android
+API 24/35 tests and consumers. A failure remains a failed check; do not reduce the selected suite to
+make a run green. The test runner reports environment skips, and the Android job requires its emulator
+tests to execute. The physical Android device test requires external hardware and remains an explicit
+skip on hosted emulators. The [CI guide](../eng/ci/README.md) lists all 18 jobs, target frameworks,
+consumer configurations, and result-validation rules.
+
+CI packages are temporary inputs for consumer tests. Release approval, publishing, and calibrated
+performance budgets remain local. The .NET SDK version used for CI tests is pinned outside the
+checkout so it does not change the local release SDK policy.
+
 ## Commits
 
 - Each commit tells one story: no unrelated changes, no drive-by style fixes, no spurious

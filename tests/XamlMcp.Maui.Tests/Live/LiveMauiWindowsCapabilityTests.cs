@@ -50,18 +50,18 @@ public sealed class LiveMauiWindowsCapabilityTests
         Assert.Single(styleSearch.GetProperty("matches").EnumerateArray());
         var tree = await host.CallResultAsync("getTree", new TreeRequest { Scope = "logical" });
         var snapshot = tree.GetProperty("snapshotId").GetInt64();
-        var status = Ref(snapshot, LiveMauiAgentTests.RequireNodeId(tree, "statusLabel"));
-        var entry = Ref(snapshot, LiveMauiAgentTests.RequireNodeId(tree, "nameEntry"));
-        var toggle = Ref(snapshot, LiveMauiAgentTests.RequireNodeId(tree, "toggleCheck"));
-        var slider = Ref(snapshot, LiveMauiAgentTests.RequireNodeId(tree, "rangeSlider"));
-        var picker = Ref(snapshot, LiveMauiAgentTests.RequireNodeId(tree, "expandPicker"));
-        var scroll = Ref(snapshot, LiveMauiAgentTests.RequireNodeId(tree, "fixtureScroll"));
-        var mutation = Ref(snapshot, LiveMauiAgentTests.RequireNodeId(tree, "mutationButton"));
-        var marker = Ref(snapshot, LiveMauiAgentTests.RequireNodeId(tree, "renderMarker"));
+        var status = Target(snapshot, LiveMauiAgentTests.RequireNodeId(tree, "statusLabel"));
+        var entry = Target(snapshot, LiveMauiAgentTests.RequireNodeId(tree, "nameEntry"));
+        var toggle = Target(snapshot, LiveMauiAgentTests.RequireNodeId(tree, "toggleCheck"));
+        var slider = Target(snapshot, LiveMauiAgentTests.RequireNodeId(tree, "rangeSlider"));
+        var picker = Target(snapshot, LiveMauiAgentTests.RequireNodeId(tree, "expandPicker"));
+        var scroll = Target(snapshot, LiveMauiAgentTests.RequireNodeId(tree, "fixtureScroll"));
+        var mutation = Target(snapshot, LiveMauiAgentTests.RequireNodeId(tree, "mutationButton"));
+        var marker = Target(snapshot, LiveMauiAgentTests.RequireNodeId(tree, "renderMarker"));
 
-        var ancestors = await host.CallResultAsync("getAncestors", entry);
+        var ancestors = await host.CallResultAsync("getAncestors", new TargetRequest { Target = entry });
         Assert.NotEmpty(ancestors.GetProperty("ancestors").EnumerateArray());
-        var styles = await host.CallResultAsync("getStyles", status);
+        var styles = await host.CallResultAsync("getStyles", new TargetRequest { Target = status });
         Assert.True(styles.GetProperty("degraded").GetBoolean());
         Assert.Contains(styles.GetProperty("frames").EnumerateArray(), frame =>
             frame.GetProperty("frameType").GetString() == "Style");
@@ -71,14 +71,14 @@ public sealed class LiveMauiWindowsCapabilityTests
             frame.GetProperty("frameType").GetString() == "VisualState");
 
         var rootImage = await host.CallResultAsync("screenshot", new ScreenshotRequest());
-        var nodeImage = await host.CallResultAsync("screenshot", new ScreenshotRequest { Ref = marker });
+        var nodeImage = await host.CallResultAsync("screenshot", new ScreenshotRequest { Target = marker });
         Assert.True(rootImage.GetProperty("pixelWidth").GetInt32() > 0);
         Assert.True(nodeImage.GetProperty("pixelWidth").GetInt32() > 0);
         Assert.NotEmpty(nodeImage.GetProperty("data").GetBytesFromBase64());
 
         await host.CallResultAsync("invokeAction", new ActionRequest
         {
-            Ref = toggle,
+            Target = toggle,
             Pattern = "toggle",
             Observe = new ObserveOptionsDto { Enabled = false },
         });
@@ -86,7 +86,7 @@ public sealed class LiveMauiWindowsCapabilityTests
             ignoreCase: true);
         await host.CallResultAsync("invokeAction", new ActionRequest
         {
-            Ref = slider,
+            Target = slider,
             Pattern = "rangeValue",
             Args = new ValueDto(ValueKind.String, "7", null, null, false),
             Observe = new ObserveOptionsDto { Enabled = false },
@@ -94,19 +94,19 @@ public sealed class LiveMauiWindowsCapabilityTests
         Assert.Equal("7", PropertyText(await Props(host, slider, "Value"), "Value"));
         await host.CallResultAsync("invokeAction", new ActionRequest
         {
-            Ref = picker,
+            Target = picker,
             Pattern = "expand",
             Observe = new ObserveOptionsDto { Enabled = false },
         });
         await host.CallResultAsync("invokeAction", new ActionRequest
         {
-            Ref = picker,
+            Target = picker,
             Pattern = "collapse",
             Observe = new ObserveOptionsDto { Enabled = false },
         });
         await host.CallResultAsync("invokeAction", new ActionRequest
         {
-            Ref = scroll,
+            Target = scroll,
             Pattern = "scroll",
             ScrollVertical = 50,
             Observe = new ObserveOptionsDto { Enabled = false },
@@ -114,7 +114,7 @@ public sealed class LiveMauiWindowsCapabilityTests
 
         var observed = await host.CallResultAsync("invokeAction", new ActionRequest
         {
-            Ref = mutation,
+            Target = mutation,
             Pattern = "command",
             Observe = new ObserveOptionsDto { SettleMs = 0, Snapshot = "window" },
         });
@@ -136,25 +136,26 @@ public sealed class LiveMauiWindowsCapabilityTests
             "unsupported-capability");
         var currentTree = await host.CallResultAsync(
             "getTree", new TreeRequest { Scope = "logical" });
-        var currentEntry = Ref(
+        var currentEntry = Target(
             currentTree.GetProperty("snapshotId").GetInt64(),
             LiveMauiAgentTests.RequireNodeId(currentTree, "nameEntry"));
         await AssertError(host, "input", new InputRequest
         {
-            Ref = currentEntry,
+            Target = currentEntry,
             Kind = "click",
             Mechanism = "routed",
             Observe = new ObserveOptionsDto { Enabled = false },
         }, "unsupported-capability");
     }
 
-    private static NodeRef Ref(long snapshot, int node) => new(snapshot, node);
+    private static TargetDto Target(long snapshot, int node)
+        => new() { SnapshotId = snapshot, NodeId = node };
 
     private static Task<JsonElement> Props(
         MauiProcessFixture host,
-        NodeRef reference,
+        TargetDto target,
         string filter)
-        => host.CallResultAsync("getProps", new PropsRequest { Ref = reference, Filter = filter });
+        => host.CallResultAsync("getProps", new PropsRequest { Target = target, Filter = filter });
 
     private static string? PropertyText(JsonElement props, string name)
         => props.GetProperty("properties").EnumerateArray()

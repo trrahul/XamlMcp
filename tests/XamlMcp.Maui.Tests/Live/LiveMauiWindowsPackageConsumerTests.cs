@@ -13,6 +13,10 @@ public sealed class LiveMauiWindowsPackageConsumerTests
     public async Task Fresh_Package_Consumer_Should_Complete_The_Public_Windows_Workflow()
     {
         var pid = int.Parse(RequireEnvironment("XAMLMCP_PACKAGE_CONSUMER_PID"));
+        using var consumer = Process.GetProcessById(pid);
+        // Retain the original process handle before shutdown; a later PID lookup can
+        // race a successful exit and cannot reliably report its exit code.
+        _ = consumer.Handle;
         var discovery = RequireEnvironment("XAMLMCP_PACKAGE_DISCOVERY_DIR");
         await using var mcp = await PackagedServerMcp.CreateAsync(discovery);
         var app = await PollForAppAsync(mcp, candidate =>
@@ -70,11 +74,13 @@ public sealed class LiveMauiWindowsPackageConsumerTests
             block.Text.Contains("XamlMcp MAUI package consumer asset.", StringComparison.Ordinal));
 
         // The credential is removed by ProcessExit cleanup, which the run-proof kill never reaches.
+        Assert.False(consumer.HasExited, "The package consumer exited before the shutdown request.");
         await mcp.CallTextAsync("action", Ref(snapshot, close, new()
         {
             ["pattern"] = "invoke", ["settleMs"] = 0,
         }));
-        await Process.GetProcessById(pid).WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+        await consumer.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.Equal(0, consumer.ExitCode);
         await PollForCleanupAsync(discovery);
     }
 

@@ -30,15 +30,24 @@ function Invoke-DotNet {
 }
 
 function Resolve-Adb {
+    $executable = if ($IsWindows) { 'adb.exe' } else { 'adb' }
     $candidates = @()
     foreach ($root in $env:ANDROID_SDK_ROOT, $env:ANDROID_HOME) {
-        if ($root) { $candidates += Join-Path $root 'platform-tools\adb.exe' }
+        if ($root) { $candidates += Join-Path $root "platform-tools/$executable" }
     }
-    $candidates += Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) `
-        'Android\Sdk\platform-tools\adb.exe'
-    $candidates += 'C:\Program Files (x86)\Android\android-sdk\platform-tools\adb.exe'
-    $candidates += 'C:\Program Files\Android\android-sdk\platform-tools\adb.exe'
-    $resolved = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+    $localData = [Environment]::GetFolderPath('LocalApplicationData')
+    if ($localData) {
+        $candidates += Join-Path $localData "Android/Sdk/platform-tools/$executable"
+    }
+    if ($IsWindows) {
+        $candidates += 'C:\Program Files (x86)\Android\android-sdk\platform-tools\adb.exe'
+        $candidates += 'C:\Program Files\Android\android-sdk\platform-tools\adb.exe'
+    }
+    $command = Get-Command $executable -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($command) { $candidates += $command.Source }
+    $resolved = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
+        Select-Object -First 1
     if (-not $resolved) { throw 'ADB was not found.' }
     return $resolved
 }
@@ -60,7 +69,7 @@ function Read-Adb {
 
 function Assert-LocalPackageSources {
     $versionPattern = [regex]::Escape($PackageVersion)
-    $metadataFiles = @(Get-ChildItem -LiteralPath $packages -Recurse -Filter '.nupkg.metadata' |
+    $metadataFiles = @(Get-ChildItem -LiteralPath $packages -Recurse -Force -Filter '.nupkg.metadata' |
         Where-Object { $_.FullName -match "[\\/]xamlmcp\.[^\\/]+[\\/]$versionPattern[\\/]" })
     if ($metadataFiles.Count -eq 0) { throw 'No restored XamlMcp package metadata was found.' }
     foreach ($metadataFile in $metadataFiles) {
@@ -101,6 +110,11 @@ $properties = @(
     "-p:XamlMcpPackageVersion=$PackageVersion"
     "-p:RestorePackagesPath=$packages"
 )
+$testProperties = @(
+    "-p:RestorePackagesPath=$packages"
+    '-p:XamlMcpMauiTargetFrameworks=net10.0'
+    '-p:XamlMcpMauiTestTargetFrameworks=net10.0'
+)
 $script:adb = Resolve-Adb
 if ((Read-Adb -s $DeviceSerial get-state) -cne 'device') {
     throw 'The selected Android device is not online.'
@@ -133,7 +147,7 @@ try {
     Invoke-DotNet build $probe -c Debug -f net10.0-android --no-restore `
         -o $build @properties
     Invoke-DotNet restore $tests --configfile $config --packages $packages `
-        "-p:RestorePackagesPath=$packages"
+        @testProperties
     $apk = @(Get-ChildItem -LiteralPath $build -Recurse -Filter "$packageId-Signed.apk")
     if ($apk.Count -ne 1) { throw 'Exactly one API-24-minimum package consumer APK is required.' }
 
@@ -155,7 +169,7 @@ try {
     $env:XAMLMCP_PACKAGE_NUGET_CONFIG = $config
     $trx = "$name.trx"
     Invoke-DotNet test $tests -f net10.0 -c Debug --no-restore `
-        "-p:RestorePackagesPath=$packages" `
+        @testProperties `
         --filter 'FullyQualifiedName~LiveMauiAndroidPackageConsumerTests' `
         --logger "trx;LogFileName=$trx" --results-directory $results
     $gate = [pscustomobject]@{ status = 'passed' }

@@ -14,6 +14,10 @@ public sealed class WinUiPackageConsumerLiveTests
     public async Task Published_Package_Consumer_Should_Attach_Act_And_Read_Assets()
     {
         var pid = int.Parse(RequireEnvironment("XAMLMCP_PACKAGE_CONSUMER_PID"));
+        using var consumer = Process.GetProcessById(pid);
+        // Retain the original process handle before shutdown; a later PID lookup can
+        // race a successful exit and cannot reliably report its exit code.
+        _ = consumer.Handle;
         var discovery = RequireEnvironment("XAMLMCP_PACKAGE_DISCOVERY_DIR");
         await using var mcp = await PackagedServerMcp.CreateAsync(discovery);
         var app = await PollForAppAsync(mcp, candidate =>
@@ -72,6 +76,7 @@ public sealed class WinUiPackageConsumerLiveTests
             block.Text.Contains("xamlmcp-winui-consumer-asset", StringComparison.Ordinal));
 
         // Only a managed shutdown removes the discovery credential; the run-proof kill does not.
+        Assert.False(consumer.HasExited, "The package consumer exited before the shutdown request.");
         var closing = await mcp.CallAsync("action", Ref(snapshotId, close, new()
         {
             ["pattern"] = "invoke", ["settleMs"] = 0,
@@ -81,7 +86,8 @@ public sealed class WinUiPackageConsumerLiveTests
             Assert.Contains(closing.Content.OfType<TextContentBlock>(), block =>
                 block.Text.Contains("agent-disconnected", StringComparison.Ordinal));
         }
-        await Process.GetProcessById(pid).WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+        await consumer.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.Equal(0, consumer.ExitCode);
         await PollForCleanupAsync(discovery);
     }
 

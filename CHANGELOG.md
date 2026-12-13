@@ -20,6 +20,13 @@ This file records notable user-facing changes to XamlMcp.
 See the [Avalonia constraints](docs/framework-feature-matrix.md#avalonia) for runtime guards,
 binding tree limits, and exception capture bounds.
 
+### Fixed
+
+- Preserved queued Unix named-pipe connections when the active diagnostic session ends, allowing
+  waiting clients to attach without losing their connection.
+- Allowed Windows named-pipe clients to read an authentication rejection after another client
+  attaches, preserving the final error response without blocking the next attachment.
+
 ## [1.0.0] - 2026-12-05
 
 First stable release. It contains the same functionality as `1.0.0-preview.3`.

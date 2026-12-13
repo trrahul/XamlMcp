@@ -1,0 +1,517 @@
+name: Tests
+'on':
+  push:
+    branches:
+    - '**'
+  pull_request: null
+  workflow_dispatch: null
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+env:
+  AVALONIA_TELEMETRY_OPTOUT: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  CI_PACKAGE_VERSION: 1.0.0-ci.${{ github.run_id }}.${{ github.run_attempt }}
+jobs:
+  avalonia_tests:
+    name: ${{ matrix.os }} / Avalonia ${{ matrix.version }} / Release full suite
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: repository
+        shell: pwsh
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+        - ubuntu-24.04
+        - windows-2025
+        version:
+        - 11.3.18
+        - 12.1.0
+    env:
+      AVALONIA_TEST_VERSION: ${{ matrix.version }}
+      XAMLMCP_DESKTOP_TESTS: ${{ matrix.os == 'windows-2025' && '1' || '0' }}
+    steps:
+    - name: Check out repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: repository
+        persist-credentials: false
+    - name: Install .NET SDK 10.0.405
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+      with:
+        dotnet-version: 10.0.405
+    - name: Pin .NET SDK for tests
+      run: |
+        '{"sdk":{"version":"10.0.405","rollForward":"disable"}}' | Set-Content ../global.json
+        dotnet --version
+        Write-Host "Interactive desktop: $([Environment]::UserInteractive)"
+    - name: Restore Windows Driver dependencies
+      if: runner.os == 'Windows'
+      run: |
+        dotnet restore src/XamlMcp.Driver/XamlMcp.Driver.csproj
+    - name: Run Avalonia tests
+      run: |
+        ./eng/ci/Invoke-TestProject.ps1 -Project tests/XamlMcp.Tests/XamlMcp.Tests.csproj -ResultsDirectory ../artifacts/tests -ResultName avalonia -Properties @("AvaloniaTestVersion=$env:AVALONIA_TEST_VERSION")
+    - name: Upload test results and diagnostics
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: always()
+      with:
+        name: tests-avalonia-${{ matrix.os }}-${{ matrix.version }}
+        path: |
+          artifacts/**/*.trx
+          artifacts/**/evidence/**
+          artifacts/**/result.json
+          artifacts/**/check.json
+          artifacts/**/scenario.json
+        if-no-files-found: error
+  wpf_tests:
+    name: windows-2025 / WPF / Debug full suite
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: repository
+        shell: pwsh
+    env:
+      XAMLMCP_DESKTOP_TESTS: '1'
+    steps:
+    - name: Check out repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: repository
+        persist-credentials: false
+    - name: Install .NET SDK 10.0.405
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+      with:
+        dotnet-version: 10.0.405
+    - name: Pin .NET SDK for tests
+      run: |
+        '{"sdk":{"version":"10.0.405","rollForward":"disable"}}' | Set-Content ../global.json
+        dotnet --version
+        Write-Host "Interactive desktop: $([Environment]::UserInteractive)"
+    - name: Restore Windows Driver dependencies
+      run: |
+        dotnet restore src/XamlMcp.Driver/XamlMcp.Driver.csproj
+    - name: Run WPF tests
+      run: |
+        ./eng/ci/Invoke-TestProject.ps1 -Project tests/XamlMcp.Wpf.Tests/XamlMcp.Wpf.Tests.csproj -Configuration Debug -ResultsDirectory ../artifacts/tests -ResultName wpf_tests
+    - name: Upload test results and diagnostics
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: always()
+      with:
+        name: tests-wpf_tests
+        path: |
+          artifacts/**/*.trx
+          artifacts/**/evidence/**
+          artifacts/**/result.json
+          artifacts/**/check.json
+          artifacts/**/scenario.json
+        if-no-files-found: error
+  driver_tests:
+    name: windows-2025 / Driver / Release full suite
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: repository
+        shell: pwsh
+    env:
+      XAMLMCP_DESKTOP_TESTS: '1'
+    steps:
+    - name: Check out repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: repository
+        persist-credentials: false
+    - name: Install .NET SDK 10.0.405
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+      with:
+        dotnet-version: 10.0.405
+    - name: Pin .NET SDK for tests
+      run: |
+        '{"sdk":{"version":"10.0.405","rollForward":"disable"}}' | Set-Content ../global.json
+        dotnet --version
+        Write-Host "Interactive desktop: $([Environment]::UserInteractive)"
+    - name: Restore Windows Driver dependencies
+      run: |
+        dotnet restore src/XamlMcp.Driver/XamlMcp.Driver.csproj
+    - name: Run Driver tests
+      run: |
+        ./eng/ci/Invoke-TestProject.ps1 -Project tests/XamlMcp.Driver.Tests/XamlMcp.Driver.Tests.csproj -ResultsDirectory ../artifacts/tests -ResultName driver_tests
+    - name: Upload test results and diagnostics
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: always()
+      with:
+        name: tests-driver_tests
+        path: |
+          artifacts/**/*.trx
+          artifacts/**/evidence/**
+          artifacts/**/result.json
+          artifacts/**/check.json
+          artifacts/**/scenario.json
+        if-no-files-found: error
+  winui_tests:
+    name: windows-2025 / WinUI / ${{ matrix.configuration }} full suite
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: repository
+        shell: pwsh
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration:
+        - Debug
+        - Release
+    env:
+      TEST_CONFIGURATION: ${{ matrix.configuration }}
+      XAMLMCP_DESKTOP_TESTS: '1'
+    steps:
+    - name: Check out repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: repository
+        persist-credentials: false
+    - name: Install .NET SDK 10.0.405
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+      with:
+        dotnet-version: 10.0.405
+    - name: Pin .NET SDK for tests
+      run: |
+        '{"sdk":{"version":"10.0.405","rollForward":"disable"}}' | Set-Content ../global.json
+        dotnet --version
+        Write-Host "Interactive desktop: $([Environment]::UserInteractive)"
+    - name: Install Windows App Runtime 2.3.1
+      run: |
+        $installer = Join-Path $env:RUNNER_TEMP 'WindowsAppRuntimeInstall-x64.exe'
+        Invoke-WebRequest 'https://aka.ms/windowsappsdk/2.3/2.3.1/windowsappruntimeinstall-x64.exe' -OutFile $installer
+        $process = Start-Process $installer -ArgumentList '--quiet' -Wait -PassThru
+        if ($process.ExitCode -notin @(0, 3010)) { throw "Windows App Runtime installer failed: $($process.ExitCode)" }
+    - name: Restore Windows Driver dependencies
+      run: |
+        dotnet restore src/XamlMcp.Driver/XamlMcp.Driver.csproj
+    - name: Run WinUI tests
+      run: |
+        ./eng/ci/Invoke-TestProject.ps1 -Project tests/XamlMcp.WinUI.Tests/XamlMcp.WinUI.Tests.csproj -Configuration $env:TEST_CONFIGURATION -ResultsDirectory ../artifacts/tests -ResultName winui
+    - name: Upload test results and diagnostics
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: always()
+      with:
+        name: tests-winui-${{ matrix.configuration }}
+        path: |
+          artifacts/**/*.trx
+          artifacts/**/evidence/**
+          artifacts/**/result.json
+          artifacts/**/check.json
+          artifacts/**/scenario.json
+        if-no-files-found: error
+  maui_portable_tests:
+    name: ubuntu-24.04 / MAUI portable / Release full suite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: repository
+        shell: pwsh
+    steps:
+    - name: Check out repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: repository
+        persist-credentials: false
+    - name: Install .NET SDK 10.0.405
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+      with:
+        dotnet-version: 10.0.405
+    - name: Pin .NET SDK for tests
+      run: |
+        '{"sdk":{"version":"10.0.405","rollForward":"disable"}}' | Set-Content ../global.json
+        dotnet --version
+        Write-Host "Interactive desktop: $([Environment]::UserInteractive)"
+    - name: Run portable MAUI tests
+      run: |
+        ./eng/ci/Invoke-TestProject.ps1 -Project tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -Framework net10.0 -Properties @('XamlMcpMauiTargetFrameworks=net10.0', 'XamlMcpMauiTestTargetFrameworks=net10.0') -ResultsDirectory ../artifacts/tests -ResultName maui-portable
+    - name: Upload test results and diagnostics
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: always()
+      with:
+        name: tests-maui-portable
+        path: |
+          artifacts/**/*.trx
+          artifacts/**/evidence/**
+          artifacts/**/result.json
+          artifacts/**/check.json
+          artifacts/**/scenario.json
+        if-no-files-found: error
+  maui_windows_handler_tests:
+    name: windows-2025 / MAUI handlers / Release full suite
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: repository
+        shell: pwsh
+    steps:
+    - name: Check out repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: repository
+        persist-credentials: false
+    - name: Install .NET SDK 10.0.405
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+      with:
+        dotnet-version: 10.0.405
+    - name: Pin .NET SDK for tests
+      run: |
+        '{"sdk":{"version":"10.0.405","rollForward":"disable"}}' | Set-Content ../global.json
+        dotnet --version
+        Write-Host "Interactive desktop: $([Environment]::UserInteractive)"
+    - name: Install Windows App Runtime 2.3.1
+      run: |
+        $installer = Join-Path $env:RUNNER_TEMP 'WindowsAppRuntimeInstall-x64.exe'
+        Invoke-WebRequest 'https://aka.ms/windowsappsdk/2.3/2.3.1/windowsappruntimeinstall-x64.exe' -OutFile $installer
+        $process = Start-Process $installer -ArgumentList '--quiet' -Wait -PassThru
+        if ($process.ExitCode -notin @(0, 3010)) { throw "Windows App Runtime installer failed: $($process.ExitCode)" }
+    - name: Run MAUI Windows handler tests
+      run: |
+        ./eng/ci/Invoke-TestProject.ps1 -Project tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -Framework net10.0-windows10.0.26100.0 -Properties @('XamlMcpMauiTargetFrameworks=net10.0-windows10.0.19041.0', 'XamlMcpMauiTestTargetFrameworks=net10.0-windows10.0.26100.0') -ResultsDirectory ../artifacts/tests -ResultName maui-windows
+    - name: Upload test results and diagnostics
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: always()
+      with:
+        name: tests-maui-windows
+        path: |
+          artifacts/**/*.trx
+          artifacts/**/evidence/**
+          artifacts/**/result.json
+          artifacts/**/check.json
+          artifacts/**/scenario.json
+        if-no-files-found: error
+  maui_windows_live_tests:
+    name: windows-2025 / MAUI portable and live desktop / Debug full suite
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: repository
+        shell: pwsh
+    env:
+      XAMLMCP_DESKTOP_TESTS: '1'
+      XAMLMCP_MAUI_DESKTOP_TESTS: '1'
+    steps:
+    - name: Check out repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: repository
+        persist-credentials: false
+    - name: Install .NET SDK 10.0.405
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+      with:
+        dotnet-version: 10.0.405
+    - name: Pin .NET SDK for tests
+      run: |
+        '{"sdk":{"version":"10.0.405","rollForward":"disable"}}' | Set-Content ../global.json
+        dotnet --version
+        Write-Host "Interactive desktop: $([Environment]::UserInteractive)"
+    - name: Install Android and MAUI Windows workloads
+      run: |
+        dotnet workload install android maui-windows --skip-manifest-update
+    - name: Install Windows App Runtime 2.3.1
+      run: |
+        $installer = Join-Path $env:RUNNER_TEMP 'WindowsAppRuntimeInstall-x64.exe'
+        Invoke-WebRequest 'https://aka.ms/windowsappsdk/2.3/2.3.1/windowsappruntimeinstall-x64.exe' -OutFile $installer
+        $process = Start-Process $installer -ArgumentList '--quiet' -Wait -PassThru
+        if ($process.ExitCode -notin @(0, 3010)) { throw "Windows App Runtime installer failed: $($process.ExitCode)" }
+    - name: Restore Windows Driver dependencies
+      run: |
+        dotnet restore src/XamlMcp.Driver/XamlMcp.Driver.csproj
+    - name: Build MAUI Windows sample and server
+      run: |
+        dotnet build samples/MauiSampleApp/MauiSampleApp.csproj -c Debug -f net10.0-windows10.0.19041.0
+        if ($LASTEXITCODE -ne 0) { throw 'MAUI sample build failed.' }
+        dotnet build src/XamlMcp.Server/XamlMcp.Server.csproj -c Debug
+        if ($LASTEXITCODE -ne 0) { throw 'Server build failed.' }
+    - name: Run portable MAUI and Windows desktop tests
+      run: |
+        ./eng/ci/Invoke-TestProject.ps1 -Project tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -Configuration Debug -Framework net10.0 -Properties @('XamlMcpMauiTargetFrameworks=net10.0', 'XamlMcpMauiTestTargetFrameworks=net10.0') -ResultsDirectory ../artifacts/tests -ResultName maui-desktop
+    - name: Upload test results and diagnostics
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: always()
+      with:
+        name: tests-maui-desktop
+        path: |
+          artifacts/**/*.trx
+          artifacts/**/evidence/**
+          artifacts/**/result.json
+          artifacts/**/check.json
+          artifacts/**/scenario.json
+        if-no-files-found: error
+  windows_package_consumers:
+    name: windows-2025 / ${{ matrix.label }} / package consumer tests
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: repository
+        shell: pwsh
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - framework: Avalonia
+          version: 11.3.18
+          label: Avalonia 11.3.18
+        - framework: Avalonia
+          version: 12.1.0
+          label: Avalonia 12.1.0
+        - framework: Wpf
+          version: default
+          label: WPF
+        - framework: WinUI
+          version: default
+          label: WinUI
+        - framework: MauiWindows
+          version: default
+          label: MAUI
+    env:
+      CONSUMER_FRAMEWORK: ${{ matrix.framework }}
+      CONSUMER_VERSION: ${{ matrix.version }}
+      XAMLMCP_DESKTOP_TESTS: '1'
+      XAMLMCP_MAUI_DESKTOP_TESTS: '1'
+    steps:
+    - name: Check out repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: repository
+        persist-credentials: false
+    - name: Install .NET SDK 10.0.405
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+      with:
+        dotnet-version: 10.0.405
+    - name: Pin .NET SDK for tests
+      run: |
+        '{"sdk":{"version":"10.0.405","rollForward":"disable"}}' | Set-Content ../global.json
+        dotnet --version
+        Write-Host "Interactive desktop: $([Environment]::UserInteractive)"
+    - name: Install Android and MAUI Windows workloads
+      run: |
+        dotnet workload install android maui-windows --skip-manifest-update
+      if: matrix.framework == 'MauiWindows'
+    - name: Install Windows App Runtime 2.3.1
+      run: |
+        $installer = Join-Path $env:RUNNER_TEMP 'WindowsAppRuntimeInstall-x64.exe'
+        Invoke-WebRequest 'https://aka.ms/windowsappsdk/2.3/2.3.1/windowsappruntimeinstall-x64.exe' -OutFile $installer
+        $process = Start-Process $installer -ArgumentList '--quiet' -Wait -PassThru
+        if ($process.ExitCode -notin @(0, 3010)) { throw "Windows App Runtime installer failed: $($process.ExitCode)" }
+      if: matrix.framework == 'WinUI' || matrix.framework == 'MauiWindows'
+    - name: Build Release NuGet packages for consumer tests
+      run: |
+        ./eng/ci/New-TestPackageFeed.ps1 -Framework $env:CONSUMER_FRAMEWORK -PackageVersion $env:CI_PACKAGE_VERSION -OutputDirectory ../artifacts/packages
+    - name: Run package consumer tests
+      run: |
+        $arguments = @{ PackageFeed = '../artifacts/packages'; PackageVersion = $env:CI_PACKAGE_VERSION; RunDirectory = '../artifacts/consumers' }
+        switch ($env:CONSUMER_FRAMEWORK) {
+            'Avalonia' { & ./tests/AvaloniaAttachProbe/run-consumer-proof.ps1 @arguments -AvaloniaVersion $env:CONSUMER_VERSION }
+            'Wpf' { & ./tests/WpfAttachProbe/run-consumer-proof.ps1 @arguments }
+            'WinUI' { & ./tests/WinUiAttachProbe/run-consumer-proof.ps1 @arguments }
+            'MauiWindows' { & ./tests/MauiWindowsAttachProbe/run-consumer-proof.ps1 @arguments }
+            default { throw "Unexpected consumer: $env:CONSUMER_FRAMEWORK" }
+        }
+    - name: Upload test results and diagnostics
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: always()
+      with:
+        name: tests-consumer-${{ matrix.framework }}-${{ matrix.version }}
+        path: |
+          artifacts/**/*.trx
+          artifacts/**/evidence/**
+          artifacts/**/result.json
+          artifacts/**/check.json
+          artifacts/**/scenario.json
+        if-no-files-found: error
+  maui_android_tests:
+    name: ubuntu-24.04 / MAUI Android API ${{ matrix.api }} / Debug suite and package consumer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: repository
+        shell: pwsh
+    strategy:
+      fail-fast: false
+      matrix:
+        api:
+        - 24
+        - 35
+    env:
+      EnableWindowsTargeting: 'true'
+      XAMLMCP_ANDROID_LIVE: '1'
+      XAMLMCP_ANDROID_DEVICE: emulator-5554
+      XAMLMCP_ANDROID_EXPECT_SCREENSHOT: ${{ matrix.api == 24 && '0' || '1' }}
+      ANDROID_TEST_API: ${{ matrix.api }}
+    steps:
+    - name: Check out repository
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        path: repository
+        persist-credentials: false
+    - name: Install .NET SDK 10.0.405
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+      with:
+        dotnet-version: 10.0.405
+    - name: Pin .NET SDK for tests
+      run: |
+        '{"sdk":{"version":"10.0.405","rollForward":"disable"}}' | Set-Content ../global.json
+        dotnet --version
+        Write-Host "Interactive desktop: $([Environment]::UserInteractive)"
+    - name: Select Java 21
+      run: |
+        "JAVA_HOME=$env:JAVA_HOME_21_X64" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+        "$env:JAVA_HOME_21_X64/bin" | Out-File $env:GITHUB_PATH -Append -Encoding utf8
+    - name: Install MAUI Android workload
+      run: |
+        dotnet workload install maui-android --skip-manifest-update
+    - name: Enable KVM access for the emulator
+      shell: bash
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+    - name: Build Release NuGet packages for Android consumer tests
+      run: |
+        ./eng/ci/New-TestPackageFeed.ps1 -Framework MauiAndroid -PackageVersion $env:CI_PACKAGE_VERSION -OutputDirectory ../artifacts/packages
+    - name: Build Android test host
+      id: android_host_build
+      run: |
+        dotnet build tests/MauiAndroidTestHost/MauiAndroidTestHost.csproj -c Debug -f net10.0-android -p:XamlMcpMauiTargetFrameworks=net10.0-android --disable-build-servers -p:UseSharedCompilation=false -m:1
+        if ($LASTEXITCODE -ne 0) { throw 'Android live test host build failed.' }
+    - name: Run MAUI tests and Android package consumer tests
+      if: ${{ !cancelled() && (steps.android_host_build.outcome == 'success' || steps.android_host_build.outcome == 'failure') }}
+      uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc
+      with:
+        api-level: ${{ matrix.api }}
+        arch: x86_64
+        target: google_apis
+        disable-animations: true
+        emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+        working-directory: repository
+        script: pwsh -File eng/ci/Invoke-AndroidTests.ps1 -ApiLevel $ANDROID_TEST_API -PackageVersion $CI_PACKAGE_VERSION
+    - name: Upload test results and diagnostics
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: always()
+      with:
+        name: tests-android-api${{ matrix.api }}
+        path: |
+          artifacts/**/*.trx
+          artifacts/**/evidence/**
+          artifacts/**/result.json
+          artifacts/**/check.json
+          artifacts/**/scenario.json
+        if-no-files-found: error

@@ -330,7 +330,9 @@ public class InspectorServiceTests
         Assert.Equal(InspectorErrorCode.OutcomeIndeterminate, exception.Code);
         var details = Assert.IsType<WaitTimeoutDetailsDto>(exception.Details);
         Assert.Equal(30, details.TimeoutMs);
-        Assert.True(details.PollCount >= 2);
+        // A real deadline can expire after one probe. Exact poll counts are covered by
+        // WaitForCoordinatorTests with a fake clock.
+        Assert.True(details.PollCount >= 1);
         Assert.True(details.FinalObserved.Exists);
         Assert.Equal(1, details.FinalObserved.TotalMatches);
         Assert.Equal("20", details.FinalObserved.PropertyValue?.Text);

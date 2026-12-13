@@ -553,6 +553,11 @@ workload. Device tests remain opt-in: set `XAMLMCP_ANDROID_LIVE=1` for the emula
 set `XAMLMCP_ANDROID_PHYSICAL=1` for the physical-device lane. Set `XAMLMCP_ANDROID_DEVICE` when
 ADB reports more than one authorized device.
 
+The [CI test matrix](eng/ci/README.md) runs all five test projects on suitable Linux,
+Windows, and Android-emulator runners, plus fresh package consumers. It documents the Debug/Release
+configurations, explicit environment skips, and failure checks. CI tests do not publish
+packages or replace the reviewed local release proof.
+
 ## License
 
 Apache-2.0 — see [LICENSE](LICENSE).

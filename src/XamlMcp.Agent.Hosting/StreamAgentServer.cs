@@ -10,6 +10,18 @@ public static class StreamAgentServer
         StreamAgentServerOptions options,
         CancellationToken cancellationToken = default)
     {
+        return RunConnectionAsync(stream, endpoint, options, cancellationToken, leaveOpen: false);
+    }
+
+    // The Unix desktop listener owns its reusable pipe; other transports keep the public
+    // close-on-session-end contract so their peers observe EOF after a fatal request.
+    internal static Task RunConnectionAsync(
+        Stream stream,
+        IAgentEndpoint endpoint,
+        StreamAgentServerOptions options,
+        CancellationToken cancellationToken,
+        bool leaveOpen)
+    {
         ArgumentNullException.ThrowIfNull(stream);
         ArgumentNullException.ThrowIfNull(endpoint);
         ArgumentNullException.ThrowIfNull(options);
@@ -22,7 +34,7 @@ public static class StreamAgentServer
             throw new ArgumentException("The agent stream must be readable and writable.", nameof(stream));
         }
 
-        return new AuthenticatedAgentConnection(stream, endpoint, options)
+        return new AuthenticatedAgentConnection(stream, endpoint, options, leaveOpen)
             .RunAsync(cancellationToken);
     }
 }
