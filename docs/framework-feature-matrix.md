@@ -104,16 +104,26 @@ a verb while a particular node returns a typed unsupported error.
   does not write target edits back. This inference is limited to those versions because the
   expression retains no mode field; unverified versions keep an explicit mode gap for multi-bindings.
 - Retained binding exceptions are returned as structured `errors[].exception`
-  details: type, message, stack trace, and inner exceptions, including aggregate branches.
+  details: type, message, stack trace, inner exceptions (including aggregate branches), and `Data`.
   Exception capture does not re-evaluate the binding. Unavailable runtime contracts and error states
   with no retained exception remain explicit gaps; an exception that Avalonia only logs cannot be
   reconstructed later. Source, path, converter, current value, status, DataContext origin, and template
   identity remain available.
 - Exception details are bounded to 8 levels, 64 nodes, and 16,384 UTF-16 text units across one
-  `bindings` response. Individual messages retain at most 1,024 units and stack traces 4,096. Omitted
-  details or unreadable exception fields set `truncated` and a diagnostic gap. Exception `Data` is
-  never inspected. These detailed diagnostics may include application values and source paths in
-  messages and stack traces; the separate `failures` log keeps its existing redaction policy.
+  `bindings` response. Individual messages retain at most 1,024 units and stack traces 4,096. Core
+  exception fields and branches are captured before optional `Data`, so a large dictionary cannot
+  displace the rest of that exception tree. Omitted details or unreadable fields set `truncated`
+  and a diagnostic gap.
+- Exception `Data` contains typed key/value entries, preserving non-string keys and invariant scalar
+  text. Complex values expose only their type with `omitted: true`; their properties, collections,
+  and arbitrary `ToString()` methods are not evaluated. Data is limited to 32 entries per exception,
+  128 entries per response, and 1,024 UTF-16 units per scalar; type names and values share the existing
+  exception text budget. Empty data has an empty `entries` list with both flags false; `unavailable`
+  identifies failed reads (possibly after partial capture), and `truncated` identifies omitted data.
+  A missing `data` field means the producing agent did not inspect it. Getter and enumerator failures
+  preserve other exception details; size limits do not guarantee that application-defined getters
+  or enumerators return promptly. These diagnostics may include application values and source paths;
+  the separate `failures` log keeps its existing redaction policy.
 - `failures` starts bounded binding/dispatcher capture before the first mutation or query. Mutation
   results provide the cursor used to retrieve only later evidence; substituted values are omitted.
 

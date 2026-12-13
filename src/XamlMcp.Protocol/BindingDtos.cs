@@ -33,14 +33,39 @@ public sealed record BindingErrorDto(string Category, string Message)
 
 /// <summary>
 /// Serializable exception evidence. Truncated is true when text, descendants, or unreadable
-/// fields were omitted; it includes omissions in any descendant. Exception.Data is never inspected.
+/// fields were omitted; it includes omissions in Data and any descendant.
 /// </summary>
 public sealed record BindingExceptionDto(
     string Type,
     string? Message,
     string? StackTrace,
     IReadOnlyList<BindingExceptionDto> InnerExceptions,
+    bool Truncated)
+{
+    /// <summary>Shallow, bounded exception data, or null when an older agent did not inspect it.</summary>
+    public BindingExceptionDataDto? Data { get; init; }
+}
+
+/// <summary>
+/// Exception data entries. Unavailable indicates a failed read, possibly after some entries were
+/// captured; Truncated indicates omitted entries or incomplete values. An empty successful read
+/// has no entries and both flags false.
+/// </summary>
+public sealed record BindingExceptionDataDto(
+    IReadOnlyList<BindingExceptionDataEntryDto> Entries,
+    bool Unavailable,
     bool Truncated);
+
+/// <summary>A typed dictionary entry; keys are not restricted to strings.</summary>
+public sealed record BindingExceptionDataEntryDto(
+    BindingExceptionDataValueDto Key,
+    BindingExceptionDataValueDto Value);
+
+/// <summary>
+/// A CLR type name and invariant scalar text. Null source values have null Type and Value;
+/// Omitted marks bounded text or complex values represented only by their type.
+/// </summary>
+public sealed record BindingExceptionDataValueDto(string? Type, string? Value, bool Omitted);
 
 /// <summary>Effective data-context type and the node that supplied it.</summary>
 public sealed record DataContextDiagnosticDto(string Origin, string? Type, NodeRef? InheritedFrom);
@@ -85,6 +110,15 @@ public static class BindingDiagnosticRules
 
     /// <summary>Maximum exception text units shared by all bindings in one response.</summary>
     public const int MaxExceptionTotalTextLength = 16 * 1024;
+
+    /// <summary>Maximum data entries captured from one exception.</summary>
+    public const int MaxExceptionDataEntries = 32;
+
+    /// <summary>Maximum data entries shared by all exception nodes in one response.</summary>
+    public const int MaxExceptionTotalDataEntries = 128;
+
+    /// <summary>Maximum retained UTF-16 units in one exception data scalar.</summary>
+    public const int MaxExceptionDataValueLength = 1024;
 
     /// <summary>Bounds optional diagnostic text without splitting a UTF-16 surrogate pair.</summary>
     public static string? BoundText(string? value)

@@ -22,6 +22,9 @@ public sealed class BindingExceptionProjectorTests
         Assert.Equal("cause", Assert.Single(result.InnerExceptions[0].InnerExceptions).Message);
         Assert.Equal("second", result.InnerExceptions[1].Message);
         Assert.False(result.Truncated);
+        Assert.Empty(result.Data!.Entries);
+        Assert.False(result.Data.Unavailable);
+        Assert.False(result.Data.Truncated);
     }
 
     [Fact]
@@ -88,7 +91,7 @@ public sealed class BindingExceptionProjectorTests
     }
 
     [Fact]
-    public void Projection_Should_Survive_Throwing_Fields_And_Never_Read_Data()
+    public void Projection_Should_Survive_Throwing_Fields_And_Data()
     {
         var result = new BindingExceptionProjector().Project(new UnreadableException())!;
 
@@ -96,6 +99,8 @@ public sealed class BindingExceptionProjectorTests
         Assert.Null(result.Message);
         Assert.Null(result.StackTrace);
         Assert.True(result.Truncated);
+        Assert.True(result.Data!.Unavailable);
+        Assert.Empty(result.Data.Entries);
     }
 
     private static IEnumerable<BindingExceptionDto> Flatten(BindingExceptionDto value)
@@ -105,7 +110,6 @@ public sealed class BindingExceptionProjectorTests
     {
         public override string StackTrace => stackTrace;
 
-        public override IDictionary Data => throw new InvalidOperationException("Data must not be read");
     }
 
     private sealed class UnreadableException : Exception
@@ -114,6 +118,6 @@ public sealed class BindingExceptionProjectorTests
 
         public override string StackTrace => throw new InvalidOperationException("unreadable stack trace");
 
-        public override IDictionary Data => throw new InvalidOperationException("Data must not be read");
+        public override IDictionary Data => throw new InvalidOperationException("unreadable data");
     }
 }

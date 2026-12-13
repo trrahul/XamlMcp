@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data;
@@ -38,6 +39,13 @@ public sealed class BindingExceptionServiceTests
             Assert.Equal("converter boom", inner.Message);
             Assert.Contains(nameof(CountingConverter.Convert), inner.StackTrace);
             Assert.Equal("conversion cause", Assert.Single(inner.InnerExceptions).Message);
+            Assert.Equal("Ada", Assert.Single(inner.Data!.Entries, entry => entry.Key.Value == "Input").Value.Value);
+            Assert.Equal(typeof(string).FullName,
+                Assert.Single(inner.Data.Entries, entry => entry.Key.Value == "Input").Value.Type);
+            var roundTrip = JsonSerializer.Deserialize<BindingsResult>(
+                JsonSerializer.Serialize(result, InspectorJson.Options), InspectorJson.Options)!;
+            var roundTripInner = Assert.Single(Assert.Single(Assert.Single(roundTrip.Bindings).Errors).Exception!.InnerExceptions);
+            Assert.Equal("Ada", Assert.Single(roundTripInner.Data!.Entries, entry => entry.Key.Value == "Input").Value.Value);
             Assert.DoesNotContain(result.Gaps, gap => gap.Field == "bindings.errors.raw");
 
             converter.Fail = false;
@@ -71,6 +79,8 @@ public sealed class BindingExceptionServiceTests
             Assert.Equal(typeof(AggregateException).FullName, error.Exception!.Type);
             Assert.Equal(new[] { "first validation failure", "second validation failure" },
                 error.Exception.InnerExceptions.Select(exception => exception.Message));
+            Assert.Equal(new[] { "required", "format" }, error.Exception.InnerExceptions.Select(exception =>
+                Assert.Single(exception.Data!.Entries, entry => entry.Key.Value == "Rule").Value.Value));
             Assert.DoesNotContain(result.Gaps, gap => gap.Field == "bindings.errors.raw");
             return true;
         });
@@ -123,7 +133,10 @@ public sealed class BindingExceptionServiceTests
             Calls++;
             if (Fail)
             {
-                throw new InvalidOperationException("converter boom", new ArgumentException("conversion cause"));
+                var exception = new InvalidOperationException("converter boom", new ArgumentException("conversion cause"));
+                exception.Data["Input"] = value;
+                exception.Data["TargetType"] = targetType.FullName;
+                throw exception;
             }
             return value;
         }
@@ -137,9 +150,14 @@ public sealed class BindingExceptionServiceTests
         public string Name
         {
             get => "Ada";
-            set => throw new AggregateException(
-                new InvalidOperationException("first validation failure"),
-                new ArgumentException("second validation failure"));
+            set
+            {
+                var first = new InvalidOperationException("first validation failure");
+                first.Data["Rule"] = "required";
+                var second = new ArgumentException("second validation failure");
+                second.Data["Rule"] = "format";
+                throw new AggregateException(first, second);
+            }
         }
     }
 }

@@ -7,6 +7,38 @@ namespace XamlMcp.Tests.Protocol;
 public sealed class BindingDtoTests
 {
     [Fact]
+    public void Exception_Data_Should_Round_Trip_Typed_Entries_And_Preserve_Legacy_Json()
+    {
+        var exception = new BindingExceptionDto("System.Exception", "details", null, [], false)
+        {
+            Data = new BindingExceptionDataDto(
+                [new BindingExceptionDataEntryDto(
+                    new BindingExceptionDataValueDto("System.Int32", "42", false),
+                    new BindingExceptionDataValueDto(null, null, false))], false, false),
+        };
+
+        var json = JsonSerializer.Serialize(exception, InspectorJson.Options);
+        var actual = JsonSerializer.Deserialize<BindingExceptionDto>(json, InspectorJson.Options)!;
+        var entry = Assert.Single(actual.Data!.Entries);
+        Assert.Equal("System.Int32", entry.Key.Type);
+        Assert.Equal("42", entry.Key.Value);
+        Assert.Null(entry.Value.Type);
+        Assert.Null(entry.Value.Value);
+        Assert.False(entry.Value.Omitted);
+
+        const string legacyJson = "{\"type\":\"System.Exception\",\"message\":\"legacy\",\"innerExceptions\":[],\"truncated\":false}";
+        var legacy = JsonSerializer.Deserialize<BindingExceptionDto>(legacyJson, InspectorJson.Options)!;
+        var (type, message, stackTrace, innerExceptions, truncated) = legacy;
+        Assert.Equal("System.Exception", type);
+        Assert.Equal("legacy", message);
+        Assert.Null(stackTrace);
+        Assert.Empty(innerExceptions);
+        Assert.False(truncated);
+        Assert.Null(legacy.Data);
+        Assert.Equal(legacyJson, JsonSerializer.Serialize(legacy, InspectorJson.Options));
+    }
+
+    [Fact]
     public void Binding_Error_Should_Round_Trip_Details_And_Accept_Legacy_Json()
     {
         var exception = new BindingExceptionDto("System.InvalidOperationException", "outer", "at Converter.Convert()",
