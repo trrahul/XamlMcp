@@ -1,3 +1,8 @@
+<#
+.SYNOPSIS
+Packs the selected framework's agent, shared packages, and server into a local test feed.
+#>
+
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet('Avalonia', 'Wpf', 'WinUI', 'MauiWindows', 'MauiAndroid')]

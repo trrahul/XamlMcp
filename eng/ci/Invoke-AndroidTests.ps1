@@ -1,3 +1,8 @@
+<#
+.SYNOPSIS
+Runs MAUI tests and package consumer checks against a prepared Android emulator.
+#>
+
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet(24, 35)][int]$ApiLevel,

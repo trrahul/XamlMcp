@@ -1,3 +1,8 @@
+<#
+.SYNOPSIS
+Runs a full test project, validates its TRX results, and reports skipped tests.
+#>
+
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string] $Project,
