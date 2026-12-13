@@ -104,8 +104,16 @@ a verb while a particular node returns a typed unsupported error.
   when the declaration requests `OneTime`: the runtime continues following child changes and
   does not write target edits back. This inference is limited to those versions because the
   expression retains no mode field; unverified versions keep an explicit mode gap for multi-bindings.
-- `MultiBinding` has no single parent path or source, and its child expressions remain unavailable.
-  These fields retain diagnostic gaps even when its effective mode is reported; `children` is empty.
+- Native `MultiBinding` inputs are inspected through guarded internal runtime members and returned
+  in order under `children`, including nested bindings, their available diagnostics, and retained
+  errors. The aggregate converter type is also reported. Parent path/source/sourceType are not
+  applicable and remain null without gaps. Child rows keep the enclosing target property as context;
+  their current values and errors belong to the individual inputs, which can fail even when the
+  aggregate reports no error.
+- Binding trees share a limit of 256 rows across roots and children, with at most 8 levels including
+  the root. Missing runtime contracts, truncated subtrees, cycles, and uninstantiated child slots
+  produce explicit gaps. Uninstantiated slots retain their input position as an inactive unknown
+  child; inspection never starts, restarts, or reevaluates bindings to fill missing state.
 - Retained binding exceptions are returned as structured `errors[].exception`
   details: type, message, stack trace, inner exceptions (including aggregate branches), and `Data`.
   Exception capture does not re-evaluate the binding. Unavailable runtime contracts and error states

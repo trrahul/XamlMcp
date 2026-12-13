@@ -28,6 +28,12 @@ public sealed record AvaloniaBindingInfo(
 
     /// <summary>The exception currently retained by the expression, without reevaluating it.</summary>
     public Exception? RetainedException { get; init; }
+
+    /// <summary>
+    /// Retained composite children in input order, or null when unavailable. Null entries are
+    /// uninstantiated or stopped inputs. Read on the UI thread; projection owns snapshot bounds.
+    /// </summary>
+    public IReadOnlyList<BindingExpressionBase?>? ChildExpressions { get; init; }
 }
 
 /// <summary>Normalizes Avalonia binding members, with optional runtime details isolated in compatibility readers.</summary>
@@ -49,34 +55,68 @@ public static class BindingDiagnosticsCompat
                 ?? throw new MissingMemberException($"{contract.FullName}.GetValue not found.");
             var readMode = BindingModeCompat.CreateReader();
             var getException = BindingExceptionCompat.ResolveGetException();
+            var getChildren = BindingCompositeCompat.ResolveGetChildren();
+            var getCompositeConverter = BindingCompositeCompat.ResolveGetConverter();
 
             return expression =>
             {
                 var unavailable = new List<string>();
                 var runtimeType = expression.GetType();
                 var kind = NormalizeKind(runtimeType.Name);
+                var isComposite = kind is "multi-binding" or "priority-binding";
                 var descriptionValue = SafeGet(description, expression);
                 var frameworkDescription = BindingDiagnosticRules.BoundText(
                     descriptionValue is null ? null : ProtocolValueRules.SafeText(descriptionValue));
-                var leaf = ReadOptional(
-                    runtimeType.GetProperty("LeafNode"), expression, "bindings.source", unavailable);
-                var source = ReadOptional(
-                    leaf?.GetType().GetProperty("Source"), leaf, "bindings.source", unavailable);
-                var leafValue = ReadOptional(
-                    leaf?.GetType().GetProperty("Value"), leaf, "bindings.path", unavailable);
+                object? leaf = null;
+                object? source = null;
+                object? leafValue = null;
+                Type? reportedSourceType = null;
+                if (!isComposite)
+                {
+                    leaf = ReadOptional(
+                        runtimeType.GetProperty("LeafNode"), expression, "bindings.source", unavailable);
+                    source = ReadOptional(
+                        leaf?.GetType().GetProperty("Source"), leaf, "bindings.source", unavailable);
+                    leafValue = ReadOptional(
+                        leaf?.GetType().GetProperty("Value"), leaf, "bindings.path", unavailable);
+                    reportedSourceType = ReadOptional(
+                        runtimeType.GetProperty("SourceType"), expression, "bindings.sourceType", unavailable) as Type;
+                    if (source is not null)
+                    {
+                        unavailable.Remove("bindings.sourceType");
+                    }
+                    if (frameworkDescription is null)
+                    {
+                        unavailable.Add("bindings.path");
+                    }
+                }
                 var currentValue = SafeInvoke(getValue, expression, out var currentValueAvailable);
                 if (!currentValueAvailable) unavailable.Add("bindings.currentValue");
-                var converter = ReadOptional(
-                    runtimeType.GetProperty("Converter"), expression, "bindings.converter", unavailable);
-                var reportedSourceType = ReadOptional(
-                    runtimeType.GetProperty("SourceType"), expression, "bindings.sourceType", unavailable) as Type;
-                if (source is not null)
+                object? converter = null;
+                IReadOnlyList<BindingExpressionBase?>? children = null;
+                if (kind == "multi-binding")
                 {
-                    unavailable.Remove("bindings.sourceType");
+                    try
+                    {
+                        children = getChildren.Require()(expression);
+                    }
+                    catch
+                    {
+                        unavailable.Add("bindings.children");
+                    }
+                    try
+                    {
+                        converter = getCompositeConverter.Require()(expression);
+                    }
+                    catch
+                    {
+                        unavailable.Add("bindings.converter");
+                    }
                 }
-                if (frameworkDescription is null)
+                else
                 {
-                    unavailable.Add("bindings.path");
+                    converter = ReadOptional(
+                        runtimeType.GetProperty("Converter"), expression, "bindings.converter", unavailable);
                 }
                 Exception? retainedException = null;
                 try
@@ -108,6 +148,7 @@ public static class BindingDiagnosticsCompat
                 {
                     Mode = readMode(expression),
                     RetainedException = retainedException,
+                    ChildExpressions = children,
                 };
             };
         });

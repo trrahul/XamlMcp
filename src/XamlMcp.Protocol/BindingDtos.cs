@@ -8,7 +8,10 @@ public sealed record BindingsResult(
     bool Degraded,
     IReadOnlyList<DiagnosticGapDto> Gaps);
 
-/// <summary>One active binding expression or one child of a composite expression.</summary>
+/// <summary>
+/// One binding expression or one child of a composite expression. Child rows keep the enclosing
+/// target property as context; their values and diagnostics describe the child expression itself.
+/// </summary>
 public sealed record BindingDiagnosticDto(
     string Kind,
     string TargetProperty,
@@ -90,8 +93,11 @@ public static class BindingDiagnosticRules
     /// <summary>Maximum retained UTF-16 units in free-form diagnostic text.</summary>
     public const int MaxTextLength = 256;
 
-    /// <summary>Maximum binding rows returned for one target.</summary>
+    /// <summary>Maximum binding rows, including composite descendants, returned for one target.</summary>
     public const int MaxBindings = 256;
+
+    /// <summary>Maximum binding levels, including the root expression.</summary>
+    public const int MaxBindingDepth = 8;
 
     /// <summary>Maximum errors returned for one binding expression.</summary>
     public const int MaxErrors = 32;

@@ -58,6 +58,11 @@ Do not infer an unknown expression's effective direction from the target propert
 an exact-type, version-bound inference verified by source updates and reverse-write tests.
 Revalidate that behavior before extending the inference to another runtime version.
 
+Native `MultiBinding` child and converter access belongs in `BindingCompositeCompat`. Probe the
+exact runtime type and member shapes, and read retained expressions without creating or starting
+bindings. Recursive projection shares row and exception budgets across the response, bounds depth,
+and reports missing state without treating an inapplicable parent path/source as a diagnostic gap.
+
 ## What we deliberately do not adopt from Avalonia
 
 Monorepo machinery that doesn't apply here: API-compat CI tooling, SBOM generation, Appium

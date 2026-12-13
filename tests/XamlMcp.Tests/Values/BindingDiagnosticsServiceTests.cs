@@ -162,11 +162,13 @@ public class BindingDiagnosticsServiceTests
         var binding = Assert.Single(result.Bindings);
         Assert.Equal("multi-binding", binding.Kind);
         Assert.Null(binding.Path);
+        Assert.Null(binding.Source);
+        Assert.Null(binding.SourceType);
         Assert.Equal("captured", binding.CurrentValue.Text);
         Assert.Equal(BindingDiagnosticRules.MaxTextLength, binding.FrameworkDescription!.Length);
         Assert.Contains(binding.Gaps, gap => gap.Field == "bindings.children");
-        Assert.Contains(binding.Gaps, gap => gap.Field == "bindings.path");
-        Assert.Contains(binding.Gaps, gap => gap.Field == "bindings.source");
+        Assert.DoesNotContain(binding.Gaps, gap => gap.Field == "bindings.path");
+        Assert.DoesNotContain(binding.Gaps, gap => gap.Field == "bindings.source");
     }
 
     [Fact]
