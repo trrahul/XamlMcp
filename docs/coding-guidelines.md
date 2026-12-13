@@ -54,6 +54,9 @@ Effective binding modes additionally require private runtime state on Avalonia 1
 Keep that inspection in `BindingModeCompat`: recognize exact framework expression types, check the
 member's type, never write it, and report a field-level gap if the expected contract is unavailable.
 Do not infer an unknown expression's effective direction from the target property's default.
+`MultiBindingExpression` has no retained mode in 11.3.18/12.1.0; its effective `OneWay` result is
+an exact-type, version-bound inference verified by source updates and reverse-write tests.
+Revalidate that behavior before extending the inference to another runtime version.
 
 ## What we deliberately do not adopt from Avalonia
 

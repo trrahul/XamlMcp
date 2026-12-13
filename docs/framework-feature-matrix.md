@@ -94,11 +94,15 @@ a verb while a particular node returns a typed unsupported error.
 - Style diagnostics and raw input depend on runtime capabilities.
 - Pseudo-class discovery combines inherited `PseudoClassesAttribute` metadata with active runtime
   names. Inactive undeclared custom names are not discoverable; bounded results flag truncation.
-- Binding diagnostics report effective modes for reflection, compiled, template, and indexer
-  bindings. Mode inspection probes known runtime members, including private fields, on Avalonia
+- Binding diagnostics report effective modes for reflection, compiled, template, indexer, and
+  multi-bindings. Mode inspection probes known runtime members, including private fields, on Avalonia
   11.3/12.x; an unavailable or unrecognized expression contract leaves an explicit `bindings.mode`
   gap without disabling the other diagnostics. `Default` reflects the instantiated direction,
-  including property metadata overrides and template bindings' `OneWay` default.
+  including property metadata overrides and template bindings' `OneWay` default. On verified
+  Avalonia 11.3.18 and 12.1.0 runtimes, `MultiBinding` reports effective `OneWay` behavior even
+  when the declaration requests `OneTime`: the runtime continues following child changes and
+  does not write target edits back. This inference is limited to those versions because the
+  expression retains no mode field; unverified versions keep an explicit mode gap for multi-bindings.
 - Retained binding exceptions are returned as structured `errors[].exception`
   details: type, message, stack trace, and inner exceptions, including aggregate branches.
   Exception capture does not re-evaluate the binding. Unavailable runtime contracts and error states

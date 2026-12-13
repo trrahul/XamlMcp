@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
@@ -127,8 +128,58 @@ public sealed class BindingModeTests
         });
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(BindingMode.Default)]
+    [InlineData(BindingMode.OneWay)]
+    [InlineData(BindingMode.OneTime)]
+    [InlineData(BindingMode.TwoWay)]
+    [InlineData(BindingMode.OneWayToSource)]
+    public async Task MultiBinding_Should_Report_Its_Actual_OneWay_Behavior(BindingMode? declaredMode)
+    {
+        await HeadlessFixture.Dispatch(() =>
+        {
+            VerifyMultiBinding(declaredMode, (target, declaration) => target.Bind(TextBox.TextProperty, declaration));
+            return true;
+        });
+    }
+
     [Fact]
-    public async Task Unrecognized_Mode_Should_Degrade_Only_That_Field()
+    public async Task Legacy_MultiBinding_Attachment_Should_Report_Its_Actual_Mode_When_Available()
+    {
+        await HeadlessFixture.Dispatch(() =>
+        {
+            // 11.x: Initiate/Apply wrap the same runtime expression; both APIs are removed in 12.x.
+            var initiate = typeof(MultiBinding).GetMethod("Initiate");
+            if (HeadlessFixture.LoadedAvaloniaVersion.Major >= 12)
+            {
+                Assert.Null(initiate);
+                return true;
+            }
+            Assert.NotNull(initiate);
+
+            foreach (var mode in new[] { BindingMode.Default, BindingMode.OneWay, BindingMode.OneTime })
+            {
+                VerifyMultiBinding(mode, (target, declaration) =>
+                {
+                    var instanced = initiate.Invoke(declaration, [target, TextBox.TextProperty, null, false]);
+                    Assert.NotNull(instanced);
+                    var apply = typeof(BindingOperations).GetMethod(
+                        "Apply", [typeof(AvaloniaObject), typeof(AvaloniaProperty), instanced.GetType()]);
+                    Assert.NotNull(apply);
+                    return Assert.IsAssignableFrom<IDisposable>(apply.Invoke(null, [target, TextBox.TextProperty, instanced]));
+                });
+            }
+            return true;
+        });
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("11.3.19")]
+    [InlineData("12.1.1")]
+    [InlineData("13.0.0")]
+    public async Task Unverified_MultiBinding_Runtime_Should_Degrade_Only_The_Mode(string? runtimeVersion)
     {
         await HeadlessFixture.Dispatch(() =>
         {
@@ -141,12 +192,16 @@ public sealed class BindingModeTests
             Assert.True(compat.GetBindingInfo.IsResolved);
             var expression = BindingOperations.GetBindingExpressionBase(target, Control.TagProperty);
             Assert.NotNull(expression);
-            var info = compat.GetBindingInfo.Require()(expression);
+            var readMode = BindingModeCompat.CreateReader(runtimeVersion);
+            var readInfo = compat.GetBindingInfo.Require();
+            var unavailableMode = CompatMember<Func<BindingExpressionBase, AvaloniaBindingInfo>>.Resolved(
+                "bindingDiagnostics", item => readInfo(item) with { Mode = readMode(item) });
+            var info = unavailableMode.Require()(expression);
             Assert.Equal("multi-binding", info.Kind);
             Assert.Null(info.Mode);
             Assert.True(info.IsRunning);
 
-            var result = Inspect(target);
+            var result = Inspect(target, unavailableMode);
             var binding = Assert.Single(result.Bindings, item => item.TargetProperty == "Tag");
             Assert.Null(binding.Mode);
             Assert.Contains(binding.Gaps, gap => gap.Field == "bindings.mode");
@@ -174,6 +229,44 @@ public sealed class BindingModeTests
         Assert.DoesNotContain(roundTrip.Gaps, gap => gap.Field == "bindings.mode");
     }
 
+    private static void VerifyMultiBinding(
+        BindingMode? declaredMode,
+        Func<TextBox, MultiBinding, IDisposable> attach)
+    {
+        var first = new ObservableName("Ada");
+        var last = new ObservableName("Lovelace");
+        var target = new TextBox();
+        Assert.Equal(BindingMode.TwoWay, TextBox.TextProperty.GetMetadata(target).DefaultBindingMode);
+        var declaration = new MultiBinding
+        {
+            StringFormat = "{0} {1}",
+            Bindings =
+            {
+                new Binding(nameof(ObservableName.Name)) { Source = first },
+                new Binding(nameof(ObservableName.Name)) { Source = last },
+            },
+        };
+        if (declaredMode is { } mode)
+        {
+            declaration.Mode = mode;
+        }
+
+        using var binding = attach(target, declaration);
+        Assert.Equal("Ada Lovelace", target.Text);
+        first.Name = "Grace";
+        last.Name = "Hopper";
+        Assert.Equal("Grace Hopper", target.Text);
+        AssertMode(target, TextBox.TextProperty, "OneWay");
+
+        target.SetCurrentValue(TextBox.TextProperty, "Local edit");
+        BindingOperations.GetBindingExpressionBase(target, TextBox.TextProperty)!.UpdateSource();
+        Assert.Equal("Grace", first.Name);
+        Assert.Equal("Hopper", last.Name);
+        first.Name = "Katherine";
+        Assert.Equal("Katherine Hopper", target.Text);
+        AssertMode(target, TextBox.TextProperty, "OneWay");
+    }
+
     private static void AssertMode(AvaloniaObject target, AvaloniaProperty property, string expected)
     {
         var expression = BindingOperations.GetBindingExpressionBase(target, property);
@@ -187,17 +280,36 @@ public sealed class BindingModeTests
         Assert.DoesNotContain(binding.Gaps, gap => gap.Field == "bindings.mode");
     }
 
-    private static BindingsResult Inspect(AvaloniaObject target)
+    private static BindingsResult Inspect(
+        AvaloniaObject target,
+        CompatMember<Func<BindingExpressionBase, AvaloniaBindingInfo>>? bindingInfo = null)
     {
         var nodes = new NodeRegistry();
         var snapshot = nodes.BeginSnapshot();
-        var service = new BindingDiagnosticsService(nodes, AvaloniaCompat.Create().GetBindingInfo);
+        var service = new BindingDiagnosticsService(nodes, bindingInfo ?? AvaloniaCompat.Create().GetBindingInfo);
         return service.GetBindings(new NodeRef(snapshot, nodes.Record(target)));
     }
 
     private sealed class Person
     {
         public string Name { get; set; } = "Ada";
+    }
+
+    private sealed class ObservableName(string name) : INotifyPropertyChanged
+    {
+        private string _name = name;
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        public string Name
+        {
+            get => _name;
+            set
+            {
+                _name = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Name)));
+            }
+        }
     }
 
     private sealed class TwoWayTextBlock : TextBlock

@@ -7,6 +7,10 @@ namespace XamlMcp.Avalonia.Compat;
 internal static class BindingModeCompat
 {
     public static Func<BindingExpressionBase, string?> CreateReader()
+        => CreateReader(typeof(BindingExpressionBase).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion);
+
+    internal static Func<BindingExpressionBase, string?> CreateReader(string? runtimeVersion)
     {
         var assembly = typeof(BindingExpressionBase).Assembly;
         var readers = new Dictionary<Type, Func<BindingExpressionBase, BindingMode?>>();
@@ -16,6 +20,18 @@ internal static class BindingModeCompat
         // still be Default, or can be changed after attachment, so it is not the effective mode.
         AddFieldReader("Avalonia.Data.Core.BindingExpression", defaultMode: null);
         AddFieldReader("Avalonia.Data.Core.IndexerBindingExpression", BindingMode.OneWay);
+
+        // 11.3.18/12.1.0: MultiBindingExpression does not retain the declaration's Mode.
+        // It continuously republishes child values and never writes back, including when
+        // the declaration requests OneTime. Keep this behavioral inference version-bound:
+        // future runtimes may start honoring Mode without retaining the same private shape.
+        var multiType = assembly.GetType("Avalonia.Data.Core.MultiBindingExpression");
+        var version = runtimeVersion?.Split('+')[0];
+        if (version is "11.3.18" or "12.1.0"
+            && multiType is not null && typeof(BindingExpressionBase).IsAssignableFrom(multiType))
+        {
+            readers[multiType] = _ => BindingMode.OneWay;
+        }
 
         // 11.x: TemplateBinding is the expression and exposes Mode publicly. 12.x: the
         // expression is a separate TemplateBindingExpression with a private _mode field.
