@@ -340,7 +340,13 @@ jobs:
         if ($LASTEXITCODE -ne 0) { throw 'Server build failed.' }
     - name: Run portable MAUI and Windows desktop tests
       run: |
-        ./eng/ci/Invoke-TestProject.ps1 -Project tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -Configuration Debug -Framework net10.0 -Properties @('XamlMcpMauiTargetFrameworks=net10.0', 'XamlMcpMauiTestTargetFrameworks=net10.0') -ResultsDirectory ../artifacts/tests -ResultName maui-desktop
+        ./eng/ci/Invoke-TestProject.ps1 -Project tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj -Configuration Debug -Framework net10.0 -Properties @('XamlMcpMauiTargetFrameworks=net10.0', 'XamlMcpMauiTestTargetFrameworks=net10.0') -ResultsDirectory ../artifacts/tests -ResultName maui-desktop `
+          -RequiredTestClasses @(
+            'XamlMcp.Maui.Tests.Live.LiveMauiAgentTests'
+            'XamlMcp.Maui.Tests.Live.LiveMauiMcpTests'
+            'XamlMcp.Maui.Tests.Live.LiveMauiWindowsCapabilityTests'
+            'XamlMcp.Maui.Tests.Live.LiveMauiWindowsDriverTests'
+          )
     - name: Upload test results and diagnostics
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       if: always()

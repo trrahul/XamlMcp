@@ -17,15 +17,12 @@ try {
         -Project tests/XamlMcp.Maui.Tests/XamlMcp.Maui.Tests.csproj `
         -Configuration Debug -Framework net10.0 `
         -Properties @('XamlMcpMauiTargetFrameworks=net10.0', 'XamlMcpMauiTestTargetFrameworks=net10.0') `
-        -ResultsDirectory $results -ResultName android
-
-    [xml]$report = Get-Content (Join-Path $results 'android.trx') -Raw
-    $liveResults = @($report.TestRun.Results.UnitTestResult | Where-Object {
-        $_.testName -match 'LiveMauiAndroid(Capability|Mcp|Transport)Tests\.'
-    })
-    if ($liveResults.Count -eq 0 -or @($liveResults | Where-Object outcome -ne 'Passed').Count -ne 0) {
-        throw 'The Android emulator tests must execute and pass; an environment skip is not sufficient.'
-    }
+        -ResultsDirectory $results -ResultName android `
+        -RequiredTestClasses @(
+            'XamlMcp.Maui.Tests.Live.LiveMauiAndroidCapabilityTests'
+            'XamlMcp.Maui.Tests.Live.LiveMauiAndroidMcpTests'
+            'XamlMcp.Maui.Tests.Live.LiveMauiAndroidTransportTests'
+        )
 }
 catch {
     $failures.Add("Full MAUI/Android suite: $_")

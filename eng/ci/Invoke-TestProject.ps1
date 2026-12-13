@@ -10,7 +10,8 @@ param(
     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string] $ResultsDirectory,
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]*$')][string] $ResultName,
     [string] $Framework,
-    [string[]] $Properties = @()
+    [string[]] $Properties = @(),
+    [string[]] $RequiredTestClasses = @()
 )
 
 Set-StrictMode -Version Latest
@@ -95,6 +96,15 @@ try {
         $results.Count -ne $counters.total -or $passed.Count -ne $counters.passed -or
         $passed.Count + $skipped.Count -ne $results.Count) {
         throw 'The TRX report must contain passing executed tests and identify every skipped test.'
+    }
+
+    foreach ($class in $RequiredTestClasses) {
+        $classResults = @($results | Where-Object {
+            $_.GetAttribute('testName').StartsWith("$class.", [StringComparison]::Ordinal)
+        })
+        if ($classResults.Count -eq 0 -or @($classResults | Where-Object outcome -ne 'Passed').Count -ne 0) {
+            throw "Tests in $class must be discovered, executed and passed."
+        }
     }
 }
 catch {

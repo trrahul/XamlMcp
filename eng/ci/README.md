@@ -49,9 +49,10 @@ timed-out results. Every result must be passed or explicitly skipped, and skippe
 printed. Missing evidence and a zero-test run fail validation.
 
 An environment-dependent test can be skipped in a job that does not supply its prerequisites.
-Desktop and package-consumer jobs provide those environments separately. Android jobs additionally
-require their live capability, MCP, and transport tests to execute and pass; an environment skip
-does not satisfy that check. API 24 verifies the supported behavior without screenshots, while API
+Desktop and package-consumer jobs provide those environments separately. The MAUI desktop job requires
+live agent, MCP, Windows capability, and driver tests. Android jobs require live capability, MCP, and
+transport tests. Each required class must appear in the report and all its tests must pass.
+API 24 verifies the supported behavior without screenshots, while API
 35 exercises screenshots, whose platform minimum is API 26.
 
 The physical-device test needs authorized external hardware and `XAMLMCP_ANDROID_PHYSICAL=1`; it
@@ -86,6 +87,7 @@ if ($IsWindows) {
 
 Use a fresh result name or directory for each run. `-Framework` optionally selects a test target;
 `-Properties` accepts `Name=Value` entries without a `-p:` prefix. The default configuration is Release.
+`-RequiredTestClasses` accepts fully qualified class names for live suites that must run and pass.
 
 `New-TestPackageFeed.ps1` accepts `-Framework Avalonia|Wpf|WinUI|MauiWindows|MauiAndroid`,
 `-PackageVersion`, and a new or empty `-OutputDirectory`. It packs the selected agent and required
