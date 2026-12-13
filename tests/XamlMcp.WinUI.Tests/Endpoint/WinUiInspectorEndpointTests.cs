@@ -11,7 +11,7 @@ public sealed class WinUiInspectorEndpointTests
     private static readonly string[] DisabledMethods =
     [
         "getTree", "search", "getAncestors", "getProps", "setProp", "getStyles", "getBindings",
-        "getResources", "screenshot", "waitFor", "hitTest", "pseudoClass", "input", "invokeAction",
+        "getResources", "screenshot", "waitFor", "hitTest", "pseudoClass", "getPseudoClasses", "input", "invokeAction",
         "getAssets", "openAsset", "getFailures",
     ];
 
@@ -23,7 +23,7 @@ public sealed class WinUiInspectorEndpointTests
         Assert.Equal("XamlMcp.WinUI", winUiCapabilities.Product);
         Assert.Equal("winui", winUiCapabilities.FrameworkId);
         Assert.Equal(ProtocolInfo.ProtocolVersion, winUiCapabilities.ProtocolVersion);
-        Assert.Equal(27, winUiCapabilities.Tools.Count);
+        Assert.Equal(28, winUiCapabilities.Tools.Count);
         Assert.All(winUiCapabilities.Tools, pair => Assert.False(pair.Value, pair.Key));
         Assert.False(winUiCapabilities.Tools["input-routed"]);
     }

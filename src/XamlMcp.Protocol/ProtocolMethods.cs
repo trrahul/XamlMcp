@@ -40,6 +40,9 @@ public static class ProtocolMethods
     /// <summary>Returns the ordered visual stack at root-logical coordinates.</summary>
     public const string HitTest = "hitTest";
 
+    /// <summary>Returns declared and currently active pseudo-classes on a node.</summary>
+    public const string GetPseudoClasses = "getPseudoClasses";
+
     /// <summary>Adds or removes a pseudo-class on a node.</summary>
     public const string PseudoClass = "pseudoClass";
 

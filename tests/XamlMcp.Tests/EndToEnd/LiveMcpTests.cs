@@ -193,7 +193,13 @@ public class LiveMcpTests : IDisposable
                 Ref(snapshotId, commandStatusId, new() { ["filter"] = "Text" }));
             Assert.Contains("ran:42", status, StringComparison.Ordinal);
 
-            // 10. pseudo-class on and off.
+            // 10. Discover inactive pseudo-classes, then toggle a known name on and off.
+            using var pseudoClasses = JsonDocument.Parse(await CallText(client, "pseudo-classes",
+                Ref(snapshotId, incrementButtonId, new())));
+            Assert.Contains(pseudoClasses.RootElement.GetProperty("pseudoClasses").EnumerateArray(),
+                item => item.GetProperty("name").GetString() == ":pressed"
+                    && item.GetProperty("isDeclared").GetBoolean());
+
             await CallText(client, "pseudo-class", Ref(snapshotId, incrementButtonId, new()
             {
                 ["name"] = ":pointerover",

@@ -85,6 +85,7 @@ public sealed class MauiInspectorEndpoint : IAgentEndpoint
             DisabledRoute("wait-for", ProtocolMethods.WaitFor),
             Route("hit-test", ProtocolMethods.HitTest, (request, cancellationToken) => Dispatch(
                 () => _coordinates.HitTest(JsonRpcParams.Deserialize<HitTestRequest>(request)), cancellationToken)),
+            DisabledRoute("pseudo-classes", ProtocolMethods.GetPseudoClasses),
             DisabledRoute("pseudo-class", ProtocolMethods.PseudoClass),
             OptionalRoute("input", ProtocolMethods.Input, _platform.Input is not null ? HandleInput : null),
             Route("action", ProtocolMethods.InvokeAction, HandleAction),

@@ -30,7 +30,7 @@ public sealed class MauiInspectorEndpointTests
         Assert.Equal(ProtocolInfo.ProtocolVersion, capabilities.ProtocolVersion);
         Assert.Equal(
             ["action", "action.command", "ancestors", "assets", "bindings", "failures", "hit-test", "input", "input-raw", "input-routed", "observe",
-             "open-asset", "props", "props.complete", "props.sourceLocation", "pseudo-class", "resources", "screenshot", "screenshot.nodeMap",
+             "open-asset", "props", "props.complete", "props.sourceLocation", "pseudo-class", "pseudo-classes", "resources", "screenshot", "screenshot.nodeMap",
              "search", "search.pseudoClass", "search.styleClass", "set-prop", "styles", "tree", "wait-for"],
             capabilities.Tools.Keys.OrderBy(key => key, StringComparer.Ordinal));
         Assert.All(
@@ -129,6 +129,7 @@ public sealed class MauiInspectorEndpointTests
     [Theory]
     [InlineData("screenshot")]
     [InlineData("pseudoClass")]
+    [InlineData("getPseudoClasses")]
     [InlineData("input")]
     [InlineData("getAssets")]
     [InlineData("openAsset")]

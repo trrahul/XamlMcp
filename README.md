@@ -267,6 +267,7 @@ Integer PID attach remains a Windows desktop compatibility path.
 | `bindings` | Active bindings, source/path/status/errors, DataContext origin, and template identity |
 | `failures` | Bounded binding/dispatcher failure evidence after an optional action correlation cursor |
 | `resources` | Resolved resources visible at a node or app scope |
+| `pseudo-classes` | Discover declared/inherited and currently active pseudo-classes (Avalonia) |
 | `pseudo-class` | Toggle `:pointerover`, `:pressed`, … |
 | `screenshot` | PNG of a window or node, with an optional same-capture node map — returned as a real MCP image |
 | `wait-for` | Bounded polling for existence, visibility, enabled/focused state, or a property predicate |
@@ -298,12 +299,20 @@ Three things AI-client authors should know:
   while the node stays live. Use locators for workflows that must survive re-querying; a
   `stale-snapshot` or `stale-node` error means resolve the target again.
 
+On Avalonia, `pseudo-classes` is read-only and returns each name with `isActive` and `isDeclared`.
+It combines `PseudoClassesAttribute` declarations from the control and its base types with current
+runtime pseudo-classes. Inactive custom names without an attribute cannot be discovered. Results
+are ordinally sorted and deduplicated, with at most 256 names of up to 256 UTF-16 units each;
+`truncated: true` means names were omitted. Long names are omitted rather than shortened so every
+returned name can be passed unchanged to `pseudo-class`. Check the `pseudo-classes` capability
+from `attach`; older agents and other frameworks return `unsupported-capability`.
+
 ### WPF capability notes
 
 - `tree`, type/name/text `search`, `ancestors`, properties, resources, screenshots, routed input,
   actions, observation, and packaged assets are enabled and live-verified.
 - WPF has no Avalonia-style class or pseudo-class collection. Style-class/pseudo-class search and
-  `pseudo-class` mutation return `unsupported-capability`.
+  `pseudo-classes` discovery and `pseudo-class` mutation return `unsupported-capability`.
 - `styles` is enabled but deliberately degraded: WPF exposes declared styles, setters, triggers,
   and value sources, not a complete applied selector cascade. Read `degraded` and
   `degradationReason` in the result.

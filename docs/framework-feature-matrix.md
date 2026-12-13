@@ -54,6 +54,7 @@ Android discovery reads a per-launch descriptor from app-private storage through
 | `bindings` | Limited: mode gap | Supported | Unsupported | Unsupported |
 | `failures` action-correlated XAML evidence | Supported | Supported | Unsupported | Unsupported |
 | `resources` | Supported | Supported | Supported | Limited |
+| `pseudo-classes` discovery | Supported: declared/inherited and active names | Unsupported | Unsupported | Unsupported |
 | `pseudo-class` mutation | Supported | Unsupported | Unsupported | Unsupported |
 | `screenshot` | Supported | Limited | Limited | Limited by platform and API level |
 | `screenshot` same-capture node map | Supported | Supported | Unsupported | Unsupported |
@@ -91,6 +92,8 @@ a verb while a particular node returns a typed unsupported error.
 - The compatibility layer supports Avalonia 11.3.18 and 12.x.
 - Tree responses have a wire-depth bound. Node IDs remain valid only for their issuing snapshot.
 - Style diagnostics and raw input depend on runtime capabilities.
+- Pseudo-class discovery combines inherited `PseudoClassesAttribute` metadata with active runtime
+  names. Inactive undeclared custom names are not discoverable; bounded results flag truncation.
 - Binding diagnostics use public entry points plus public runtime members. Avalonia does not expose
   effective binding mode or the raw exception object, so those fields are explicit gaps; source,
   path, converter, current value, status, DataContext origin, and template identity remain available.

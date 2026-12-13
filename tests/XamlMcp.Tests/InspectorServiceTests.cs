@@ -137,6 +137,7 @@ public class InspectorServiceTests
             ["screenshot"] = "screenshot",
             ["waitFor"] = "wait-for",
             ["pseudoClass"] = "pseudo-class",
+            ["getPseudoClasses"] = "pseudo-classes",
             ["input"] = "input",
             ["invokeAction"] = "action",
             ["getAssets"] = "assets",
@@ -211,6 +212,7 @@ public class InspectorServiceTests
             ["wait-for"] = true,
             ["hit-test"] = true,
             ["pseudo-class"] = true,
+            ["pseudo-classes"] = true,
             ["observe"] = true,
         };
 
@@ -768,6 +770,32 @@ public class InspectorServiceTests
         });
 
         Assert.Equal(InspectorErrorCode.UnsupportedCapability, code);
+    }
+
+    [Fact]
+    public async Task GetPseudoClasses_Should_Round_Trip_Through_The_Wire_Method()
+    {
+        var result = await HeadlessFixture.Dispatch(async () =>
+        {
+            var checkBox = new CheckBox { Name = "check", IsChecked = true };
+            var window = new Window { Content = checkBox };
+            window.Show();
+            try
+            {
+                var service = CreateService(new ListRootsProvider(window));
+                return await service.HandleAsync(Request(
+                    ProtocolMethods.GetPseudoClasses,
+                    new TargetRequest { Target = new TargetDto { Name = "check" } }), CancellationToken.None);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+
+        var classes = Assert.IsType<PseudoClassesResult>(result);
+        Assert.Contains(new PseudoClassDto(":checked", true, true), classes.PseudoClasses);
+        Assert.Contains(new PseudoClassDto(":unchecked", false, true), classes.PseudoClasses);
     }
 
     [Fact]

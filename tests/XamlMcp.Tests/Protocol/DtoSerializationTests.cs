@@ -31,6 +31,8 @@ public class DtoSerializationTests
             [typeof(SetPropResult)] = ["digest", "effectiveValue", "failureCursor", "newPriority", "snapshot"],
             [typeof(PseudoClassRequest)] = ["name", "observe", "on", "target"],
             [typeof(PseudoClassResult)] = ["classes", "digest", "failureCursor", "snapshot"],
+            [typeof(PseudoClassDto)] = ["isActive", "isDeclared", "name"],
+            [typeof(PseudoClassesResult)] = ["pseudoClasses", "truncated"],
             [typeof(ResourcesRequest)] = ["maxResources", "target"],
             [typeof(ResourcesResult)] = ["resources", "truncated"],
             [typeof(WaitForRequest)] = ["condition", "pollIntervalMs", "property", "target", "timeoutMs"],
@@ -77,6 +79,21 @@ public class DtoSerializationTests
 
             Assert.Equal(expectedNames, actualNames);
         }
+    }
+
+    [Fact]
+    public void PseudoClassesResult_Should_Round_Trip_Declared_And_Active_States()
+    {
+        var original = new PseudoClassesResult(
+            [new(":pressed", false, true), new(":runtime", true, false)], Truncated: true);
+
+        var json = JsonSerializer.Serialize(original, InspectorJson.Options);
+        var actual = JsonSerializer.Deserialize<PseudoClassesResult>(json, InspectorJson.Options)!;
+
+        Assert.Equal(original.PseudoClasses, actual.PseudoClasses);
+        Assert.True(actual.Truncated);
+        Assert.Contains("\"isActive\":false", json, StringComparison.Ordinal);
+        Assert.Contains("\"isDeclared\":false", json, StringComparison.Ordinal);
     }
 
     [Fact]
