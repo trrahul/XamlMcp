@@ -17,6 +17,7 @@ public sealed class BindingExceptionProjectorTests
         var result = new BindingExceptionProjector().Project(exception)!;
 
         Assert.Equal(typeof(AggregateException).FullName, result.Type);
+        Assert.Equal("Inner exceptions: 2", result.Message);
         Assert.Equal(2, result.InnerExceptions.Count);
         Assert.Equal("first", result.InnerExceptions[0].Message);
         Assert.Equal("cause", Assert.Single(result.InnerExceptions[0].InnerExceptions).Message);
@@ -45,6 +46,30 @@ public sealed class BindingExceptionProjectorTests
         Assert.Equal(BindingDiagnosticRules.MaxExceptionNodes, Flatten(wideResult).Count());
         Assert.True(deepResult.Truncated);
         Assert.True(wideResult.Truncated);
+    }
+
+    [Fact]
+    public void Aggregate_Messages_Should_Not_Read_Children_Outside_The_Projection_Budget()
+    {
+        var first = new CountingException();
+        var last = new CountingException();
+        var branches = Enumerable.Repeat(new Exception("branch"), BindingDiagnosticRules.MaxExceptionNodes - 2);
+        var wide = new AggregateException(branches.Prepend(first).Append(last));
+
+        var result = new BindingExceptionProjector().Project(wide)!;
+
+        Assert.True(result.Truncated);
+        Assert.Equal("counted", result.InnerExceptions[0].Message);
+        Assert.Equal(1, first.Reads);
+        Assert.Equal(0, last.Reads);
+
+        Exception deep = last;
+        for (var i = 0; i < BindingDiagnosticRules.MaxExceptionDepth; i++)
+        {
+            deep = new AggregateException(deep);
+        }
+        Assert.True(new BindingExceptionProjector().Project(deep)!.Truncated);
+        Assert.Equal(0, last.Reads);
     }
 
     [Fact]
@@ -110,6 +135,12 @@ public sealed class BindingExceptionProjectorTests
     {
         public override string StackTrace => stackTrace;
 
+    }
+
+    private sealed class CountingException : Exception
+    {
+        public int Reads { get; private set; }
+        public override string Message { get { Reads++; return "counted"; } }
     }
 
     private sealed class UnreadableException : Exception

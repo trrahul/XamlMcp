@@ -298,6 +298,11 @@ public class ToolContractTests
             new TargetDto { SnapshotId = 42, NodeId = 9 }));
 
         Assert.Contains("unsupported-capability: pseudo-classes", exception.Message, StringComparison.Ordinal);
+        // Enforce the gate at dispatch even if a different client was checked by the caller.
+        var request = new TargetRequest { Target = new TargetDto { SnapshotId = 42, NodeId = 9 } };
+        var dispatch = await Assert.ThrowsAsync<McpException>(() => ToolCall.CallElementAsync(
+            session, ProtocolMethods.GetPseudoClasses, request, CancellationToken.None));
+        Assert.Contains("unsupported-capability: pseudo-classes", dispatch.Message, StringComparison.Ordinal);
         Assert.Null(agent.LastParams(ProtocolMethods.GetPseudoClasses));
     }
 

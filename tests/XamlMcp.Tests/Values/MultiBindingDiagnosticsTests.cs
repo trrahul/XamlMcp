@@ -101,6 +101,33 @@ public sealed class MultiBindingDiagnosticsTests
     }
 
     [Fact]
+    public async Task Child_Inspection_Should_Not_Consume_Deferred_Sources_Or_Values()
+    {
+        await HeadlessFixture.Dispatch(() =>
+        {
+            using var queue = new System.Collections.Concurrent.BlockingCollection<int> { 1, 2, 3 };
+            queue.CompleteAdding();
+            var sequence = queue.GetConsumingEnumerable();
+            var target = new TextBlock();
+            using var attachment = target.Bind(TextBlock.TextProperty, new MultiBinding
+            {
+                Converter = new JoiningConverter(),
+                Bindings = { new Binding { Source = sequence }, new Binding("Count") { Source = queue }, From(new NameSource("Ada")) },
+            });
+            Assert.Equal("Ada", target.Text);
+            Assert.Equal(3, queue.Count);
+
+            var children = Assert.Single(Inspect(target).Bindings).Children;
+
+            Assert.Equal(3, queue.Count);
+            Assert.Equal(ValueKind.Collection, children[0].CurrentValue.Kind);
+            Assert.Equal(sequence.GetType().Name, children[0].CurrentValue.Summary);
+            Assert.Equal(queue.GetType().Name, children[1].Source!.Summary);
+            return true;
+        });
+    }
+
+    [Fact]
     public async Task Compiled_Children_Should_Expose_Their_Own_Value_And_Mode()
     {
         await HeadlessFixture.Dispatch(() =>

@@ -31,7 +31,10 @@ internal sealed class BindingExceptionProjector
         var truncated = false;
         var type = Bound(exception.GetType().FullName ?? exception.GetType().Name,
             BindingDiagnosticRules.MaxTextLength, ref truncated)!;
-        var message = ReadText(() => exception.Message, BindingDiagnosticRules.MaxExceptionMessageLength, ref truncated);
+        // AggregateException.Message recursively formats every branch before our limits can apply.
+        var message = exception is AggregateException { InnerExceptions.Count: > 0 } group
+            ? Bound($"Inner exceptions: {group.InnerExceptions.Count}", BindingDiagnosticRules.MaxExceptionMessageLength, ref truncated)
+            : ReadText(() => exception.Message, BindingDiagnosticRules.MaxExceptionMessageLength, ref truncated);
         var stackTrace = ReadText(() => exception.StackTrace, BindingDiagnosticRules.MaxExceptionStackTraceLength, ref truncated);
         var innerExceptions = new List<PendingException>();
         IReadOnlyList<Exception> children = exception is AggregateException aggregate

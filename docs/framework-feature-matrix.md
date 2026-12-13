@@ -109,13 +109,16 @@ a verb while a particular node returns a typed unsupported error.
   errors. The aggregate converter type is also reported. Parent path/source/sourceType are not
   applicable and remain null without gaps. Child rows keep the enclosing target property as context;
   their current values and errors belong to the individual inputs, which can fail even when the
-  aggregate reports no error.
+  aggregate reports no error. Child collection sources and values show only their type unless
+  they are arrays or plain `List<T>` instances, so inspection does not consume deferred sequences.
 - Binding trees share a limit of 256 rows across roots and children, with at most 8 levels including
   the root. Missing runtime contracts, truncated subtrees, cycles, and uninstantiated child slots
   produce explicit gaps. Uninstantiated slots retain their input position as an inactive unknown
   child; inspection never starts, restarts, or reevaluates bindings to fill missing state.
 - Retained binding exceptions are returned as structured `errors[].exception`
   details: type, message, stack trace, inner exceptions (including aggregate branches), and `Data`.
+  For aggregates with children, the message reports the direct child count to avoid recursively
+  formatting unbounded branches.
   Exception capture does not re-evaluate the binding. Unavailable runtime contracts and error states
   with no retained exception remain explicit gaps; an exception that Avalonia only logs cannot be
   reconstructed later. Source, path, converter, current value, status, DataContext origin, and template

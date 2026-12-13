@@ -136,12 +136,6 @@ public sealed class InspectionTools
         CancellationToken cancellationToken = default)
     {
         var request = new TargetRequest { Target = ToolCall.ValidateTarget(target) };
-        var capabilities = _session.Require().Capabilities.Tools;
-        if (!capabilities.TryGetValue("pseudo-classes", out var enabled) || !enabled)
-        {
-            throw new McpException("unsupported-capability: pseudo-classes is unavailable for this app");
-        }
-
         return ToolCall.CallAsync(_session, ProtocolMethods.GetPseudoClasses, request, cancellationToken);
     }
 
