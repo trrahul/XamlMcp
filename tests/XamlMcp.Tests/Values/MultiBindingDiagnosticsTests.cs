@@ -21,8 +21,8 @@ public sealed class MultiBindingDiagnosticsTests
     {
         await HeadlessFixture.Dispatch(() =>
         {
-            var first = new NameSource("Ada", "given-name source");
-            var last = new NameSource("Lovelace", "family-name source");
+            var first = new NameSource("Ada");
+            var last = new NameSource("Lovelace");
             var converter = new JoiningConverter();
             var target = new TextBlock();
             using var attachment = target.Bind(TextBlock.TextProperty, new MultiBinding
@@ -47,13 +47,14 @@ public sealed class MultiBindingDiagnosticsTests
             Assert.Null(parent.Source);
             Assert.Null(parent.SourceType);
             Assert.Equal(new[] { "Ada", "Lovelace" }, parent.Children.Select(child => child.CurrentValue.Text));
-            Assert.Equal(new[] { "given-name source", "family-name source" }, parent.Children.Select(child => child.Source!.Text));
             Assert.All(parent.Children, child =>
             {
                 Assert.Equal("binding", child.Kind);
                 Assert.Equal("Text", child.TargetProperty);
                 Assert.Equal("Name", child.Path);
                 Assert.Equal(typeof(NameSource).FullName, child.SourceType);
+                Assert.Equal(nameof(NameSource), child.Source!.Summary);
+                Assert.Null(child.Source.Text);
                 Assert.Equal("OneWay", child.Mode);
                 Assert.Equal("active", child.Status);
                 Assert.Empty(child.Gaps);
@@ -96,6 +97,31 @@ public sealed class MultiBindingDiagnosticsTests
             Assert.Equal(new[] { "Ada", "Lovelace" }, nested.Children.Select(child => child.CurrentValue.Text));
             Assert.Equal("III", parent.Children[1].CurrentValue.Text);
             Assert.All(Flatten(parent), row => Assert.Equal("Text", row.TargetProperty));
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task Child_Inspection_Should_Not_Format_Records_Or_Collection_Items()
+    {
+        await HeadlessFixture.Dispatch(() =>
+        {
+            var item = new NameSource("Ada");
+            var target = new TextBlock();
+            using var attachment = target.Bind(TextBlock.TextProperty, new MultiBinding
+            {
+                Converter = new JoiningConverter(),
+                Bindings = { new Binding { Source = item }, new Binding { Source = new[] { item } } },
+            });
+            var reads = item.Reads;
+
+            var children = Assert.Single(Inspect(target).Bindings).Children;
+
+            Assert.Equal(reads, item.Reads);
+            Assert.Equal(nameof(NameSource), children[0].CurrentValue.Summary);
+            Assert.Null(children[0].CurrentValue.Text);
+            Assert.Equal(ValueKind.Collection, children[1].CurrentValue.Kind);
+            Assert.Equal(typeof(NameSource[]).Name, children[1].CurrentValue.Summary);
             return true;
         });
     }
@@ -409,11 +435,10 @@ public sealed class MultiBindingDiagnosticsTests
     private static IEnumerable<BindingExceptionDto> Flatten(BindingExceptionDto exception)
         => new[] { exception }.Concat(exception.InnerExceptions.SelectMany(Flatten));
 
-    private sealed class NameSource(string name, string label = "name source")
+    private sealed record NameSource(string Value)
     {
         public int Reads { get; private set; }
-        public string Name { get { Reads++; return name; } }
-        public override string ToString() => label;
+        public string Name { get { Reads++; return Value; } }
     }
 
     private sealed class JoiningConverter : IMultiValueConverter

@@ -154,29 +154,15 @@ public sealed class BindingDiagnosticsService(
             Bound(targetProperty) ?? "?",
             composite ? null : Bound(info.Path),
             Bound(info.FrameworkDescription),
-            !composite && info.LeafSourceState == "present" ? EncodeValue(info.Source, depth) : null,
+            !composite && info.LeafSourceState == "present" ? ValueCodec.Encode(info.Source, allowObjectFormatting: depth == 1) : null,
             composite ? null : Bound(info.SourceType),
             Mode: Bound(info.Mode),
             Bound(info.ConverterType),
-            EncodeValue(info.CurrentValue, depth),
+            ValueCodec.Encode(info.CurrentValue, allowObjectFormatting: depth == 1 && !composite),
             status,
             errors,
             gaps,
             children);
-    }
-
-    private static ValueDto EncodeValue(object? value, int depth)
-    {
-        // Sampling a child sequence can consume application data or block the UI thread.
-        if (depth > 1 && value is System.Collections.IEnumerable and not string and not Array)
-        {
-            var type = value.GetType();
-            if (!type.IsGenericType || type.GetGenericTypeDefinition() != typeof(List<>))
-            {
-                return ProtocolValueRules.Bounded(ValueKind.Collection, null, type.Name, type.Name);
-            }
-        }
-        return ValueCodec.Encode(value);
     }
 
     private static IReadOnlyList<BindingDiagnosticDto> ProjectChildren(

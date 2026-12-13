@@ -109,8 +109,9 @@ a verb while a particular node returns a typed unsupported error.
   errors. The aggregate converter type is also reported. Parent path/source/sourceType are not
   applicable and remain null without gaps. Child rows keep the enclosing target property as context;
   their current values and errors belong to the individual inputs, which can fail even when the
-  aggregate reports no error. Child collection sources and values show only their type unless
-  they are arrays or plain `List<T>` instances, so inspection does not consume deferred sequences.
+  aggregate reports no error. For child sources, child values, and the aggregate result, inspection
+  preserves scalar values and reports application objects and collections by type. This avoids
+  rereading getters through `ToString()` or consuming deferred sequences.
 - Binding trees share a limit of 256 rows across roots and children, with at most 8 levels including
   the root. Missing runtime contracts, truncated subtrees, cycles, and uninstantiated child slots
   produce explicit gaps. Uninstantiated slots retain their input position as an inactive unknown
