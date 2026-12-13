@@ -2,6 +2,21 @@
 
 This file records notable user-facing changes to XamlMcp.
 
+## [Unreleased]
+
+### Added
+
+- Added Avalonia `pseudo-classes` discovery for declared, inherited, and currently active names,
+  with activation/declaration flags and bounded results.
+- Added effective Avalonia binding modes for recognized runtime expressions, including guarded
+  `MultiBinding` behavior on Avalonia 11.3.18 and 12.1.0.
+- Added bounded, structured details for retained Avalonia binding exceptions, including aggregate
+  branches and shallow typed `Exception.Data` entries. Missing or omitted details remain explicit
+  diagnostic gaps.
+
+See the [Avalonia constraints](docs/framework-feature-matrix.md#avalonia) for runtime guards,
+remaining composite-binding limitations, and exception capture bounds.
+
 ## [1.0.0] - 2026-12-05
 
 First stable release. It contains the same functionality as `1.0.0-preview.3`.

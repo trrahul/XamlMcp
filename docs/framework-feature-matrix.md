@@ -1,8 +1,9 @@
 # Framework feature matrix
 
-This page summarizes support in `1.0.0`. The capability map returned by an attached
-agent is authoritative for that process because some operations depend on the platform, control,
-or runtime API.
+This page summarizes support in the current source, including the Avalonia additions listed under
+[Unreleased](../CHANGELOG.md#unreleased). The published `1.0.0` release predates those additions.
+The capability map returned by an attached agent is authoritative for that process because some
+operations depend on the platform, control, or runtime API.
 
 ## Support levels
 
@@ -51,7 +52,7 @@ Android discovery reads a per-launch descriptor from app-private storage through
 | `set-prop` | Supported | Supported | Limited by property catalog | Limited by bindable-property type |
 | `set-prop` `Uri` reference targets | Supported | Supported | Supported | Supported |
 | `styles` | Limited | Limited | Limited | Limited |
-| `bindings` | Limited: composite details | Supported | Unsupported | Unsupported |
+| `bindings` | Limited: runtime and composite details | Supported | Unsupported | Unsupported |
 | `failures` action-correlated XAML evidence | Supported | Supported | Unsupported | Unsupported |
 | `resources` | Supported | Supported | Supported | Limited |
 | `pseudo-classes` discovery | Supported: declared/inherited and active names | Unsupported | Unsupported | Unsupported |
@@ -103,6 +104,8 @@ a verb while a particular node returns a typed unsupported error.
   when the declaration requests `OneTime`: the runtime continues following child changes and
   does not write target edits back. This inference is limited to those versions because the
   expression retains no mode field; unverified versions keep an explicit mode gap for multi-bindings.
+- `MultiBinding` has no single parent path or source, and its child expressions remain unavailable.
+  These fields retain diagnostic gaps even when its effective mode is reported; `children` is empty.
 - Retained binding exceptions are returned as structured `errors[].exception`
   details: type, message, stack trace, inner exceptions (including aggregate branches), and `Data`.
   Exception capture does not re-evaluate the binding. Unavailable runtime contracts and error states
