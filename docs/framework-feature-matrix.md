@@ -1,8 +1,9 @@
 # Framework feature matrix
 
-This page summarizes support in `1.0.0`. The capability map returned by an attached
-agent is authoritative for that process because some operations depend on the platform, control,
-or runtime API.
+This page summarizes support in the current source, including the Avalonia additions listed under
+[Unreleased](../CHANGELOG.md#unreleased). The published `1.0.0` release predates those additions.
+The capability map returned by an attached agent is authoritative for that process because some
+operations depend on the platform, control, or runtime API.
 
 ## Support levels
 
@@ -51,9 +52,10 @@ Android discovery reads a per-launch descriptor from app-private storage through
 | `set-prop` | Supported | Supported | Limited by property catalog | Limited by bindable-property type |
 | `set-prop` `Uri` reference targets | Supported | Supported | Supported | Supported |
 | `styles` | Limited | Limited | Limited | Limited |
-| `bindings` | Limited: mode gap | Supported | Unsupported | Unsupported |
+| `bindings` | Limited: runtime and composite details | Supported | Unsupported | Unsupported |
 | `failures` action-correlated XAML evidence | Supported | Supported | Unsupported | Unsupported |
 | `resources` | Supported | Supported | Supported | Limited |
+| `pseudo-classes` discovery | Supported: declared/inherited and active names | Unsupported | Unsupported | Unsupported |
 | `pseudo-class` mutation | Supported | Unsupported | Unsupported | Unsupported |
 | `screenshot` | Supported | Limited | Limited | Limited by platform and API level |
 | `screenshot` same-capture node map | Supported | Supported | Unsupported | Unsupported |
@@ -91,9 +93,52 @@ a verb while a particular node returns a typed unsupported error.
 - The compatibility layer supports Avalonia 11.3.18 and 12.x.
 - Tree responses have a wire-depth bound. Node IDs remain valid only for their issuing snapshot.
 - Style diagnostics and raw input depend on runtime capabilities.
-- Binding diagnostics use public entry points plus public runtime members. Avalonia does not expose
-  effective binding mode or the raw exception object, so those fields are explicit gaps; source,
-  path, converter, current value, status, DataContext origin, and template identity remain available.
+- Pseudo-class discovery combines inherited `PseudoClassesAttribute` metadata with active runtime
+  names. Inactive undeclared custom names are not discoverable; bounded results flag truncation.
+- Binding diagnostics report effective modes for reflection, compiled, template, indexer, and
+  multi-bindings. Mode inspection probes known runtime members, including private fields, on Avalonia
+  11.3/12.x; an unavailable or unrecognized expression contract leaves an explicit `bindings.mode`
+  gap without disabling the other diagnostics. `Default` reflects the instantiated direction,
+  including property metadata overrides and template bindings' `OneWay` default. On verified
+  Avalonia 11.3.18 and 12.1.0 runtimes, `MultiBinding` reports effective `OneWay` behavior even
+  when the declaration requests `OneTime`: the runtime continues following child changes and
+  does not write target edits back. This inference is limited to those versions because the
+  expression retains no mode field; unverified versions keep an explicit mode gap for multi-bindings.
+- Native `MultiBinding` inputs are inspected through guarded internal runtime members and returned
+  in order under `children`, including nested bindings, their available diagnostics, and retained
+  errors. The aggregate converter type is also reported. Parent path/source/sourceType are not
+  applicable and remain null without gaps. Child rows keep the enclosing target property as context;
+  their current values and errors belong to the individual inputs, which can fail even when the
+  aggregate reports no error. For child sources, child values, and the aggregate result, inspection
+  preserves scalar values and reports application objects and collections by type. This avoids
+  rereading getters through `ToString()` or consuming deferred sequences.
+- Binding trees share a limit of 256 rows across roots and children, with at most 8 levels including
+  the root. Missing runtime contracts, truncated subtrees, cycles, and uninstantiated child slots
+  produce explicit gaps. Uninstantiated slots retain their input position as an inactive unknown
+  child; inspection never starts, restarts, or reevaluates bindings to fill missing state.
+- Retained binding exceptions are returned as structured `errors[].exception`
+  details: type, message, stack trace, inner exceptions (including aggregate branches), and `Data`.
+  For aggregates with children, the message reports the direct child count to avoid recursively
+  formatting unbounded branches.
+  Exception capture does not re-evaluate the binding. Unavailable runtime contracts and error states
+  with no retained exception remain explicit gaps; an exception that Avalonia only logs cannot be
+  reconstructed later. Source, path, converter, current value, status, DataContext origin, and template
+  identity remain available.
+- Exception details are bounded to 8 levels, 64 nodes, and 16,384 UTF-16 text units across one
+  `bindings` response. Individual messages retain at most 1,024 units and stack traces 4,096. Core
+  exception fields and branches are captured before optional `Data`, so a large dictionary cannot
+  displace the rest of that exception tree. Omitted details or unreadable fields set `truncated`
+  and a diagnostic gap.
+- Exception `Data` contains typed key/value entries, preserving non-string keys and invariant scalar
+  text. Complex values expose only their type with `omitted: true`; their properties, collections,
+  and arbitrary `ToString()` methods are not evaluated. Data is limited to 32 entries per exception,
+  128 entries per response, and 1,024 UTF-16 units per scalar; type names and values share the existing
+  exception text budget. Empty data has an empty `entries` list with both flags false; `unavailable`
+  identifies failed reads (possibly after partial capture), and `truncated` identifies omitted data.
+  A missing `data` field means the producing agent did not inspect it. Getter and enumerator failures
+  preserve other exception details; size limits do not guarantee that application-defined getters
+  or enumerators return promptly. These diagnostics may include application values and source paths;
+  the separate `failures` log keeps its existing redaction policy.
 - `failures` starts bounded binding/dispatcher capture before the first mutation or query. Mutation
   results provide the cursor used to retrieve only later evidence; substituted values are omitted.
 

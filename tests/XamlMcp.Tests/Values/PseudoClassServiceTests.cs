@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Metadata;
 using Avalonia.Media;
 using Avalonia.Styling;
 using XamlMcp.Avalonia.Nodes;
@@ -12,6 +14,116 @@ namespace XamlMcp.Tests.Values;
 
 public class PseudoClassServiceTests
 {
+    [Fact]
+    public async Task Discovery_Should_Include_Inactive_Built_In_And_Inherited_Pseudo_Classes()
+    {
+        var result = await HeadlessFixture.Dispatch(() =>
+        {
+            var registry = new NodeRegistry();
+            var checkBox = new CheckBox { IsChecked = false, IsEnabled = false };
+            var snapshot = registry.BeginSnapshot();
+            return new PseudoClassService(registry).GetPseudoClasses(new NodeRef(snapshot, registry.Record(checkBox)));
+        });
+
+        Assert.Contains(new PseudoClassDto(":checked", false, true), result.PseudoClasses);
+        Assert.Contains(new PseudoClassDto(":unchecked", true, true), result.PseudoClasses);
+        Assert.Contains(new PseudoClassDto(":pointerover", false, true), result.PseudoClasses);
+        Assert.Contains(new PseudoClassDto(":disabled", true, true), result.PseudoClasses);
+        Assert.False(result.Truncated);
+    }
+
+    [Fact]
+    public async Task Discovery_Should_Merge_Custom_Declarations_And_Active_Names_Without_Mutation()
+    {
+        var result = await HeadlessFixture.Dispatch(() =>
+        {
+            var registry = new NodeRegistry();
+            var control = new DerivedPseudoControl();
+            control.Classes.Add("ordinary-style-class");
+            ((IPseudoClasses)control.Classes).Add(":runtime");
+            ((IPseudoClasses)control.Classes).Add(":duplicate");
+            var before = control.Classes.ToArray();
+            var snapshot = registry.BeginSnapshot();
+            var result = new PseudoClassService(registry).GetPseudoClasses(new NodeRef(snapshot, registry.Record(control)));
+            Assert.Equal(before, control.Classes);
+            return result;
+        });
+
+        Assert.Contains(new PseudoClassDto(":base", false, true), result.PseudoClasses);
+        Assert.Contains(new PseudoClassDto(":derived", false, true), result.PseudoClasses);
+        Assert.Contains(new PseudoClassDto(":runtime", true, false), result.PseudoClasses);
+        Assert.Equal(new PseudoClassDto(":duplicate", true, true),
+            Assert.Single(result.PseudoClasses, item => item.Name == ":duplicate"));
+        Assert.DoesNotContain(result.PseudoClasses, item => item.Name == "ordinary-style-class");
+        Assert.Equal(result.PseudoClasses.OrderBy(item => item.Name, StringComparer.Ordinal), result.PseudoClasses);
+        Assert.False(result.Truncated);
+    }
+
+    [Fact]
+    public async Task Discovery_Should_Bound_The_Number_Of_Names_And_Report_Truncation()
+    {
+        var result = await HeadlessFixture.Dispatch(() =>
+        {
+            var registry = new NodeRegistry();
+            var element = new StyledElement();
+            var classes = (IPseudoClasses)element.Classes;
+            for (var index = 0; index <= PseudoClassRules.MaxClasses; index++) classes.Add($":custom-{index}");
+            var snapshot = registry.BeginSnapshot();
+            return new PseudoClassService(registry).GetPseudoClasses(new NodeRef(snapshot, registry.Record(element)));
+        });
+
+        Assert.Equal(PseudoClassRules.MaxClasses, result.PseudoClasses.Count);
+        Assert.All(result.PseudoClasses, item => Assert.True(item.IsActive));
+        Assert.True(result.Truncated);
+    }
+
+    [Fact]
+    public async Task Discovery_Should_Omit_An_Oversized_Name_Instead_Of_Returning_An_Altered_Identity()
+    {
+        var result = await HeadlessFixture.Dispatch(() =>
+        {
+            var registry = new NodeRegistry();
+            var element = new StyledElement();
+            ((IPseudoClasses)element.Classes).Add(":" + new string('x', PseudoClassRules.MaxNameLength));
+            var snapshot = registry.BeginSnapshot();
+            return new PseudoClassService(registry).GetPseudoClasses(new NodeRef(snapshot, registry.Record(element)));
+        });
+
+        Assert.Empty(result.PseudoClasses);
+        Assert.True(result.Truncated);
+    }
+
+    [Fact]
+    public async Task Discovery_Should_Reject_A_Non_StyledElement()
+    {
+        var exception = await HeadlessFixture.Dispatch(() =>
+        {
+            var registry = new NodeRegistry();
+            var transform = new RotateTransform();
+            var snapshot = registry.BeginSnapshot();
+            var reference = new NodeRef(snapshot, registry.Record(transform));
+            return Assert.Throws<InspectorRpcException>(() => new PseudoClassService(registry).GetPseudoClasses(reference));
+        });
+
+        Assert.Equal(InspectorErrorCode.InvalidQuery, exception.Code);
+    }
+
+    [Fact]
+    public async Task Discovery_Should_Reject_A_Stale_Snapshot()
+    {
+        var exception = await HeadlessFixture.Dispatch(() =>
+        {
+            var registry = new NodeRegistry();
+            var button = new Button();
+            var snapshot = registry.BeginSnapshot();
+            var reference = new NodeRef(snapshot, registry.Record(button));
+            for (var index = 0; index < 4; index++) registry.BeginSnapshot();
+            return Assert.Throws<InspectorRpcException>(() => new PseudoClassService(registry).GetPseudoClasses(reference));
+        });
+
+        Assert.Equal(InspectorErrorCode.StaleSnapshot, exception.Code);
+    }
+
     [Fact]
     public async Task Set_On_Should_Add_The_Pseudo_Class_And_Off_Should_Remove_It()
     {
@@ -175,4 +287,10 @@ public class PseudoClassServiceTests
 
         Assert.Equal(InspectorErrorCode.StaleSnapshot, ex.Code);
     }
+
+    [PseudoClasses(":base", ":duplicate")]
+    private class BasePseudoControl : Control;
+
+    [PseudoClasses(":derived", ":duplicate")]
+    private sealed class DerivedPseudoControl : BasePseudoControl;
 }

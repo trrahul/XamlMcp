@@ -115,6 +115,7 @@ public sealed class WinUiInspectorEndpoint : IAgentEndpoint
                 (request, cancellationToken) => Dispatch(
                     () => _coordinates!.HitTest(JsonRpcParams.Deserialize<HitTestRequest>(request)),
                     cancellationToken)),
+            [ProtocolMethods.GetPseudoClasses] = Disabled("pseudo-classes"),
             [ProtocolMethods.PseudoClass] = Disabled("pseudo-class"),
             [ProtocolMethods.Input] = ObservedMethod<InputRequest>(
                 "input", _input, request => request.Observe, ObservedInput),

@@ -106,6 +106,8 @@ public sealed class InspectorService : IAgentEndpoint, IAttachmentScopedEndpoint
                 WaitForAsync(JsonRpcParams.Deserialize<WaitForRequest>(request), ct)),
             [ProtocolMethods.HitTest] = new("hit-test", true, (request, ct) => RunOnUiThread<object?>(
                 () => _coordinates.HitTest(JsonRpcParams.Deserialize<HitTestRequest>(request)), ct)),
+            [ProtocolMethods.GetPseudoClasses] = new("pseudo-classes", true, (request, ct) => RunOnUiThread<object?>(
+                () => _pseudoClasses.GetPseudoClasses(_tree.Resolve(JsonRpcParams.Deserialize<TargetRequest>(request).Target)), ct)),
             [ProtocolMethods.PseudoClass] = new("pseudo-class", true, (request, ct) =>
                 RunObserved<PseudoClassRequest, PseudoClassResult>(
                     request, r => r.Observe,

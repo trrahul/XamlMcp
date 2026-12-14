@@ -14,6 +14,13 @@ internal static class ToolCall
         AgentSession session, string method, object? parameters, CancellationToken cancellationToken)
     {
         var client = session.Require();
+        // A concurrent attach can replace the session. Check the client that will receive the RPC.
+        if (method == ProtocolMethods.GetPseudoClasses
+            && (!client.Capabilities.Tools.TryGetValue("pseudo-classes", out var enabled) || !enabled))
+        {
+            throw new McpException("unsupported-capability: pseudo-classes is unavailable for this app");
+        }
+
         try
         {
             return await client.CallAsync(method, parameters, cancellationToken).ConfigureAwait(false);

@@ -23,6 +23,11 @@ public static class ValueCodec
 
     /// <summary>Encodes any value as a bounded ValueDto; never throws for exotic values.</summary>
     public static ValueDto Encode(object? value)
+        => Encode(value, allowObjectFormatting: true);
+
+    // Composite bindings may expose a live source as an input or pass it through as the result.
+    // Even a generated record ToString() can reread a bound getter, including in collection samples.
+    internal static ValueDto Encode(object? value, bool allowObjectFormatting)
         => value switch
         {
             null => new ValueDto(ValueKind.Null, null, null, null, false),
@@ -31,7 +36,7 @@ public static class ValueCodec
             string s => ProtocolValueRules.Bounded(ValueKind.String, s, typeof(string).Name, null),
             Enum e => ProtocolValueRules.Bounded(ValueKind.Enum, ProtocolValueRules.SafeText(e), e.GetType().Name, null),
             Color color => ProtocolValueRules.Bounded(ValueKind.Color, ProtocolValueRules.SafeText(color), nameof(Color), null),
-            IBrush brush => EncodeBrush(brush),
+            IBrush brush => allowObjectFormatting ? EncodeBrush(brush) : TypeOnly(ValueKind.Brush, brush),
             global::Avalonia.Thickness thickness
                 => ProtocolValueRules.Bounded(ValueKind.Thickness, ProtocolValueRules.SafeText(thickness), nameof(global::Avalonia.Thickness), null),
             global::Avalonia.Rect rect => ProtocolValueRules.Bounded(ValueKind.Rect, ProtocolValueRules.SafeText(rect), nameof(global::Avalonia.Rect), null),
@@ -42,10 +47,18 @@ public static class ValueCodec
             // Avalonia.Styling.ITemplate doesn't cover ITemplate<TParam,TControl> (IDataTemplate has
             // no common base with it), so both branches must be checked.
             ITemplate or IDataTemplate => EncodeTemplate(value),
-            Control control => EncodeControlRef(control),
-            IEnumerable enumerable => EncodeCollection(enumerable),
-            _ => EncodeComplex(value),
+            Control control => allowObjectFormatting ? EncodeControlRef(control) : TypeOnly(ValueKind.ControlRef, control),
+            IEnumerable enumerable => allowObjectFormatting ? EncodeCollection(enumerable) : TypeOnly(ValueKind.Collection, enumerable),
+            _ when allowObjectFormatting || value is char or Guid or DateTime or DateTimeOffset or DateOnly or TimeOnly or TimeSpan
+                || ReferenceEquals(value, global::Avalonia.AvaloniaProperty.UnsetValue) => EncodeComplex(value),
+            _ => TypeOnly(ValueKind.Complex, value),
         };
+
+    private static ValueDto TypeOnly(ValueKind kind, object value)
+    {
+        var typeName = value.GetType().Name;
+        return ProtocolValueRules.Bounded(kind, null, typeName, typeName);
+    }
 
     /// <summary>Converts the wire value to targetType for set-prop; throws NotSettable or InvalidQuery on failure.</summary>
     public static object? ConvertForSet(ValueDto value, Type targetType)

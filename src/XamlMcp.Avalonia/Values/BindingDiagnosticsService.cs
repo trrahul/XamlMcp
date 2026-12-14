@@ -18,7 +18,7 @@ public sealed class BindingDiagnosticsService(
 {
     private static readonly DiagnosticGapDto s_modeGap = new(
         "bindings.mode",
-        "Avalonia does not expose the effective binding mode through its public diagnostics API.");
+        "The loaded Avalonia runtime did not expose a recognized effective mode for this binding expression.");
 
     /// <summary>Returns all inspectable binding-related facts for one node.</summary>
     public BindingsResult GetBindings(NodeRef nodeRef)
@@ -27,6 +27,7 @@ public sealed class BindingDiagnosticsService(
         var read = bindingInfo.Require();
         var bindings = new List<BindingDiagnosticDto>();
         var bindingsTruncated = false;
+        var projection = new ProjectionContext(read);
 
         foreach (var property in AvaloniaPropertyCollection.CollectAll(node))
         {
@@ -36,12 +37,12 @@ public sealed class BindingDiagnosticsService(
                 continue;
             }
 
-            if (bindings.Count == BindingDiagnosticRules.MaxBindings)
+            if (projection.Remaining == 0)
             {
                 bindingsTruncated = true;
                 break;
             }
-            bindings.Add(Project(read(expression)));
+            bindings.Add(Project(expression, property.Name, projection, depth: 1));
         }
 
         var dataContext = DescribeDataContext(node);
@@ -63,51 +64,175 @@ public sealed class BindingDiagnosticsService(
             Gaps: gaps);
     }
 
-    private static BindingDiagnosticDto Project(AvaloniaBindingInfo info)
+    private static BindingDiagnosticDto Project(
+        BindingExpressionBase? expression,
+        string targetProperty,
+        ProjectionContext context,
+        int depth,
+        int? childIndex = null)
+    {
+        context.Remaining--;
+        if (expression is null)
+        {
+            return UnavailableChild(targetProperty,
+                $"Child binding at index {childIndex} is not instantiated.", "inactive");
+        }
+        if (!context.Ancestors.Add(expression))
+        {
+            return UnavailableChild(targetProperty,
+                $"Child binding at index {childIndex} contains a cyclic expression reference.", "unknown");
+        }
+
+        try
+        {
+            AvaloniaBindingInfo info;
+            try
+            {
+                info = context.Read(expression);
+            }
+            catch
+            {
+                return UnavailableChild(targetProperty,
+                    childIndex is { } index
+                        ? $"The runtime diagnostics for child binding at index {index} could not be read."
+                        : "The runtime diagnostics for this binding expression could not be read.",
+                    "unknown", childIndex is null ? "bindings" : "bindings.children");
+            }
+            return ProjectInfo(info, targetProperty, context, depth);
+        }
+        finally
+        {
+            context.Ancestors.Remove(expression);
+        }
+    }
+
+    private static BindingDiagnosticDto ProjectInfo(
+        AvaloniaBindingInfo info,
+        string targetProperty,
+        ProjectionContext context,
+        int depth)
     {
         var kind = NormalizeKind(info.Kind);
-        var errors = Classify(info);
+        var composite = kind is "multi-binding" or "priority-binding";
+        var errors = Classify(info, targetProperty).ToArray();
         var status = BindingDiagnosticRules.Status(info.IsRunning ? "active" : "inactive", errors);
-        var gaps = new List<DiagnosticGapDto> { s_modeGap };
-        if (errors.Count > 0)
+        var gaps = new List<DiagnosticGapDto>();
+        if (info.Mode is null)
+        {
+            gaps.Add(s_modeGap);
+        }
+        if (errors.Length > 0 && info.RetainedException is { } exception)
+        {
+            var details = context.Exceptions.Project(exception);
+            errors[0] = errors[0] with { Exception = details };
+            if (details is null || details.Truncated)
+            {
+                gaps.Add(new DiagnosticGapDto(
+                    "bindings.errors.raw",
+                    details is null
+                        ? "Exception details were omitted because the response budget was exhausted."
+                        : "Exception details were bounded or contained unreadable fields; see the exception's truncated flag."));
+            }
+        }
+        else if (errors.Length > 0 && !info.UnavailableFields.Contains("bindings.errors.raw"))
         {
             gaps.Add(new DiagnosticGapDto(
                 "bindings.errors.raw",
-                "Avalonia does not expose the raw binding exception through its public diagnostics API."));
+                "Avalonia did not retain an exception for this binding error state."));
         }
-        gaps.AddRange(info.UnavailableFields.Select(field => new DiagnosticGapDto(
-            field,
-            $"Avalonia did not expose '{field}' for this runtime binding expression.")));
-        if (kind is "multi-binding" or "priority-binding")
-        {
-            gaps.Add(new DiagnosticGapDto(
-                "bindings.path",
-                "A composite binding has no single parent path."));
-            gaps.Add(new DiagnosticGapDto(
-                "bindings.source",
-                "A composite binding has no single parent source."));
-            gaps.Add(new DiagnosticGapDto(
-                "bindings.children",
-                "Avalonia does not expose composite child expressions through its public diagnostics API."));
-        }
+        gaps.AddRange(info.UnavailableFields
+            .Where(field => !composite || field is not ("bindings.path" or "bindings.source" or "bindings.sourceType"))
+            .Select(field => new DiagnosticGapDto(
+                field,
+                $"Avalonia did not expose '{field}' for this runtime binding expression.")));
+        var children = composite
+            ? ProjectChildren(info.ChildExpressions, targetProperty, context, depth, gaps)
+            : Array.Empty<BindingDiagnosticDto>();
 
         return new BindingDiagnosticDto(
             kind,
-            Bound(info.TargetProperty) ?? "?",
-            kind is "multi-binding" or "priority-binding" ? null : Bound(info.Path),
+            Bound(targetProperty) ?? "?",
+            composite ? null : Bound(info.Path),
             Bound(info.FrameworkDescription),
-            info.LeafSourceState == "present" ? ValueCodec.Encode(info.Source) : null,
-            Bound(info.SourceType),
-            Mode: null,
+            !composite && info.LeafSourceState == "present" ? ValueCodec.Encode(info.Source, allowObjectFormatting: depth == 1) : null,
+            composite ? null : Bound(info.SourceType),
+            Mode: Bound(info.Mode),
             Bound(info.ConverterType),
-            ValueCodec.Encode(info.CurrentValue),
+            ValueCodec.Encode(info.CurrentValue, allowObjectFormatting: depth == 1 && !composite),
             status,
             errors,
             gaps,
-            Array.Empty<BindingDiagnosticDto>());
+            children);
     }
 
-    private static IReadOnlyList<BindingErrorDto> Classify(AvaloniaBindingInfo info)
+    private static IReadOnlyList<BindingDiagnosticDto> ProjectChildren(
+        IReadOnlyList<BindingExpressionBase?>? expressions,
+        string targetProperty,
+        ProjectionContext context,
+        int depth,
+        List<DiagnosticGapDto> gaps)
+    {
+        if (expressions is null)
+        {
+            if (!gaps.Any(gap => gap.Field == "bindings.children"))
+            {
+                gaps.Add(new DiagnosticGapDto("bindings.children",
+                    "The loaded Avalonia runtime did not expose the composite child expressions."));
+            }
+            return Array.Empty<BindingDiagnosticDto>();
+        }
+        if (expressions.Count == 0)
+        {
+            return Array.Empty<BindingDiagnosticDto>();
+        }
+        if (depth >= BindingDiagnosticRules.MaxBindingDepth)
+        {
+            gaps.Add(new DiagnosticGapDto("bindings.children",
+                "Child bindings were truncated at the binding depth limit."));
+            return Array.Empty<BindingDiagnosticDto>();
+        }
+
+        // Capture only the child references we can inspect. The native array belongs to the
+        // running binding; value formatting later in projection can invoke application code.
+        var count = expressions.Count;
+        var snapshot = new BindingExpressionBase?[Math.Min(count, context.Remaining)];
+        for (var index = 0; index < snapshot.Length; index++)
+        {
+            snapshot[index] = expressions[index];
+        }
+
+        var children = new List<BindingDiagnosticDto>(snapshot.Length);
+        for (var index = 0; index < snapshot.Length && context.Remaining > 0; index++)
+        {
+            children.Add(Project(snapshot[index], targetProperty, context, depth + 1, index));
+        }
+        if (children.Count < count)
+        {
+            gaps.Add(new DiagnosticGapDto("bindings.children",
+                "Child bindings were truncated at the shared binding response limit."));
+        }
+        return children;
+    }
+
+    private static BindingDiagnosticDto UnavailableChild(
+        string targetProperty,
+        string reason,
+        string status,
+        string field = "bindings.children")
+        => new("unknown", Bound(targetProperty) ?? "?", null, null, null, null, null, null,
+            ValueCodec.Encode(AvaloniaProperty.UnsetValue), status, [],
+            [new DiagnosticGapDto(field, reason)], []);
+
+    private sealed class ProjectionContext(Func<BindingExpressionBase, AvaloniaBindingInfo> read)
+    {
+        public Func<BindingExpressionBase, AvaloniaBindingInfo> Read { get; } = read;
+        public BindingExceptionProjector Exceptions { get; } = new();
+        public HashSet<BindingExpressionBase> Ancestors { get; } = new(ReferenceEqualityComparer.Instance);
+        public int Remaining { get; set; } = BindingDiagnosticRules.MaxBindings;
+    }
+
+    private static IReadOnlyList<BindingErrorDto> Classify(
+        AvaloniaBindingInfo info, string targetProperty)
     {
         if (info.ErrorType is "None" && !info.CurrentValueIsUnset)
         {
@@ -128,25 +253,27 @@ public sealed class BindingDiagnosticsService(
                 $"Binding path '{info.Path ?? "?"}' could not be resolved on '{info.SourceType ?? "the source"}'.") };
         }
 
-        if (info.ConverterType is not null && info.CurrentValueIsUnset)
+        // A converter may intentionally return UnsetValue while waiting for input.
+        if (info.ConverterType is not null && info.CurrentValueIsUnset
+            && (info.ErrorType != "None" || info.RetainedException is not null))
         {
             return new[] { Error(
                 "converter-error",
-                $"Converter '{info.ConverterType}' failed while producing '{info.TargetProperty}'.") };
+                $"Converter '{info.ConverterType}' failed while producing '{targetProperty}'.") };
         }
 
         if (info.ErrorType == "DataValidationError")
         {
             return new[] { Error(
                 "validation-error",
-                $"Binding validation failed for '{info.TargetProperty}'.") };
+                $"Binding validation failed for '{targetProperty}'.") };
         }
 
         return info.ErrorType == "None"
             ? Array.Empty<BindingErrorDto>()
             : new[] { Error(
                 "binding-error",
-                $"Avalonia reported binding error state '{info.ErrorType}' for '{info.TargetProperty}'.") };
+                $"Avalonia reported binding error state '{info.ErrorType}' for '{targetProperty}'.") };
     }
 
     private DataContextDiagnosticDto DescribeDataContext(AvaloniaObject node)
