@@ -37,10 +37,9 @@ public sealed class MultiBindingDiagnosticsTests
             var parent = Assert.Single(result.Bindings);
 
             Assert.Equal(reads, (first.Reads, last.Reads, converter.Calls));
-            Assert.False(result.Degraded);
-            Assert.Empty(result.Gaps);
+            AssertCompositeGaps(result);
             Assert.Equal("multi-binding", parent.Kind);
-            Assert.Equal("OneWay", parent.Mode);
+            Assert.Equal(BindingModeTests.ExpectedMultiBindingMode, parent.Mode);
             Assert.Equal(typeof(JoiningConverter).FullName, parent.ConverterType);
             Assert.Equal("Ada Lovelace", parent.CurrentValue.Text);
             Assert.Null(parent.Path);
@@ -86,11 +85,12 @@ public sealed class MultiBindingDiagnosticsTests
 
             var result = Inspect(target);
             var parent = Assert.Single(result.Bindings);
-            Assert.False(result.Degraded);
+            AssertCompositeGaps(result);
             Assert.Equal("Ada Lovelace III", parent.CurrentValue.Text);
             Assert.Equal(2, parent.Children.Count);
             var nested = parent.Children[0];
             Assert.Equal("multi-binding", nested.Kind);
+            Assert.Equal(BindingModeTests.ExpectedMultiBindingMode, nested.Mode);
             Assert.Equal("Ada Lovelace", nested.CurrentValue.Text);
             Assert.Null(nested.Path);
             Assert.Null(nested.Source);
@@ -179,6 +179,28 @@ public sealed class MultiBindingDiagnosticsTests
     }
 
     [Fact]
+    public async Task Child_Converter_Returning_UnsetValue_Should_Not_Report_A_Failure()
+    {
+        await HeadlessFixture.Dispatch(() =>
+        {
+            var target = new TextBlock();
+            using var attachment = target.Bind(TextBlock.TextProperty, new MultiBinding
+            {
+                Converter = new JoiningConverter { PropagateUnset = true },
+                Bindings = { new Binding("Name") { Source = new NameSource("Ada"), Converter = new UnsetConverter() } },
+            });
+
+            var parent = Assert.Single(Inspect(target).Bindings);
+            var child = Assert.Single(parent.Children);
+            Assert.Empty(parent.Errors);
+            Assert.Empty(child.Errors);
+            Assert.Equal("active", child.Status);
+            Assert.DoesNotContain(child.Gaps, gap => gap.Field == "bindings.errors.raw");
+            return true;
+        });
+    }
+
+    [Fact]
     public async Task Child_Failures_Should_Expose_Their_Retained_Exception_Data_And_Survive_Json()
     {
         await HeadlessFixture.Dispatch(() =>
@@ -262,10 +284,11 @@ public sealed class MultiBindingDiagnosticsTests
 
             Assert.True(result.Degraded);
             Assert.Empty(parent.Children);
-            Assert.Equal("OneWay", parent.Mode);
+            Assert.Equal(BindingModeTests.ExpectedMultiBindingMode, parent.Mode);
             Assert.Equal("Ada", parent.CurrentValue.Text);
             Assert.NotNull(parent.ConverterType);
-            Assert.Equal("bindings.children", Assert.Single(parent.Gaps).Field);
+            AssertCompositeGaps(result, "bindings.children");
+            Assert.Contains(parent.Gaps, gap => gap.Field == "bindings.children");
             return true;
         });
     }
@@ -403,6 +426,13 @@ public sealed class MultiBindingDiagnosticsTests
         });
     }
 
+    private static void AssertCompositeGaps(BindingsResult result, params string[] otherGaps)
+    {
+        string[] expected = BindingModeTests.ExpectedMultiBindingMode is null ? ["bindings.mode", .. otherGaps] : otherGaps;
+        Assert.Equal(expected.Length > 0, result.Degraded);
+        Assert.Equal(expected, result.Gaps.Select(gap => gap.Field));
+    }
+
     private static Binding From(NameSource source) => new("Name") { Source = source };
 
     private static MultiBinding ManyChildren(int count)
@@ -455,6 +485,15 @@ public sealed class MultiBindingDiagnosticsTests
             }
             return string.Join(" ", values.OfType<string>());
         }
+    }
+
+    private sealed class UnsetConverter : IValueConverter
+    {
+        public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+            => AvaloniaProperty.UnsetValue;
+
+        public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+            => throw new NotSupportedException();
     }
 
     private sealed class FailingConverter : IValueConverter

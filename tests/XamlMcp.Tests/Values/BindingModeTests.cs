@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Reflection;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
@@ -16,6 +17,11 @@ namespace XamlMcp.Tests.Values;
 
 public sealed class BindingModeTests
 {
+    // Keep the expected diagnostic contract independent of the production mode reader.
+    internal static string? ExpectedMultiBindingMode { get; } = typeof(BindingExpressionBase).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
+        is "11.3.18" or "12.1.0" ? "OneWay" : null;
+
     [Theory]
     [InlineData(BindingMode.OneWay)]
     [InlineData(BindingMode.TwoWay)]
@@ -135,7 +141,7 @@ public sealed class BindingModeTests
     [InlineData(BindingMode.OneTime)]
     [InlineData(BindingMode.TwoWay)]
     [InlineData(BindingMode.OneWayToSource)]
-    public async Task MultiBinding_Should_Report_Its_Actual_OneWay_Behavior(BindingMode? declaredMode)
+    public async Task MultiBinding_Should_Report_OneWay_Only_On_Verified_Runtimes(BindingMode? declaredMode)
     {
         await HeadlessFixture.Dispatch(() =>
         {
@@ -253,6 +259,12 @@ public sealed class BindingModeTests
 
         using var binding = attach(target, declaration);
         Assert.Equal("Ada Lovelace", target.Text);
+        AssertMode(target, TextBox.TextProperty, ExpectedMultiBindingMode);
+        if (ExpectedMultiBindingMode is null)
+        {
+            return;
+        }
+
         first.Name = "Grace";
         last.Name = "Hopper";
         Assert.Equal("Grace Hopper", target.Text);
@@ -267,7 +279,7 @@ public sealed class BindingModeTests
         AssertMode(target, TextBox.TextProperty, "OneWay");
     }
 
-    private static void AssertMode(AvaloniaObject target, AvaloniaProperty property, string expected)
+    private static void AssertMode(AvaloniaObject target, AvaloniaProperty property, string? expected)
     {
         var expression = BindingOperations.GetBindingExpressionBase(target, property);
         Assert.NotNull(expression);
@@ -277,6 +289,13 @@ public sealed class BindingModeTests
         var result = Inspect(target);
         var binding = Assert.Single(result.Bindings, item => item.TargetProperty == property.Name);
         Assert.Equal(expected, binding.Mode);
+        if (expected is null)
+        {
+            Assert.Contains(binding.Gaps, gap => gap.Field == "bindings.mode");
+            Assert.Contains(result.Gaps, gap => gap.Field == "bindings.mode");
+            Assert.True(result.Degraded);
+            return;
+        }
         Assert.DoesNotContain(binding.Gaps, gap => gap.Field == "bindings.mode");
     }
 

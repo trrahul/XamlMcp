@@ -114,7 +114,7 @@ public sealed class BindingDiagnosticsService(
     {
         var kind = NormalizeKind(info.Kind);
         var composite = kind is "multi-binding" or "priority-binding";
-        var errors = Classify(info, composite, targetProperty).ToArray();
+        var errors = Classify(info, targetProperty).ToArray();
         var status = BindingDiagnosticRules.Status(info.IsRunning ? "active" : "inactive", errors);
         var gaps = new List<DiagnosticGapDto>();
         if (info.Mode is null)
@@ -232,7 +232,7 @@ public sealed class BindingDiagnosticsService(
     }
 
     private static IReadOnlyList<BindingErrorDto> Classify(
-        AvaloniaBindingInfo info, bool composite, string targetProperty)
+        AvaloniaBindingInfo info, string targetProperty)
     {
         if (info.ErrorType is "None" && !info.CurrentValueIsUnset)
         {
@@ -253,10 +253,9 @@ public sealed class BindingDiagnosticsService(
                 $"Binding path '{info.Path ?? "?"}' could not be resolved on '{info.SourceType ?? "the source"}'.") };
         }
 
-        // A composite converter may receive an unresolved child or intentionally return
-        // UnsetValue. Its presence alone does not establish an aggregate converter failure.
+        // A converter may intentionally return UnsetValue while waiting for input.
         if (info.ConverterType is not null && info.CurrentValueIsUnset
-            && (!composite || info.ErrorType != "None"))
+            && (info.ErrorType != "None" || info.RetainedException is not null))
         {
             return new[] { Error(
                 "converter-error",
